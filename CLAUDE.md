@@ -75,4 +75,4 @@ Browser ── Next.js (this repo) ── WordPress/WooCommerce (separate instal
 
 ## Design tokens
 
-Dark clinical theme defined once in `src/app/globals.css` `@theme`: `--color-base`, `--color-surface`, `--color-line`, `--color-accent` (electric teal) → use as Tailwind classes (`bg-base`, `bg-surface`, `border-line`, `text-accent`). Monospace (`font-mono`) is reserved for the wordmark, prices, and purity figures. Don't introduce raw hex values in components.
+"Specimen label" lab aesthetic, defined once in `src/app/globals.css` `@theme`: `--color-base`, `--color-surface`, `--color-line`, `--color-accent` (electric teal) → use as Tailwind classes (`bg-base`, `bg-surface`, `border-line`, `text-accent`). Fonts: Archivo (`font-sans`) + IBM Plex Mono (`font-mono` — reserved for the wordmark, prices, purity figures, and REF/batch metadata). Atmosphere (graph-paper grid, grain overlay) and the `.reveal` stagger animation live in `globals.css` — reuse them, don't re-implement per page. Accent is for data highlights, not decoration. Don't introduce raw hex values in components.
