@@ -66,9 +66,13 @@ Header (nav, cart count, account), Footer (compliance disclaimer block), Product
 
 Distinct identity, same clinical vibe as the reference:
 
-- Dark clinical: near-black base, one sharp accent (cyan/electric teal), white type.
-- Clean grotesque typeface (Inter/Geist class); monospace accents for purity figures ("99.8%").
-- Product cards: dark glass cards with vial photography slots.
+"Specimen label" — precision laboratory aesthetic:
+
+- Dark clinical: near-black base, electric teal accent used surgically (data highlights, not decoration), white type.
+- Typography: Archivo (display + body) with IBM Plex Mono for all data — prices, purity figures ("99.8%"), REF/batch numbers.
+- Atmosphere: faint graph-paper grid background + film-grain overlay (lab-notebook feel).
+- Product cards styled as specimen/COA labels: mono-typeset metadata strip (category, REF number), dashed rule, gated price line; accent border-sweep on hover.
+- Motion: staggered load reveals (CSS-only, respects prefers-reduced-motion).
 - "NEXUM LABS" wordmark — geometric, lab-grade feel.
 
 ## Data Flow & Auth

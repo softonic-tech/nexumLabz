@@ -456,7 +456,7 @@ process.env.NEXT_PUBLIC_WP_URL = "https://wp.test";
 
 (Setting the env var here gives every unit test a deterministic WP base URL.)
 
-- [ ] **Step 9: Write `src/app/globals.css`** — design tokens per spec (dark clinical, electric teal accent):
+- [ ] **Step 9: Write `src/app/globals.css`** — design tokens per spec ("specimen label" lab aesthetic: dark clinical base, electric teal used surgically, graph-paper + grain atmosphere):
 
 ```css
 @import "tailwindcss";
@@ -467,12 +467,45 @@ process.env.NEXT_PUBLIC_WP_URL = "https://wp.test";
   --color-line: #232a31;
   --color-accent: #2dd4bf;
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Mono", monospace;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "Cascadia Mono", monospace;
 }
 
 html {
   color-scheme: dark;
+}
+
+/* Lab-notebook atmosphere: faint graph-paper grid behind everything. */
+body {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.02) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Film-grain overlay — sits above content, never intercepts input. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Staggered load reveal — pair .reveal with an inline animation-delay. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+.reveal {
+  animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; }
 }
 ```
 
@@ -480,11 +513,15 @@ html {
 
 ```tsx
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -497,7 +534,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`}>
       <body className="bg-base font-sans text-zinc-200 antialiased">
         <main className="min-h-screen">{children}</main>
       </body>
@@ -1799,15 +1836,19 @@ Expected: PASS (3 tests).
 
 ```tsx
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth-provider";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -1820,7 +1861,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`}>
       <body className="bg-base font-sans text-zinc-200 antialiased">
         <AuthProvider>
           <CartProvider>
@@ -2069,20 +2110,25 @@ interface ProductCardProps {
   prices: ProductPrices | null;
 }
 
+/**
+ * Card styled as a specimen/COA label: mono-typeset metadata strip
+ * (category, REF number), dashed rule, then the gated price line.
+ */
 export function ProductCard({ product, authed, prices }: ProductCardProps) {
   const image = product.images[0];
+  const category = product.categories[0];
   return (
     <Link
       href={`/products/${product.slug}`}
-      className="group rounded-lg border border-line bg-surface p-4 transition hover:border-accent"
+      className="group relative overflow-hidden rounded-lg border border-line bg-surface transition hover:border-accent"
     >
-      <div className="relative aspect-square overflow-hidden rounded bg-base">
+      <div className="relative aspect-square overflow-hidden bg-base">
         {image ? (
           <Image
             src={image.src}
             alt={image.alt || product.name}
             fill
-            className="object-cover transition group-hover:scale-105"
+            className="object-cover transition duration-500 group-hover:scale-105"
             sizes="(max-width: 640px) 50vw, 25vw"
           />
         ) : (
@@ -2091,16 +2137,24 @@ export function ProductCard({ product, authed, prices }: ProductCardProps) {
           </div>
         )}
       </div>
-      <h3 className="mt-3 text-sm font-medium text-white">{product.name}</h3>
-      <div className="mt-1">
-        {!authed ? (
-          <span className="text-sm text-accent">Sign in to view pricing</span>
-        ) : prices ? (
-          <span className="font-mono text-white">{formatPrice(prices)}</span>
-        ) : (
-          <span className="text-sm text-zinc-500">Price unavailable</span>
-        )}
+      <div className="border-t border-line p-4">
+        <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+          <span>{category?.name ?? "Compound"}</span>
+          <span>REF {String(product.id).padStart(4, "0")}</span>
+        </div>
+        <h3 className="mt-2 text-sm font-medium text-white">{product.name}</h3>
+        <div className="mt-2 border-t border-dashed border-line pt-2">
+          {!authed ? (
+            <span className="text-sm text-accent">Sign in to view pricing</span>
+          ) : prices ? (
+            <span className="font-mono text-white">{formatPrice(prices)}</span>
+          ) : (
+            <span className="text-sm text-zinc-500">Price unavailable</span>
+          )}
+        </div>
       </div>
+      {/* Accent sweep along the top edge on hover */}
+      <span className="pointer-events-none absolute inset-x-0 top-0 h-px origin-left scale-x-0 bg-accent transition-transform duration-500 group-hover:scale-x-100" />
     </Link>
   );
 }
@@ -3169,17 +3223,23 @@ export default async function HomePage() {
       {/* Hero */}
       <section className="border-b border-line">
         <div className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
-          <p className="font-mono text-sm tracking-widest text-accent">
+          <p className="reveal font-mono text-sm tracking-widest text-accent">
             RESEARCH-GRADE PEPTIDES
           </p>
-          <h1 className="mt-4 max-w-3xl text-4xl font-semibold text-white sm:text-6xl">
+          <h1
+            className="reveal mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-6xl"
+            style={{ animationDelay: "0.1s" }}
+          >
             Verified purity. Documented. Every batch.
           </h1>
-          <p className="mt-6 max-w-xl text-lg text-zinc-400">
+          <p
+            className="reveal mt-6 max-w-xl text-lg text-zinc-400"
+            style={{ animationDelay: "0.2s" }}
+          >
             Nexum Labs supplies research compounds with independent third-party
             testing and same-day shipping. For laboratory research use only.
           </p>
-          <div className="mt-10 flex gap-4">
+          <div className="reveal mt-10 flex gap-4" style={{ animationDelay: "0.3s" }}>
             <Link
               href="/products"
               className="rounded bg-accent px-8 py-3 text-sm font-medium text-base hover:opacity-90"
