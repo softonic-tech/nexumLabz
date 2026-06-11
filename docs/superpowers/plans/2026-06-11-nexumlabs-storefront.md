@@ -21,6 +21,22 @@
 
 ---
 
+## 21st dev MCP workflow (UI tasks)
+
+The `magic` MCP server (21st.dev) is connected and SHOULD be used on UI tasks — as a design accelerator, never as the source of truth:
+
+- **Before building a UI task** (Tasks 13, 16, 17, 18, 19, and the Task 21 pages): call `mcp__magic__21st_magic_component_inspiration` for the component class (product card, hero, auth form, cart list, accordion) and borrow structure, spacing rhythm, and micro-interaction ideas.
+- **After a UI task's tests pass:** optionally run `mcp__magic__21st_magic_component_refiner` on the new component file for a design pass (Task 21.5 does this systematically).
+- **Adaptation rules (non-negotiable):**
+  - Plan code + tests remain authoritative for behavior. Every existing assertion (roles, labels, gated-price states) must still pass unchanged.
+  - Re-express borrowed styling in our design tokens (`bg-base`/`bg-surface`, `border-line`, `text-accent`, `font-mono`) — no raw hex, no new fonts (CLAUDE.md rules).
+  - Component contracts (props/interfaces) stay exactly as specified; adapt markup inside them.
+  - No new dependencies (no shadcn/radix/framer-motion) without explicit user approval — motion is CSS-only per the design direction.
+- `mcp__magic__logo_search` may supply payment-method or social icons for the footer if needed.
+- If the magic MCP is unavailable in the executing session, skip these steps silently — they are enhancements, not requirements.
+
+---
+
 ## File Structure
 
 ```
@@ -2032,6 +2048,8 @@ git commit -m "feat: add JWT-forwarding /api/prices route and session expiry hel
 
 Pure props in, DOM out — the three price states are unit-tested without any provider or network.
 
+*(UI task — see "21st dev MCP workflow": inspiration before, refiner after; tests stay green.)*
+
 **Files:**
 - Create: `src/components/product-card.tsx`
 - Test: `src/components/product-card.test.tsx`
@@ -2432,6 +2450,8 @@ git commit -m "feat: add catalog page"
 
 ### Task 16: AddToCart + PurchasePanel + PDP
 
+*(UI task — see "21st dev MCP workflow": inspiration before, refiner after; tests stay green.)*
+
 **Files:**
 - Create: `src/components/add-to-cart.tsx`
 - Create: `src/components/purchase-panel.tsx`
@@ -2736,6 +2756,8 @@ git commit -m "feat: add PDP with gated purchase panel and add-to-cart"
 
 `buildCheckoutUrl` was tested in Task 9; this page is exercised end-to-end in Task 23.
 
+*(UI task — see "21st dev MCP workflow": inspiration before, refiner after.)*
+
 **Files:**
 - Create: `src/app/cart/page.tsx`
 
@@ -2860,6 +2882,8 @@ git commit -m "feat: add cart page with quantity controls and checkout redirect"
 ```
 
 ### Task 18: Login + Register pages
+
+*(UI task — see "21st dev MCP workflow": inspiration before, refiner after.)*
 
 **Files:**
 - Create: `src/app/login/page.tsx`
@@ -3067,6 +3091,8 @@ git commit -m "feat: add login and register pages"
 ```
 
 ### Task 19: FAQ content + accordion + home page
+
+*(UI task — see "21st dev MCP workflow": inspiration before, refiner after; tests stay green.)*
 
 **Files:**
 - Create: `src/lib/faq-content.ts`
@@ -3795,6 +3821,28 @@ export default function ShippingReturnsPage() {
 ```bash
 git add src/app/api/contact src/app/faq src/app/contact src/app/affiliate src/app/terms src/app/privacy src/app/shipping-returns
 git commit -m "feat: add FAQ, contact, affiliate, and legal pages"
+```
+
+### Task 21.5: Design polish pass (21st refiner)
+
+All UI exists; refine visual quality without changing behavior.
+
+**Files:**
+- Modify (as needed): `src/components/*.tsx`, `src/app/page.tsx`, `src/app/products/page.tsx`, `src/app/products/[slug]/page.tsx`, `src/app/cart/page.tsx`, `src/app/login/page.tsx`, `src/app/register/page.tsx`, `src/app/contact/page.tsx`
+
+- [ ] **Step 1:** For each key view — home, catalog/ProductCard, PDP, cart, login/register, contact — run `mcp__magic__21st_magic_component_refiner` on the file and review its suggestions.
+
+- [ ] **Step 2:** Apply only suggestions that survive the adaptation rules from the "21st dev MCP workflow" section (tokens only, contracts unchanged, no new deps). Typical wins: spacing rhythm, hover/focus-visible states, empty states, form field polish.
+
+- [ ] **Step 3:** Verify behavior unchanged — Run: `npm test && npm run typecheck && npm run build`. Expected: all green.
+
+- [ ] **Step 4:** Visual check on `npm run dev`: guest view (gated prices, no `$` anywhere) and signed-in view (prices, add-to-cart) both look right on mobile + desktop widths.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "style: design polish pass (21st refiner, token-adapted)"
 ```
 
 ### Task 22: On-demand revalidation webhook
