@@ -1,7 +1,18 @@
 # Nexum Labs — Headless WooCommerce Storefront Design
 
 **Date:** 2026-06-11
-**Status:** Approved by user (sections reviewed individually)
+**Status:** Approved by user (sections reviewed individually); revised v2 same day
+
+## Revision v2 — 2026-06-11 (supplement pivot)
+
+Verified against the live backend (https://nexumlabs.eu): the store sells **sports supplements** (Spanish content), not research peptides. User decisions:
+
+1. **Niche:** precision sports supplements. All peptide compliance copy replaced by the standard EU food-supplement disclaimer.
+2. **Language:** bilingual via next-intl — Spanish default (`/`), English (`/en`).
+3. **Pricing:** public — gated pricing dropped. Prices render directly from the Store API in ISR pages; the mu-plugin price gate, `/api/prices`, and all Next-side auth UI (login/register pages, AuthProvider, JWT cookie routes) are removed. Accounts/order history live on the WP `my-account` page (header links to it).
+4. **Unchanged:** headless architecture (Store API + CoCart + redirect checkout), specimen-label design direction, bundles, affiliate program, ISR + webhook revalidation.
+
+Where this revision conflicts with sections below, this revision wins. Implementation deltas: plan **Addendum A**.
 
 ## Summary
 

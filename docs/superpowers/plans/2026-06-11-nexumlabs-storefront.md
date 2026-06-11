@@ -37,6 +37,127 @@ The `magic` MCP server (21st.dev) is connected and SHOULD be used on UI tasks �
 
 ---
 
+## ADDENDUM A — Supplement pivot (v2 scope). READ FIRST; OVERRIDES TASK TEXT BELOW.
+
+Verified against the live backend `https://nexumlabs.eu` (real WP URL — use it in `.env.local`: `NEXT_PUBLIC_WP_URL=https://nexumlabs.eu`, `WP_IMAGE_HOST=nexumlabs.eu`). The store sells **sports supplements** with Spanish content. User decisions: supplements copy, bilingual ES-default/EN, **public prices (gated pricing dropped)**.
+
+### A1. Dropped entirely (do not build)
+
+- mu-plugin price-gate filter (section 1 of the Task 2 PHP) — mu-plugin keeps ONLY: contact endpoint + CORS. The register endpoint is also dropped (no Next-side registration).
+- Task 7 (auth API routes), Task 8 (AuthProvider), Task 12 (`/api/prices` + `session.ts`), Task 18 (login/register pages). Skip them; renumber nothing — just skip.
+- All `authed`/gated UI states. Prices are always present on Store API products.
+
+### A2. Changed contracts
+
+- `Product.prices: ProductPrices` (non-null — no gate exists). `formatPrice` keeps accepting `null | undefined` defensively.
+- `ProductCard` props: `{ product: Product }` only. Price renders directly via `formatPrice(product.prices)`. Specimen-label layout (REF strip, dashed rule, accent sweep) unchanged.
+- `ProductGrid` props: `{ products, showFilters? }` — no price fetching, no auth; just the category filter + grid of cards.
+- `PurchasePanel` → fold into the PDP: price renders server-side from `product.prices`; only `AddToCart` stays client. Delete `purchase-panel.tsx` from the file structure.
+- `AddToCart`: no auth gate — quantity + button for everyone.
+- `Header`: no auth state. Right side = locale switcher (ES/EN), "Mi cuenta" link → `{NEXT_PUBLIC_WP_URL}/my-account/` (plain `<a>`), cart link with count.
+- E2E (Task 23): no login flow. Tests: home loads (ES), prices visible to guests, `/en` serves English UI, add to cart → checkout handoff (`cocart-load-cart`), disclaimer present.
+
+### A3. NEW Task 3.5: i18n (next-intl) — run immediately after Task 3
+
+`npm install next-intl`. Spanish default at `/`, English at `/en` (`localePrefix: "as-needed"`).
+
+**Files:** `src/i18n/routing.ts`, `src/i18n/request.ts`, `src/i18n/navigation.ts`, `src/middleware.ts`, `messages/es.json`, `messages/en.json`; move pages under `src/app/[locale]/`.
+
+```ts
+// src/i18n/routing.ts
+import { defineRouting } from "next-intl/routing";
+
+export const routing = defineRouting({
+  locales: ["es", "en"],
+  defaultLocale: "es",
+  localePrefix: "as-needed",
+});
+```
+
+```ts
+// src/i18n/request.ts
+import { getRequestConfig } from "next-intl/server";
+import { hasLocale } from "next-intl";
+import { routing } from "./routing";
+
+export default getRequestConfig(async ({ requestLocale }) => {
+  const requested = await requestLocale;
+  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
+  return { locale, messages: (await import(`../../messages/${locale}.json`)).default };
+});
+```
+
+```ts
+// src/i18n/navigation.ts — ALL components import Link/useRouter/usePathname from here, never from next/link or next/navigation (locale-aware).
+import { createNavigation } from "next-intl/navigation";
+import { routing } from "./routing";
+
+export const { Link, redirect, usePathname, useRouter, getPathname } = createNavigation(routing);
+```
+
+```ts
+// src/middleware.ts
+import createMiddleware from "next-intl/middleware";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware(routing);
+
+export const config = { matcher: "/((?!api|_next|_vercel|.*\\..*).*)" };
+```
+
+`next.config.ts` wraps with `createNextIntlPlugin()` from `next-intl/plugin`. The root layout moves to `src/app/[locale]/layout.tsx`: `generateStaticParams` over `routing.locales`, validate with `hasLocale` (else `notFound()`), `setRequestLocale(locale)`, wrap body content in `NextIntlClientProvider`. All later page tasks create files under `src/app/[locale]/...` instead of `src/app/...`; API routes stay at `src/app/api/*`.
+
+**Component tests** wrap renders in `NextIntlClientProvider` with the real `messages/es.json` and assert the Spanish strings from the copy table below.
+
+### A4. Copy table (authoritative UI strings; `messages/es.json` / `messages/en.json`)
+
+| Purpose | ES (default) | EN |
+|---|---|---|
+| Hero kicker | SUPLEMENTOS DE PRECISIÓN | PRECISION SUPPLEMENTS |
+| Hero title | Fórmulas transparentes. Testadas por lotes. | Transparent formulas. Batch-tested. |
+| Hero subtitle | Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote. | Evidence-based ingredients, effective doses, third-party testing on every batch. |
+| Nav | Productos · Packs · FAQ · Contacto | Products · Bundles · FAQ · Contact |
+| Account link | Mi cuenta | My account |
+| Cart | Carrito | Cart |
+| Add to cart | Añadir al carrito | Add to cart |
+| Checkout | Finalizar compra | Proceed to checkout |
+| Empty cart | Tu carrito está vacío. | Your cart is empty. |
+| Footer tagline | Suplementos de precisión. Transparencia por lotes. | Precision supplements. Batch-level transparency. |
+| Disclaimer (footer + legal, `data-testid="compliance-disclaimer"`) | Los complementos alimenticios no deben utilizarse como sustituto de una dieta variada y equilibrada y de un estilo de vida saludable. Mantener fuera del alcance de los niños más pequeños. No superar la dosis diaria expresamente recomendada. | Food supplements should not be used as a substitute for a varied, balanced diet and a healthy lifestyle. Keep out of reach of young children. Do not exceed the stated recommended daily dose. |
+| Trust strip | Dosis eficaces / Análisis de terceros por lote / Envío en 24–48 h | Effective doses / Third-party batch testing / Ships in 24–48 h |
+
+FAQ + legal page copy: write supplement-appropriate content in both languages (FAQ entries move from `faq-content.ts` into the messages files, read with `t.raw`); terms = consumer sale terms, shipping = EU 24–48 h + 14-day withdrawal right (returns of unopened products).
+
+### A5. Task disposition (execute in this order)
+
+| Plan task | Disposition |
+|---|---|
+| 1 | Modified: JWT plugin already installed ✓ (verified live). Still needed: CoCart (404 currently!), WPC Bundles, SliceWP, `bundles` category. JWT plugin now optional — may skip. |
+| 2 | Modified: mu-plugin = contact endpoint + CORS only |
+| 3 | As-is (use real env values above) |
+| 3.5 | NEW: i18n (A3) |
+| 4 | Modified: `prices: ProductPrices` non-null |
+| 5 | As-is |
+| 6 | Modified: Footer strings via `useTranslations`/`getTranslations`; disclaimer per A4 |
+| 7, 8 | SKIP |
+| 9, 10 | As-is |
+| 11 | Modified: header per A2 (locale switcher, my-account link, no auth) |
+| 12 | SKIP |
+| 13 | Modified: ProductCard per A2 |
+| 14 | Modified: ProductGrid per A2 |
+| 15 | As-is under `[locale]` |
+| 16 | Modified: PDP renders price server-side; AddToCart per A2; no PurchasePanel |
+| 17 | As-is + i18n strings |
+| 18 | SKIP |
+| 19 | Modified: copy per A4 |
+| 20 | As-is + i18n |
+| 21 | Modified: supplement FAQ/legal copy, both languages |
+| 21.5, 22 | As-is |
+| 23 | Modified: E2E per A2 |
+| 24 | Modified: README reflects v2 scope |
+
+---
+
 ## File Structure
 
 ```

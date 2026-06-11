@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Nexum Labs — headless e-commerce storefront for research-grade peptides. Next.js 15 (App Router, TypeScript, Tailwind v4) frontend; an existing WordPress + WooCommerce install is the backend (products, cart, orders, payments).
+Nexum Labs — headless e-commerce storefront for precision sports supplements. Next.js 15 (App Router, TypeScript, Tailwind v4) frontend, bilingual (Spanish default at `/`, English at `/en` via next-intl); the existing WordPress + WooCommerce install at `https://nexumlabs.eu` is the backend (products, cart, orders, payments).
 
-- **Spec:** `docs/superpowers/specs/2026-06-11-nexumlabs-design.md`
-- **Implementation plan:** `docs/superpowers/plans/2026-06-11-nexumlabs-storefront.md` — TDD tasks with complete code. When implementing, follow the plan task-by-task; deviations must be justified and noted.
+- **Spec:** `docs/superpowers/specs/2026-06-11-nexumlabs-design.md` — read the **Revision v2** section first; it supersedes conflicting sections below it.
+- **Implementation plan:** `docs/superpowers/plans/2026-06-11-nexumlabs-storefront.md` — TDD tasks with complete code. **Addendum A overrides task text** (supplement copy, i18n, public prices, dropped auth). Follow plan + addendum task-by-task; deviations must be justified and noted.
 
 ## Commands
 
@@ -35,17 +35,13 @@ Browser ── Next.js (this repo) ── WordPress/WooCommerce (separate instal
               └─ checkout = REDIRECT to {WP}/checkout/?cocart-load-cart={key}
 ```
 
-**Gated pricing is the core invariant.** Guests must never see prices:
+**Prices are public.** They render server-side directly from Store API products (`product.prices`) in ISR pages. There is no auth in the Next.js app — accounts/order history live on the WP `my-account` page (header links out to it).
 
-1. A WP mu-plugin (`wp/mu-plugins/nexum-headless.php`) strips `prices` from unauthenticated Store API product responses. This is the enforcement point — UI gating is cosmetic on top of it.
-2. Therefore static/ISR pages **never contain prices** (build-time fetches are unauthenticated → `prices: null`). Do not try to render prices server-side; the shared ISR cache would leak them or poison guest views.
-3. Signed-in users fetch prices client-side via `/api/prices?ids=…`, a route handler that forwards the JWT from the httpOnly cookie. A 401 there means expired JWT → `expireSessionAndRedirect()` (`src/lib/session.ts`).
+**Checkout is a redirect, never a form.** Payments stay on the WooCommerce checkout page. Never build payment/checkout UI in Next.js; the cart page's only exit is `buildCheckoutUrl(cartKey)`.
 
-**Checkout is a redirect, never a form.** Payments stay on the WooCommerce checkout page (high-risk payment gateways work only there). Never build payment/checkout UI in Next.js; the cart page's only exit is `buildCheckoutUrl(cartKey)`.
+**Everything user-facing is translated.** UI strings live in `messages/es.json` + `messages/en.json` (next-intl) — never hardcode user-visible text in components. Import `Link`/`useRouter`/`usePathname` from `src/i18n/navigation.ts`, never from `next/link`/`next/navigation` (locale-aware routing). Pages live under `src/app/[locale]/`; API routes stay at `src/app/api/`.
 
-**Auth state lives in two cookies.** `nexum_token` (httpOnly, JWT — only route handlers read it) and `nexum_user` (readable display name — client components read it via `AuthProvider`). Client code must never handle the JWT.
-
-**Compliance is structural.** The research-use-only disclaimer renders from the `COMPLIANCE_DISCLAIMER` constant inside the root layout's `<Footer />`, so no page can omit it. Don't move it into individual pages.
+**Compliance is structural.** The EU food-supplement disclaimer renders in the root layout's `<Footer />` (translated, `data-testid="compliance-disclaimer"`), so no page can omit it. Don't move it into individual pages.
 
 **WP-side code lives in the repo.** `wp/mu-plugins/nexum-headless.php` is version-controlled here and manually uploaded to `wp-content/mu-plugins/`. If frontend changes assume new WP behavior (CORS origins, endpoints), update this file in the same commit.
 
