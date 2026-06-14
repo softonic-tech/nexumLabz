@@ -46,5 +46,16 @@
     "quantity": "Quantity",
     "addError": "Could not add to cart.",
     "usageNote": "Food supplement. Do not exceed the recommended daily dose."
+  },
+  "cart": {
+    "heading": "Cart",
+    "empty": "Your cart is empty.",
+    "browse": "Browse products",
+    "total": "Total",
+    "checkout": "Proceed to checkout",
+    "remove": "Remove",
+    "increase": "Increase quantity",
+    "decrease": "Decrease quantity",
+    "secureNote": "Checkout is completed securely on our payment portal."
   }
 }

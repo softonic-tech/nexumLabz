@@ -46,5 +46,16 @@
     "quantity": "Cantidad",
     "addError": "No se pudo añadir al carrito.",
     "usageNote": "Complemento alimenticio. No superar la dosis diaria recomendada."
+  },
+  "cart": {
+    "heading": "Carrito",
+    "empty": "Tu carrito está vacío.",
+    "browse": "Ver productos",
+    "total": "Total",
+    "checkout": "Finalizar compra",
+    "remove": "Eliminar",
+    "increase": "Aumentar cantidad",
+    "decrease": "Reducir cantidad",
+    "secureNote": "El pago se completa de forma segura en nuestro portal."
   }
 }
