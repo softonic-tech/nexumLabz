@@ -30,9 +30,10 @@ export default async function HomePage({ params }: HomePageProps) {
     // render sections only if non-empty; defaults to [] above
   }
 
-  const trustItems = t.raw("trust") as { stat: string; label: string }[];
-  const whyItems = t.raw("why") as { title: string; body: string }[];
-  const faqItems = tf.raw("items") as FaqEntry[];
+  const asArray = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+  const trustItems = asArray<{ stat: string; label: string }>(t.raw("trust"));
+  const whyItems = asArray<{ title: string; body: string }>(t.raw("why"));
+  const faqItems = asArray<FaqEntry>(tf.raw("items"));
 
   return (
     <div className="min-h-screen bg-base">

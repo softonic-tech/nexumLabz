@@ -15,6 +15,12 @@ html {
   scroll-padding-top: 5rem;
 }
 
+/* Suppress the native disclosure triangle in Safari/WebKit (Tailwind list-none
+   only covers Chrome/Firefox) so the custom +/× marker is the sole indicator. */
+summary::-webkit-details-marker {
+  display: none;
+}
+
 /* Lab-notebook atmosphere: faint graph-paper grid behind everything. */
 body {
   background-image:
