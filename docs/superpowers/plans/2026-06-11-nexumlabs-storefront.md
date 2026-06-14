@@ -3948,6 +3948,8 @@ git commit -m "feat: add FAQ, contact, affiliate, and legal pages"
 
 All UI exists; refine visual quality without changing behavior.
 
+**Carried-over UX item:** the header nav is `hidden sm:flex` with no mobile menu — add a hamburger/drawer for < 640px so products/bundles/faq/contact are reachable on phones. (Deferred from Task 11 review.)
+
 **Files:**
 - Modify (as needed): `src/components/*.tsx`, `src/app/page.tsx`, `src/app/products/page.tsx`, `src/app/products/[slug]/page.tsx`, `src/app/cart/page.tsx`, `src/app/login/page.tsx`, `src/app/register/page.tsx`, `src/app/contact/page.tsx`
 

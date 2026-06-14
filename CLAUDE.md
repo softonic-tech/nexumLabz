@@ -56,10 +56,10 @@ Browser ── Next.js (this repo) ── WordPress/WooCommerce (separate instal
 
 ## Component conventions
 
-- **Server components by default.** `"use client"` only where state/effects/browser APIs are needed. Current client components: providers, Header, ProductGrid, AddToCart, PurchasePanel, cart/login/register/contact pages. Keep new ones server-side unless they genuinely need interactivity.
-- **Pure display components take props, not context.** `ProductCard` receives `{ product, authed, prices }` — it never fetches or reads providers. Data fetching happens in the nearest client boundary (`ProductGrid`, `PurchasePanel`). Follow this split for new UI: fetch high, render pure.
-- **Context comes from exactly two providers** (`AuthProvider`, `CartProvider`), both wired once in the root layout. Access only via their `useAuth`/`useCart` hooks (which throw outside the provider). Don't add new global contexts when prop-drilling one level suffices.
-- **All WP communication goes through `src/lib/wp/`** (`store-api.ts`, `cocart.ts`). Components never call `fetch` against the WP origin directly; server-only calls that need the JWT go through `/api/*` route handlers.
+- **Server components by default.** `"use client"` only where state/effects/browser APIs are needed. Current client components: `CartProvider`, Header, ProductGrid, AddToCart, cart/contact pages. Keep new ones server-side unless they genuinely need interactivity. Prices render server-side — there is no auth provider.
+- **Pure display components take props, not context.** `ProductCard` receives `{ product }` — it never fetches or reads providers. Data fetching happens server-side (pages) or in the nearest client boundary. Follow this split for new UI: fetch high, render pure.
+- **Context comes from one provider** (`CartProvider`), wired once in `[locale]/layout.tsx`. Access via `useCart` (throws outside the provider). Don't add new global contexts when prop-drilling one level suffices.
+- **All WP communication goes through `src/lib/wp/`** (`store-api.ts`, `cocart.ts`). Components never call `fetch` against the WP origin directly; server-side mutations go through `/api/*` route handlers.
 - Reuse before creating: `ProductGrid` has `showFilters` for its variants (catalog vs. home sections); `FaqAccordion` takes `entries`. Prefer adding a prop to an existing component over forking it.
 
 ## Testing conventions
