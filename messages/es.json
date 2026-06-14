@@ -1,0 +1,24 @@
+{
+  "common": {
+    "brand": "NEXUMLABS",
+    "nav": {
+      "products": "Productos",
+      "bundles": "Packs",
+      "faq": "FAQ",
+      "contact": "Contacto"
+    },
+    "account": "Mi cuenta",
+    "cart": "Carrito",
+    "addToCart": "Añadir al carrito",
+    "checkout": "Finalizar compra"
+  },
+  "footer": {
+    "tagline": "Suplementos de precisión. Transparencia por lotes.",
+    "disclaimer": "Los complementos alimenticios no deben utilizarse como sustituto de una dieta variada y equilibrada y de un estilo de vida saludable. Mantener fuera del alcance de los niños más pequeños. No superar la dosis diaria expresamente recomendada."
+  },
+  "home": {
+    "kicker": "SUPLEMENTOS DE PRECISIÓN",
+    "title": "Fórmulas transparentes. Testadas por lotes.",
+    "subtitle": "Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote."
+  }
+}

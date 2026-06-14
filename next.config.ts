@@ -1,3 +1,4 @@
+import createNextIntlPlugin from "next-intl/plugin";
 import path from "node:path";
 import type { NextConfig } from "next";
 
@@ -10,4 +11,5 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const withNextIntl = createNextIntlPlugin();
+export default withNextIntl(nextConfig);

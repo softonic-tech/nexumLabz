@@ -1,0 +1,24 @@
+{
+  "common": {
+    "brand": "NEXUMLABS",
+    "nav": {
+      "products": "Products",
+      "bundles": "Bundles",
+      "faq": "FAQ",
+      "contact": "Contact"
+    },
+    "account": "My account",
+    "cart": "Cart",
+    "addToCart": "Add to cart",
+    "checkout": "Proceed to checkout"
+  },
+  "footer": {
+    "tagline": "Precision supplements. Batch-level transparency.",
+    "disclaimer": "Food supplements should not be used as a substitute for a varied, balanced diet and a healthy lifestyle. Keep out of reach of young children. Do not exceed the stated recommended daily dose."
+  },
+  "home": {
+    "kicker": "PRECISION SUPPLEMENTS",
+    "title": "Transparent formulas. Batch-tested.",
+    "subtitle": "Evidence-based ingredients, effective doses, third-party testing on every batch."
+  }
+}
