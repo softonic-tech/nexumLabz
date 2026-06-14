@@ -33,5 +33,10 @@
     "kicker": "PRECISION SUPPLEMENTS",
     "title": "Transparent formulas. Batch-tested.",
     "subtitle": "Evidence-based ingredients, effective doses, third-party testing on every batch."
+  },
+  "products": {
+    "title": "Products",
+    "heading": "Supplements",
+    "intro": "Every batch third-party tested for identity and purity. Formulas with effective doses."
   }
 }

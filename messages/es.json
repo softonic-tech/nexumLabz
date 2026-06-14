@@ -33,5 +33,10 @@
     "kicker": "SUPLEMENTOS DE PRECISIÓN",
     "title": "Fórmulas transparentes. Testadas por lotes.",
     "subtitle": "Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote."
+  },
+  "products": {
+    "title": "Productos",
+    "heading": "Suplementos",
+    "intro": "Cada lote con análisis de terceros de identidad y pureza. Fórmulas con dosis eficaces."
   }
 }
