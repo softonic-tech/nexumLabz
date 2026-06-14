@@ -35,12 +35,17 @@ function renderHeader() {
 }
 
 describe("Header", () => {
-  afterEach(() => vi.mocked(cocart.getStoredCartKey).mockReturnValue(null));
+  afterEach(() => {
+    vi.mocked(cocart.getStoredCartKey).mockReturnValue(null);
+    vi.mocked(cocart.getCart).mockReset();
+  });
 
   it("renders the primary nav", () => {
     renderHeader();
     expect(screen.getByRole("link", { name: "Productos" })).toHaveAttribute("href", "/products");
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
+    expect(screen.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
+    expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
   });
 
   it("links 'Mi cuenta' out to the WordPress my-account page", () => {
@@ -51,7 +56,9 @@ describe("Header", () => {
 
   it("shows a language switch to EN when locale is ES", () => {
     renderHeader();
-    expect(screen.getByRole("button", { name: "EN" })).toBeInTheDocument();
+    const switcher = screen.getByRole("button", { name: "Cambiar idioma" });
+    expect(switcher).toBeInTheDocument();
+    expect(switcher).toHaveTextContent("EN");
   });
 
   it("shows the cart item count when non-zero", async () => {

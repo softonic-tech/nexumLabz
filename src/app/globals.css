@@ -12,6 +12,7 @@
 
 html {
   color-scheme: dark;
+  scroll-padding-top: 5rem;
 }
 
 /* Lab-notebook atmosphere: faint graph-paper grid behind everything. */

@@ -8,11 +8,13 @@ function LocaleSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
   const router = useRouter();
+  const tc = useTranslations("common");
   const other = locale === "es" ? "en" : "es";
   return (
     <button
       onClick={() => router.replace(pathname, { locale: other })}
       className="text-zinc-300 hover:text-white"
+      aria-label={tc("switchLanguage")}
     >
       {other.toUpperCase()}
     </button>
@@ -22,7 +24,7 @@ function LocaleSwitcher() {
 export function Header() {
   const tc = useTranslations("common");
   const { itemCount } = useCart();
-  const accountUrl = `${process.env.NEXT_PUBLIC_WP_URL}/my-account/`;
+  const accountUrl = `${process.env.NEXT_PUBLIC_WP_URL ?? "https://nexumlabs.eu"}/my-account/`;
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-base/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
