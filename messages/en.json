@@ -18,7 +18,13 @@
   },
   "footer": {
     "tagline": "Precision supplements. Batch-level transparency.",
-    "disclaimer": "Food supplements should not be used as a substitute for a varied, balanced diet and a healthy lifestyle. Keep out of reach of young children. Do not exceed the stated recommended daily dose."
+    "disclaimer": "Food supplements should not be used as a substitute for a varied, balanced diet and a healthy lifestyle. Keep out of reach of young children. Do not exceed the stated recommended daily dose.",
+    "affiliate": "Affiliate Program",
+    "shopHeading": "Shop",
+    "legalHeading": "Legal",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "shipping": "Shipping & Returns"
   },
   "home": {
     "kicker": "PRECISION SUPPLEMENTS",
