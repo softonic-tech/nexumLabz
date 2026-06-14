@@ -81,6 +81,12 @@
     "decrease": "Reducir cantidad",
     "secureNote": "El pago se completa de forma segura en nuestro portal."
   },
+  "bundles": {
+    "title": "Packs",
+    "heading": "Packs combinados",
+    "intro": "Combinaciones pensadas para objetivos concretos, a precio de pack. Cada pack se envía junto con su documentación.",
+    "empty": "Estamos reponiendo packs — vuelve pronto."
+  },
   "faq": {
     "title": "Preguntas frecuentes",
     "items": [

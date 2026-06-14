@@ -81,6 +81,12 @@
     "decrease": "Decrease quantity",
     "secureNote": "Checkout is completed securely on our payment portal."
   },
+  "bundles": {
+    "title": "Bundles",
+    "heading": "Combined bundles",
+    "intro": "Combinations built for specific goals, at bundle pricing. Each bundle ships together with its documentation.",
+    "empty": "Bundles are being restocked — check back soon."
+  },
   "faq": {
     "title": "Frequently asked questions",
     "items": [
