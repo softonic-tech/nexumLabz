@@ -6,6 +6,8 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { Footer } from "@/components/footer";
+import { CartProvider } from "@/components/cart-provider";
+import { Header } from "@/components/header";
 import "../globals.css";
 
 const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
@@ -50,8 +52,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     <html lang={locale} className={`${archivo.variable} ${plexMono.variable}`}>
       <body className="bg-base font-sans text-zinc-200 antialiased">
         <NextIntlClientProvider>
-          <main className="min-h-screen">{children}</main>
-          <Footer />
+          <CartProvider>
+            <Header />
+            <main className="min-h-screen">{children}</main>
+            <Footer />
+          </CartProvider>
         </NextIntlClientProvider>
       </body>
     </html>
