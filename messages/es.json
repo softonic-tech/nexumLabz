@@ -32,7 +32,30 @@
   "home": {
     "kicker": "SUPLEMENTOS DE PRECISIÓN",
     "title": "Fórmulas transparentes. Testadas por lotes.",
-    "subtitle": "Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote."
+    "subtitle": "Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote.",
+    "ctaBrowse": "Ver productos",
+    "ctaBundles": "Ver packs",
+    "trust": [
+      { "stat": "Dosis eficaces", "label": "Cantidades que reflejan la evidencia" },
+      { "stat": "Análisis por lote", "label": "Verificación de terceros en cada lote" },
+      { "stat": "24–48 h", "label": "Envío rápido con seguimiento" }
+    ],
+    "newArrivals": "Novedades",
+    "bestSellers": "Más vendidos",
+    "whyHeading": "Por qué elegir Nexum",
+    "why": [
+      { "title": "Dosis eficaces", "body": "Fórmulas con cantidades respaldadas por la evidencia, no dosis simbólicas." },
+      { "title": "Transparencia por lotes", "body": "Cada lote se acompaña de análisis de terceros disponibles bajo petición." },
+      { "title": "Soporte cercano", "body": "Dudas sobre uso o composición: respondemos en horas, no días." }
+    ],
+    "bundlesHeading": "Packs combinados",
+    "bundlesBody": "Combinaciones pensadas para objetivos concretos, a precio de pack.",
+    "bundlesCta": "Ver packs",
+    "faqHeading": "Preguntas frecuentes",
+    "faqMore": "Ver todas las preguntas",
+    "ctaHeading": "Empieza hoy",
+    "ctaBody": "Explora el catálogo completo y encuentra tu fórmula.",
+    "ctaButton": "Ver productos"
   },
   "products": {
     "title": "Productos",
@@ -57,5 +80,16 @@
     "increase": "Aumentar cantidad",
     "decrease": "Reducir cantidad",
     "secureNote": "El pago se completa de forma segura en nuestro portal."
+  },
+  "faq": {
+    "title": "Preguntas frecuentes",
+    "items": [
+      { "question": "¿Vuestros productos están testados?", "answer": "Sí. Cada lote se verifica con análisis de terceros de identidad y pureza. Los certificados están disponibles bajo petición." },
+      { "question": "¿Las dosis son eficaces?", "answer": "Formulamos con cantidades respaldadas por la evidencia científica, evitando las dosis simbólicas habituales del sector." },
+      { "question": "¿Cuánto tarda el envío?", "answer": "Los pedidos realizados en días laborables se envían en 24–48 h con seguimiento." },
+      { "question": "¿Qué métodos de pago aceptáis?", "answer": "Las opciones disponibles se muestran al finalizar la compra. Todas las transacciones están cifradas." },
+      { "question": "¿Cómo debo conservar los productos?", "answer": "Consérvalos en un lugar fresco y seco, según las indicaciones de cada producto." },
+      { "question": "¿Puedo devolver un producto?", "answer": "Los productos sin abrir pueden devolverse en un plazo de 14 días. Consulta la página de Envíos y devoluciones." }
+    ]
   }
 }

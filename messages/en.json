@@ -32,7 +32,30 @@
   "home": {
     "kicker": "PRECISION SUPPLEMENTS",
     "title": "Transparent formulas. Batch-tested.",
-    "subtitle": "Evidence-based ingredients, effective doses, third-party testing on every batch."
+    "subtitle": "Evidence-based ingredients, effective doses, third-party testing on every batch.",
+    "ctaBrowse": "Browse products",
+    "ctaBundles": "View bundles",
+    "trust": [
+      { "stat": "Effective doses", "label": "Amounts that reflect the evidence" },
+      { "stat": "Batch testing", "label": "Third-party verification on every batch" },
+      { "stat": "24–48 h", "label": "Fast shipping with tracking" }
+    ],
+    "newArrivals": "New arrivals",
+    "bestSellers": "Best sellers",
+    "whyHeading": "Why choose Nexum",
+    "why": [
+      { "title": "Effective doses", "body": "Formulas with evidence-backed amounts, not token doses." },
+      { "title": "Batch-level transparency", "body": "Every batch ships with third-party analysis available on request." },
+      { "title": "Close support", "body": "Questions about use or composition — we answer in hours, not days." }
+    ],
+    "bundlesHeading": "Combined bundles",
+    "bundlesBody": "Combinations built for specific goals, at bundle pricing.",
+    "bundlesCta": "View bundles",
+    "faqHeading": "Frequently asked questions",
+    "faqMore": "Read the full FAQ",
+    "ctaHeading": "Start today",
+    "ctaBody": "Explore the full catalog and find your formula.",
+    "ctaButton": "Browse products"
   },
   "products": {
     "title": "Products",
@@ -57,5 +80,16 @@
     "increase": "Increase quantity",
     "decrease": "Decrease quantity",
     "secureNote": "Checkout is completed securely on our payment portal."
+  },
+  "faq": {
+    "title": "Frequently asked questions",
+    "items": [
+      { "question": "Are your products tested?", "answer": "Yes. Every batch is verified with third-party identity and purity analysis. Certificates are available on request." },
+      { "question": "Are the doses effective?", "answer": "We formulate with scientifically evidence-backed amounts, avoiding the token doses common in the industry." },
+      { "question": "How fast is shipping?", "answer": "Orders placed on business days ship within 24–48 h with tracking." },
+      { "question": "What payment methods do you accept?", "answer": "Available options are shown at checkout. All transactions are encrypted." },
+      { "question": "How should I store the products?", "answer": "Keep them in a cool, dry place, following the instructions on each product." },
+      { "question": "Can I return a product?", "answer": "Unopened products can be returned within 14 days. See the Shipping & Returns page." }
+    ]
   }
 }
