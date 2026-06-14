@@ -1,0 +1,73 @@
+import type { Cart } from "@/lib/types";
+
+const CART_KEY_COOKIE = "nexum_cart_key";
+const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
+
+function wpUrl(): string {
+  const url = process.env.NEXT_PUBLIC_WP_URL;
+  if (!url) throw new Error("NEXT_PUBLIC_WP_URL is not set");
+  return url;
+}
+
+export function getStoredCartKey(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|; )nexum_cart_key=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function storeCartKey(key: string): void {
+  document.cookie =
+    `${CART_KEY_COOKIE}=${encodeURIComponent(key)}; path=/; ` +
+    `max-age=${THIRTY_DAYS_SECONDS}; samesite=lax`;
+}
+
+function cartUrl(path: string): string {
+  const url = new URL(`/wp-json/cocart/v2/cart${path}`, wpUrl());
+  const key = getStoredCartKey();
+  if (key) url.searchParams.set("cart_key", key);
+  return url.toString();
+}
+
+async function handleCartResponse(res: Response): Promise<Cart> {
+  const clone = res.clone();
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message ?? `Cart request failed (${res.status})`);
+  }
+  const key = res.headers.get("CoCart-API-Cart-Key");
+  if (key) storeCartKey(key);
+  return clone.json();
+}
+
+export async function addItem(productId: number, quantity = 1): Promise<Cart> {
+  const res = await fetch(cartUrl("/add-item"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: String(productId), quantity: String(quantity) }),
+  });
+  return handleCartResponse(res);
+}
+
+export async function getCart(): Promise<Cart> {
+  return handleCartResponse(await fetch(cartUrl("")));
+}
+
+export async function updateItem(itemKey: string, quantity: number): Promise<Cart> {
+  const res = await fetch(cartUrl(`/item/${itemKey}`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ quantity: String(quantity) }),
+  });
+  return handleCartResponse(res);
+}
+
+export async function removeItem(itemKey: string): Promise<Cart> {
+  return handleCartResponse(
+    await fetch(cartUrl(`/item/${itemKey}`), { method: "DELETE" }),
+  );
+}
+
+/** Native Woo checkout URL that loads the headless cart (CoCart load-cart). */
+export function buildCheckoutUrl(cartKey: string): string {
+  return `${wpUrl()}/checkout/?cocart-load-cart=${encodeURIComponent(cartKey)}`;
+}
