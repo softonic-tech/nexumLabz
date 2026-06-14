@@ -70,6 +70,11 @@ curl -s -X POST "$WP/wp-json/nexum/v1/contact" -H "Content-Type: application/jso
 2. Deploy, then add the production domain to the mu-plugin `NEXUM_ALLOWED_ORIGINS` and to the Woo webhook delivery URLs.
 3. Style the WP checkout / my-account pages with the brand (logo + colors) so the redirect feels seamless.
 
+## Hardening follow-ups (before high-traffic launch)
+
+- **Sanitize WP HTML** — the PDP renders `product.short_description`/`description` via `dangerouslySetInnerHTML`. WooCommerce sanitizes on write (`wp_kses_post`), so the risk requires a compromised WP admin or a plugin writing raw to the DB. For defense-in-depth, sanitize at read time in `src/lib/wp/store-api.ts` (e.g. `isomorphic-dompurify`, runs once per ISR window).
+- **Rate-limit the contact endpoint** — `/api/contact` → `nexum/v1/contact` is unauthenticated. Add IP rate limiting (Vercel edge middleware or a limiter) and/or a honeypot field to prevent inbox flooding.
+
 ## Testing notes
 
 - Unit/integration: Vitest + Testing Library (`src/**/*.test.{ts,tsx}`).

@@ -16,9 +16,13 @@ export function getStoredCartKey(): string | null {
 }
 
 export function storeCartKey(key: string): void {
+  // Secure on HTTPS so the 30-day cart-session key is never sent over plain HTTP;
+  // omitted on http://localhost so dev still works.
+  const secure =
+    typeof location !== "undefined" && location.protocol === "https:" ? "; secure" : "";
   document.cookie =
     `${CART_KEY_COOKIE}=${encodeURIComponent(key)}; path=/; ` +
-    `max-age=${THIRTY_DAYS_SECONDS}; samesite=lax`;
+    `max-age=${THIRTY_DAYS_SECONDS}; samesite=lax${secure}`;
 }
 
 function cartUrl(path: string): string {

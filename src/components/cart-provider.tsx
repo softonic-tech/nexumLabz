@@ -43,12 +43,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const update = useCallback(async (itemKey: string, quantity: number) => {
-    setCart(await cocart.updateItem(itemKey, quantity));
-  }, []);
+    try {
+      setCart(await cocart.updateItem(itemKey, quantity));
+    } catch {
+      // CoCart unavailable: keep the last known cart, then re-sync from server.
+      void refresh();
+    }
+  }, [refresh]);
 
   const remove = useCallback(async (itemKey: string) => {
-    setCart(await cocart.removeItem(itemKey));
-  }, []);
+    try {
+      setCart(await cocart.removeItem(itemKey));
+    } catch {
+      void refresh();
+    }
+  }, [refresh]);
 
   return (
     <CartContext.Provider
