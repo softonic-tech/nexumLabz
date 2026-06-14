@@ -97,5 +97,89 @@
       { "question": "How should I store the products?", "answer": "Keep them in a cool, dry place, following the instructions on each product." },
       { "question": "Can I return a product?", "answer": "Unopened products can be returned within 14 days. See the Shipping & Returns page." }
     ]
+  },
+  "contact": {
+    "title": "Contact",
+    "heading": "Contact us",
+    "intro": "Questions about a product, an order, or documentation? We answer fast.",
+    "name": "Name",
+    "email": "Email",
+    "message": "Message",
+    "send": "Send message",
+    "sending": "Sending…",
+    "sent": "Message sent. We'll get back to you shortly.",
+    "error": "Could not send your message. Please try again."
+  },
+  "affiliate": {
+    "title": "Affiliate Program",
+    "heading": "Affiliate program",
+    "intro": "Partner with Nexum Labs and earn commission recommending quality supplements.",
+    "tiers": [
+      { "title": "Earn on every order", "body": "Competitive commission on each sale referred through your link." },
+      { "title": "30-day cookie", "body": "Referrals are credited for 30 days after the first click." },
+      { "title": "Monthly payouts", "body": "Reliable payouts once you cross the minimum threshold." }
+    ],
+    "apply": "Apply now"
+  },
+  "legal": {
+    "terms": {
+      "title": "Terms of Service",
+      "sections": [
+        {
+          "heading": "Eligibility",
+          "text": "You must be at least 18 years old to purchase from Nexum Labs. By placing an order you confirm that you meet this requirement. Our products are food supplements and are not medicines; they are not intended to diagnose, treat, cure, or prevent any disease."
+        },
+        {
+          "heading": "Orders & Payment",
+          "text": "Orders are processed once payment is confirmed. We accept the payment methods shown at checkout. All transactions are encrypted and processed securely by our payment provider. Prices are shown inclusive of applicable taxes unless otherwise stated."
+        },
+        {
+          "heading": "Prices & Availability",
+          "text": "Prices and product availability may change without prior notice. We reserve the right to cancel or refuse any order where a pricing error has occurred or stock is unavailable, in which case we will notify you and issue a full refund."
+        },
+        {
+          "heading": "Limitation of Liability",
+          "text": "To the maximum extent permitted by law, Nexum Labs shall not be liable for indirect, incidental, or consequential damages arising from your use of our products or services. Our total liability shall not exceed the amount paid for the relevant order."
+        }
+      ]
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "sections": [
+        {
+          "heading": "What We Collect",
+          "text": "We collect information you provide when creating an account or placing an order (name, email, delivery address, phone number). We also collect order history and, through cookies, browsing data necessary for the shop to function."
+        },
+        {
+          "heading": "How We Use Your Data",
+          "text": "Your data is used to fulfill and communicate about your orders and to provide customer support. We do not sell your personal data to third parties. Payment details are handled exclusively by our secure payment provider and are never stored on our servers."
+        },
+        {
+          "heading": "Cookies",
+          "text": "We use strictly necessary cookies to maintain your shopping cart session. We do not use tracking or advertising cookies. You can clear cookies at any time through your browser settings."
+        },
+        {
+          "heading": "Your Rights",
+          "text": "Under applicable data protection law you have the right to access, correct, or request deletion of your personal data. To exercise these rights, contact us at the address on this site. We will respond within 30 days."
+        }
+      ]
+    },
+    "shipping": {
+      "title": "Shipping & Returns",
+      "sections": [
+        {
+          "heading": "Shipping",
+          "text": "Orders placed on business days are dispatched within 24–48 hours. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
+        },
+        {
+          "heading": "Returns",
+          "text": "Under EU consumer law you have the right to withdraw from your purchase within 14 days of receipt, provided the product is unopened and in its original condition. To initiate a return, contact us within 14 days and we will provide return instructions. The cost of return shipping is your responsibility unless otherwise agreed."
+        },
+        {
+          "heading": "Damaged or Incorrect Items",
+          "text": "If your order arrives damaged or you receive an incorrect item, please contact us within 48 hours of delivery and include photos. We will arrange a free replacement or full refund at no additional cost to you."
+        }
+      ]
+    }
   }
 }

@@ -97,5 +97,89 @@
       { "question": "¿Cómo debo conservar los productos?", "answer": "Consérvalos en un lugar fresco y seco, según las indicaciones de cada producto." },
       { "question": "¿Puedo devolver un producto?", "answer": "Los productos sin abrir pueden devolverse en un plazo de 14 días. Consulta la página de Envíos y devoluciones." }
     ]
+  },
+  "contact": {
+    "title": "Contacto",
+    "heading": "Contacto",
+    "intro": "¿Dudas sobre un producto, un pedido o la documentación? Respondemos rápido.",
+    "name": "Nombre",
+    "email": "Email",
+    "message": "Mensaje",
+    "send": "Enviar mensaje",
+    "sending": "Enviando…",
+    "sent": "Mensaje enviado. Te responderemos en breve.",
+    "error": "No se pudo enviar el mensaje. Inténtalo de nuevo."
+  },
+  "affiliate": {
+    "title": "Programa de afiliados",
+    "heading": "Programa de afiliados",
+    "intro": "Colabora con Nexum Labs y gana comisiones recomendando suplementos de calidad.",
+    "tiers": [
+      { "title": "Comisión por venta", "body": "Comisión competitiva por cada venta referida con tu enlace." },
+      { "title": "Cookie de 30 días", "body": "Las referencias se atribuyen durante 30 días tras el primer clic." },
+      { "title": "Pagos mensuales", "body": "Pagos fiables al superar el umbral mínimo." }
+    ],
+    "apply": "Solicitar ahora"
+  },
+  "legal": {
+    "terms": {
+      "title": "Términos del servicio",
+      "sections": [
+        {
+          "heading": "Elegibilidad",
+          "text": "Debes tener al menos 18 años para comprar en Nexum Labs. Al realizar un pedido confirmas que cumples este requisito. Nuestros productos son complementos alimenticios y no son medicamentos; no están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad."
+        },
+        {
+          "heading": "Pedidos y pago",
+          "text": "Los pedidos se procesan una vez confirmado el pago. Aceptamos los métodos de pago que se muestran al finalizar la compra. Todas las transacciones están cifradas y se procesan de forma segura por nuestro proveedor de pagos. Los precios se muestran con los impuestos aplicables salvo indicación contraria."
+        },
+        {
+          "heading": "Precios y disponibilidad",
+          "text": "Los precios y la disponibilidad de productos pueden cambiar sin previo aviso. Nos reservamos el derecho a cancelar o rechazar cualquier pedido en caso de error de precio o falta de stock, en cuyo caso te notificaremos y emitiremos un reembolso completo."
+        },
+        {
+          "heading": "Limitación de responsabilidad",
+          "text": "En la máxima medida permitida por la ley, Nexum Labs no será responsable de daños indirectos, incidentales o consecuentes derivados del uso de nuestros productos o servicios. Nuestra responsabilidad total no superará el importe pagado por el pedido en cuestión."
+        }
+      ]
+    },
+    "privacy": {
+      "title": "Política de privacidad",
+      "sections": [
+        {
+          "heading": "Qué recopilamos",
+          "text": "Recopilamos la información que facilitas al crear una cuenta o realizar un pedido (nombre, correo electrónico, dirección de entrega, teléfono). También recopilamos el historial de pedidos y, a través de cookies, los datos de navegación necesarios para el funcionamiento de la tienda."
+        },
+        {
+          "heading": "Cómo usamos tus datos",
+          "text": "Tus datos se utilizan para tramitar tus pedidos, comunicarnos contigo al respecto y ofrecerte soporte. No vendemos tus datos personales a terceros. Los datos de pago son gestionados exclusivamente por nuestro proveedor de pagos seguro y nunca se almacenan en nuestros servidores."
+        },
+        {
+          "heading": "Cookies",
+          "text": "Utilizamos cookies estrictamente necesarias para mantener tu sesión de carrito. No usamos cookies de seguimiento ni publicitarias. Puedes borrar las cookies en cualquier momento desde la configuración de tu navegador."
+        },
+        {
+          "heading": "Tus derechos",
+          "text": "En virtud de la normativa de protección de datos aplicable tienes derecho a acceder, rectificar o solicitar la eliminación de tus datos personales. Para ejercer estos derechos, contáctanos en la dirección indicada en este sitio. Responderemos en un plazo de 30 días."
+        }
+      ]
+    },
+    "shipping": {
+      "title": "Envíos y devoluciones",
+      "sections": [
+        {
+          "heading": "Envíos",
+          "text": "Los pedidos realizados en días laborables se envían en un plazo de 24–48 horas. Recibirás un número de seguimiento por correo electrónico una vez despachado tu pedido. Los plazos de entrega varían según el destino; los tiempos estimados se muestran al finalizar la compra."
+        },
+        {
+          "heading": "Devoluciones",
+          "text": "En virtud de la normativa de consumidores de la UE tienes derecho a desistir de tu compra en un plazo de 14 días desde la recepción, siempre que el producto esté sin abrir y en su estado original. Para iniciar una devolución, contáctanos en ese plazo y te proporcionaremos las instrucciones. Los gastos de devolución corren a tu cargo salvo acuerdo en contrario."
+        },
+        {
+          "heading": "Artículos dañados o incorrectos",
+          "text": "Si tu pedido llega dañado o recibes un artículo incorrecto, contáctanos en las 48 horas siguientes a la entrega e incluye fotografías. Gestionaremos un reemplazo gratuito o el reembolso total sin coste adicional para ti."
+        }
+      ]
+    }
   }
 }
