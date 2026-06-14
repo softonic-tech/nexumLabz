@@ -38,5 +38,13 @@
     "title": "Products",
     "heading": "Supplements",
     "intro": "Every batch third-party tested for identity and purity. Formulas with effective doses."
+  },
+  "product": {
+    "addToCart": "Add to cart",
+    "adding": "Adding…",
+    "added": "Added ✓",
+    "quantity": "Quantity",
+    "addError": "Could not add to cart.",
+    "usageNote": "Food supplement. Do not exceed the recommended daily dose."
   }
 }

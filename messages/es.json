@@ -38,5 +38,13 @@
     "title": "Productos",
     "heading": "Suplementos",
     "intro": "Cada lote con análisis de terceros de identidad y pureza. Fórmulas con dosis eficaces."
+  },
+  "product": {
+    "addToCart": "Añadir al carrito",
+    "adding": "Añadiendo…",
+    "added": "Añadido ✓",
+    "quantity": "Cantidad",
+    "addError": "No se pudo añadir al carrito.",
+    "usageNote": "Complemento alimenticio. No superar la dosis diaria recomendada."
   }
 }
