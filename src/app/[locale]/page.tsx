@@ -4,6 +4,7 @@ import { getProducts } from "@/lib/wp/store-api";
 import { ProductGrid } from "@/components/product-grid";
 import { FaqAccordion } from "@/components/faq-accordion";
 import type { FaqEntry } from "@/components/faq-accordion";
+import { asArray } from "@/lib/messages";
 
 export const revalidate = 60;
 
@@ -30,7 +31,6 @@ export default async function HomePage({ params }: HomePageProps) {
     // render sections only if non-empty; defaults to [] above
   }
 
-  const asArray = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
   const trustItems = asArray<{ stat: string; label: string }>(t.raw("trust"));
   const whyItems = asArray<{ title: string; body: string }>(t.raw("why"));
   const faqItems = asArray<FaqEntry>(tf.raw("items"));

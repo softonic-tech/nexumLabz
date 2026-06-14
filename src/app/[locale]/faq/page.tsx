@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FaqAccordion } from "@/components/faq-accordion";
 import type { FaqEntry } from "@/components/faq-accordion";
+import { asArray } from "@/lib/messages";
 
 interface FaqPageProps {
   params: Promise<{ locale: string }>;
@@ -18,8 +19,6 @@ export default async function FaqPage({ params }: FaqPageProps) {
 
   const t = await getTranslations({ locale, namespace: "faq" });
 
-  const asArray = <T,>(value: unknown): T[] =>
-    Array.isArray(value) ? (value as T[]) : [];
   const entries = asArray<FaqEntry>(t.raw("items"));
 
   return (

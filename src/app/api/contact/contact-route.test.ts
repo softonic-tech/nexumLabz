@@ -32,4 +32,10 @@ describe("/api/contact", () => {
     const res = await POST(request({ name: "X", email: "x@y.com", message: "hello" }));
     expect(res.status).toBe(502);
   });
+
+  it("502 when the request to WP throws", async () => {
+    fetchMock.mockRejectedValue(new Error("network down"));
+    const res = await POST(request({ name: "X", email: "x@y.com", message: "hello" }));
+    expect(res.status).toBe(502);
+  });
 });

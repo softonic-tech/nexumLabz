@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { asArray } from "@/lib/messages";
 
 interface PrivacyPageProps {
   params: Promise<{ locale: string }>;
@@ -16,8 +17,6 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
 
   const t = await getTranslations({ locale, namespace: "legal" });
 
-  const asArray = <T,>(value: unknown): T[] =>
-    Array.isArray(value) ? (value as T[]) : [];
   const sections = asArray<{ heading: string; text: string }>(
     t.raw("privacy.sections")
   );

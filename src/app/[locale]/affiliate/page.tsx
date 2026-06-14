@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { asArray } from "@/lib/messages";
 
 interface AffiliatePageProps {
   params: Promise<{ locale: string }>;
@@ -16,8 +17,6 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
 
   const t = await getTranslations({ locale, namespace: "affiliate" });
 
-  const asArray = <T,>(value: unknown): T[] =>
-    Array.isArray(value) ? (value as T[]) : [];
   const tiers = asArray<{ title: string; body: string }>(t.raw("tiers"));
 
   const signupUrl =
