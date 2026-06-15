@@ -174,10 +174,9 @@ export default async function HomePage({ params }: HomePageProps) {
               <span className="hero__pill-dot" />
               <span className="hero__pill-txt">{t("pill")}</span>
             </div>
-            <h1 className="display">
-              {t("heroTitle")}
-              <br />
-              <span className="em">{t("heroTitleEm")}</span>
+            <h1 className="hero__title">
+              {t("heroLead")} {t("heroMid")}{" "}
+              <span className="hero__focus">{t("heroFocus")}</span>
             </h1>
             <p className="lede">{t("heroLede")}</p>
             <div className="hero__cta">

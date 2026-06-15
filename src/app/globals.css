@@ -170,6 +170,46 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .hero__pill-txt { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-2); font-weight: 500; }
 .hero h1 { margin-bottom: 24px; }
 .hero .lede { margin-bottom: 34px; }
+
+/* type-as-hero headline: heavy grotesk + italic-serif focus word */
+.hero__title {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: clamp(50px, 7.4vw, 108px);
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+  margin: 0 0 26px;
+  max-width: 13ch;
+  text-wrap: balance;
+}
+.hero__focus {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+  letter-spacing: -0.02em;
+  position: relative;
+  padding-right: 0.06em;
+  white-space: nowrap;
+}
+.hero__focus::after {
+  content: "";
+  position: absolute;
+  left: 0.02em;
+  right: 0.1em;
+  bottom: 0.07em;
+  height: 0.07em;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: hero-underline 0.7s 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes hero-underline { to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .hero__focus::after { animation: none; transform: scaleX(1); }
+}
 .hero__cta { display: flex; flex-wrap: wrap; gap: 13px; align-items: center; }
 .hero__ruo { margin-top: 22px; display: flex; align-items: center; gap: 9px; }
 .hero__ruo::before { content: ""; width: 13px; height: 13px; border: 1.5px solid var(--muted-2); border-radius: 3px; }
