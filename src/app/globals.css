@@ -24,8 +24,8 @@
   --color-dark-line: rgba(255, 255, 255, 0.12);
   --color-warn: #c2442f;
 
-  --font-sans: var(--font-schibsted), system-ui, sans-serif;
-  --font-serif: var(--font-instrument), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-sora), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
@@ -96,10 +96,10 @@ summary::-webkit-details-marker { display: none; }
 .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .eyebrow--plain::before { display: none; }
 
-h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margin: 0; }
 .display { font-size: clamp(44px, 6.6vw, 92px); font-weight: 700; line-height: 0.98; letter-spacing: -0.04em; }
 .h2 { font-size: clamp(32px, 4.4vw, 58px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.0; }
-.em { font-family: var(--font-sans); font-weight: 700; font-style: normal; letter-spacing: inherit; color: var(--accent); }
+.em { font-family: var(--font-display); font-weight: 700; font-style: normal; letter-spacing: inherit; color: var(--accent); }
 .lede { font-size: clamp(17px, 1.5vw, 20px); color: var(--muted); line-height: 1.5; max-width: 56ch; letter-spacing: -0.012em; }
 
 /* ---------- buttons ---------- */
@@ -173,24 +173,22 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 
 /* type-as-hero headline: heavy grotesk + italic-serif focus word */
 .hero__title {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(50px, 7.4vw, 108px);
-  line-height: 0.94;
-  letter-spacing: -0.045em;
+  font-size: clamp(50px, 7.4vw, 104px);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
   color: var(--ink);
   margin: 0 0 26px;
   max-width: 13ch;
   text-wrap: balance;
 }
 .hero__focus {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-weight: 800;
   color: var(--accent);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.04em;
   position: relative;
-  padding-right: 0.06em;
   white-space: nowrap;
 }
 .hero__focus::after {
