@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Sora, Inter, JetBrains_Mono } from "next/font/google";
+import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -10,14 +10,16 @@ import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import "../globals.css";
 
-const sora = Sora({
+const schibsted = Schibsted_Grotesk({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-sora",
+  variable: "--font-schibsted",
 });
-const inter = Inter({
+const instrument = Instrument_Serif({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-instrument",
 });
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
@@ -59,7 +61,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   return (
     <html
       lang={locale}
-      className={`${sora.variable} ${inter.variable} ${jetbrains.variable}`}
+      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable}`}
     >
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
