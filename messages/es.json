@@ -52,9 +52,18 @@
     "ctaBrowse": "Ver productos",
     "ctaBundles": "Ver packs",
     "trust": [
-      { "stat": "Dosis eficaces", "label": "Cantidades que reflejan la evidencia" },
-      { "stat": "Análisis por lote", "label": "Verificación de terceros en cada lote" },
-      { "stat": "24–48 h", "label": "Envío rápido con seguimiento" }
+      {
+        "stat": "Dosis eficaces",
+        "label": "Cantidades que reflejan la evidencia"
+      },
+      {
+        "stat": "Análisis por lote",
+        "label": "Verificación de terceros en cada lote"
+      },
+      {
+        "stat": "24–48 h",
+        "label": "Envío rápido con seguimiento"
+      }
     ],
     "newArrivals": "Novedades",
     "bestSellers": "Más vendidos",
@@ -81,17 +90,37 @@
     "restockBody": "Por referencia — añade 2 o más unidades del mismo producto y desbloquea el descuento automáticamente al finalizar la compra.",
     "restockCta": "Ver productos",
     "offers": [
-      { "num": "2→1", "title": "Compra 2 y llévate 1 gratis", "body": "Mismo producto, descuento aplicado automáticamente" },
-      { "num": "3→2", "title": "Compra 3 y llévate 2 gratis", "body": "El mejor precio por unidad de todo el catálogo" }
+      {
+        "num": "2→1",
+        "title": "Compra 2 y llévate 1 gratis",
+        "body": "Mismo producto, descuento aplicado automáticamente"
+      },
+      {
+        "num": "3→2",
+        "title": "Compra 3 y llévate 2 gratis",
+        "body": "El mejor precio por unidad de todo el catálogo"
+      }
     ],
     "browseLabel": "Explorar",
     "restockedEyebrow": "Repuestos recientemente",
     "allProductsLink": "Todos los productos →",
     "stats": [
-      { "num": "5.000+", "label": "Pedidos enviados desde nuestro almacén EU — cada lote rastreable con su análisis de terceros." },
-      { "num": "99,2%", "label": "Pureza media verificada" },
-      { "num": "20+", "label": "Referencias en catálogo" },
-      { "num": "24–48 h", "label": "Pedido → enviado" }
+      {
+        "num": "5.000+",
+        "label": "Pedidos enviados desde nuestro almacén EU — cada lote rastreable con su análisis de terceros."
+      },
+      {
+        "num": "99,2%",
+        "label": "Pureza media verificada"
+      },
+      {
+        "num": "20+",
+        "label": "Referencias en catálogo"
+      },
+      {
+        "num": "24–48 h",
+        "label": "Pedido → enviado"
+      }
     ],
     "bestSellersEyebrow": "Más vendidos",
     "bestSellersTitle": "Los productos que",
@@ -123,20 +152,56 @@
     "whyHeadingEm": "de confianza.",
     "whyLede": "Seis cosas que todo consumidor debería exigir a su marca de suplementos — y por qué Nexum las cumple.",
     "why": [
-      { "num": "01", "title": "Dosis eficaces", "body": "Formulamos con cantidades respaldadas por la evidencia científica, sin dosis simbólicas ni propietarias." },
-      { "num": "02", "title": "Análisis de terceros", "body": "Cada lote se analiza en laboratorio independiente. Certificados disponibles bajo petición." },
-      { "num": "03", "title": "Fabricación de calidad", "body": "Producción bajo estrictos controles de calidad. Sin rellenos innecesarios ni atajos." },
-      { "num": "04", "title": "Envío rápido UE", "body": "Pedidos enviados en 24–48 h con seguimiento incluido en toda la Unión Europea." },
-      { "num": "05", "title": "Etiquetado transparente", "body": "Cada ingrediente declarado con su cantidad exacta. Sin mezclas propietarias." },
-      { "num": "06", "title": "Catálogo amplio", "body": "Vitaminas, minerales, aminoácidos, adaptógenos y más. Todo en un solo lugar." }
+      {
+        "num": "01",
+        "title": "Dosis eficaces",
+        "body": "Formulamos con cantidades respaldadas por la evidencia científica, sin dosis simbólicas ni propietarias."
+      },
+      {
+        "num": "02",
+        "title": "Análisis de terceros",
+        "body": "Cada lote se analiza en laboratorio independiente. Certificados disponibles bajo petición."
+      },
+      {
+        "num": "03",
+        "title": "Fabricación de calidad",
+        "body": "Producción bajo estrictos controles de calidad. Sin rellenos innecesarios ni atajos."
+      },
+      {
+        "num": "04",
+        "title": "Envío rápido UE",
+        "body": "Pedidos enviados en 24–48 h con seguimiento incluido en toda la Unión Europea."
+      },
+      {
+        "num": "05",
+        "title": "Etiquetado transparente",
+        "body": "Cada ingrediente declarado con su cantidad exacta. Sin mezclas propietarias."
+      },
+      {
+        "num": "06",
+        "title": "Catálogo amplio",
+        "body": "Vitaminas, minerales, aminoácidos, adaptógenos y más. Todo en un solo lugar."
+      }
     ],
     "howEyebrow": "Cómo funciona",
     "howTitle": "Tu primer pedido, en",
     "howTitleEm": "tres pasos.",
     "steps": [
-      { "n": "01", "title": "Explora el catálogo", "body": "Navega por todo el catálogo con fichas completas, dosis y precios públicos." },
-      { "n": "02", "title": "Añade al carrito", "body": "Elige tus productos y cantidades. Los descuentos multibuy se aplican automáticamente." },
-      { "n": "03", "title": "Finaliza tu pedido", "body": "Checkout rápido y seguro. Tu pedido se envía en 24–48 h con seguimiento." }
+      {
+        "n": "01",
+        "title": "Explora el catálogo",
+        "body": "Navega por todo el catálogo con fichas completas, dosis y precios públicos."
+      },
+      {
+        "n": "02",
+        "title": "Añade al carrito",
+        "body": "Elige tus productos y cantidades. Los descuentos multibuy se aplican automáticamente."
+      },
+      {
+        "n": "03",
+        "title": "Finaliza tu pedido",
+        "body": "Checkout rápido y seguro. Tu pedido se envía en 24–48 h con seguimiento."
+      }
     ],
     "bundlesEyebrow": "Packs",
     "bundlesTitleEm": "combinados.",
@@ -151,7 +216,8 @@
     "faqHelp": "¿No encuentras lo que buscas?",
     "faqCta": "Contáctanos →",
     "ctaSecondary": "Ver packs",
-    "ctaNote": "Complemento alimenticio · Conserva en lugar fresco y seco"
+    "ctaNote": "Complemento alimenticio · Conserva en lugar fresco y seco",
+    "heroImageAlt": "Suplemento Nexum Labs"
   },
   "products": {
     "title": "Productos",
@@ -186,12 +252,30 @@
   "faq": {
     "title": "Preguntas frecuentes",
     "items": [
-      { "question": "¿Vuestros productos están testados?", "answer": "Sí. Cada lote se verifica con análisis de terceros de identidad y pureza. Los certificados están disponibles bajo petición." },
-      { "question": "¿Las dosis son eficaces?", "answer": "Formulamos con cantidades respaldadas por la evidencia científica, evitando las dosis simbólicas habituales del sector." },
-      { "question": "¿Cuánto tarda el envío?", "answer": "Los pedidos realizados en días laborables se envían en 24–48 h con seguimiento." },
-      { "question": "¿Qué métodos de pago aceptáis?", "answer": "Las opciones disponibles se muestran al finalizar la compra. Todas las transacciones están cifradas." },
-      { "question": "¿Cómo debo conservar los productos?", "answer": "Consérvalos en un lugar fresco y seco, según las indicaciones de cada producto." },
-      { "question": "¿Puedo devolver un producto?", "answer": "Los productos sin abrir pueden devolverse en un plazo de 14 días. Consulta la página de Envíos y devoluciones." }
+      {
+        "question": "¿Vuestros productos están testados?",
+        "answer": "Sí. Cada lote se verifica con análisis de terceros de identidad y pureza. Los certificados están disponibles bajo petición."
+      },
+      {
+        "question": "¿Las dosis son eficaces?",
+        "answer": "Formulamos con cantidades respaldadas por la evidencia científica, evitando las dosis simbólicas habituales del sector."
+      },
+      {
+        "question": "¿Cuánto tarda el envío?",
+        "answer": "Los pedidos realizados en días laborables se envían en 24–48 h con seguimiento."
+      },
+      {
+        "question": "¿Qué métodos de pago aceptáis?",
+        "answer": "Las opciones disponibles se muestran al finalizar la compra. Todas las transacciones están cifradas."
+      },
+      {
+        "question": "¿Cómo debo conservar los productos?",
+        "answer": "Consérvalos en un lugar fresco y seco, según las indicaciones de cada producto."
+      },
+      {
+        "question": "¿Puedo devolver un producto?",
+        "answer": "Los productos sin abrir pueden devolverse en un plazo de 14 días. Consulta la página de Envíos y devoluciones."
+      }
     ]
   },
   "contact": {
@@ -211,9 +295,18 @@
     "heading": "Programa de afiliados",
     "intro": "Colabora con Nexum Labs y gana comisiones recomendando suplementos de calidad.",
     "tiers": [
-      { "title": "Comisión por venta", "body": "Comisión competitiva por cada venta referida con tu enlace." },
-      { "title": "Cookie de 30 días", "body": "Las referencias se atribuyen durante 30 días tras el primer clic." },
-      { "title": "Pagos mensuales", "body": "Pagos fiables al superar el umbral mínimo." }
+      {
+        "title": "Comisión por venta",
+        "body": "Comisión competitiva por cada venta referida con tu enlace."
+      },
+      {
+        "title": "Cookie de 30 días",
+        "body": "Las referencias se atribuyen durante 30 días tras el primer clic."
+      },
+      {
+        "title": "Pagos mensuales",
+        "body": "Pagos fiables al superar el umbral mínimo."
+      }
     ],
     "apply": "Solicitar ahora"
   },

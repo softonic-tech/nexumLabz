@@ -13,6 +13,13 @@ const wpImageHost =
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
+  // Allow public tunnel hosts to reach the dev server without cross-origin blocks.
+  allowedDevOrigins: [
+    "*.ngrok-free.app",
+    "*.ngrok.app",
+    "*.trycloudflare.com",
+    "*.loca.lt",
+  ],
   images: {
     remotePatterns: [{ protocol: "https", hostname: wpImageHost }],
   },

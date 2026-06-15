@@ -52,9 +52,18 @@
     "ctaBrowse": "Browse products",
     "ctaBundles": "View bundles",
     "trust": [
-      { "stat": "Effective doses", "label": "Amounts that reflect the evidence" },
-      { "stat": "Batch testing", "label": "Third-party verification on every batch" },
-      { "stat": "24–48 h", "label": "Fast shipping with tracking" }
+      {
+        "stat": "Effective doses",
+        "label": "Amounts that reflect the evidence"
+      },
+      {
+        "stat": "Batch testing",
+        "label": "Third-party verification on every batch"
+      },
+      {
+        "stat": "24–48 h",
+        "label": "Fast shipping with tracking"
+      }
     ],
     "newArrivals": "New arrivals",
     "bestSellers": "Best sellers",
@@ -81,17 +90,37 @@
     "restockBody": "Per SKU — add 2 or more units of the same product and unlock the discount automatically at checkout.",
     "restockCta": "Browse products",
     "offers": [
-      { "num": "2→1", "title": "Buy 2, get 1 free", "body": "Same product, applied automatically at checkout" },
-      { "num": "3→2", "title": "Buy 3, get 2 free", "body": "Best per-unit value across the entire catalog" }
+      {
+        "num": "2→1",
+        "title": "Buy 2, get 1 free",
+        "body": "Same product, applied automatically at checkout"
+      },
+      {
+        "num": "3→2",
+        "title": "Buy 3, get 2 free",
+        "body": "Best per-unit value across the entire catalog"
+      }
     ],
     "browseLabel": "Browse",
     "restockedEyebrow": "Recently restocked",
     "allProductsLink": "All products →",
     "stats": [
-      { "num": "5,000+", "label": "Orders shipped from our EU warehouse — every batch traceable to a published third-party analysis." },
-      { "num": "99.2%", "label": "Avg. verified purity" },
-      { "num": "20+", "label": "SKUs in catalog" },
-      { "num": "24–48 h", "label": "Order → shipped" }
+      {
+        "num": "5,000+",
+        "label": "Orders shipped from our EU warehouse — every batch traceable to a published third-party analysis."
+      },
+      {
+        "num": "99.2%",
+        "label": "Avg. verified purity"
+      },
+      {
+        "num": "20+",
+        "label": "SKUs in catalog"
+      },
+      {
+        "num": "24–48 h",
+        "label": "Order → shipped"
+      }
     ],
     "bestSellersEyebrow": "Best sellers",
     "bestSellersTitle": "The products our",
@@ -123,20 +152,56 @@
     "whyHeadingEm": "you can trust.",
     "whyLede": "Six things every supplement consumer should expect from their brand — and why Nexum delivers on all of them.",
     "why": [
-      { "num": "01", "title": "Effective doses", "body": "We formulate with evidence-backed amounts — no token doses, no proprietary blends." },
-      { "num": "02", "title": "Third-party testing", "body": "Every batch is tested by an independent lab. Certificates of analysis available on request." },
-      { "num": "03", "title": "Quality manufacturing", "body": "Strict quality controls throughout production. No unnecessary fillers, no shortcuts." },
-      { "num": "04", "title": "Fast EU shipping", "body": "Orders dispatched within 24–48 h with full tracking across the European Union." },
-      { "num": "05", "title": "Transparent labels", "body": "Every ingredient declared with its exact amount. No proprietary blends." },
-      { "num": "06", "title": "Broad catalog", "body": "Vitamins, minerals, amino acids, adaptogens, and more — all in one place." }
+      {
+        "num": "01",
+        "title": "Effective doses",
+        "body": "We formulate with evidence-backed amounts — no token doses, no proprietary blends."
+      },
+      {
+        "num": "02",
+        "title": "Third-party testing",
+        "body": "Every batch is tested by an independent lab. Certificates of analysis available on request."
+      },
+      {
+        "num": "03",
+        "title": "Quality manufacturing",
+        "body": "Strict quality controls throughout production. No unnecessary fillers, no shortcuts."
+      },
+      {
+        "num": "04",
+        "title": "Fast EU shipping",
+        "body": "Orders dispatched within 24–48 h with full tracking across the European Union."
+      },
+      {
+        "num": "05",
+        "title": "Transparent labels",
+        "body": "Every ingredient declared with its exact amount. No proprietary blends."
+      },
+      {
+        "num": "06",
+        "title": "Broad catalog",
+        "body": "Vitamins, minerals, amino acids, adaptogens, and more — all in one place."
+      }
     ],
     "howEyebrow": "How it works",
     "howTitle": "Your first order, in",
     "howTitleEm": "three steps.",
     "steps": [
-      { "n": "01", "title": "Browse the catalog", "body": "Explore the full catalog with complete product sheets, dosing info, and public prices." },
-      { "n": "02", "title": "Add to cart", "body": "Choose your products and quantities. Multibuy discounts are applied automatically." },
-      { "n": "03", "title": "Place your order", "body": "Fast, secure checkout. Your order ships within 24–48 h with full tracking." }
+      {
+        "n": "01",
+        "title": "Browse the catalog",
+        "body": "Explore the full catalog with complete product sheets, dosing info, and public prices."
+      },
+      {
+        "n": "02",
+        "title": "Add to cart",
+        "body": "Choose your products and quantities. Multibuy discounts are applied automatically."
+      },
+      {
+        "n": "03",
+        "title": "Place your order",
+        "body": "Fast, secure checkout. Your order ships within 24–48 h with full tracking."
+      }
     ],
     "bundlesEyebrow": "Stacks",
     "bundlesTitleEm": "bundles.",
@@ -151,7 +216,8 @@
     "faqHelp": "Can't find what you're looking for?",
     "faqCta": "Get in touch →",
     "ctaSecondary": "View bundles",
-    "ctaNote": "Food supplement · Store in a cool, dry place"
+    "ctaNote": "Food supplement · Store in a cool, dry place",
+    "heroImageAlt": "Nexum Labs supplement"
   },
   "products": {
     "title": "Products",
@@ -186,12 +252,30 @@
   "faq": {
     "title": "Frequently asked questions",
     "items": [
-      { "question": "Are your products tested?", "answer": "Yes. Every batch is verified with third-party identity and purity analysis. Certificates are available on request." },
-      { "question": "Are the doses effective?", "answer": "We formulate with scientifically evidence-backed amounts, avoiding the token doses common in the industry." },
-      { "question": "How fast is shipping?", "answer": "Orders placed on business days ship within 24–48 h with tracking." },
-      { "question": "What payment methods do you accept?", "answer": "Available options are shown at checkout. All transactions are encrypted." },
-      { "question": "How should I store the products?", "answer": "Keep them in a cool, dry place, following the instructions on each product." },
-      { "question": "Can I return a product?", "answer": "Unopened products can be returned within 14 days. See the Shipping & Returns page." }
+      {
+        "question": "Are your products tested?",
+        "answer": "Yes. Every batch is verified with third-party identity and purity analysis. Certificates are available on request."
+      },
+      {
+        "question": "Are the doses effective?",
+        "answer": "We formulate with scientifically evidence-backed amounts, avoiding the token doses common in the industry."
+      },
+      {
+        "question": "How fast is shipping?",
+        "answer": "Orders placed on business days ship within 24–48 h with tracking."
+      },
+      {
+        "question": "What payment methods do you accept?",
+        "answer": "Available options are shown at checkout. All transactions are encrypted."
+      },
+      {
+        "question": "How should I store the products?",
+        "answer": "Keep them in a cool, dry place, following the instructions on each product."
+      },
+      {
+        "question": "Can I return a product?",
+        "answer": "Unopened products can be returned within 14 days. See the Shipping & Returns page."
+      }
     ]
   },
   "contact": {
@@ -211,9 +295,18 @@
     "heading": "Affiliate program",
     "intro": "Partner with Nexum Labs and earn commission recommending quality supplements.",
     "tiers": [
-      { "title": "Earn on every order", "body": "Competitive commission on each sale referred through your link." },
-      { "title": "30-day cookie", "body": "Referrals are credited for 30 days after the first click." },
-      { "title": "Monthly payouts", "body": "Reliable payouts once you cross the minimum threshold." }
+      {
+        "title": "Earn on every order",
+        "body": "Competitive commission on each sale referred through your link."
+      },
+      {
+        "title": "30-day cookie",
+        "body": "Referrals are credited for 30 days after the first click."
+      },
+      {
+        "title": "Monthly payouts",
+        "body": "Reliable payouts once you cross the minimum threshold."
+      }
     ],
     "apply": "Apply now"
   },

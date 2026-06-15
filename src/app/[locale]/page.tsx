@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getProducts } from "@/lib/wp/store-api";
@@ -9,6 +10,11 @@ import { HomeFaq } from "@/components/home/home-faq";
 import type { Product } from "@/lib/types";
 
 export const revalidate = 60;
+
+// Provided product images for the auto-scrolling rail (public/carousel/).
+const RAIL_IMAGES = Array.from({ length: 13 }, (_, i) =>
+  encodeURI(`/carousel/carousel (${i + 1}).png`),
+);
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
@@ -187,12 +193,19 @@ export default async function HomePage({ params }: HomePageProps) {
           </div>
 
           <div className="hero__visual reveal">
-            <div className="giftbox">
-              <div className="giftbox__base" />
-              <div className="giftbox__top">
-                <div className="giftbox__logo">{t("giftLogo")}</div>
-              </div>
-            </div>
+            <Image
+              src="/hero-image.png"
+              alt={t("heroImageAlt")}
+              fill
+              priority
+              sizes="(max-width: 1040px) 100vw, 50vw"
+              className="object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3"
+              style={{ background: "linear-gradient(to top, rgba(10,11,18,0.78), transparent)" }}
+            />
             <div className="hero__tag">
               <span>
                 <b>{t("heroTagStrong")}</b>
@@ -258,7 +271,15 @@ export default async function HomePage({ params }: HomePageProps) {
           <div className="vrail__track">
             {[...railProducts, ...railProducts].map((product, i) => (
               <div key={`${product.id}-${i}`} className="vcard">
-                <Vial tone={TONES[i % 3]} />
+                <div className="relative aspect-square w-full overflow-hidden rounded-[10px] bg-surface">
+                  <Image
+                    src={RAIL_IMAGES[i % RAIL_IMAGES.length]}
+                    alt={product.name}
+                    fill
+                    sizes="156px"
+                    className="object-cover"
+                  />
+                </div>
                 <span className="vcard__name">{product.name}</span>
               </div>
             ))}
