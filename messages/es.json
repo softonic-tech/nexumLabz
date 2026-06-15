@@ -73,8 +73,8 @@
     "bundlesCta": "Ver packs",
     "faqHeading": "Preguntas frecuentes",
     "faqMore": "Ver todas las preguntas",
-    "ctaHeading": "Empieza hoy",
-    "ctaBody": "Explora el catálogo completo y encuentra tu fórmula.",
+    "ctaHeading": "Tu próxima fórmula",
+    "ctaBody": "Explora el catálogo completo y encuentra la fórmula que encaja con tu objetivo.",
     "ctaButton": "Ver productos",
     "pill": "Envíos en 24–48 h en toda la UE",
     "heroTitle": "Fórmulas honestas.",
@@ -217,7 +217,14 @@
     "faqCta": "Contáctanos →",
     "ctaSecondary": "Ver packs",
     "ctaNote": "Complemento alimenticio · Conserva en lugar fresco y seco",
-    "heroImageAlt": "Suplemento Nexum Labs"
+    "heroImageAlt": "Suplemento Nexum Labs",
+    "ctaEyebrow": "Empieza hoy",
+    "ctaHeadingEm": "empieza aquí.",
+    "ctaChips": [
+      "Envío en 24–48 h",
+      "Análisis de terceros por lote",
+      "Pago seguro"
+    ]
   },
   "products": {
     "title": "Productos",

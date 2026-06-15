@@ -162,6 +162,7 @@ export default async function HomePage({ params }: HomePageProps) {
   const compareBad = asArray<string>(t.raw("compareBad"));
   const compareGood = asArray<string>(t.raw("compareGood"));
   const offersItems = asArray<{ num: string; title: string; body: string }>(t.raw("offers"));
+  const ctaChips = asArray<string>(t.raw("ctaChips"));
 
   return (
     <>
@@ -503,20 +504,27 @@ export default async function HomePage({ params }: HomePageProps) {
       {/* ── FINAL CTA ─────────────────────────────────────────────────────────── */}
       <section className="wrap section--tight">
         <div className="cta-final reveal">
-          <span className="eyebrow eyebrow--plain">{t("bestSellersEyebrow")}</span>
+          <span className="cta-final__eyebrow">{t("ctaEyebrow")}</span>
           <h2>
-            {t("ctaHeading")} <span className="em">{t("ctaButton")}</span>
+            {t("ctaHeading")} <span className="em">{t("ctaHeadingEm")}</span>
           </h2>
           <p>{t("ctaBody")}</p>
           <div className="cta-final__btns">
-            <Link href="/products" className="btn btn--on-dark">
+            <Link href="/products" className="btn btn--primary">
               {t("ctaButton")} <span className="arw">→</span>
             </Link>
             <Link href="/bundles" className="btn btn--ghost-dark">
               {t("ctaSecondary")}
             </Link>
           </div>
-          <span className="ruo">{t("ctaNote")}</span>
+          <div className="cta-final__chips">
+            {ctaChips.map((chip) => (
+              <span key={chip} className="cta-chip">
+                <IconCheck />
+                {chip}
+              </span>
+            ))}
+          </div>
         </div>
       </section>
     </>

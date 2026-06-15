@@ -73,8 +73,8 @@
     "bundlesCta": "View bundles",
     "faqHeading": "Frequently asked questions",
     "faqMore": "Read the full FAQ",
-    "ctaHeading": "Start today",
-    "ctaBody": "Explore the full catalog and find your formula.",
+    "ctaHeading": "Your next formula",
+    "ctaBody": "Explore the full catalog and find the formula that fits your goal.",
     "ctaButton": "Browse products",
     "pill": "Ships in 24–48 h across the EU",
     "heroTitle": "Honest formulas.",
@@ -217,7 +217,14 @@
     "faqCta": "Get in touch →",
     "ctaSecondary": "View bundles",
     "ctaNote": "Food supplement · Store in a cool, dry place",
-    "heroImageAlt": "Nexum Labs supplement"
+    "heroImageAlt": "Nexum Labs supplement",
+    "ctaEyebrow": "Get started",
+    "ctaHeadingEm": "starts here.",
+    "ctaChips": [
+      "Ships in 24–48 h",
+      "Third-party batch testing",
+      "Secure checkout"
+    ]
   },
   "products": {
     "title": "Products",
