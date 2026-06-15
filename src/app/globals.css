@@ -244,12 +244,63 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .restocked__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
 .link-arrow { font-size: 15px; font-weight: 500; display: inline-flex; gap: 7px; color: var(--accent-ink); }
 .link-arrow:hover { gap: 11px; }
-.vrail { position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.vrail__track { display: flex; gap: 16px; width: max-content; animation: marquee 60s linear infinite; }
+.vrail { position: relative; overflow: hidden; padding-block: 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.vrail__track { display: flex; gap: 18px; width: max-content; animation: marquee 64s linear infinite; }
 .vrail:hover .vrail__track { animation-play-state: paused; }
-.vcard { width: 156px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 16px; transition: border-color .16s ease, transform .16s ease; }
-.vcard:hover { border-color: var(--ink); transform: translateY(-4px); }
-.vcard__name { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; color: var(--muted); text-transform: uppercase; }
+
+/* premium image card (whole card is a link) */
+.vcard {
+  position: relative;
+  width: 210px;
+  height: 272px;
+  flex: none;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  box-shadow: 0 1px 2px rgba(13, 15, 21, 0.05);
+  isolation: isolate;
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1), box-shadow .35s ease, border-color .25s ease;
+}
+.vcard:hover {
+  transform: translateY(-6px);
+  border-color: rgba(43, 47, 217, 0.45);
+  box-shadow: 0 28px 46px -26px rgba(43, 47, 217, 0.45);
+}
+.vcard__img { position: absolute; inset: 0; }
+.vcard__img img { width: 100%; height: 100%; object-fit: cover; transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
+.vcard:hover .vcard__img img { transform: scale(1.06); }
+.vcard__scrim {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(7, 8, 15, 0) 36%, rgba(7, 8, 15, 0.18) 56%, rgba(7, 8, 15, 0.84) 100%);
+}
+.vcard__tag {
+  position: absolute; top: 12px; left: 12px;
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: #fff; padding: 5px 10px; border-radius: 100px;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.vcard__name {
+  position: absolute; left: 15px; right: 46px; bottom: 15px;
+  color: #fff; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.18;
+}
+.vcard__go {
+  position: absolute; right: 12px; bottom: 12px;
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; color: #0d0f15; background: #fff;
+  opacity: 0; transform: translateY(6px) scale(.92);
+  transition: opacity .25s ease, transform .25s ease;
+}
+.vcard:hover .vcard__go { opacity: 1; transform: none; }
+.vcard__go svg { width: 15px; height: 15px; }
+
+/* a11y: stop the auto-scroll and allow manual scroll when motion is reduced */
+@media (prefers-reduced-motion: reduce) {
+  .marquee,
+  .vrail__track { animation: none; }
+  .vrail { overflow-x: auto; }
+}
 
 /* ---------- stats ---------- */
 .stats { background: var(--dark); color: var(--on-dark); }

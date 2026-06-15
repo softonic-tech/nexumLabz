@@ -271,18 +271,38 @@ export default async function HomePage({ params }: HomePageProps) {
         <div className="vrail">
           <div className="vrail__track">
             {[...railProducts, ...railProducts].map((product, i) => (
-              <div key={`${product.id}-${i}`} className="vcard">
-                <div className="relative aspect-square w-full overflow-hidden rounded-[10px] bg-surface">
+              <Link
+                key={`${product.id}-${i}`}
+                href={`/products/${product.slug}`}
+                className="vcard"
+                aria-label={product.name}
+              >
+                <span className="vcard__img">
                   <Image
                     src={RAIL_IMAGES[i % RAIL_IMAGES.length]}
                     alt={product.name}
                     fill
-                    sizes="156px"
+                    sizes="210px"
                     className="object-cover"
                   />
-                </div>
+                </span>
+                <span className="vcard__scrim" aria-hidden="true" />
+                {product.categories[0] && (
+                  <span className="vcard__tag">{product.categories[0].name}</span>
+                )}
                 <span className="vcard__name">{product.name}</span>
-              </div>
+                <span className="vcard__go" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M5 12h14M13 6l6 6-6 6"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </Link>
             ))}
           </div>
         </div>
