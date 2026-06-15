@@ -1,4 +1,13 @@
 {
+  "marquee": {
+    "items": [
+      "Batch-tested supplements — Verified purity",
+      "Ships in 24–48 h",
+      "Free shipping on orders over €50",
+      "Third-party testing on every batch",
+      "Secure checkout — Encrypted & PCI-compliant"
+    ]
+  },
   "meta": {
     "title": "Nexum Labs — Precision Supplements",
     "description": "Precision supplements with transparent formulas and third-party batch testing."
@@ -28,7 +37,13 @@
     "legalHeading": "Legal",
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
-    "shipping": "Shipping & Returns"
+    "shipping": "Shipping & Returns",
+    "companyHeading": "Company",
+    "accountHeading": "Account",
+    "allProducts": "All products",
+    "madeIn": "Made in the EU",
+    "rights": "© 2026 Nexum Labs. All rights reserved.",
+    "blurb": "Precision supplements. Batch-tested with third-party analysis. Formulas with effective doses."
   },
   "home": {
     "kicker": "PRECISION SUPPLEMENTS",

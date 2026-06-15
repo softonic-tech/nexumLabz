@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Archivo, IBM_Plex_Mono } from "next/font/google";
+import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -10,11 +10,21 @@ import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import "../globals.css";
 
-const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo" });
-const plexMono = IBM_Plex_Mono({
+const schibsted = Schibsted_Grotesk({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex-mono",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-schibsted",
+});
+const instrument = Instrument_Serif({
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-instrument",
+});
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-jetbrains",
 });
 
 export async function generateMetadata({
@@ -49,8 +59,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   setRequestLocale(locale);
 
   return (
-    <html lang={locale} className={`${archivo.variable} ${plexMono.variable}`}>
-      <body className="bg-base font-sans text-zinc-200 antialiased">
+    <html
+      lang={locale}
+      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable}`}
+    >
+      <body className="font-sans antialiased">
         <NextIntlClientProvider>
           <CartProvider>
             <Header />

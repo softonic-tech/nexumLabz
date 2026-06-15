@@ -1,4 +1,13 @@
 {
+  "marquee": {
+    "items": [
+      "Suplementos testados por lotes — Pureza verificada",
+      "Envío en 24–48 h",
+      "Envío gratis en pedidos +50 €",
+      "Análisis de terceros en cada lote",
+      "Pago seguro — Cifrado y conforme a PCI"
+    ]
+  },
   "meta": {
     "title": "Nexum Labs — Suplementos de Precisión",
     "description": "Suplementos de precisión con fórmulas transparentes y análisis de terceros por lote."
@@ -28,7 +37,13 @@
     "legalHeading": "Legal",
     "terms": "Términos del servicio",
     "privacy": "Política de privacidad",
-    "shipping": "Envíos y devoluciones"
+    "shipping": "Envíos y devoluciones",
+    "companyHeading": "Empresa",
+    "accountHeading": "Cuenta",
+    "allProducts": "Todos los productos",
+    "madeIn": "Hecho en la UE",
+    "rights": "© 2026 Nexum Labs. Todos los derechos reservados.",
+    "blurb": "Suplementos de precisión. Testados por lotes con análisis de terceros. Fórmulas con dosis eficaces."
   },
   "home": {
     "kicker": "SUPLEMENTOS DE PRECISIÓN",
