@@ -1,16 +1,116 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getProducts } from "@/lib/wp/store-api";
-import { ProductGrid } from "@/components/product-grid";
-import { FaqAccordion } from "@/components/faq-accordion";
-import type { FaqEntry } from "@/components/faq-accordion";
+import { formatPrice } from "@/lib/pricing";
 import { asArray } from "@/lib/messages";
+import { Vial } from "@/components/home/vial";
+import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
+import { HomeFaq } from "@/components/home/home-faq";
+import type { Product } from "@/lib/types";
 
 export const revalidate = 60;
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
 }
+
+// ── SVG icons (inline, tiny) ──────────────────────────────────────────────────
+const IconX = () => (
+  <svg viewBox="0 0 24 24" fill="none">
+    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>
+);
+const IconCheck = () => (
+  <svg viewBox="0 0 24 24" fill="none">
+    <path
+      d="M5 12l5 5L19 7"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+// Reason icons indexed by position (0–5)
+const REASON_ICONS = [
+  // 01 — effective doses (flask/beaker)
+  <svg key="r1" viewBox="0 0 24 24" fill="none">
+    <path
+      d="M9 3v6l-5 8a2 2 0 001.7 3h12.6A2 2 0 0020 17l-5-8V3"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path d="M8 3h8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>,
+  // 02 — third-party testing (doc + check)
+  <svg key="r2" viewBox="0 0 24 24" fill="none">
+    <path d="M6 3h9l3 3v15H6z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    <path
+      d="M14 3v4h4M9 13l2 2 4-4"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>,
+  // 03 — quality manufacturing (shield + check)
+  <svg key="r3" viewBox="0 0 24 24" fill="none">
+    <path
+      d="M12 3l8 3v5c0 4.5-3 8.3-8 10-5-1.7-8-5.5-8-10V6z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M9 12l2 2 4-4"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>,
+  // 04 — fast EU shipping (truck)
+  <svg key="r4" viewBox="0 0 24 24" fill="none">
+    <path d="M3 7h11v8H3z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    <path
+      d="M14 10h4l3 3v2h-7z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+    <circle cx="7" cy="17" r="2" stroke="currentColor" strokeWidth="1.7" />
+    <circle cx="17" cy="17" r="2" stroke="currentColor" strokeWidth="1.7" />
+  </svg>,
+  // 05 — transparent labels (globe)
+  <svg key="r5" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" />
+    <path
+      d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"
+      stroke="currentColor"
+      strokeWidth="1.7"
+    />
+  </svg>,
+  // 06 — broad catalog (layers)
+  <svg key="r6" viewBox="0 0 24 24" fill="none">
+    <path
+      d="M4 7l8-4 8 4-8 4-8-4z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M4 12l8 4 8-4M4 17l8 4 8-4"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+  </svg>,
+];
+
+const TONES = ["clear", "amber", "copper"] as const;
 
 export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
@@ -19,150 +119,385 @@ export default async function HomePage({ params }: HomePageProps) {
   const t = await getTranslations({ locale, namespace: "home" });
   const tf = await getTranslations({ locale, namespace: "faq" });
 
-  let newArrivals: Awaited<ReturnType<typeof getProducts>> = [];
-  let bestSellers: Awaited<ReturnType<typeof getProducts>> = [];
+  let newArrivals: Product[] = [];
+  let bestSellers: Product[] = [];
+  let all: Product[] = [];
 
   try {
-    [newArrivals, bestSellers] = await Promise.all([
+    [newArrivals, bestSellers, all] = await Promise.all([
       getProducts({ orderby: "date", perPage: 4 }),
       getProducts({ orderby: "popularity", perPage: 8 }),
+      getProducts({ perPage: 100 }),
     ]);
   } catch {
-    // render sections only if non-empty; defaults to [] above
+    // graceful degradation — sections render conditionally on non-empty arrays
   }
 
-  const trustItems = asArray<{ stat: string; label: string }>(t.raw("trust"));
-  const whyItems = asArray<{ title: string; body: string }>(t.raw("why"));
-  const faqItems = asArray<FaqEntry>(tf.raw("items"));
+  // Derive unique categories from all products
+  const categoryMap = new Map<string, string>();
+  all.forEach((p) =>
+    p.categories.forEach((c) => {
+      if (!categoryMap.has(c.slug)) categoryMap.set(c.slug, c.name);
+    })
+  );
+  const categories = Array.from(categoryMap.entries()).map(([slug, name]) => ({ slug, name }));
+
+  // Bundles = products tagged with the "bundles" category
+  const bundles = all.filter((p) => p.categories.some((c) => c.slug === "bundles"));
+
+  // Vial rail — up to 16 products, doubled for seamless CSS loop
+  const railProducts = (all.length > 0 ? all : newArrivals).slice(0, 16);
+
+  // i18n arrays
+  const faqItems = asArray<{ question: string; answer: string }>(tf.raw("items"));
+  const statsItems = asArray<{ num: string; label: string }>(t.raw("stats"));
+  const whyItems = asArray<{ num: string; title: string; body: string }>(t.raw("why"));
+  const stepsItems = asArray<{ n: string; title: string; body: string }>(t.raw("steps"));
+  const compareBad = asArray<string>(t.raw("compareBad"));
+  const compareGood = asArray<string>(t.raw("compareGood"));
+  const offersItems = asArray<{ num: string; title: string; body: string }>(t.raw("offers"));
 
   return (
-    <div className="min-h-screen bg-base">
-      {/* Hero */}
-      <section className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
-        <p
-          className="reveal font-mono text-xs tracking-widest text-accent"
-          style={{ animationDelay: "0s" }}
-        >
-          {t("kicker")}
-        </p>
-        <h1
-          className="reveal mt-4 text-4xl font-semibold leading-tight text-white sm:text-6xl"
-          style={{ animationDelay: "0.1s" }}
-        >
-          {t("title")}
-        </h1>
-        <p
-          className="reveal mt-6 max-w-2xl text-lg leading-relaxed text-zinc-400"
-          style={{ animationDelay: "0.2s" }}
-        >
-          {t("subtitle")}
-        </p>
-        <div
-          className="reveal mt-10 flex flex-wrap gap-4"
-          style={{ animationDelay: "0.3s" }}
-        >
-          <Link
-            href="/products"
-            className="rounded-lg bg-accent px-6 py-3 font-medium text-base transition hover:opacity-90"
-          >
-            {t("ctaBrowse")}
-          </Link>
-          <Link
-            href="/bundles"
-            className="rounded-lg border border-line px-6 py-3 font-medium text-white transition hover:border-zinc-500"
-          >
-            {t("ctaBundles")}
-          </Link>
-        </div>
-      </section>
-
-      {/* Trust strip */}
-      <section className="border-y border-line bg-surface">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-6 py-12 sm:grid-cols-3">
-          {trustItems.map((item) => (
-            <div key={item.stat} className="text-center sm:text-left">
-              <p className="font-mono text-xl text-accent">{item.stat}</p>
-              <p className="mt-1 text-sm text-zinc-400">{item.label}</p>
+    <>
+      {/* ── HERO ──────────────────────────────────────────────────────────────── */}
+      <section className="hero wrap">
+        <div className="hero__grid">
+          <div className="hero__copy reveal">
+            <div className="hero__pill">
+              <span className="hero__pill-dot" />
+              <span className="hero__pill-txt">{t("pill")}</span>
             </div>
-          ))}
+            <h1 className="display">
+              {t("heroTitle")}
+              <br />
+              <span className="em">{t("heroTitleEm")}</span>
+            </h1>
+            <p className="lede">{t("heroLede")}</p>
+            <div className="hero__cta">
+              <Link href="/products" className="btn btn--primary">
+                {t("ctaBrowse")} <span className="arw">→</span>
+              </Link>
+              <Link href="/bundles" className="btn btn--ghost">
+                {t("heroSecondary")}
+              </Link>
+            </div>
+            <div className="hero__ruo">
+              <span className="ruo">{t("heroNote")}</span>
+            </div>
+          </div>
+
+          <div className="hero__visual reveal">
+            <div className="giftbox">
+              <div className="giftbox__base" />
+              <div className="giftbox__top">
+                <div className="giftbox__logo">{t("giftLogo")}</div>
+              </div>
+            </div>
+            <div className="hero__tag">
+              <span>
+                <b>{t("heroTagStrong")}</b>
+              </span>
+              <span>{t("heroTag")}</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* New arrivals */}
-      {newArrivals.length > 0 && (
-        <section className="mx-auto max-w-7xl px-6 py-16">
-          <h2 className="mb-8 text-2xl font-semibold text-white">{t("newArrivals")}</h2>
-          <ProductGrid products={newArrivals} showFilters={false} />
-        </section>
-      )}
+      {/* ── RESTOCK BANNER ────────────────────────────────────────────────────── */}
+      <section className="wrap section--tight">
+        <div className="restock reveal">
+          <div>
+            <span className="restock__tag">{t("restockTag")}</span>
+            <h3>{t("restockTitle")}</h3>
+            <p>{t("restockBody")}</p>
+            <Link href="/products" className="btn btn--on-dark">
+              {t("restockCta")} <span className="arw">→</span>
+            </Link>
+          </div>
+          <div className="restock__offers">
+            {offersItems.map((offer) => (
+              <div key={offer.num} className="offer">
+                <span className="offer__num">{offer.num}</span>
+                <span>
+                  <b>{offer.title}</b>
+                  <span>{offer.body}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-      {/* Best sellers */}
-      {bestSellers.length > 0 && (
-        <section className="border-y border-line bg-surface">
-          <div className="mx-auto max-w-7xl px-6 py-16">
-            <h2 className="mb-8 text-2xl font-semibold text-white">{t("bestSellers")}</h2>
-            <ProductGrid products={bestSellers} showFilters={false} />
+      {/* ── CATEGORIES ────────────────────────────────────────────────────────── */}
+      {categories.length > 0 && (
+        <section className="wrap section--tight">
+          <div className="cats__head reveal">
+            <span>{t("browseLabel")}</span>
+          </div>
+          <div className="cats reveal">
+            {categories.map((cat) => (
+              <Link key={cat.slug} href={`/products?category=${cat.slug}`} className="chip">
+                {cat.name}
+              </Link>
+            ))}
           </div>
         </section>
       )}
 
-      {/* Why us */}
-      <section className="mx-auto max-w-7xl px-6 py-16">
-        <h2 className="mb-10 text-2xl font-semibold text-white">{t("whyHeading")}</h2>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          {whyItems.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-lg border border-line bg-surface p-6"
-            >
-              <p className="font-mono text-sm font-medium text-accent">{item.title}</p>
-              <p className="mt-3 text-sm leading-relaxed text-zinc-400">{item.body}</p>
+      {/* ── VIAL RAIL ─────────────────────────────────────────────────────────── */}
+      <section className="wrap section--tight">
+        <div className="restocked__head reveal">
+          <div>
+            <span className="eyebrow">{t("restockedEyebrow")}</span>
+          </div>
+          <Link href="/products" className="link-arrow">
+            {t("allProductsLink")}
+          </Link>
+        </div>
+        <div className="vrail">
+          <div className="vrail__track">
+            {[...railProducts, ...railProducts].map((product, i) => (
+              <div key={`${product.id}-${i}`} className="vcard">
+                <Vial tone={TONES[i % 3]} />
+                <span className="vcard__name">{product.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── STATS ─────────────────────────────────────────────────────────────── */}
+      {statsItems.length > 0 && (
+        <section className="stats section--tight">
+          <div className="wrap">
+            <div className="stats__grid reveal">
+              {statsItems.map((stat, i) => (
+                <div key={stat.num} className={`stat${i === 0 ? " stat--lead" : ""}`}>
+                  <span className="stat__num">
+                    {stat.num.endsWith("+") ? (
+                      <>
+                        {stat.num.slice(0, -1)}
+                        <span className="em">+</span>
+                      </>
+                    ) : (
+                      stat.num
+                    )}
+                  </span>
+                  <span className="stat__label">{stat.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── BEST SELLERS ──────────────────────────────────────────────────────── */}
+      {bestSellers.length > 0 && (
+        <section className="section wrap">
+          <div className="sec-head reveal">
+            <div className="sec-head__txt">
+              <span className="eyebrow">{t("bestSellersEyebrow")}</span>
+              <h2 className="h2">
+                {t("bestSellersTitle")} <span className="em">{t("bestSellersTitleEm")}</span>
+              </h2>
+            </div>
+          </div>
+          <div className="reveal">
+            <BestSellersCarousel
+              products={bestSellers}
+              badgeLabel={t("verified")}
+              viewDetailsLabel={t("viewDetails")}
+            />
+          </div>
+          <div className="reveal" style={{ marginTop: "36px" }}>
+            <Link href="/products" className="btn btn--ghost">
+              {t("viewAll")} <span className="arw">→</span>
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* ── MANIFESTO / COMPARE ───────────────────────────────────────────────── */}
+      <section className="manifesto section">
+        <div className="wrap">
+          <div className="manifesto__intro reveal">
+            <span className="eyebrow" style={{ marginBottom: "18px" }}>
+              {t("manifestoEyebrow")}
+            </span>
+            <h2 className="h2">
+              {t("manifestoTitle")} <span className="em">{t("manifestoTitleEm")}</span>
+            </h2>
+            <p className="lede" style={{ marginTop: "20px" }}>
+              {t("manifestoLede")}
+            </p>
+          </div>
+          <div className="compare reveal">
+            <div className="col col--bad">
+              <span className="col__tag">{t("compareBadTag")}</span>
+              <h3>{t("compareBadTitle")}</h3>
+              <ul>
+                {compareBad.map((item) => (
+                  <li key={item}>
+                    <span className="ic">
+                      <IconX />
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="col col--good">
+              <span className="col__tag">{t("compareGoodTag")}</span>
+              <h3>
+                {t("compareGoodTitle")} <span className="em">{t("compareGoodTitleEm")}</span>
+              </h3>
+              <ul>
+                {compareGood.map((item) => (
+                  <li key={item}>
+                    <span className="ic">
+                      <IconCheck />
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── WHY NEXUM (6 reasons) ─────────────────────────────────────────────── */}
+      <section className="section wrap">
+        <div className="sec-head reveal">
+          <div className="sec-head__txt">
+            <span className="eyebrow">{t("whyHeading")}</span>
+            <h2 className="h2">
+              {t("whyHeading")} <span className="em">{t("whyHeadingEm")}</span>
+            </h2>
+            <p className="lede">{t("whyLede")}</p>
+          </div>
+        </div>
+        <div className="reasons reveal">
+          {whyItems.map((item, i) => (
+            <div key={item.num} className="reason">
+              <div className="reason__ic">{REASON_ICONS[i] ?? REASON_ICONS[0]}</div>
+              <span className="reason__num">{item.num}</span>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Bundles teaser */}
-      <section className="border-y border-line bg-surface">
-        <div className="mx-auto max-w-7xl px-6 py-16">
-          <h2 className="text-2xl font-semibold text-white">{t("bundlesHeading")}</h2>
-          <p className="mt-3 max-w-xl text-zinc-400">{t("bundlesBody")}</p>
-          <Link
-            href="/bundles"
-            className="mt-6 inline-block rounded-lg border border-line px-6 py-3 font-medium text-white transition hover:border-zinc-500"
-          >
-            {t("bundlesCta")}
-          </Link>
+      {/* ── HOW IT WORKS (3 steps) ────────────────────────────────────────────── */}
+      <section className="section wrap">
+        <div className="sec-head reveal">
+          <div className="sec-head__txt">
+            <span className="eyebrow">{t("howEyebrow")}</span>
+            <h2 className="h2">
+              {t("howTitle")} <span className="em">{t("howTitleEm")}</span>
+            </h2>
+          </div>
+        </div>
+        <div className="steps reveal">
+          {stepsItems.map((step) => (
+            <div key={step.n} className="step">
+              <span className="step__n">{step.n}</span>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* FAQ */}
-      <section className="mx-auto max-w-7xl px-6 py-16">
-        <h2 className="mb-8 text-2xl font-semibold text-white">{t("faqHeading")}</h2>
-        <FaqAccordion entries={faqItems.slice(0, 4)} />
-        <div className="mt-6">
-          <Link
-            href="/faq"
-            className="font-mono text-sm text-accent hover:underline"
-          >
-            {t("faqMore")}
-          </Link>
-        </div>
+      {/* ── BUNDLES / STACKS ──────────────────────────────────────────────────── */}
+      {bundles.length > 0 && (
+        <section className="bundles section">
+          <div className="wrap">
+            <div className="sec-head reveal">
+              <div className="sec-head__txt">
+                <span className="eyebrow">{t("bundlesEyebrow")}</span>
+                <h2 className="h2">
+                  {t("bundlesHeading")} <span className="em">{t("bundlesTitleEm")}</span>
+                </h2>
+                <p className="lede">{t("bundlesLede")}</p>
+              </div>
+              <Link href="/bundles" className="link-arrow">
+                {t("bundlesViewAll")}
+              </Link>
+            </div>
+            <div className="stacks reveal">
+              {bundles.map((bundle, bi) => {
+                const price = formatPrice(bundle.prices);
+                // Code chips from non-bundles categories + name fallback
+                const chips = bundle.categories
+                  .filter((c) => c.slug !== "bundles")
+                  .slice(0, 2)
+                  .map((c) => c.name.toUpperCase().slice(0, 8));
+                if (chips.length < 3) chips.push(bundle.name.slice(0, 6).toUpperCase());
+                return (
+                  <article key={bundle.id} className="stack">
+                    <div className="stack__top">
+                      <span className="stack__tag">{t("bundleTag")}</span>
+                      <span className="stack__codes">
+                        {chips.slice(0, 3).map((chip) => (
+                          <span key={chip}>{chip}</span>
+                        ))}
+                      </span>
+                    </div>
+                    <h3>{bundle.name}</h3>
+                    <div className="stack__items">
+                      {([0, 1, 2] as const).map((j) => (
+                        <div key={j} className="stack__vial">
+                          <Vial tone={TONES[(bi + j) % 3]} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="stack__foot">
+                      <span className="stack__price">{price ?? "—"}</span>
+                      <Link href={`/products/${bundle.slug}`} className="stack__explore">
+                        {t("bundleExplore")}
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── FAQ ───────────────────────────────────────────────────────────────── */}
+      <section className="section wrap">
+        <HomeFaq
+          entries={faqItems}
+          eyebrow={t("faqEyebrow")}
+          title={t("faqTitle")}
+          titleEm={t("faqTitleEm")}
+          helpText={t("faqHelp")}
+          ctaLabel={t("faqCta")}
+        />
       </section>
 
-      {/* Final CTA */}
-      <section className="border-t border-line bg-surface">
-        <div className="mx-auto max-w-7xl px-6 py-20 text-center">
-          <h2 className="text-3xl font-semibold text-white">{t("ctaHeading")}</h2>
-          <p className="mt-4 text-zinc-400">{t("ctaBody")}</p>
-          <Link
-            href="/products"
-            className="mt-8 inline-block rounded-lg bg-accent px-8 py-3 font-medium text-base transition hover:opacity-90"
-          >
-            {t("ctaButton")}
-          </Link>
+      {/* ── FINAL CTA ─────────────────────────────────────────────────────────── */}
+      <section className="wrap section--tight">
+        <div className="cta-final reveal">
+          <span className="eyebrow eyebrow--plain">{t("bestSellersEyebrow")}</span>
+          <h2>
+            {t("ctaHeading")} <span className="em">{t("ctaButton")}</span>
+          </h2>
+          <p>{t("ctaBody")}</p>
+          <div className="cta-final__btns">
+            <Link href="/products" className="btn btn--on-dark">
+              {t("ctaButton")} <span className="arw">→</span>
+            </Link>
+            <Link href="/bundles" className="btn btn--ghost-dark">
+              {t("ctaSecondary")}
+            </Link>
+          </div>
+          <span className="ruo">{t("ctaNote")}</span>
         </div>
       </section>
-    </div>
+    </>
   );
 }
