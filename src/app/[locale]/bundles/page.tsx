@@ -34,13 +34,13 @@ export default async function BundlesPage({
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
-      <h1 className="text-3xl font-semibold text-white">{t("heading")}</h1>
-      <p className="mt-2 max-w-2xl text-zinc-400">{t("intro")}</p>
+      <h1 className="text-3xl font-semibold text-ink">{t("heading")}</h1>
+      <p className="mt-2 max-w-2xl text-muted">{t("intro")}</p>
       <div className="mt-8">
         {bundles.length > 0 ? (
           <ProductGrid products={bundles} showFilters={false} />
         ) : (
-          <p className="rounded-lg border border-line bg-surface p-10 text-center text-zinc-400">
+          <p className="rounded-lg border border-line bg-surface p-10 text-center text-muted">
             {t("empty")}
           </p>
         )}

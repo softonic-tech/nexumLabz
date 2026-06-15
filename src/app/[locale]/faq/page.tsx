@@ -25,7 +25,7 @@ export default async function FaqPage({ params }: FaqPageProps) {
     <div className="min-h-screen bg-base">
       <section className="mx-auto max-w-3xl px-6 py-20">
         <h1
-          className="reveal mb-10 text-3xl font-semibold text-white sm:text-4xl"
+          className="reveal mb-10 text-3xl font-semibold text-ink sm:text-4xl"
           style={{ animationDelay: "0s" }}
         >
           {t("title")}

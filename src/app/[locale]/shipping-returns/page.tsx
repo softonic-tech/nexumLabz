@@ -27,7 +27,7 @@ export default async function ShippingReturnsPage({
     <div className="min-h-screen bg-base">
       <section className="mx-auto max-w-3xl px-6 py-20">
         <h1
-          className="reveal mb-10 text-3xl font-semibold text-white sm:text-4xl"
+          className="reveal mb-10 text-3xl font-semibold text-ink sm:text-4xl"
           style={{ animationDelay: "0s" }}
         >
           {t("shipping.title")}
@@ -36,10 +36,10 @@ export default async function ShippingReturnsPage({
         <div className="reveal space-y-8" style={{ animationDelay: "0.1s" }}>
           {sections.map((section) => (
             <div key={section.heading}>
-              <h2 className="mb-2 text-lg font-semibold text-white">
+              <h2 className="mb-2 text-lg font-semibold text-ink">
                 {section.heading}
               </h2>
-              <p className="leading-relaxed text-zinc-400">{section.text}</p>
+              <p className="leading-relaxed text-muted">{section.text}</p>
             </div>
           ))}
         </div>

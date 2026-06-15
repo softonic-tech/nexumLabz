@@ -31,20 +31,20 @@ export function ContactForm() {
     <div className="min-h-screen bg-base">
       <section className="mx-auto max-w-2xl px-6 py-20">
         <h1
-          className="reveal mb-4 text-3xl font-semibold text-white sm:text-4xl"
+          className="reveal mb-4 text-3xl font-semibold text-ink sm:text-4xl"
           style={{ animationDelay: "0s" }}
         >
           {t("heading")}
         </h1>
         <p
-          className="reveal mb-10 text-zinc-400"
+          className="reveal mb-10 text-muted"
           style={{ animationDelay: "0.1s" }}
         >
           {t("intro")}
         </p>
 
         {state === "sent" ? (
-          <div className="reveal rounded-lg border border-accent bg-surface p-6 text-accent">
+          <div className="reveal rounded-lg border border-accent/40 bg-accent/10 p-6 text-accent-ink">
             {t("sent")}
           </div>
         ) : (
@@ -56,7 +56,7 @@ export function ContactForm() {
             <div>
               <label
                 htmlFor="name"
-                className="mb-1 block text-sm font-medium text-zinc-300"
+                className="mb-1 block text-sm font-medium text-muted"
               >
                 {t("name")}
               </label>
@@ -66,14 +66,14 @@ export function ContactForm() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-white placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                className="w-full rounded-lg border border-line bg-paper px-4 py-3 text-ink placeholder:text-muted2 focus:border-accent focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="email"
-                className="mb-1 block text-sm font-medium text-zinc-300"
+                className="mb-1 block text-sm font-medium text-muted"
               >
                 {t("email")}
               </label>
@@ -83,14 +83,14 @@ export function ContactForm() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-white placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                className="w-full rounded-lg border border-line bg-paper px-4 py-3 text-ink placeholder:text-muted2 focus:border-accent focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="message"
-                className="mb-1 block text-sm font-medium text-zinc-300"
+                className="mb-1 block text-sm font-medium text-muted"
               >
                 {t("message")}
               </label>
@@ -100,18 +100,18 @@ export function ContactForm() {
                 rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-white placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                className="w-full rounded-lg border border-line bg-paper px-4 py-3 text-ink placeholder:text-muted2 focus:border-accent focus:outline-none"
               />
             </div>
 
             {state === "error" && (
-              <p role="alert" className="text-sm text-red-400">{t("error")}</p>
+              <p role="alert" className="text-sm text-red-600">{t("error")}</p>
             )}
 
             <button
               type="submit"
               disabled={state === "sending"}
-              className="rounded-lg bg-accent px-6 py-3 font-medium text-base transition hover:opacity-90 disabled:opacity-50"
+              className="rounded-lg bg-accent px-6 py-3 font-medium text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {state === "sending" ? t("sending") : t("send")}
             </button>

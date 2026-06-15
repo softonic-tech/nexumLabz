@@ -37,17 +37,17 @@ export function AddToCart({ productId }: { productId: number }) {
         onChange={(e) => setRawQty(e.target.value)}
         onBlur={() => setRawQty(String(qty))}
         aria-label={t("quantity")}
-        className="w-20 rounded border border-line bg-surface px-3 py-3 text-white"
+        className="w-20 rounded border border-line bg-paper px-3 py-3 text-ink"
       />
       <button
         onClick={handleAdd}
         disabled={status === "adding"}
-        className="rounded bg-accent px-6 py-3 text-sm font-medium text-base transition hover:opacity-90 disabled:opacity-50"
+        className="rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
       >
         {status === "adding" ? t("adding") : status === "added" ? t("added") : t("addToCart")}
       </button>
       {status === "error" && error && (
-        <span role="alert" className="text-sm text-red-400">{error}</span>
+        <span role="alert" className="text-sm text-red-600">{error}</span>
       )}
     </div>
   );

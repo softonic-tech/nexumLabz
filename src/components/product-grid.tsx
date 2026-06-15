@@ -66,7 +66,7 @@ function FilterButton({
       className={`rounded-full border px-4 py-1.5 text-sm transition ${
         active
           ? "border-accent bg-accent/10 text-accent"
-          : "border-line text-zinc-400 hover:border-zinc-500 hover:text-white"
+          : "border-line text-muted hover:border-ink hover:text-ink"
       }`}
     >
       {children}

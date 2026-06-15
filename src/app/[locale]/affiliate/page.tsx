@@ -27,13 +27,13 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
     <div className="min-h-screen bg-base">
       <section className="mx-auto max-w-4xl px-6 py-20">
         <h1
-          className="reveal mb-4 text-3xl font-semibold text-white sm:text-4xl"
+          className="reveal mb-4 text-3xl font-semibold text-ink sm:text-4xl"
           style={{ animationDelay: "0s" }}
         >
           {t("heading")}
         </h1>
         <p
-          className="reveal mb-12 max-w-xl text-zinc-400"
+          className="reveal mb-12 max-w-xl text-muted"
           style={{ animationDelay: "0.1s" }}
         >
           {t("intro")}
@@ -51,7 +51,7 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
               <p className="font-mono text-sm font-medium text-accent">
                 {tier.title}
               </p>
-              <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+              <p className="mt-3 text-sm leading-relaxed text-muted">
                 {tier.body}
               </p>
             </div>
@@ -63,7 +63,7 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
             href={signupUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block rounded-lg bg-accent px-8 py-3 font-medium text-base transition hover:opacity-90"
+            className="inline-block rounded-lg bg-accent px-8 py-3 font-medium text-white transition hover:opacity-90"
           >
             {t("apply")}
           </a>

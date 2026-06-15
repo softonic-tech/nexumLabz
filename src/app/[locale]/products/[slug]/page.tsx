@@ -55,31 +55,31 @@ export default async function ProductPage({
               priority
             />
           ) : (
-            <div className="flex h-full items-center justify-center font-mono text-sm text-zinc-600">
+            <div className="flex h-full items-center justify-center font-mono text-sm text-muted2">
               NEXUM LABS
             </div>
           )}
         </div>
         <div>
-          <h1 className="text-3xl font-semibold text-white">{product.name}</h1>
-          {price && <p className="mt-4 font-mono text-3xl text-white">{price}</p>}
+          <h1 className="text-3xl font-semibold text-ink">{product.name}</h1>
+          {price && <p className="mt-4 font-mono text-3xl text-ink">{price}</p>}
           {product.short_description && (
             <div
-              className="mt-4 text-zinc-400"
+              className="mt-4 text-muted"
               dangerouslySetInnerHTML={{ __html: product.short_description }}
             />
           )}
           <div className="mt-8">
             <AddToCart productId={product.id} />
           </div>
-          <p className="mt-8 border-t border-line pt-6 text-xs text-zinc-500">
+          <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">
             {t("usageNote")}
           </p>
         </div>
       </div>
       {product.description && (
         <div
-          className="mt-16 max-w-3xl border-t border-line pt-10 text-zinc-300"
+          className="mt-16 max-w-3xl border-t border-line pt-10 text-muted"
           dangerouslySetInnerHTML={{ __html: product.description }}
         />
       )}

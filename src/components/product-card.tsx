@@ -18,7 +18,7 @@ export function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       href={`/products/${product.slug}`}
-      className="group relative overflow-hidden rounded-lg border border-line bg-surface transition hover:border-accent"
+      className="group relative overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink"
     >
       <div className="relative aspect-square overflow-hidden bg-base">
         {image ? (
@@ -30,22 +30,22 @@ export function ProductCard({ product }: ProductCardProps) {
             sizes="(max-width: 640px) 50vw, 25vw"
           />
         ) : (
-          <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-600">
+          <div className="flex h-full items-center justify-center font-mono text-xs text-muted2">
             NEXUM LABS
           </div>
         )}
       </div>
       <div className="border-t border-line p-4">
-        <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+        <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-muted2">
           <span>{category?.name}</span>
           <span>REF {String(product.id).padStart(4, "0")}</span>
         </div>
-        <h3 className="mt-2 text-sm font-medium text-white">{product.name}</h3>
+        <h3 className="mt-2 text-sm font-medium text-ink">{product.name}</h3>
         <div className="mt-2 border-t border-dashed border-line pt-2">
           {price ? (
-            <span className="font-mono text-white">{price}</span>
+            <span className="font-mono text-ink">{price}</span>
           ) : (
-            <span className="text-sm text-zinc-500">—</span>
+            <span className="text-sm text-muted2">—</span>
           )}
         </div>
       </div>
