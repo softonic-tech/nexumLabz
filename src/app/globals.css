@@ -174,10 +174,10 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 /* type-as-hero headline: heavy grotesk + italic-serif focus word */
 .hero__title {
   font-family: var(--font-sans);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(50px, 7.4vw, 108px);
-  line-height: 0.94;
-  letter-spacing: -0.045em;
+  line-height: 0.96;
+  letter-spacing: -0.035em;
   color: var(--ink);
   margin: 0 0 26px;
   max-width: 13ch;
