@@ -1,16 +1,17 @@
 {
   "marquee": {
     "items": [
-      "Suplementos testados por lotes — Pureza verificada",
-      "Envío en 24–48 h",
-      "Envío gratis en pedidos +50 €",
-      "Análisis de terceros en cada lote",
-      "Pago seguro — Cifrado y conforme a PCI"
+      "Péptidos de grado investigación",
+      "Pureza verificada 99%+",
+      "Envío en 24-48 horas",
+      "Envío exprés gratis en pedidos +300 €",
+      "COA verificado · Por lote",
+      "Pago seguro y cifrado"
     ]
   },
   "meta": {
-    "title": "Nexum Labs — Suplementos de Precisión",
-    "description": "Suplementos de precisión con fórmulas transparentes y análisis de terceros por lote."
+    "title": "NexumLabs — Péptidos de Grado Investigación",
+    "description": "Proveedor de péptidos de investigación en la UE. Análisis de terceros HPLC y LC-MS, COA por lote, envío aislado en 24-48 h."
   },
   "common": {
     "brand": "NEXUMLABS",
@@ -20,7 +21,7 @@
       "faq": "FAQ",
       "contact": "Contacto"
     },
-    "account": "Mi cuenta",
+    "account": "Iniciar sesión",
     "cart": "Carrito",
     "primaryNav": "Navegación principal",
     "switchLanguage": "Cambiar idioma",
@@ -30,157 +31,150 @@
     "allCategories": "Todos"
   },
   "footer": {
-    "tagline": "Suplementos de precisión. Transparencia por lotes.",
-    "disclaimer": "Los complementos alimenticios no deben utilizarse como sustituto de una dieta variada y equilibrada y de un estilo de vida saludable. Mantener fuera del alcance de los niños más pequeños. No superar la dosis diaria expresamente recomendada.",
-    "affiliate": "Programa de afiliados",
-    "shopHeading": "Tienda",
-    "legalHeading": "Legal",
-    "terms": "Términos del servicio",
-    "privacy": "Política de privacidad",
-    "shipping": "Envíos y devoluciones",
+    "blurb": "Péptidos de grado investigación. Analizados por terceros. Certificados de análisis por lote. Fabricados y enviados en Europa.",
+    "productsHeading": "Productos",
     "companyHeading": "Empresa",
     "accountHeading": "Cuenta",
+    "affiliateHeading": "Afiliados",
+    "legalHeading": "Legal",
     "allProducts": "Todos los productos",
+    "bundles": "Packs",
+    "faq": "FAQ",
+    "contact": "Contacto",
+    "dashboard": "Mi cuenta",
+    "orders": "Pedidos",
+    "becomeAffiliate": "Hazte afiliado",
+    "terms": "Términos",
+    "privacy": "Privacidad",
+    "shipping": "Envíos",
+    "returns": "Devoluciones",
+    "disclaimerLead": "Solo para uso en investigación de laboratorio.",
+    "disclaimer": "Los productos de este sitio se venden exclusivamente con fines de investigación y no están destinados al consumo humano, uso médico, aplicaciones diagnósticas ni ningún otro uso in vivo. Al comprar, confirmas que eres investigador cualificado.",
+    "disclaimerReadFull": "Consulta nuestros",
+    "termsOfService": "Términos del servicio",
     "madeIn": "Hecho en la UE",
-    "rights": "© 2026 Nexum Labs. Todos los derechos reservados.",
-    "blurb": "Suplementos de precisión. Testados por lotes con análisis de terceros. Fórmulas con dosis eficaces."
+    "rights": "© 2026 NexumLabs. Todos los derechos reservados."
   },
   "home": {
-    "kicker": "SUPLEMENTOS DE PRECISIÓN",
-    "title": "Fórmulas transparentes. Testadas por lotes.",
-    "subtitle": "Ingredientes con evidencia, dosis eficaces y análisis de terceros en cada lote.",
-    "ctaBrowse": "Ver productos",
+    "kicker": "PÉPTIDOS DE GRADO INVESTIGACIÓN",
+    "title": "Enviado en frío. Pureza verificada.",
+    "subtitle": "Análisis de terceros HPLC y LC-MS, verificación por lote y envío aislado con seguimiento.",
+    "ctaBrowse": "Ver catálogo",
     "ctaBundles": "Ver packs",
     "trust": [
       {
-        "stat": "Dosis eficaces",
-        "label": "Cantidades que reflejan la evidencia"
+        "stat": "Pureza verificada",
+        "label": "99%+ en cada lote"
       },
       {
-        "stat": "Análisis por lote",
-        "label": "Verificación de terceros en cada lote"
+        "stat": "COA por lote",
+        "label": "Certificado público por vial"
       },
       {
-        "stat": "24–48 h",
-        "label": "Envío rápido con seguimiento"
+        "stat": "24-48 h",
+        "label": "Envío aislado y con seguimiento"
       }
     ],
     "newArrivals": "Novedades",
     "bestSellers": "Más vendidos",
-    "whyHeading": "Por qué elegir Nexum",
-    "bundlesHeading": "Packs combinados",
-    "bundlesBody": "Combinaciones pensadas para objetivos concretos, a precio de pack.",
+    "whyHeading": "Hecho para el laboratorio,",
+    "whyEyebrow": "Por qué NexumLabs",
+    "bundlesHeading": "Packs",
+    "bundlesBody": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack.",
     "bundlesCta": "Ver packs",
     "faqHeading": "Preguntas frecuentes",
     "faqMore": "Ver todas las preguntas",
-    "ctaHeading": "Tu próxima fórmula",
-    "ctaBody": "Explora el catálogo completo y encuentra la fórmula que encaja con tu objetivo.",
-    "ctaButton": "Ver productos",
-    "pill": "Envíos en 24–48 h en toda la UE",
-    "heroTitle": "Fórmulas honestas.",
-    "heroTitleEm": "Dosis que funcionan.",
-    "heroLede": "Ingredientes respaldados por la evidencia, dosis eficaces y análisis de terceros en cada lote. Envíos rápidos en toda la UE.",
-    "heroSecondary": "Ver packs",
-    "heroNote": "Conserva en lugar fresco y seco · Complemento alimenticio",
-    "heroTagStrong": "Envío 24–48 h",
-    "heroTag": "Seguimiento incluido",
+    "ctaHeading": "Tu investigación merece",
+    "ctaBody": "Explora el catálogo completo y pide compuestos de grado investigación con documentación por lote.",
+    "ctaButton": "Ver catálogo",
+    "pill": "19K+ pedidos de investigación enviados",
+    "heroTitle": "Enviado en frío.",
+    "heroTitleEm": "Pureza verificada.",
+    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Aislado, con seguimiento y firma en la entrega. Sintetizado, analizado y enviado íntegramente desde Europa.",
+    "heroNote": "Solo para uso en investigación de laboratorio",
+    "heroTagStrong": "Envío en 24-48h",
+    "heroTag": "Envío exprés, con seguimiento",
     "giftLogo": "NEXUM",
-    "restockTag": "Promo multibuy",
-    "restockTitle": "Compra más, ahorra más",
-    "restockBody": "Por referencia — añade 2 o más unidades del mismo producto y desbloquea el descuento automáticamente al finalizar la compra.",
-    "restockCta": "Ver productos",
-    "offers": [
-      {
-        "num": "2→1",
-        "title": "Compra 2 y llévate 1 gratis",
-        "body": "Mismo producto, descuento aplicado automáticamente"
-      },
-      {
-        "num": "3→2",
-        "title": "Compra 3 y llévate 2 gratis",
-        "body": "El mejor precio por unidad de todo el catálogo"
-      }
-    ],
-    "browseLabel": "Explorar",
+    "browseLabel": "Explorar por categoría",
     "restockedEyebrow": "Repuestos recientemente",
     "allProductsLink": "Todos los productos →",
     "stats": [
       {
-        "num": "5.000+",
-        "label": "Pedidos enviados desde nuestro almacén EU — cada lote rastreable con su análisis de terceros."
+        "num": "19k+",
+        "label": "Pedidos de investigación enviados — cada lote vinculado a un certificado de análisis publicado."
       },
       {
-        "num": "99,2%",
+        "num": "99,3%",
         "label": "Pureza media verificada"
       },
       {
-        "num": "20+",
-        "label": "Referencias en catálogo"
+        "num": "38+",
+        "label": "Compuestos en catálogo"
       },
       {
-        "num": "24–48 h",
+        "num": "24-48 h",
         "label": "Pedido → enviado"
       }
     ],
     "bestSellersEyebrow": "Más vendidos",
-    "bestSellersTitle": "Los productos que",
-    "bestSellersTitleEm": "nuestros clientes repiten.",
+    "bestSellersTitle": "Los compuestos que",
+    "bestSellersTitleEm": "piden los investigadores.",
     "verified": "Verificado",
     "viewDetails": "Ver detalles →",
-    "viewAll": "Ver todos los productos →",
+    "viewAll": "Ver catálogo completo →",
     "manifestoEyebrow": "Nuestro manifiesto",
-    "manifestoTitle": "El sector de los suplementos tiene",
+    "manifestoTitle": "El sector de los péptidos de investigación tiene",
     "manifestoTitleEm": "un problema de transparencia.",
-    "manifestoLede": "Creamos Nexum porque los consumidores merecen saber exactamente qué hay en su suplemento — no afirmaciones de marketing sin respaldo analítico.",
-    "compareBadTag": "La mayoría de marcas",
-    "compareBadTitle": "Confía en nosotros, es de calidad.",
+    "manifestoLede": "Los investigadores necesitan una cadena de suministro verificable — no afirmaciones de pureza sin respaldo. Creamos NexumLabs para documentar cada vial.",
+    "compareBadTag": "La mayoría de proveedores",
+    "compareBadTitle": "Confía en nosotros, es puro.",
     "compareBad": [
-      "Sin análisis de terceros por lote",
-      "Sin documentación trazable",
-      "Dosis simbólicas y propietarias",
-      "Ingredientes de relleno sin declarar"
+      "Sin análisis de terceros",
+      "Sin documentación por lote",
+      "Origen de síntesis desconocido",
+      "Sin manejo en cadena de frío"
     ],
-    "compareGoodTag": "Nexum · El nuevo estándar",
-    "compareGoodTitle": "Aquí está el análisis.",
-    "compareGoodTitleEm": "Verifícalo tú mismo.",
+    "compareGoodTag": "NexumLabs · El nuevo estándar",
+    "compareGoodTitle": "Aquí está el COA.",
+    "compareGoodTitleEm": "Verifica cada vial.",
     "compareGood": [
-      "Análisis independiente de identidad y pureza en cada lote",
-      "Certificado de análisis disponible bajo petición",
-      "Dosis respaldadas por la evidencia científica",
-      "Fórmulas completamente transparentes"
+      "Análisis independiente HPLC y LC-MS",
+      "Certificado de análisis público por vial",
+      "Cadena de suministro 100% en la UE",
+      "Envío aislado y a temperatura controlada"
     ],
-    "whyHeadingEm": "de confianza.",
-    "whyLede": "Seis cosas que todo consumidor debería exigir a su marca de suplementos — y por qué Nexum las cumple.",
+    "whyHeadingEm": "no para la estantería.",
+    "whyLede": "Seis cosas que todo investigador debería exigir a un proveedor de péptidos — y cómo NexumLabs las cumple.",
     "why": [
       {
         "num": "01",
-        "title": "Dosis eficaces",
-        "body": "Formulamos con cantidades respaldadas por la evidencia científica, sin dosis simbólicas ni propietarias."
+        "title": "Análisis de terceros independiente",
+        "body": "Cada lote se envía a un laboratorio independiente para análisis HPLC y LC-MS de identidad y pureza."
       },
       {
         "num": "02",
-        "title": "Análisis de terceros",
-        "body": "Cada lote se analiza en laboratorio independiente. Certificados disponibles bajo petición."
+        "title": "COA por lote",
+        "body": "Se publica un certificado de análisis para cada lote, vinculado al vial que recibes."
       },
       {
         "num": "03",
-        "title": "Fabricación de calidad",
-        "body": "Producción bajo estrictos controles de calidad. Sin rellenos innecesarios ni atajos."
+        "title": "Estándar de pureza 99%+",
+        "body": "Pureza mínima verificada en cada compuesto. Lo que no cumple el estándar no se envía."
       },
       {
         "num": "04",
-        "title": "Envío rápido UE",
-        "body": "Pedidos enviados en 24–48 h con seguimiento incluido en toda la Unión Europea."
+        "title": "Envío exprés en la UE",
+        "body": "Pedidos despachados en 24-48 h, con seguimiento, aislados y a temperatura controlada."
       },
       {
         "num": "05",
-        "title": "Etiquetado transparente",
-        "body": "Cada ingrediente declarado con su cantidad exacta. Sin mezclas propietarias."
+        "title": "Cadena de suministro 100% UE",
+        "body": "Síntesis, análisis, almacenamiento y envío gestionados íntegramente en la Unión Europea."
       },
       {
         "num": "06",
-        "title": "Catálogo amplio",
-        "body": "Vitaminas, minerales, aminoácidos, adaptógenos y más. Todo en un solo lugar."
+        "title": "38+ compuestos",
+        "body": "Un amplio catálogo de péptidos de investigación, secretagogos y cofactores — todos documentados y en stock."
       }
     ],
     "howEyebrow": "Cómo funciona",
@@ -190,49 +184,46 @@
       {
         "n": "01",
         "title": "Explora el catálogo",
-        "body": "Navega por todo el catálogo con fichas completas, dosis y precios públicos."
+        "body": "Navega por compuestos de grado investigación con fichas completas, formatos y precios públicos."
       },
       {
         "n": "02",
         "title": "Añade al carrito",
-        "body": "Elige tus productos y cantidades. Los descuentos multibuy se aplican automáticamente."
+        "body": "Elige tus compuestos y cantidades. Las ofertas de viales de regalo se aplican automáticamente."
       },
       {
         "n": "03",
         "title": "Finaliza tu pedido",
-        "body": "Checkout rápido y seguro. Tu pedido se envía en 24–48 h con seguimiento."
+        "body": "Checkout seguro. Despachado en 24-48 h con seguimiento y documentación COA por lote."
       }
     ],
     "bundlesEyebrow": "Packs",
     "bundlesTitleEm": "combinados.",
-    "bundlesLede": "Combinaciones de suplementos pensadas para objetivos concretos. Testadas, documentadas, listas para enviar.",
+    "bundlesLede": "Conjuntos de compuestos para objetivos de investigación concretos. Testados, documentados, listos para enviar.",
     "bundlesViewAll": "Ver todos los packs →",
     "bundleTag": "Pack · Combinado",
     "bundleExplore": "Ver pack →",
-    "bundlesEmpty": "Estamos preparando nuevos packs — vuelve pronto.",
+    "bundlesEmpty": "Pronto nuevos packs — vuelve en breve.",
     "faqEyebrow": "Preguntas frecuentes",
     "faqTitle": "Todo lo que",
-    "faqTitleEm": "preguntan antes de comprar.",
+    "faqTitleEm": "preguntan antes de pedir.",
     "faqHelp": "¿No encuentras lo que buscas?",
     "faqCta": "Contáctanos →",
     "ctaSecondary": "Ver packs",
-    "ctaNote": "Complemento alimenticio · Conserva en lugar fresco y seco",
-    "heroImageAlt": "Suplemento Nexum Labs",
+    "ctaNote": "Solo para uso en investigación de laboratorio · Conservar en frío",
+    "heroImageAlt": "Vial de péptido de investigación NexumLabs",
     "ctaEyebrow": "Empieza hoy",
-    "ctaHeadingEm": "empieza aquí.",
+    "ctaHeadingEm": "insumos verificados.",
     "ctaChips": [
-      "Envío en 24–48 h",
-      "Análisis de terceros por lote",
-      "Pago seguro"
-    ],
-    "heroLead": "Fórmulas honestas.",
-    "heroMid": "Dosis que",
-    "heroFocus": "funcionan."
+      "Despachado en 24-48 h",
+      "Análisis de terceros HPLC y LC-MS",
+      "COA por vial"
+    ]
   },
   "products": {
     "title": "Productos",
-    "heading": "Suplementos",
-    "intro": "Cada lote con análisis de terceros de identidad y pureza. Fórmulas con dosis eficaces."
+    "heading": "Péptidos de investigación",
+    "intro": "Cada lote con análisis de terceros HPLC y LC-MS de identidad y pureza, con certificado de análisis por lote."
   },
   "product": {
     "addToCart": "Añadir al carrito",
@@ -240,12 +231,12 @@
     "added": "Añadido ✓",
     "quantity": "Cantidad",
     "addError": "No se pudo añadir al carrito.",
-    "usageNote": "Complemento alimenticio. No superar la dosis diaria recomendada."
+    "usageNote": "Solo para uso en investigación de laboratorio. No apto para uso humano ni veterinario."
   },
   "cart": {
     "heading": "Carrito",
     "empty": "Tu carrito está vacío.",
-    "browse": "Ver productos",
+    "browse": "Ver catálogo",
     "total": "Total",
     "checkout": "Finalizar compra",
     "remove": "Eliminar",
@@ -256,42 +247,42 @@
   "bundles": {
     "title": "Packs",
     "heading": "Packs combinados",
-    "intro": "Combinaciones pensadas para objetivos concretos, a precio de pack. Cada pack se envía junto con su documentación.",
+    "intro": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack. Cada pack se envía con su documentación por lote.",
     "empty": "Estamos reponiendo packs — vuelve pronto."
   },
   "faq": {
     "title": "Preguntas frecuentes",
     "items": [
       {
-        "question": "¿Vuestros productos están testados?",
-        "answer": "Sí. Cada lote se verifica con análisis de terceros de identidad y pureza. Los certificados están disponibles bajo petición."
+        "question": "¿Sois realmente de la UE?",
+        "answer": "Sí. La síntesis, el análisis, el almacenamiento y el envío se realizan íntegramente dentro de la Unión Europea."
       },
       {
-        "question": "¿Las dosis son eficaces?",
-        "answer": "Formulamos con cantidades respaldadas por la evidencia científica, evitando las dosis simbólicas habituales del sector."
+        "question": "¿Cómo se verifica la pureza?",
+        "answer": "Cada lote se verifica con análisis independiente HPLC y LC-MS antes de enviarse."
       },
       {
-        "question": "¿Cuánto tarda el envío?",
-        "answer": "Los pedidos realizados en días laborables se envían en 24–48 h con seguimiento."
+        "question": "¿Qué documentación incluye mi pedido?",
+        "answer": "Cada pedido incluye el ID de lote y acceso al certificado de análisis correspondiente."
       },
       {
-        "question": "¿Qué métodos de pago aceptáis?",
-        "answer": "Las opciones disponibles se muestran al finalizar la compra. Todas las transacciones están cifradas."
+        "question": "¿Cuánto tardan los envíos?",
+        "answer": "Los pedidos realizados antes de las 14:00 CET se despachan en 24-48 horas."
       },
       {
-        "question": "¿Cómo debo conservar los productos?",
-        "answer": "Consérvalos en un lugar fresco y seco, según las indicaciones de cada producto."
+        "question": "¿Qué compuestos tenéis?",
+        "answer": "Más de 38 péptidos de investigación, secretagogos, neuropéptidos y cofactores metabólicos. Explora el catálogo completo."
       },
       {
-        "question": "¿Puedo devolver un producto?",
-        "answer": "Los productos sin abrir pueden devolverse en un plazo de 14 días. Consulta la página de Envíos y devoluciones."
+        "question": "¿Son productos para uso humano?",
+        "answer": "No. Todos los productos son solo para uso en investigación de laboratorio — no aptos para uso humano ni veterinario."
       }
     ]
   },
   "contact": {
     "title": "Contacto",
     "heading": "Contacto",
-    "intro": "¿Dudas sobre un producto, un pedido o la documentación? Respondemos rápido.",
+    "intro": "¿Dudas sobre un compuesto, un pedido o un COA? Respondemos rápido.",
     "name": "Nombre",
     "email": "Email",
     "message": "Mensaje",
@@ -303,7 +294,7 @@
   "affiliate": {
     "title": "Programa de afiliados",
     "heading": "Programa de afiliados",
-    "intro": "Colabora con Nexum Labs y gana comisiones recomendando suplementos de calidad.",
+    "intro": "Colabora con NexumLabs y gana comisiones recomendando péptidos de grado investigación.",
     "tiers": [
       {
         "title": "Comisión por venta",
@@ -326,7 +317,7 @@
       "sections": [
         {
           "heading": "Elegibilidad",
-          "text": "Debes tener al menos 18 años para comprar en Nexum Labs. Al realizar un pedido confirmas que cumples este requisito. Nuestros productos son complementos alimenticios y no son medicamentos; no están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad."
+          "text": "Debes tener al menos 18 años para comprar en NexumLabs. Al realizar un pedido confirmas que cumples este requisito. Nuestros productos se suministran solo para uso en investigación de laboratorio: no son aptos para uso humano ni veterinario, no son para consumo humano y no están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad."
         },
         {
           "heading": "Pedidos y pago",
@@ -338,7 +329,7 @@
         },
         {
           "heading": "Limitación de responsabilidad",
-          "text": "En la máxima medida permitida por la ley, Nexum Labs no será responsable de daños indirectos, incidentales o consecuentes derivados del uso de nuestros productos o servicios. Nuestra responsabilidad total no superará el importe pagado por el pedido en cuestión."
+          "text": "En la máxima medida permitida por la ley, NexumLabs no será responsable de daños indirectos, incidentales o consecuentes derivados del uso de nuestros productos o servicios. Nuestra responsabilidad total no superará el importe pagado por el pedido en cuestión. Los productos se venden estrictamente para uso en investigación de laboratorio; asumes la plena responsabilidad de su manejo seguro, almacenamiento y cumplimiento de la normativa aplicable."
         }
       ]
     },
@@ -368,7 +359,7 @@
       "sections": [
         {
           "heading": "Envíos",
-          "text": "Los pedidos realizados en días laborables se envían en un plazo de 24–48 horas. Recibirás un número de seguimiento por correo electrónico una vez despachado tu pedido. Los plazos de entrega varían según el destino; los tiempos estimados se muestran al finalizar la compra."
+          "text": "Los pedidos realizados en días laborables se despachan en un plazo de 24-48 horas, aislados y a temperatura controlada. Recibirás un número de seguimiento por correo electrónico una vez despachado tu pedido. Los plazos de entrega varían según el destino; los tiempos estimados se muestran al finalizar la compra."
         },
         {
           "heading": "Devoluciones",

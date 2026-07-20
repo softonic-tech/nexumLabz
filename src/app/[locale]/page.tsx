@@ -6,15 +6,11 @@ import { formatPrice } from "@/lib/pricing";
 import { asArray } from "@/lib/messages";
 import { Vial } from "@/components/home/vial";
 import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
+import { VialRail } from "@/components/home/vial-rail";
 import { HomeFaq } from "@/components/home/home-faq";
 import type { Product } from "@/lib/types";
 
 export const revalidate = 60;
-
-// Provided product images for the auto-scrolling rail (public/carousel/).
-const RAIL_IMAGES = Array.from({ length: 13 }, (_, i) =>
-  encodeURI(`/carousel/carousel (${i + 1}).png`),
-);
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
@@ -161,7 +157,6 @@ export default async function HomePage({ params }: HomePageProps) {
   const stepsItems = asArray<{ n: string; title: string; body: string }>(t.raw("steps"));
   const compareBad = asArray<string>(t.raw("compareBad"));
   const compareGood = asArray<string>(t.raw("compareGood"));
-  const offersItems = asArray<{ num: string; title: string; body: string }>(t.raw("offers"));
   const ctaChips = asArray<string>(t.raw("ctaChips"));
 
   return (
@@ -174,20 +169,29 @@ export default async function HomePage({ params }: HomePageProps) {
               <span className="hero__pill-dot" />
               <span className="hero__pill-txt">{t("pill")}</span>
             </div>
-            <h1 className="hero__title">
-              {t("heroLead")} {t("heroMid")}{" "}
-              <span className="hero__focus">{t("heroFocus")}</span>
+            <h1 className="display">
+              {t("heroTitle")}
+              <br />
+              <span className="em">{t("heroTitleEm")}</span>
             </h1>
             <p className="lede">{t("heroLede")}</p>
             <div className="hero__cta">
               <Link href="/products" className="btn btn--primary">
                 {t("ctaBrowse")} <span className="arw">→</span>
               </Link>
-              <Link href="/bundles" className="btn btn--ghost">
-                {t("heroSecondary")}
-              </Link>
             </div>
             <div className="hero__ruo">
+              <svg
+                className="hero__ruo-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M12 3 4.5 6.2v5.1c0 4.5 3.1 8.4 7.5 9.7 4.4-1.3 7.5-5.2 7.5-9.7V6.2L12 3Z" />
+                <path d="m9.2 12.1 2 2 3.6-3.9" />
+              </svg>
               <span className="ruo">{t("heroNote")}</span>
             </div>
           </div>
@@ -212,31 +216,6 @@ export default async function HomePage({ params }: HomePageProps) {
               </span>
               <span>{t("heroTag")}</span>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── RESTOCK BANNER ────────────────────────────────────────────────────── */}
-      <section className="wrap section--tight">
-        <div className="restock reveal">
-          <div>
-            <span className="restock__tag">{t("restockTag")}</span>
-            <h3>{t("restockTitle")}</h3>
-            <p>{t("restockBody")}</p>
-            <Link href="/products" className="btn btn--on-dark">
-              {t("restockCta")} <span className="arw">→</span>
-            </Link>
-          </div>
-          <div className="restock__offers">
-            {offersItems.map((offer) => (
-              <div key={offer.num} className="offer">
-                <span className="offer__num">{offer.num}</span>
-                <span>
-                  <b>{offer.title}</b>
-                  <span>{offer.body}</span>
-                </span>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -267,44 +246,7 @@ export default async function HomePage({ params }: HomePageProps) {
             {t("allProductsLink")}
           </Link>
         </div>
-        <div className="vrail">
-          <div className="vrail__track">
-            {[...railProducts, ...railProducts].map((product, i) => (
-              <Link
-                key={`${product.id}-${i}`}
-                href={`/products/${product.slug}`}
-                className="vcard"
-                aria-label={product.name}
-              >
-                <span className="vcard__img">
-                  <Image
-                    src={RAIL_IMAGES[i % RAIL_IMAGES.length]}
-                    alt={product.name}
-                    fill
-                    sizes="210px"
-                    className="object-cover"
-                  />
-                </span>
-                <span className="vcard__scrim" aria-hidden="true" />
-                {product.categories[0] && (
-                  <span className="vcard__tag">{product.categories[0].name}</span>
-                )}
-                <span className="vcard__name">{product.name}</span>
-                <span className="vcard__go" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M5 12h14M13 6l6 6-6 6"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
+        <VialRail products={railProducts} />
       </section>
 
       {/* ── STATS ─────────────────────────────────────────────────────────────── */}
@@ -411,7 +353,7 @@ export default async function HomePage({ params }: HomePageProps) {
       <section className="section wrap">
         <div className="sec-head reveal">
           <div className="sec-head__txt">
-            <span className="eyebrow">{t("whyHeading")}</span>
+            <span className="eyebrow">{t("whyEyebrow")}</span>
             <h2 className="h2">
               {t("whyHeading")} <span className="em">{t("whyHeadingEm")}</span>
             </h2>

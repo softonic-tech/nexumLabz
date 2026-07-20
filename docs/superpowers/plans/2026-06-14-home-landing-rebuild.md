@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace `src/app/[locale]/page.tsx` with a full landing page that mirrors the Ascend Bio Labs template layout/animation, adapted with Nexum supplements copy, bilingual ES/EN, live public prices, and no auth.
+**Goal:** Replace `src/app/[locale]/page.tsx` with a full landing page that mirrors the NexumLabs template layout/animation, adapted with Nexum supplements copy, bilingual ES/EN, live public prices, and no auth.
 
 **Architecture:** Server component home page fetches products (new arrivals, best sellers, all) in one ISR pass; client components `BestSellersCarousel` and `HomeFaq` handle interactivity; a tiny server `Vial` component renders the CSS-only vial placeholder; all copy lives in `messages/es.json` + `messages/en.json` under the `home` namespace.
 

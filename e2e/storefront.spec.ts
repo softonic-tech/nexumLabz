@@ -2,19 +2,19 @@ import { expect, test } from "@playwright/test";
 
 test("home loads in Spanish (default locale)", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("SUPLEMENTOS DE PRECISIÓN", { exact: true })).toBeVisible();
+  await expect(page.getByText("Enviado en frío.", { exact: false }).first()).toBeVisible();
 });
 
 test("English home at /en", async ({ page }) => {
   await page.goto("/en");
-  await expect(page.getByText("PRECISION SUPPLEMENTS", { exact: true })).toBeVisible();
+  await expect(page.getByText("Shipped cold.", { exact: false }).first()).toBeVisible();
 });
 
 test("compliance disclaimer present on every page", async ({ page }) => {
   for (const path of ["/", "/products", "/faq", "/terms"]) {
     await page.goto(path);
     await expect(page.getByTestId("compliance-disclaimer")).toContainText(
-      "complementos alimenticios",
+      "fines de investigación",
     );
   }
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
@@ -51,26 +52,14 @@ export function Header() {
       <header className="header">
         <div className="wrap header__row">
           <Link className="brand" href="/">
-            <span className="brand__mark">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M5 18L12 6l7 12"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M8.5 18L12 12l3.5 6"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.5"
-                />
-              </svg>
-            </span>
-            <span className="brand__name">NexumLabs</span>
+            <Image
+              src="/logo.png"
+              alt="NexumLabs"
+              width={1240}
+              height={270}
+              priority
+              className="brand__logo"
+            />
           </Link>
 
           <nav
@@ -89,19 +78,28 @@ export function Header() {
             <Link href="/contact" onClick={close}>
               {tc("nav.contact")}
             </Link>
+            <div className="nav__util">
+              <button
+                className="btn btn--ghost btn--sm"
+                aria-label={tc("switchLanguage")}
+                onClick={() => {
+                  switchLocale();
+                  close();
+                }}
+              >
+                {otherLocaleUpper}
+              </button>
+              <a
+                className="btn btn--ghost btn--sm"
+                href={accountUrl}
+                onClick={close}
+              >
+                {tc("account")}
+              </a>
+            </div>
           </nav>
 
           <div className="header__cta">
-            <button
-              className="btn btn--ghost btn--sm"
-              aria-label={tc("switchLanguage")}
-              onClick={switchLocale}
-            >
-              {otherLocaleUpper}
-            </button>
-            <a className="btn btn--ghost btn--sm" href={accountUrl}>
-              {tc("account")}
-            </a>
             <Link className="btn btn--primary btn--sm" href="/cart">
               {itemCount > 0 ? `${tc("cart")} (${itemCount})` : tc("cart")}
             </Link>

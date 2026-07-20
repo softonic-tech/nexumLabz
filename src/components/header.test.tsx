@@ -48,9 +48,9 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
   });
 
-  it("links 'Mi cuenta' out to the WordPress my-account page", () => {
+  it("links 'Iniciar sesión' out to the WordPress my-account page", () => {
     renderHeader();
-    const account = screen.getByRole("link", { name: "Mi cuenta" });
+    const account = screen.getByRole("link", { name: "Iniciar sesión" });
     expect(account).toHaveAttribute("href", expect.stringContaining("/my-account"));
   });
 

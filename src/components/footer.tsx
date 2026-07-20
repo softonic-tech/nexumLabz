@@ -1,10 +1,12 @@
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 
-const accountUrl = `${process.env.NEXT_PUBLIC_WP_URL ?? "https://nexumlabs.eu"}/my-account/`;
+const wpUrl = process.env.NEXT_PUBLIC_WP_URL ?? "https://nexumlabs.eu";
+const accountUrl = `${wpUrl}/my-account/`;
+const ordersUrl = `${wpUrl}/my-account/orders/`;
 
 export function Footer() {
-  const tc = useTranslations("common");
   const tf = useTranslations("footer");
 
   return (
@@ -13,41 +15,25 @@ export function Footer() {
         <div className="footer__top">
           <div className="footer__brand">
             <span className="brand">
-              <span className="brand__mark">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M5 18L12 6l7 12"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M8.5 18L12 12l3.5 6"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity="0.5"
-                  />
-                </svg>
-              </span>
-              <span className="brand__name">NexumLabs</span>
+              <Image
+                src="/logo.png"
+                alt="NexumLabs"
+                width={1240}
+                height={270}
+                className="brand__logo brand__logo--on-dark"
+              />
             </span>
             <p>{tf("blurb")}</p>
           </div>
 
           <div className="fcol">
-            <h4>{tf("shopHeading")}</h4>
+            <h4>{tf("productsHeading")}</h4>
             <ul>
               <li>
-                <Link href="/products">{tc("nav.products")}</Link>
-              </li>
-              <li>
-                <Link href="/bundles">{tc("nav.bundles")}</Link>
-              </li>
-              <li>
                 <Link href="/products">{tf("allProducts")}</Link>
+              </li>
+              <li>
+                <Link href="/bundles">{tf("bundles")}</Link>
               </li>
             </ul>
           </div>
@@ -56,13 +42,10 @@ export function Footer() {
             <h4>{tf("companyHeading")}</h4>
             <ul>
               <li>
-                <Link href="/faq">FAQ</Link>
+                <Link href="/faq">{tf("faq")}</Link>
               </li>
               <li>
-                <Link href="/contact">{tc("nav.contact")}</Link>
-              </li>
-              <li>
-                <Link href="/affiliate">{tf("affiliate")}</Link>
+                <Link href="/contact">{tf("contact")}</Link>
               </li>
             </ul>
           </div>
@@ -71,12 +54,24 @@ export function Footer() {
             <h4>{tf("accountHeading")}</h4>
             <ul>
               <li>
-                <a href={accountUrl}>{tc("account")}</a>
+                <a href={accountUrl}>{tf("dashboard")}</a>
+              </li>
+              <li>
+                <a href={ordersUrl}>{tf("orders")}</a>
               </li>
             </ul>
           </div>
 
           <div className="fcol">
+            <h4>{tf("affiliateHeading")}</h4>
+            <ul>
+              <li>
+                <Link href="/affiliate">{tf("becomeAffiliate")}</Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="fcol footer__legalcol">
             <h4>{tf("legalHeading")}</h4>
             <ul>
               <li>
@@ -88,12 +83,24 @@ export function Footer() {
               <li>
                 <Link href="/shipping-returns">{tf("shipping")}</Link>
               </li>
+              <li>
+                <Link href="/shipping-returns">{tf("returns")}</Link>
+              </li>
             </ul>
           </div>
         </div>
 
         <p className="footer__legal" data-testid="compliance-disclaimer">
-          {tf("disclaimer")}
+          <span className="footer__legal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M12 3 4.5 6.2v5.1c0 4.5 3.1 8.4 7.5 9.7 4.4-1.3 7.5-5.2 7.5-9.7V6.2L12 3Z" />
+              <path d="m9.2 12.1 2 2 3.6-3.9" />
+            </svg>
+          </span>
+          <span>
+            <b>{tf("disclaimerLead")}</b> {tf("disclaimer")} {tf("disclaimerReadFull")}{" "}
+            <Link href="/terms">{tf("termsOfService")}</Link>.
+          </span>
         </p>
 
         <div className="footer__bar">

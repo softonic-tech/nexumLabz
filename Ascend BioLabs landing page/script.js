@@ -1,4 +1,4 @@
-/* Ascend Bio Labs — interactions */
+/* NexumLabs — interactions */
 
 /* ---------- seamless marquees (duplicate content for -50% loop) ---------- */
 document.querySelectorAll("[data-clone]").forEach((m) => {

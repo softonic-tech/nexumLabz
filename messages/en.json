@@ -1,16 +1,17 @@
 {
   "marquee": {
     "items": [
-      "Batch-tested supplements — Verified purity",
-      "Ships in 24–48 h",
-      "Free shipping on orders over €50",
-      "Third-party testing on every batch",
-      "Secure checkout — Encrypted & PCI-compliant"
+      "Research-grade peptides",
+      "99%+ verified purity",
+      "Ships within 24-48 hours",
+      "Free express shipping on orders over €300",
+      "COA verified · Batch-matched",
+      "Secure encrypted checkout"
     ]
   },
   "meta": {
-    "title": "Nexum Labs — Precision Supplements",
-    "description": "Precision supplements with transparent formulas and third-party batch testing."
+    "title": "NexumLabs — Research-Grade Peptides",
+    "description": "EU research peptide supplier. Third-party HPLC & LC-MS testing, batch-level COAs, insulated 24-hour shipping."
   },
   "common": {
     "brand": "NEXUMLABS",
@@ -20,7 +21,7 @@
       "faq": "FAQ",
       "contact": "Contact"
     },
-    "account": "My account",
+    "account": "Sign in",
     "cart": "Cart",
     "primaryNav": "Primary navigation",
     "switchLanguage": "Switch language",
@@ -30,157 +31,150 @@
     "allCategories": "All"
   },
   "footer": {
-    "tagline": "Precision supplements. Batch-level transparency.",
-    "disclaimer": "Food supplements should not be used as a substitute for a varied, balanced diet and a healthy lifestyle. Keep out of reach of young children. Do not exceed the stated recommended daily dose.",
-    "affiliate": "Affiliate Program",
-    "shopHeading": "Shop",
-    "legalHeading": "Legal",
-    "terms": "Terms of Service",
-    "privacy": "Privacy Policy",
-    "shipping": "Shipping & Returns",
+    "blurb": "Research-grade peptides. Third-party tested. Batch-level certificates of analysis. Made and shipped in Europe.",
+    "productsHeading": "Products",
     "companyHeading": "Company",
     "accountHeading": "Account",
+    "affiliateHeading": "Affiliate",
+    "legalHeading": "Legal",
     "allProducts": "All products",
+    "bundles": "Bundles",
+    "faq": "FAQ",
+    "contact": "Contact",
+    "dashboard": "Dashboard",
+    "orders": "Orders",
+    "becomeAffiliate": "Become an affiliate",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "shipping": "Shipping",
+    "returns": "Returns",
+    "disclaimerLead": "For laboratory research use only.",
+    "disclaimer": "Products listed on this site are sold for research purposes only and are not intended for human consumption, medical use, diagnostic applications, or any other in-vivo use. By purchasing, you confirm you are a qualified researcher.",
+    "disclaimerReadFull": "Read our full",
+    "termsOfService": "Terms of Service",
     "madeIn": "Made in the EU",
-    "rights": "© 2026 Nexum Labs. All rights reserved.",
-    "blurb": "Precision supplements. Batch-tested with third-party analysis. Formulas with effective doses."
+    "rights": "© 2026 NexumLabs. All rights reserved."
   },
   "home": {
-    "kicker": "PRECISION SUPPLEMENTS",
-    "title": "Transparent formulas. Batch-tested.",
-    "subtitle": "Evidence-based ingredients, effective doses, third-party testing on every batch.",
-    "ctaBrowse": "Browse products",
+    "kicker": "RESEARCH-GRADE PEPTIDES",
+    "title": "Shipped cold. Verified pure.",
+    "subtitle": "Third-party HPLC & LC-MS testing, batch verification, and insulated tracked shipping.",
+    "ctaBrowse": "Browse catalog",
     "ctaBundles": "View bundles",
     "trust": [
       {
-        "stat": "Effective doses",
-        "label": "Amounts that reflect the evidence"
+        "stat": "Verified purity",
+        "label": "99%+ on every batch"
       },
       {
-        "stat": "Batch testing",
-        "label": "Third-party verification on every batch"
+        "stat": "Batch COAs",
+        "label": "Public certificate per vial"
       },
       {
-        "stat": "24–48 h",
-        "label": "Fast shipping with tracking"
+        "stat": "24-48 h",
+        "label": "Insulated, tracked shipping"
       }
     ],
     "newArrivals": "New arrivals",
     "bestSellers": "Best sellers",
-    "whyHeading": "Why choose Nexum",
-    "bundlesHeading": "Combined bundles",
-    "bundlesBody": "Combinations built for specific goals, at bundle pricing.",
+    "whyHeading": "Built for the lab,",
+    "whyEyebrow": "Why NexumLabs",
+    "bundlesHeading": "Curated",
+    "bundlesBody": "Compound sets built for specific research goals, at bundle pricing.",
     "bundlesCta": "View bundles",
     "faqHeading": "Frequently asked questions",
     "faqMore": "Read the full FAQ",
-    "ctaHeading": "Your next formula",
-    "ctaBody": "Explore the full catalog and find the formula that fits your goal.",
-    "ctaButton": "Browse products",
-    "pill": "Ships in 24–48 h across the EU",
-    "heroTitle": "Honest formulas.",
-    "heroTitleEm": "Doses that work.",
-    "heroLede": "Evidence-backed ingredients, effective doses, third-party batch testing. Fast shipping across the EU.",
-    "heroSecondary": "View bundles",
-    "heroNote": "Store in a cool, dry place · Food supplement",
-    "heroTagStrong": "Ships 24–48 h",
-    "heroTag": "Tracking included",
+    "ctaHeading": "Your research deserves",
+    "ctaBody": "Browse the full catalog and order research-grade compounds with batch-matched documentation.",
+    "ctaButton": "Browse catalog",
+    "pill": "19K+ research orders shipped",
+    "heroTitle": "Shipped cold.",
+    "heroTitleEm": "Verified pure.",
+    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Insulated, tracked, signature-on-delivery. Synthesized, tested, and shipped entirely from Europe.",
+    "heroNote": "For laboratory research use",
+    "heroTagStrong": "Dispatch in 24-48h",
+    "heroTag": "Express shipping, fully tracked",
     "giftLogo": "NEXUM",
-    "restockTag": "Multibuy promo",
-    "restockTitle": "Buy more, save more",
-    "restockBody": "Per SKU — add 2 or more units of the same product and unlock the discount automatically at checkout.",
-    "restockCta": "Browse products",
-    "offers": [
-      {
-        "num": "2→1",
-        "title": "Buy 2, get 1 free",
-        "body": "Same product, applied automatically at checkout"
-      },
-      {
-        "num": "3→2",
-        "title": "Buy 3, get 2 free",
-        "body": "Best per-unit value across the entire catalog"
-      }
-    ],
-    "browseLabel": "Browse",
+    "browseLabel": "Browse by category",
     "restockedEyebrow": "Recently restocked",
     "allProductsLink": "All products →",
     "stats": [
       {
-        "num": "5,000+",
-        "label": "Orders shipped from our EU warehouse — every batch traceable to a published third-party analysis."
+        "num": "19k+",
+        "label": "Research orders shipped — every batch matched to a published certificate of analysis."
       },
       {
-        "num": "99.2%",
-        "label": "Avg. verified purity"
+        "num": "99.3%",
+        "label": "Average verified purity"
       },
       {
-        "num": "20+",
-        "label": "SKUs in catalog"
+        "num": "38+",
+        "label": "Compounds in catalog"
       },
       {
-        "num": "24–48 h",
+        "num": "24-48 h",
         "label": "Order → shipped"
       }
     ],
     "bestSellersEyebrow": "Best sellers",
-    "bestSellersTitle": "The products our",
-    "bestSellersTitleEm": "customers keep reordering.",
+    "bestSellersTitle": "The compounds",
+    "bestSellersTitleEm": "researchers ask for.",
     "verified": "Verified",
     "viewDetails": "View details →",
-    "viewAll": "View all products →",
+    "viewAll": "View full catalog →",
     "manifestoEyebrow": "Our manifesto",
-    "manifestoTitle": "The supplement industry has",
+    "manifestoTitle": "The research peptide industry has",
     "manifestoTitleEm": "a transparency problem.",
-    "manifestoLede": "We built Nexum because consumers deserve to know exactly what is in their supplement — not marketing copy and unverified claims.",
-    "compareBadTag": "Most brands",
-    "compareBadTitle": "Trust us, it's quality.",
+    "manifestoLede": "Researchers need a verifiable supply chain — not unverified purity claims. We built Nexum Labs because researchers deserve a supply chain they can actually verify.",
+    "compareBadTag": "Most suppliers",
+    "compareBadTitle": "Trust us, it's pure.",
     "compareBad": [
-      "No third-party batch testing",
-      "No traceable documentation",
-      "Token and proprietary doses",
-      "Undeclared filler ingredients"
+      "No third-party testing",
+      "No batch-level documentation",
+      "Unknown synthesis origin",
+      "No cold-chain handling"
     ],
-    "compareGoodTag": "Nexum · The new standard",
-    "compareGoodTitle": "Here's the analysis.",
-    "compareGoodTitleEm": "Verify it yourself.",
+    "compareGoodTag": "NexumLabs · The new standard",
+    "compareGoodTitle": "Here's the COA.",
+    "compareGoodTitleEm": "Verify every vial.",
     "compareGood": [
-      "Independent identity and purity testing on every batch",
-      "Certificate of analysis available on request",
-      "Evidence-backed doses in every formula",
-      "Fully transparent ingredient labels"
+      "Independent HPLC and LC-MS testing",
+      "Public certificate of analysis per vial",
+      "Full EU domestic supply chain",
+      "Insulated, temperature-controlled shipping"
     ],
-    "whyHeadingEm": "you can trust.",
-    "whyLede": "Six things every supplement consumer should expect from their brand — and why Nexum delivers on all of them.",
+    "whyHeadingEm": "not the shelf.",
+    "whyLede": "Six things every researcher should expect from a peptide supplier — and how NexumLabs delivers on all of them.",
     "why": [
       {
         "num": "01",
-        "title": "Effective doses",
-        "body": "We formulate with evidence-backed amounts — no token doses, no proprietary blends."
+        "title": "Independent third-party testing",
+        "body": "Every batch goes to an independent lab for HPLC and LC-MS identity and purity analysis."
       },
       {
         "num": "02",
-        "title": "Third-party testing",
-        "body": "Every batch is tested by an independent lab. Certificates of analysis available on request."
+        "title": "Batch-level COAs",
+        "body": "A certificate of analysis is published for every batch — matched to the vial you receive."
       },
       {
         "num": "03",
-        "title": "Quality manufacturing",
-        "body": "Strict quality controls throughout production. No unnecessary fillers, no shortcuts."
+        "title": "99%+ purity standard",
+        "body": "A minimum verified purity on every compound. Anything below standard never ships."
       },
       {
         "num": "04",
-        "title": "Fast EU shipping",
-        "body": "Orders dispatched within 24–48 h with full tracking across the European Union."
+        "title": "Express EU shipping",
+        "body": "Orders dispatched within 24-48 h, fully tracked, insulated and temperature-controlled."
       },
       {
         "num": "05",
-        "title": "Transparent labels",
-        "body": "Every ingredient declared with its exact amount. No proprietary blends."
+        "title": "100% EU supply chain",
+        "body": "Synthesis, testing, storage, and shipping all handled within the European Union."
       },
       {
         "num": "06",
-        "title": "Broad catalog",
-        "body": "Vitamins, minerals, amino acids, adaptogens, and more — all in one place."
+        "title": "38+ compounds",
+        "body": "A broad catalog of research peptides, secretagogues, and cofactors — all documented, all in stock."
       }
     ],
     "howEyebrow": "How it works",
@@ -190,49 +184,46 @@
       {
         "n": "01",
         "title": "Browse the catalog",
-        "body": "Explore the full catalog with complete product sheets, dosing info, and public prices."
+        "body": "Explore research-grade compounds with full sheets, pack sizes, and public prices."
       },
       {
         "n": "02",
         "title": "Add to cart",
-        "body": "Choose your products and quantities. Multibuy discounts are applied automatically."
+        "body": "Choose your compounds and quantities. Bonus-vial offers apply automatically."
       },
       {
         "n": "03",
         "title": "Place your order",
-        "body": "Fast, secure checkout. Your order ships within 24–48 h with full tracking."
+        "body": "Secure checkout. Dispatched within 24-48 h with tracking and batch-matched COA documentation."
       }
     ],
     "bundlesEyebrow": "Stacks",
     "bundlesTitleEm": "bundles.",
-    "bundlesLede": "Supplement combinations built around specific goals. Tested, documented, ready to ship.",
+    "bundlesLede": "Compound sets built around specific research goals. Tested, documented, ready to ship.",
     "bundlesViewAll": "View all bundles →",
     "bundleTag": "Bundle · Curated",
     "bundleExplore": "Explore bundle →",
     "bundlesEmpty": "New bundles coming soon — check back shortly.",
     "faqEyebrow": "Common questions",
-    "faqTitle": "Everything customers",
+    "faqTitle": "Everything researchers",
     "faqTitleEm": "ask before ordering.",
     "faqHelp": "Can't find what you're looking for?",
     "faqCta": "Get in touch →",
     "ctaSecondary": "View bundles",
-    "ctaNote": "Food supplement · Store in a cool, dry place",
-    "heroImageAlt": "Nexum Labs supplement",
+    "ctaNote": "For laboratory research use only · Store cold",
+    "heroImageAlt": "NexumLabs research peptide vial",
     "ctaEyebrow": "Get started",
-    "ctaHeadingEm": "starts here.",
+    "ctaHeadingEm": "verified inputs.",
     "ctaChips": [
-      "Ships in 24–48 h",
-      "Third-party batch testing",
-      "Secure checkout"
-    ],
-    "heroLead": "Honest formulas.",
-    "heroMid": "Doses that",
-    "heroFocus": "work."
+      "Dispatched in 24-48 h",
+      "Third-party HPLC & LC-MS",
+      "COA per vial"
+    ]
   },
   "products": {
     "title": "Products",
-    "heading": "Supplements",
-    "intro": "Every batch third-party tested for identity and purity. Formulas with effective doses."
+    "heading": "Research peptides",
+    "intro": "Every batch third-party tested by HPLC and LC-MS for identity and purity, with a batch-matched certificate of analysis."
   },
   "product": {
     "addToCart": "Add to cart",
@@ -240,12 +231,12 @@
     "added": "Added ✓",
     "quantity": "Quantity",
     "addError": "Could not add to cart.",
-    "usageNote": "Food supplement. Do not exceed the recommended daily dose."
+    "usageNote": "For laboratory research use only. Not for human or veterinary use."
   },
   "cart": {
     "heading": "Cart",
     "empty": "Your cart is empty.",
-    "browse": "Browse products",
+    "browse": "Browse catalog",
     "total": "Total",
     "checkout": "Proceed to checkout",
     "remove": "Remove",
@@ -255,43 +246,43 @@
   },
   "bundles": {
     "title": "Bundles",
-    "heading": "Combined bundles",
-    "intro": "Combinations built for specific goals, at bundle pricing. Each bundle ships together with its documentation.",
+    "heading": "Curated bundles",
+    "intro": "Compound sets built around specific research goals, at bundle pricing. Each bundle ships with batch-matched documentation.",
     "empty": "Bundles are being restocked — check back soon."
   },
   "faq": {
     "title": "Frequently asked questions",
     "items": [
       {
-        "question": "Are your products tested?",
-        "answer": "Yes. Every batch is verified with third-party identity and purity analysis. Certificates are available on request."
+        "question": "Are you actually EU-domestic?",
+        "answer": "Yes. Synthesis, testing, storage, and shipping all take place within the European Union."
       },
       {
-        "question": "Are the doses effective?",
-        "answer": "We formulate with scientifically evidence-backed amounts, avoiding the token doses common in the industry."
+        "question": "How is purity verified?",
+        "answer": "Every batch is verified with independent HPLC and LC-MS analysis before it ships."
       },
       {
-        "question": "How fast is shipping?",
-        "answer": "Orders placed on business days ship within 24–48 h with tracking."
+        "question": "What documentation comes with my order?",
+        "answer": "Each order includes the batch ID and access to the matching certificate of analysis."
       },
       {
-        "question": "What payment methods do you accept?",
-        "answer": "Available options are shown at checkout. All transactions are encrypted."
+        "question": "How fast do orders ship?",
+        "answer": "Orders placed before 2 pm CET are dispatched within 24-48 hours."
       },
       {
-        "question": "How should I store the products?",
-        "answer": "Keep them in a cool, dry place, following the instructions on each product."
+        "question": "What compounds do you carry?",
+        "answer": "38+ research peptides, secretagogues, neuropeptides, and metabolic cofactors. Browse the full catalog."
       },
       {
-        "question": "Can I return a product?",
-        "answer": "Unopened products can be returned within 14 days. See the Shipping & Returns page."
+        "question": "Are these products for human use?",
+        "answer": "No. All products are for laboratory research use only — not for human or veterinary use."
       }
     ]
   },
   "contact": {
     "title": "Contact",
     "heading": "Contact us",
-    "intro": "Questions about a product, an order, or documentation? We answer fast.",
+    "intro": "Questions about a compound, an order, or a COA? We answer fast.",
     "name": "Name",
     "email": "Email",
     "message": "Message",
@@ -303,7 +294,7 @@
   "affiliate": {
     "title": "Affiliate Program",
     "heading": "Affiliate program",
-    "intro": "Partner with Nexum Labs and earn commission recommending quality supplements.",
+    "intro": "Partner with NexumLabs and earn commission recommending research-grade peptides.",
     "tiers": [
       {
         "title": "Earn on every order",
@@ -326,7 +317,7 @@
       "sections": [
         {
           "heading": "Eligibility",
-          "text": "You must be at least 18 years old to purchase from Nexum Labs. By placing an order you confirm that you meet this requirement. Our products are food supplements and are not medicines; they are not intended to diagnose, treat, cure, or prevent any disease."
+          "text": "You must be at least 18 years old to purchase from NexumLabs. By placing an order you confirm that you meet this requirement. Our products are supplied for laboratory research use only — they are not for human or veterinary use, not for human consumption, and not intended to diagnose, treat, cure, or prevent any disease."
         },
         {
           "heading": "Orders & Payment",
@@ -338,7 +329,7 @@
         },
         {
           "heading": "Limitation of Liability",
-          "text": "To the maximum extent permitted by law, Nexum Labs shall not be liable for indirect, incidental, or consequential damages arising from your use of our products or services. Our total liability shall not exceed the amount paid for the relevant order."
+          "text": "To the maximum extent permitted by law, NexumLabs shall not be liable for indirect, incidental, or consequential damages arising from your use of our products or services. Our total liability shall not exceed the amount paid for the relevant order. Products are sold strictly for laboratory research use; you assume full responsibility for safe handling, storage, and compliance with applicable regulations."
         }
       ]
     },
@@ -368,7 +359,7 @@
       "sections": [
         {
           "heading": "Shipping",
-          "text": "Orders placed on business days are dispatched within 24–48 hours. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
+          "text": "Orders placed on business days are dispatched within 24-48 hours, insulated and temperature-controlled. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
         },
         {
           "heading": "Returns",

@@ -13,23 +13,24 @@ function renderFooter() {
 }
 
 describe("Footer", () => {
-  it("always renders the EU food-supplement compliance disclaimer", () => {
+  it("always renders the research-use-only compliance disclaimer", () => {
     renderFooter();
     expect(screen.getByTestId("compliance-disclaimer")).toHaveTextContent(
-      "complementos alimenticios",
+      "fines de investigación",
     );
   });
 
   it("links to legal pages", () => {
     renderFooter();
-    expect(screen.getByRole("link", { name: "Términos del servicio" })).toHaveAttribute("href", "/terms");
-    expect(screen.getByRole("link", { name: "Política de privacidad" })).toHaveAttribute("href", "/privacy");
-    expect(screen.getByRole("link", { name: "Envíos y devoluciones" })).toHaveAttribute("href", "/shipping-returns");
+    expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/shipping-returns");
+    expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/shipping-returns");
   });
 
   it("links to shop pages", () => {
     renderFooter();
-    expect(screen.getByRole("link", { name: "Productos" })).toHaveAttribute("href", "/products");
+    expect(screen.getByRole("link", { name: "Todos los productos" })).toHaveAttribute("href", "/products");
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
   });
 });
