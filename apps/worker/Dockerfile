@@ -1,0 +1,73 @@
+# =============================================================================
+# apps/worker — production image.
+#
+# Build from the WORKSPACE ROOT:
+#   docker build -f apps/worker/Dockerfile -t nexum-worker .
+#
+# Same modules as the API, different composition root: this process has no HTTP
+# surface beyond a health listener and runs every pg-boss consumer and cron job.
+# It is a SEPARATE deployable specifically so a Stripe webhook can ACK in under
+# a second — the handler enqueues, this process does the slow work.
+#
+# Scale this independently of the API. They have opposite load profiles: the API
+# is latency-sensitive and bursty, the worker is throughput-bound and steady.
+# =============================================================================
+
+FROM node:20.19-alpine AS deps
+WORKDIR /app
+RUN corepack enable
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+COPY libs/config/package.json libs/config/
+COPY libs/contracts/package.json libs/contracts/
+COPY libs/db/package.json libs/db/
+COPY libs/email-templates/package.json libs/email-templates/
+COPY libs/i18n/package.json libs/i18n/
+COPY libs/money/package.json libs/money/
+COPY libs/observability/package.json libs/observability/
+COPY libs/testing/package.json libs/testing/
+COPY libs/ui/package.json libs/ui/
+
+RUN pnpm install --frozen-lockfile
+
+
+FROM node:20.19-alpine AS build
+WORKDIR /app
+RUN corepack enable
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN pnpm exec prisma generate --schema libs/db/prisma/schema.prisma
+RUN pnpm nx run worker:build
+
+
+FROM node:20.19-alpine AS runtime
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+RUN addgroup -S nexum && adduser -S -G nexum nexum
+RUN corepack enable
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=build /app/dist/apps/worker ./dist
+COPY --from=build /app/libs/db/prisma ./libs/db/prisma
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+COPY package.json pnpm-workspace.yaml ./
+
+USER nexum
+
+EXPOSE 3334
+
+# The worker's only HTTP surface. It exists so an orchestrator can tell a
+# consumer that is alive-but-wedged from one that has exited — a queue consumer
+# with no health surface looks identical to a healthy idle one from outside.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3334/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Path shape matches the API image — see the note in apps/api/Dockerfile for why
+# the emitted tree is nested and why `tsc-alias` is part of the build.
+CMD ["node", "dist/apps/worker/src/main.js"]
