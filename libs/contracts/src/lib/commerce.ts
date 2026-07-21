@@ -1,0 +1,358 @@
+import { z } from "zod";
+import {
+  orderStatusSchema,
+  paymentProviderSchema,
+  paymentStatusSchema,
+  refundReasonSchema,
+  refundStatusSchema,
+  shipmentStatusSchema,
+} from "./enums";
+import { emailSchema, idSchema, isoDateTimeSchema, localeSchema } from "./common";
+import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
+import { addressFieldsSchema } from "./identity";
+
+/**
+ * Cart, checkout, orders, payments, refunds, shipments.
+ *
+ * Everything here is SERVER-OWNED. The single most important rule in this file
+ * is that no request schema accepts an amount — the grand total is always
+ * recomputed server-side from live variants, tax rules and shipping (spec §13).
+ * A client-supplied total is the number one vulnerability in custom checkouts.
+ */
+
+// ---------------------------------------------------------------------------
+// Cart
+// ---------------------------------------------------------------------------
+
+export const cartItemSchema = z
+  .object({
+    id: idSchema,
+    variantId: idSchema,
+    productId: idSchema,
+    productSlug: z.string(),
+    /** Snapshotted for display; the checkout RE-PRICES from the live variant. */
+    name: z.string(),
+    variantName: z.string().nullable(),
+    sku: z.string(),
+    imageUrl: z.string().url().nullable(),
+    quantity: z.number().int().min(1).max(99),
+    unitPriceGross: nonNegativeMinorSchema,
+    lineTotalGross: nonNegativeMinorSchema,
+    /** Set when the live price moved since this line was added. */
+    priceChanged: z.boolean(),
+  })
+  .strict();
+
+export type CartItem = z.infer<typeof cartItemSchema>;
+
+/**
+ * A line-level problem surfaced by cart validation. The cart page renders these
+ * and blocks checkout rather than letting the customer discover the problem
+ * after their card is charged.
+ */
+export const cartProblemSchema = z
+  .object({
+    itemId: idSchema,
+    code: z.enum([
+      "OUT_OF_STOCK",
+      "INSUFFICIENT_STOCK",
+      "PRODUCT_UNAVAILABLE",
+      "PRICE_CHANGED",
+      "QUANTITY_EXCEEDS_MAX",
+      "COUNTRY_RESTRICTED",
+    ]),
+    message: z.string(),
+    /** For INSUFFICIENT_STOCK: how many can actually be supplied. */
+    availableQuantity: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export type CartProblem = z.infer<typeof cartProblemSchema>;
+
+export const cartTotalsSchema = z
+  .object({
+    currency: currencyCodeSchema,
+    subtotal: nonNegativeMinorSchema,
+    discountTotal: nonNegativeMinorSchema,
+    shippingTotal: nonNegativeMinorSchema,
+    taxTotal: nonNegativeMinorSchema,
+    grandTotal: nonNegativeMinorSchema,
+  })
+  .strict();
+
+export type CartTotals = z.infer<typeof cartTotalsSchema>;
+
+export const cartSchema = z
+  .object({
+    id: idSchema,
+    /** Null for an anonymous cart; set on login via the merge policy. */
+    customerId: idSchema.nullable(),
+    items: z.array(cartItemSchema),
+    itemCount: z.number().int().min(0),
+    totals: cartTotalsSchema,
+    discountCode: z.string().nullable(),
+    problems: z.array(cartProblemSchema),
+    expiresAt: isoDateTimeSchema,
+    updatedAt: isoDateTimeSchema,
+  })
+  .strict();
+
+export type Cart = z.infer<typeof cartSchema>;
+
+export const addCartItemSchema = z
+  .object({
+    variantId: idSchema,
+    quantity: z.number().int().min(1).max(99),
+  })
+  .strict();
+
+export const updateCartItemSchema = z
+  .object({
+    /** Zero removes the line — one less endpoint than a separate DELETE. */
+    quantity: z.number().int().min(0).max(99),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
+
+/**
+ * An order line SNAPSHOT.
+ *
+ * Every display field is copied at order time. Rendering historical orders must
+ * NEVER join to the live product table: a renamed product or a changed price
+ * would retroactively rewrite an invoice that has already been filed for tax.
+ */
+export const orderItemSchema = z
+  .object({
+    id: idSchema,
+    /** Kept for reorder/analytics only — never for display. Nullable: products can be purged. */
+    variantId: idSchema.nullable(),
+    productName: z.string(),
+    variantName: z.string().nullable(),
+    sku: z.string(),
+    imageUrl: z.string().url().nullable(),
+    quantity: z.number().int().min(1),
+    unitPriceNet: nonNegativeMinorSchema,
+    unitPriceGross: nonNegativeMinorSchema,
+    lineDiscount: nonNegativeMinorSchema,
+    taxRateBps: z.number().int().min(0).max(10_000),
+    taxAmount: nonNegativeMinorSchema,
+    lineTotalNet: nonNegativeMinorSchema,
+    lineTotalGross: nonNegativeMinorSchema,
+    /** The lot actually shipped, for traceability. */
+    batchLotCode: z.string().nullable(),
+  })
+  .strict();
+
+export type OrderItem = z.infer<typeof orderItemSchema>;
+
+/** Append-only timeline entry. `isInternal` entries are admin-only. */
+export const orderEventSchema = z
+  .object({
+    id: idSchema,
+    type: z.string().max(64),
+    message: z.string().max(1000),
+    isInternal: z.boolean(),
+    createdAt: isoDateTimeSchema,
+  })
+  .strict();
+
+export type OrderEvent = z.infer<typeof orderEventSchema>;
+
+export const orderSchema = z
+  .object({
+    id: idSchema,
+    /** Human-readable, e.g. NX-2026-000123. Customers and support cannot use UUIDs. */
+    orderNumber: z.string().regex(/^NX-\d{4}-\d{6}$/),
+    customerId: idSchema.nullable(),
+    /** Always present, including for guest orders — it is the claim key. */
+    email: emailSchema,
+    status: orderStatusSchema,
+    locale: localeSchema,
+    currency: currencyCodeSchema,
+
+    items: z.array(orderItemSchema).min(1),
+
+    // Totals are separate integer columns, not derived at read time.
+    // An invariant test asserts lines + adjustments === grandTotal.
+    subtotal: nonNegativeMinorSchema,
+    discountTotal: nonNegativeMinorSchema,
+    shippingTotal: nonNegativeMinorSchema,
+    taxTotal: nonNegativeMinorSchema,
+    grandTotal: nonNegativeMinorSchema,
+    refundedTotal: nonNegativeMinorSchema,
+
+    /** Snapshotted, NOT foreign keys to the address book. See addressFieldsSchema. */
+    shippingAddress: addressFieldsSchema,
+    billingAddress: addressFieldsSchema,
+
+    /** Allocated from a gap-free sequence at PAID only. */
+    invoiceNumber: z.string().nullable(),
+    /** Validated VAT number for B2B reverse charge. */
+    vatNumber: z.string().max(20).nullable(),
+
+    events: z.array(orderEventSchema),
+    placedAt: isoDateTimeSchema,
+    paidAt: isoDateTimeSchema.nullable(),
+    cancelledAt: isoDateTimeSchema.nullable(),
+    updatedAt: isoDateTimeSchema,
+    version: z.number().int().min(0),
+  })
+  .strict();
+
+export type Order = z.infer<typeof orderSchema>;
+
+/** Compact row for the dashboard's paginated order list. */
+export const orderSummarySchema = z
+  .object({
+    id: idSchema,
+    orderNumber: z.string(),
+    status: orderStatusSchema,
+    currency: currencyCodeSchema,
+    grandTotal: nonNegativeMinorSchema,
+    itemCount: z.number().int().min(1),
+    placedAt: isoDateTimeSchema,
+  })
+  .strict();
+
+export type OrderSummary = z.infer<typeof orderSummarySchema>;
+
+/**
+ * The polled status endpoint backing the post-Stripe "processing" screen.
+ * An order becomes PAID only via webhook (spec §9), so the browser returning
+ * from Stripe polls this instead of asserting success — a client-side success
+ * redirect is forged in ten seconds.
+ */
+export const orderStatusResponseSchema = z
+  .object({
+    orderNumber: z.string(),
+    status: orderStatusSchema,
+    isPaid: z.boolean(),
+    isTerminal: z.boolean(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Checkout — note the absence of any amount field.
+// ---------------------------------------------------------------------------
+
+export const createCheckoutSessionSchema = z
+  .object({
+    cartId: idSchema,
+    email: emailSchema,
+    shippingAddress: addressFieldsSchema,
+    billingAddress: addressFieldsSchema.nullable().default(null),
+    shippingMethodId: idSchema,
+    vatNumber: z.string().max(20).nullable().default(null),
+    locale: localeSchema.default("es"),
+    acceptedTermsVersion: z.string().max(32),
+  })
+  .strict();
+
+export type CreateCheckoutSession = z.infer<typeof createCheckoutSessionSchema>;
+
+export const checkoutSessionResponseSchema = z
+  .object({
+    orderNumber: z.string(),
+    /** Stripe-hosted Checkout URL. The browser is redirected here. */
+    checkoutUrl: z.string().url(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Payments, refunds, shipments
+// ---------------------------------------------------------------------------
+
+/** Payment is a SEPARATE entity from Order: one order can have several attempts. */
+export const paymentSchema = z
+  .object({
+    id: idSchema,
+    orderId: idSchema,
+    provider: paymentProviderSchema,
+    status: paymentStatusSchema,
+    amount: nonNegativeMinorSchema,
+    currency: currencyCodeSchema,
+    stripePaymentIntentId: z.string().nullable(),
+    stripeChargeId: z.string().nullable(),
+    /** Display-only card metadata. Never a PAN, never a token we could replay. */
+    cardBrand: z.string().max(32).nullable(),
+    cardLast4: z.string().length(4).nullable(),
+    failureCode: z.string().max(64).nullable(),
+    failureMessage: z.string().max(500).nullable(),
+    capturedAt: isoDateTimeSchema.nullable(),
+    createdAt: isoDateTimeSchema,
+  })
+  .strict();
+
+export type Payment = z.infer<typeof paymentSchema>;
+
+export const refundSchema = z
+  .object({
+    id: idSchema,
+    paymentId: idSchema,
+    orderId: idSchema,
+    status: refundStatusSchema,
+    reason: refundReasonSchema,
+    amount: nonNegativeMinorSchema,
+    currency: currencyCodeSchema,
+    stripeRefundId: z.string().nullable(),
+    note: z.string().max(1000).nullable(),
+    createdAt: isoDateTimeSchema,
+    completedAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+
+export type Refund = z.infer<typeof refundSchema>;
+
+export const createRefundSchema = z
+  .object({
+    orderId: idSchema,
+    /** Omit for a full refund of the remaining refundable balance. */
+    amount: nonNegativeMinorSchema.optional(),
+    reason: refundReasonSchema,
+    note: z.string().max(1000).optional(),
+    /** Per-line restock decision; writes a RETURN movement to the inventory ledger. */
+    restockVariantIds: z.array(idSchema).default([]),
+  })
+  .strict();
+
+export type CreateRefund = z.infer<typeof createRefundSchema>;
+
+/**
+ * A shipment covers a SUBSET of an order's lines. Partial shipment is normal,
+ * which is why tracking lives here and not as a column on Order.
+ */
+export const shipmentSchema = z
+  .object({
+    id: idSchema,
+    orderId: idSchema,
+    status: shipmentStatusSchema,
+    carrier: z.string().max(64),
+    trackingNumber: z.string().max(128).nullable(),
+    trackingUrl: z.string().url().nullable(),
+    /** Order ITEM ids, with the quantity shipped in this parcel. */
+    items: z
+      .array(
+        z
+          .object({
+            orderItemId: idSchema,
+            quantity: z.number().int().min(1),
+          })
+          .strict(),
+      )
+      .min(1),
+    shippedAt: isoDateTimeSchema.nullable(),
+    deliveredAt: isoDateTimeSchema.nullable(),
+    createdAt: isoDateTimeSchema,
+  })
+  .strict();
+
+export type Shipment = z.infer<typeof shipmentSchema>;
+
+export const createShipmentSchema = shipmentSchema
+  .pick({ carrier: true, trackingNumber: true, items: true })
+  .strict();
+
+export type CreateShipment = z.infer<typeof createShipmentSchema>;
