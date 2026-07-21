@@ -1,0 +1,214 @@
+import "reflect-metadata";
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, NotFoundException } from "@nestjs/common";
+import type { ArgumentsHost } from "@nestjs/common";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { errorEnvelopeSchema } from "@nexum/contracts";
+import { RecordNotFoundError } from "@nexum/db";
+import type { Logger } from "@nexum/observability";
+import { AllExceptionsFilter } from "./all-exceptions.filter";
+
+interface CapturedResponse {
+  status: number;
+  body: unknown;
+}
+
+/** Minimal ArgumentsHost double exposing just what the filter reads. */
+function makeHost(): { host: ArgumentsHost; captured: CapturedResponse } {
+  const captured: CapturedResponse = { status: 0, body: undefined };
+
+  const response = {
+    status(code: number) {
+      captured.status = code;
+      return this;
+    },
+    json(payload: unknown) {
+      captured.body = payload;
+      return this;
+    },
+  };
+
+  const request = { method: "GET", url: "/v1/orders/1" };
+
+  const host = {
+    switchToHttp: () => ({
+      getResponse: <T>(): T => response as T,
+      getRequest: <T>(): T => request as T,
+    }),
+  } as ArgumentsHost;
+
+  return { host, captured };
+}
+
+function makeLogger(): Logger {
+  return {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  } as unknown as Logger;
+}
+
+function run(exception: unknown, isProduction = false): CapturedResponse {
+  const { host, captured } = makeHost();
+  new AllExceptionsFilter(makeLogger(), isProduction).catch(exception, host);
+  return captured;
+}
+
+describe("AllExceptionsFilter", () => {
+  it("always emits the contract error envelope, whatever was thrown", () => {
+    for (const exception of [
+      new Error("boom"),
+      new NotFoundException("nope"),
+      new RecordNotFoundError("Order"),
+      "a bare string",
+      42,
+    ]) {
+      const { body } = run(exception);
+      // The envelope is the contract. If this ever fails, some client is
+      // parsing a shape that no longer exists.
+      expect(errorEnvelopeSchema.safeParse(body).success).toBe(true);
+    }
+  });
+
+  it("maps a ZodError to 400 with per-field detail", () => {
+    const schema = z.object({ email: z.string().email(), age: z.number() });
+    const result = schema.safeParse({ email: "not-an-email", age: "x" });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+
+    const { status, body } = run(result.error);
+    expect(status).toBe(400);
+
+    const parsed = errorEnvelopeSchema.parse(body);
+    expect(parsed.error.code).toBe("VALIDATION_FAILED");
+    expect(parsed.error.fields?.map((field) => field.path)).toEqual(
+      expect.arrayContaining(["email", "age"]),
+    );
+  });
+
+  it("maps RecordNotFoundError to 404 — never 403, which would confirm existence", () => {
+    const { status, body } = run(new RecordNotFoundError("Order"));
+    const parsed = errorEnvelopeSchema.parse(body);
+
+    expect(status).toBe(404);
+    expect(parsed.error.code).toBe("NOT_FOUND");
+    // A 403 here would let an attacker enumerate other customers' order ids.
+    expect(status).not.toBe(403);
+  });
+
+  it("preserves the status and code of an intentional HttpException", () => {
+    expect(run(new ForbiddenException()).status).toBe(403);
+    expect(
+      errorEnvelopeSchema.parse(run(new ForbiddenException()).body).error.code,
+    ).toBe("FORBIDDEN");
+
+    expect(run(new BadRequestException("bad")).status).toBe(400);
+    expect(run(new HttpException("conflict", HttpStatus.CONFLICT)).status).toBe(409);
+  });
+
+  /**
+   * The distinguishing case.
+   *
+   * Three different 409s must not collapse into one client-visible code. A cart
+   * has to tell "someone took the last unit" (retry with less) apart from an
+   * illegal state transition (do not retry at all), and both from a plain
+   * uniqueness conflict — they drive different UI, so the code has to survive
+   * the trip through the filter.
+   */
+  it("prefers a domain code carried on the exception over the status-derived one", () => {
+    const outOfStock = new HttpException(
+      { code: "OUT_OF_STOCK", message: "Only 2 left" },
+      HttpStatus.CONFLICT,
+    );
+    const illegalTransition = new HttpException(
+      { code: "ILLEGAL_STATE_TRANSITION", message: "Cannot ship a cancelled order" },
+      HttpStatus.CONFLICT,
+    );
+
+    const first = errorEnvelopeSchema.parse(run(outOfStock).body);
+    const second = errorEnvelopeSchema.parse(run(illegalTransition).body);
+
+    expect(first.error.code).toBe("OUT_OF_STOCK");
+    expect(first.error.message).toBe("Only 2 left");
+    expect(second.error.code).toBe("ILLEGAL_STATE_TRANSITION");
+    // Same status, different codes — which is the whole point.
+    expect(run(outOfStock).status).toBe(409);
+    expect(run(illegalTransition).status).toBe(409);
+  });
+
+  it("falls back to the status-derived code when no domain code is attached", () => {
+    const plain = new HttpException("conflict", HttpStatus.CONFLICT);
+    expect(errorEnvelopeSchema.parse(run(plain).body).error.code).toBe("CONFLICT");
+  });
+
+  /**
+   * An unrecognised code must not reach the client. The error envelope is a
+   * published contract; a typo'd or attacker-influenced string appearing in it
+   * would be a code no client has been told how to handle.
+   */
+  it("ignores a code that is not in the published enum", () => {
+    const bogus = new HttpException(
+      { code: "TOTALLY_MADE_UP", message: "nope" },
+      HttpStatus.CONFLICT,
+    );
+    expect(errorEnvelopeSchema.parse(run(bogus).body).error.code).toBe("CONFLICT");
+  });
+
+  it("flattens a ValidationPipe message array into fields", () => {
+    const exception = new BadRequestException({
+      message: ["email must be an email", "age must be a number"],
+      error: "Bad Request",
+      statusCode: 400,
+    });
+
+    const parsed = errorEnvelopeSchema.parse(run(exception).body);
+    expect(parsed.error.fields).toHaveLength(2);
+    expect(parsed.error.message).toBe("Request validation failed");
+  });
+
+  it("HIDES internal detail in production", () => {
+    // An unexpected exception's message routinely contains a connection string,
+    // a file path or a SQL fragment. None of that belongs in a response.
+    const leaky = new Error(
+      "connect ECONNREFUSED postgresql://nexum:hunter2@10.0.0.5:5432/nexum",
+    );
+
+    const parsed = errorEnvelopeSchema.parse(run(leaky, true).body);
+    expect(parsed.error.message).toBe("An unexpected error occurred");
+    expect(parsed.error.message).not.toContain("hunter2");
+    expect(parsed.error.message).not.toContain("10.0.0.5");
+  });
+
+  it("SHOWS the detail in development, where it is the whole point", () => {
+    const parsed = errorEnvelopeSchema.parse(run(new Error("boom"), false).body);
+    expect(parsed.error.message).toBe("boom");
+  });
+
+  it("returns 500 with INTERNAL_ERROR for an unknown throwable", () => {
+    const { status, body } = run({ weird: true });
+    expect(status).toBe(500);
+    expect(errorEnvelopeSchema.parse(body).error.code).toBe("INTERNAL_ERROR");
+  });
+
+  it('includes a requestId — "system" outside a request context', () => {
+    const parsed = errorEnvelopeSchema.parse(run(new Error("boom")).body);
+    expect(parsed.error.requestId).toBe("system");
+  });
+
+  it("logs 5xx at error and 4xx at warn, so alerting is not drowned in 404s", () => {
+    const logger = makeLogger();
+
+    const serverError = makeHost();
+    new AllExceptionsFilter(logger, false).catch(new Error("boom"), serverError.host);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    const clientError = makeHost();
+    new AllExceptionsFilter(logger, false).catch(
+      new NotFoundException(),
+      clientError.host,
+    );
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+});
