@@ -1,0 +1,25 @@
+{
+  "name": "storefront-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/storefront-e2e/src",
+  "tags": ["scope:web", "type:e2e"],
+  "implicitDependencies": ["storefront"],
+  "targets": {
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": { "command": "playwright test", "cwd": "apps/storefront-e2e" }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p tsconfig.json --noEmit",
+        "cwd": "apps/storefront-e2e"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": { "command": "eslint apps/storefront-e2e" }
+    }
+  }
+}
