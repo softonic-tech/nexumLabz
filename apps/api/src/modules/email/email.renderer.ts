@@ -1,0 +1,790 @@
+import type { EmailTemplateKey, Locale, Money } from "@nexum/contracts";
+import { formatMoneyValue } from "@nexum/money";
+import type { EmailOrderLine, EmailPayloadFor } from "./email.templates";
+
+/**
+ * RENDERING, AND WHY IT IS BLOCK-BASED.
+ *
+ * Templates never produce HTML. They produce a typed `Block[]`, and the single
+ * layout below turns blocks into HTML — escaping every interpolated value on
+ * the way out.
+ *
+ * That is a structural guarantee rather than a discipline: a template PHYSICALLY
+ * CANNOT emit unescaped markup, because it never handles a string that reaches
+ * the output unescaped. The alternative (template literals returning HTML) means
+ * every future template author must remember to escape a customer-supplied name,
+ * and the one who forgets ships a mail whose body is attacker-controlled markup
+ * — rendered in the recipient's client, and in the admin dashboard preview.
+ *
+ * Rendering is PURE and synchronous: no I/O, no clock, no config. That is what
+ * lets every template be asserted in a unit test in both locales without a
+ * database or a network.
+ */
+
+export interface RenderedEmail {
+  readonly subject: string;
+  readonly html: string;
+  readonly text: string;
+}
+
+export type Block =
+  | { readonly kind: "heading"; readonly text: string }
+  | { readonly kind: "paragraph"; readonly text: string }
+  | { readonly kind: "button"; readonly label: string; readonly url: string }
+  | {
+      readonly kind: "keyValue";
+      readonly rows: readonly {
+        readonly label: string;
+        readonly value: string;
+        readonly strong?: boolean;
+      }[];
+    }
+  | { readonly kind: "lineItems"; readonly items: readonly EmailOrderLine[] }
+  | { readonly kind: "note"; readonly text: string };
+
+interface TemplateContent {
+  readonly subject: string;
+  /** Inbox preview line. Absent, clients scrape the first body text instead. */
+  readonly preheader: string;
+  readonly blocks: readonly Block[];
+}
+
+type TemplateRenderer<K extends EmailTemplateKey> = (
+  payload: EmailPayloadFor<K>,
+  locale: Locale,
+) => TemplateContent;
+
+// ---------------------------------------------------------------------------
+// Escaping and safe URLs
+// ---------------------------------------------------------------------------
+
+/**
+ * HTML-escape. Covers the five characters that can break out of either an
+ * element body or a quoted attribute value.
+ *
+ * `'` and `"` are both escaped because block values land in `href="..."` as
+ * well as in text nodes, and an unescaped quote there is an attribute-injection
+ * vector (`" onclick="`), not merely a rendering glitch.
+ */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Reject any URL scheme other than http(s) before it reaches an `href`.
+ *
+ * `z.string().url()` is NOT sufficient: it is backed by `new URL()`, which
+ * happily accepts `javascript:alert(1)` and `data:text/html,...`. Payload
+ * schemas already refine to http(s), so this is the second layer — the one that
+ * still holds if a future schema is written with a bare `.url()`.
+ *
+ * Returns a harmless placeholder rather than throwing: a bad link must not turn
+ * an order confirmation into an undeliverable email.
+ */
+export function safeUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? url : "#";
+  } catch {
+    return "#";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+
+function formatDate(iso: string, locale: Locale): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(parsed);
+}
+
+function money(value: Money, locale: Locale): string {
+  return formatMoneyValue(value, locale);
+}
+
+function lineLabel(item: EmailOrderLine): string {
+  return item.variantName === undefined
+    ? item.name
+    : `${item.name} — ${item.variantName}`;
+}
+
+function blockToHtml(block: Block, locale: Locale): string {
+  switch (block.kind) {
+    case "heading":
+      return `<h1 style="font-size:20px;margin:0 0 16px;">${escapeHtml(block.text)}</h1>`;
+
+    case "paragraph":
+      return `<p style="margin:0 0 14px;line-height:1.6;">${escapeHtml(block.text)}</p>`;
+
+    case "button": {
+      const href = escapeHtml(safeUrl(block.url));
+      return (
+        `<p style="margin:22px 0;">` +
+        `<a href="${href}" style="background:#2b2fd9;color:#fff;padding:12px 22px;` +
+        `border-radius:6px;text-decoration:none;display:inline-block;">` +
+        `${escapeHtml(block.label)}</a></p>`
+      );
+    }
+
+    case "keyValue": {
+      const rows = block.rows
+        .map((row) => {
+          const weight = row.strong === true ? "600" : "400";
+          return (
+            `<tr><td style="padding:6px 0;">${escapeHtml(row.label)}</td>` +
+            `<td style="padding:6px 0;text-align:right;font-weight:${weight};">` +
+            `${escapeHtml(row.value)}</td></tr>`
+          );
+        })
+        .join("");
+      return `<table role="presentation" width="100%" style="margin:12px 0;">${rows}</table>`;
+    }
+
+    case "lineItems": {
+      const rows = block.items
+        .map(
+          (item) =>
+            `<tr><td style="padding:6px 0;">${escapeHtml(lineLabel(item))}` +
+            ` &times; ${escapeHtml(String(item.quantity))}</td>` +
+            `<td style="padding:6px 0;text-align:right;">` +
+            `${escapeHtml(money(item.lineTotal, locale))}</td></tr>`,
+        )
+        .join("");
+      return `<table role="presentation" width="100%" style="margin:12px 0;">${rows}</table>`;
+    }
+
+    case "note":
+      return (
+        `<p style="margin:18px 0 0;font-size:12px;color:#666;line-height:1.5;">` +
+        `${escapeHtml(block.text)}</p>`
+      );
+  }
+}
+
+function blockToText(block: Block, locale: Locale): string {
+  switch (block.kind) {
+    case "heading":
+      return `${block.text}\n${"=".repeat(Math.min(block.text.length, 60))}`;
+    case "paragraph":
+      return block.text;
+    case "button":
+      return `${block.label}: ${safeUrl(block.url)}`;
+    case "keyValue":
+      return block.rows.map((row) => `${row.label}: ${row.value}`).join("\n");
+    case "lineItems":
+      return block.items
+        .map(
+          (item) =>
+            `- ${lineLabel(item)} x${item.quantity}  ${money(item.lineTotal, locale)}`,
+        )
+        .join("\n");
+    case "note":
+      return block.text;
+  }
+}
+
+/**
+ * The EU food-supplement disclaimer is appended to every customer mail for the
+ * same reason it lives in the storefront's root layout rather than in each page
+ * (CLAUDE.md, "compliance is structural"): a per-template opt-in is a compliance
+ * gap waiting for someone to forget it.
+ */
+const FOOTER_NOTE: Readonly<Record<Locale, string>> = {
+  es: "Nexum Labs — Complemento alimenticio. No debe utilizarse como sustituto de una dieta equilibrada y un estilo de vida saludable. Mantener fuera del alcance de los niños.",
+  en: "Nexum Labs — Food supplement. Not a substitute for a balanced diet and a healthy lifestyle. Keep out of reach of children.",
+};
+
+function wrapHtml(content: TemplateContent, locale: Locale): string {
+  const body = content.blocks.map((block) => blockToHtml(block, locale)).join("\n");
+  const preheader =
+    `<span style="display:none;max-height:0;overflow:hidden;">` +
+    `${escapeHtml(content.preheader)}</span>`;
+  const footer = blockToHtml({ kind: "note", text: FOOTER_NOTE[locale] }, locale);
+
+  return (
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width"><title>` +
+    `${escapeHtml(content.subject)}</title></head>` +
+    `<body style="margin:0;padding:24px;background:#f6f6f8;` +
+    `font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111;">` +
+    `${preheader}` +
+    `<div style="max-width:560px;margin:0 auto;background:#fff;padding:32px;` +
+    `border-radius:10px;">${body}${footer}</div></body></html>`
+  );
+}
+
+function wrapText(content: TemplateContent, locale: Locale): string {
+  const body = content.blocks
+    .map((block) => blockToText(block, locale))
+    .filter((part) => part.length > 0)
+    .join("\n\n");
+  return `${body}\n\n---\n${FOOTER_NOTE[locale]}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// Copy
+// ---------------------------------------------------------------------------
+
+/**
+ * Bilingual by construction: `Record<Locale, T>` means a template cannot ship
+ * with only English copy. Spec §10 calls an English-only confirmation for a
+ * Spanish-default store a launch blocker, so the type system enforces it rather
+ * than a review checklist.
+ */
+type Bilingual<T> = Readonly<Record<Locale, T>>;
+
+function pick<T>(copy: Bilingual<T>, locale: Locale): T {
+  return copy[locale];
+}
+
+// ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+const renderVerifyEmail: TemplateRenderer<"verify-email"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: "Confirma tu correo electrónico",
+        preheader: "Un último paso para activar tu cuenta.",
+        greeting: `Hola ${payload.firstName},`,
+        body: "Confirma tu dirección de correo para activar tu cuenta de Nexum Labs.",
+        button: "Confirmar correo",
+        expiry: `Este enlace caduca en ${payload.expiresInHours} horas.`,
+        ignore: "Si no has creado una cuenta, puedes ignorar este mensaje.",
+      },
+      en: {
+        subject: "Confirm your email address",
+        preheader: "One last step to activate your account.",
+        greeting: `Hi ${payload.firstName},`,
+        body: "Confirm your email address to activate your Nexum Labs account.",
+        button: "Confirm email",
+        expiry: `This link expires in ${payload.expiresInHours} hours.`,
+        ignore: "If you did not create an account, you can ignore this message.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "button", label: copy.button, url: payload.verifyUrl },
+      { kind: "note", text: `${copy.expiry} ${copy.ignore}` },
+    ],
+  };
+};
+
+const renderResetPassword: TemplateRenderer<"reset-password"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: "Restablecer tu contraseña",
+        preheader: "Enlace para crear una contraseña nueva.",
+        greeting: `Hola ${payload.firstName},`,
+        body: "Hemos recibido una solicitud para restablecer tu contraseña.",
+        button: "Crear contraseña nueva",
+        expiry: `El enlace caduca en ${payload.expiresInMinutes} minutos y solo puede usarse una vez.`,
+        ignore:
+          "Si no has solicitado el cambio, ignora este mensaje: tu contraseña actual sigue siendo válida.",
+      },
+      en: {
+        subject: "Reset your password",
+        preheader: "Link to set a new password.",
+        greeting: `Hi ${payload.firstName},`,
+        body: "We received a request to reset your password.",
+        button: "Set a new password",
+        expiry: `The link expires in ${payload.expiresInMinutes} minutes and can be used only once.`,
+        ignore:
+          "If you did not request this, ignore this message — your current password still works.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "button", label: copy.button, url: payload.resetUrl },
+      { kind: "note", text: `${copy.expiry} ${copy.ignore}` },
+    ],
+  };
+};
+
+const renderOrderConfirmation: TemplateRenderer<"order-confirmation"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Pedido confirmado ${payload.orderNumber}`,
+        preheader: `Hemos recibido tu pedido ${payload.orderNumber}.`,
+        greeting: `Gracias, ${payload.firstName}.`,
+        body: `Hemos recibido tu pedido del ${formatDate(payload.placedAt, locale)}. Te avisaremos en cuanto salga de nuestro almacén.`,
+        subtotal: "Subtotal",
+        discount: "Descuento",
+        shipping: "Envío",
+        tax: "IVA incluido",
+        total: "Total",
+        button: "Ver pedido",
+      },
+      en: {
+        subject: `Order confirmed ${payload.orderNumber}`,
+        preheader: `We have received your order ${payload.orderNumber}.`,
+        greeting: `Thank you, ${payload.firstName}.`,
+        body: `We received your order placed on ${formatDate(payload.placedAt, locale)}. We will let you know as soon as it leaves our warehouse.`,
+        subtotal: "Subtotal",
+        discount: "Discount",
+        shipping: "Shipping",
+        tax: "VAT included",
+        total: "Total",
+        button: "View order",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "lineItems", items: payload.lines },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.subtotal, value: money(payload.subtotal, locale) },
+          { label: copy.discount, value: money(payload.discountTotal, locale) },
+          { label: copy.shipping, value: money(payload.shippingTotal, locale) },
+          { label: copy.tax, value: money(payload.taxTotal, locale) },
+          { label: copy.total, value: money(payload.grandTotal, locale), strong: true },
+        ],
+      },
+      { kind: "button", label: copy.button, url: payload.orderUrl },
+    ],
+  };
+};
+
+const renderPaymentReceipt: TemplateRenderer<"payment-receipt"> = (payload, locale) => {
+  const card =
+    payload.cardLast4 === undefined
+      ? undefined
+      : `${payload.cardBrand ?? "····"} ···· ${payload.cardLast4}`;
+
+  const copy = pick(
+    {
+      es: {
+        subject: `Recibo de pago ${payload.orderNumber}`,
+        preheader: `Pago confirmado — factura ${payload.invoiceNumber}.`,
+        greeting: `Hola ${payload.firstName},`,
+        body: "Hemos recibido tu pago correctamente.",
+        invoice: "Factura",
+        order: "Pedido",
+        paidAt: "Fecha de pago",
+        method: "Método de pago",
+        amount: "Importe pagado",
+        button: "Descargar factura",
+      },
+      en: {
+        subject: `Payment receipt ${payload.orderNumber}`,
+        preheader: `Payment confirmed — invoice ${payload.invoiceNumber}.`,
+        greeting: `Hi ${payload.firstName},`,
+        body: "We have received your payment successfully.",
+        invoice: "Invoice",
+        order: "Order",
+        paidAt: "Payment date",
+        method: "Payment method",
+        amount: "Amount paid",
+        button: "Download invoice",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.invoice, value: payload.invoiceNumber },
+          { label: copy.order, value: payload.orderNumber },
+          { label: copy.paidAt, value: formatDate(payload.paidAt, locale) },
+          ...(card === undefined ? [] : [{ label: copy.method, value: card }]),
+          { label: copy.amount, value: money(payload.amountPaid, locale), strong: true },
+        ],
+      },
+      { kind: "button", label: copy.button, url: payload.invoiceUrl },
+    ],
+  };
+};
+
+const renderPaymentFailed: TemplateRenderer<"payment-failed"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `No hemos podido procesar el pago de ${payload.orderNumber}`,
+        preheader: "Tu pedido sigue reservado; puedes reintentar el pago.",
+        greeting: `Hola ${payload.firstName},`,
+        body: `No hemos podido procesar el pago de tu pedido ${payload.orderNumber}. Motivo: ${payload.reason}.`,
+        reassure:
+          "No se te ha cobrado nada. Tu pedido sigue guardado y puedes reintentar el pago desde el enlace.",
+        button: "Reintentar el pago",
+      },
+      en: {
+        subject: `We could not process payment for ${payload.orderNumber}`,
+        preheader: "Your order is still reserved; you can retry payment.",
+        greeting: `Hi ${payload.firstName},`,
+        body: `We could not process the payment for your order ${payload.orderNumber}. Reason: ${payload.reason}.`,
+        reassure:
+          "You have not been charged. Your order is still saved and you can retry payment from the link below.",
+        button: "Retry payment",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "paragraph", text: copy.reassure },
+      { kind: "button", label: copy.button, url: payload.retryUrl },
+    ],
+  };
+};
+
+const renderShippingConfirmation: TemplateRenderer<"shipping-confirmation"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Tu pedido ${payload.orderNumber} está en camino`,
+        preheader: `Enviado con ${payload.carrier} — seguimiento ${payload.trackingNumber}.`,
+        greeting: `Hola ${payload.firstName},`,
+        body: `Tu pedido salió de nuestro almacén el ${formatDate(payload.shippedAt, locale)}.`,
+        carrier: "Transportista",
+        tracking: "Nº de seguimiento",
+        button: "Seguir el envío",
+      },
+      en: {
+        subject: `Your order ${payload.orderNumber} is on its way`,
+        preheader: `Shipped with ${payload.carrier} — tracking ${payload.trackingNumber}.`,
+        greeting: `Hi ${payload.firstName},`,
+        body: `Your order left our warehouse on ${formatDate(payload.shippedAt, locale)}.`,
+        carrier: "Carrier",
+        tracking: "Tracking number",
+        button: "Track shipment",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.carrier, value: payload.carrier },
+          { label: copy.tracking, value: payload.trackingNumber },
+        ],
+      },
+      { kind: "lineItems", items: payload.lines },
+      { kind: "button", label: copy.button, url: payload.trackingUrl },
+    ],
+  };
+};
+
+const renderDeliveryConfirmation: TemplateRenderer<"delivery-confirmation"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Pedido ${payload.orderNumber} entregado`,
+        preheader: "Tu pedido consta como entregado.",
+        greeting: `Hola ${payload.firstName},`,
+        body: `Tu pedido consta como entregado el ${formatDate(payload.deliveredAt, locale)}.`,
+        help: "Si hay cualquier problema con el envío, responde a este correo y lo resolvemos.",
+        button: "Ver pedido",
+      },
+      en: {
+        subject: `Order ${payload.orderNumber} delivered`,
+        preheader: "Your order is marked as delivered.",
+        greeting: `Hi ${payload.firstName},`,
+        body: `Your order was marked delivered on ${formatDate(payload.deliveredAt, locale)}.`,
+        help: "If anything is wrong with the shipment, reply to this email and we will sort it out.",
+        button: "View order",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "paragraph", text: copy.help },
+      { kind: "button", label: copy.button, url: payload.orderUrl },
+    ],
+  };
+};
+
+const renderRefundConfirmation: TemplateRenderer<"refund-confirmation"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: payload.isPartial
+          ? `Reembolso parcial del pedido ${payload.orderNumber}`
+          : `Reembolso del pedido ${payload.orderNumber}`,
+        preheader: "Hemos emitido tu reembolso.",
+        greeting: `Hola ${payload.firstName},`,
+        body: `Hemos emitido el reembolso el ${formatDate(payload.refundedAt, locale)}. Motivo: ${payload.reason}.`,
+        amount: payload.isPartial ? "Importe reembolsado (parcial)" : "Importe reembolsado",
+        timing:
+          "Según tu banco, el abono puede tardar entre 5 y 10 días hábiles en aparecer en tu cuenta.",
+      },
+      en: {
+        subject: payload.isPartial
+          ? `Partial refund for order ${payload.orderNumber}`
+          : `Refund for order ${payload.orderNumber}`,
+        preheader: "We have issued your refund.",
+        greeting: `Hi ${payload.firstName},`,
+        body: `We issued your refund on ${formatDate(payload.refundedAt, locale)}. Reason: ${payload.reason}.`,
+        amount: payload.isPartial ? "Refunded amount (partial)" : "Refunded amount",
+        timing:
+          "Depending on your bank, the credit can take 5–10 business days to appear on your statement.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      {
+        kind: "keyValue",
+        rows: [
+          {
+            label: copy.amount,
+            value: money(payload.refundAmount, locale),
+            strong: true,
+          },
+        ],
+      },
+      { kind: "note", text: copy.timing },
+    ],
+  };
+};
+
+const renderOrderCancelled: TemplateRenderer<"order-cancelled"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Pedido ${payload.orderNumber} cancelado`,
+        preheader: "Tu pedido ha sido cancelado.",
+        greeting: `Hola ${payload.firstName},`,
+        body: `Tu pedido ha sido cancelado el ${formatDate(payload.cancelledAt, locale)}. Motivo: ${payload.reason}.`,
+        charge:
+          "Si ya se había autorizado un cargo, se libera automáticamente. No se te cobrará nada.",
+      },
+      en: {
+        subject: `Order ${payload.orderNumber} cancelled`,
+        preheader: "Your order has been cancelled.",
+        greeting: `Hi ${payload.firstName},`,
+        body: `Your order was cancelled on ${formatDate(payload.cancelledAt, locale)}. Reason: ${payload.reason}.`,
+        charge:
+          "If a charge had already been authorised, it is released automatically. You will not be charged.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "note", text: copy.charge },
+    ],
+  };
+};
+
+const renderAdminNewOrder: TemplateRenderer<"admin-new-order"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Nuevo pedido ${payload.orderNumber} — ${money(payload.grandTotal, locale)}`,
+        preheader: `Nuevo pedido pagado por ${money(payload.grandTotal, locale)}.`,
+        order: "Pedido",
+        customer: "Cliente",
+        items: "Artículos",
+        total: "Total",
+        placedAt: "Fecha",
+        button: "Abrir en el panel",
+      },
+      en: {
+        subject: `New order ${payload.orderNumber} — ${money(payload.grandTotal, locale)}`,
+        preheader: `New paid order for ${money(payload.grandTotal, locale)}.`,
+        order: "Order",
+        customer: "Customer",
+        items: "Items",
+        total: "Total",
+        placedAt: "Placed",
+        button: "Open in dashboard",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.order, value: payload.orderNumber },
+          { label: copy.customer, value: payload.customerEmail },
+          { label: copy.items, value: String(payload.itemCount) },
+          { label: copy.placedAt, value: formatDate(payload.placedAt, locale) },
+          { label: copy.total, value: money(payload.grandTotal, locale), strong: true },
+        ],
+      },
+      { kind: "button", label: copy.button, url: payload.adminUrl },
+    ],
+  };
+};
+
+const renderContactAutoreply: TemplateRenderer<"contact-autoreply"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Hemos recibido tu mensaje (${payload.referenceId})`,
+        preheader: "Te responderemos en un plazo de 1–2 días hábiles.",
+        greeting: `Hola ${payload.name},`,
+        body: `Hemos recibido tu mensaje sobre "${payload.subject}". Te responderemos en un plazo de 1 a 2 días hábiles.`,
+        reference: "Referencia",
+        noreply: "Este es un mensaje automático; no hace falta que respondas.",
+      },
+      en: {
+        subject: `We received your message (${payload.referenceId})`,
+        preheader: "We will reply within 1–2 business days.",
+        greeting: `Hi ${payload.name},`,
+        body: `We received your message about "${payload.subject}". We will reply within 1–2 business days.`,
+        reference: "Reference",
+        noreply: "This is an automated message; there is no need to reply.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      {
+        kind: "keyValue",
+        rows: [{ label: copy.reference, value: payload.referenceId }],
+      },
+      { kind: "note", text: copy.noreply },
+    ],
+  };
+};
+
+/**
+ * The renderer table. A MAPPED type over `EmailTemplateKey`, so it is total by
+ * construction: a new template key is a compile error here, never a runtime
+ * "no renderer for X" that surfaces as an order confirmation nobody received.
+ */
+const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
+  "verify-email": renderVerifyEmail,
+  "reset-password": renderResetPassword,
+  "order-confirmation": renderOrderConfirmation,
+  "payment-receipt": renderPaymentReceipt,
+  "payment-failed": renderPaymentFailed,
+  "shipping-confirmation": renderShippingConfirmation,
+  "delivery-confirmation": renderDeliveryConfirmation,
+  "refund-confirmation": renderRefundConfirmation,
+  "order-cancelled": renderOrderCancelled,
+  "admin-new-order": renderAdminNewOrder,
+  "contact-autoreply": renderContactAutoreply,
+};
+
+/**
+ * Render one template in one locale. Pure — no I/O, no clock, no config.
+ *
+ * Indexing the mapped type with the generic `K` yields `TemplateRenderer<K>`
+ * directly, so the payload flows through with no cast at the dispatch point.
+ */
+export function renderEmail<K extends EmailTemplateKey>(
+  templateKey: K,
+  locale: Locale,
+  payload: EmailPayloadFor<K>,
+): RenderedEmail {
+  const renderer: TemplateRenderer<K> = RENDERERS[templateKey];
+  const content = renderer(payload, locale);
+
+  return {
+    subject: content.subject,
+    html: wrapHtml(content, locale),
+    text: wrapText(content, locale),
+  };
+}

@@ -1,0 +1,258 @@
+import "reflect-metadata";
+import { describe, expect, it, vi } from "vitest";
+
+import type { ServerEnv } from "@nexum/config";
+import type { Logger } from "@nexum/observability";
+import { EmailOutboxHandler } from "./email-outbox.handler";
+import type { EmailDispatchResult, EmailService } from "./email.service";
+import { parseTemplatePayload } from "./email.templates";
+import type { PrismaService } from "../prisma/prisma.service";
+import type { OutboxMessage } from "../outbox/outbox.types";
+
+const CONFIG = {
+  DASHBOARD_URL: "https://dash.nexum.test/",
+  EMAIL_FROM: "ops@nexum.test",
+} as unknown as ServerEnv;
+
+const MESSAGE: OutboxMessage = { id: "ob-1", topic: "email", payload: {}, attempts: 1 };
+
+interface SendCall {
+  readonly templateKey: string;
+  readonly to: string;
+  readonly locale: string;
+  readonly data: unknown;
+  readonly orderId?: string;
+}
+
+function buildOrder(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    orderNumber: "NX-2026-000123",
+    email: "buyer@example.com",
+    locale: "es",
+    currency: "EUR",
+    subtotal: 4999,
+    discountTotal: 0,
+    shippingTotal: 500,
+    taxTotal: 950,
+    grandTotal: 6449,
+    refundedTotal: 0,
+    shipFirstName: "Marta",
+    invoiceNumber: null,
+    placedAt: new Date("2026-07-20T10:00:00.000Z"),
+    paidAt: new Date("2026-07-20T10:05:00.000Z"),
+    cancelledAt: null,
+    updatedAt: new Date("2026-07-20T10:06:00.000Z"),
+    customer: { firstName: "Marta" },
+    items: [
+      {
+        productName: "BPC-157",
+        variantName: "5mg",
+        quantity: 2,
+        unitPriceGross: 2224,
+        lineTotalGross: 4449,
+      },
+      {
+        productName: "TB-500",
+        variantName: null,
+        quantity: 1,
+        unitPriceGross: 2000,
+        lineTotalGross: 2000,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+interface HandlerOptions {
+  order?: Record<string, unknown> | null;
+  event?: { message: string } | null;
+  result?: EmailDispatchResult;
+}
+
+function makeHandler(options: HandlerOptions): {
+  handler: EmailOutboxHandler;
+  sends: SendCall[];
+} {
+  const sends: SendCall[] = [];
+  const emails = {
+    sendChecked: vi.fn(async (input: SendCall): Promise<EmailDispatchResult> => {
+      sends.push(input);
+      return (
+        options.result ?? {
+          status: "sent",
+          eventId: "ev-1",
+          providerMessageId: "prov-1",
+          attempts: 1,
+        }
+      );
+    }),
+  } as unknown as EmailService;
+
+  const prisma = {
+    order: {
+      findUnique: vi.fn(async () =>
+        options.order === undefined ? buildOrder() : options.order,
+      ),
+    },
+    orderEvent: { findFirst: vi.fn(async () => options.event ?? null) },
+  } as unknown as PrismaService;
+
+  const logger = {
+    info: () => undefined,
+    warn: () => undefined,
+    error: () => undefined,
+  } as unknown as Logger;
+
+  const handler = new EmailOutboxHandler(emails, prisma, CONFIG, logger);
+  return { handler, sends };
+}
+
+describe("EmailOutboxHandler — hydrated (auth) rows", () => {
+  it("sends a fully-hydrated payload straight through", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      {
+        templateKey: "verify-email",
+        to: "buyer@example.com",
+        locale: "en",
+        payload: {
+          firstName: "Marta",
+          verifyUrl: "https://dash.nexum.test/verify-email?token=abc",
+          expiresInHours: 24,
+        },
+      },
+      MESSAGE,
+    );
+
+    expect(sends).toHaveLength(1);
+    expect(sends[0]?.templateKey).toBe("verify-email");
+    expect(sends[0]?.to).toBe("buyer@example.com");
+    // No orderId on an auth mail.
+    expect(sends[0]?.orderId).toBeUndefined();
+  });
+});
+
+describe("EmailOutboxHandler — reference (order) rows", () => {
+  it("hydrates order-confirmation into a payload that satisfies the template schema", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      { templateKey: "order-confirmation", orderId: buildOrder()["id"], locale: "es" },
+      MESSAGE,
+    );
+
+    expect(sends).toHaveLength(1);
+    const call = sends[0];
+    expect(call?.to).toBe("buyer@example.com");
+    // Idempotency key is threaded so a Stripe retry cannot double-send.
+    expect(call?.orderId).toBe(buildOrder()["id"]);
+    // The load-bearing assertion: the built payload is VALID for the template.
+    expect(() => parseTemplatePayload("order-confirmation", call?.data)).not.toThrow();
+    const parsed = parseTemplatePayload("order-confirmation", call?.data);
+    expect(parsed.orderNumber).toBe("NX-2026-000123");
+    expect(parsed.lines).toHaveLength(2);
+    // Single-variant line drops variantName rather than sending null.
+    expect(parsed.lines[1]?.variantName).toBeUndefined();
+    expect(parsed.grandTotal).toEqual({ amount: 6449, currency: "EUR" });
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+  });
+
+  it("routes admin-new-order to the ops inbox with a schema-valid payload", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      { templateKey: "admin-new-order", orderId: buildOrder()["id"], locale: "es" },
+      MESSAGE,
+    );
+
+    const call = sends[0];
+    expect(call?.to).toBe("ops@nexum.test");
+    const parsed = parseTemplatePayload("admin-new-order", call?.data);
+    expect(parsed.customerEmail).toBe("buyer@example.com");
+    expect(parsed.itemCount).toBe(3);
+  });
+
+  it("builds a schema-valid refund-confirmation from the row amount", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      {
+        templateKey: "refund-confirmation",
+        orderId: buildOrder()["id"],
+        locale: "es",
+        amount: 2000,
+        currency: "EUR",
+      },
+      MESSAGE,
+    );
+
+    const parsed = parseTemplatePayload("refund-confirmation", sends[0]?.data);
+    expect(parsed.refundAmount).toEqual({ amount: 2000, currency: "EUR" });
+    // 2000 < grandTotal 6449, so it is a partial refund.
+    expect(parsed.isPartial).toBe(true);
+  });
+
+  it("defers payment-receipt until an invoice number exists", async () => {
+    const { handler, sends } = makeHandler({ order: buildOrder({ invoiceNumber: null }) });
+    await expect(
+      handler.handle(
+        { templateKey: "payment-receipt", orderId: buildOrder()["id"], locale: "es" },
+        MESSAGE,
+      ),
+    ).rejects.toThrow(/invoice/i);
+    expect(sends).toHaveLength(0);
+  });
+
+  it("sends payment-receipt once the invoice number is present", async () => {
+    const { handler, sends } = makeHandler({
+      order: buildOrder({ invoiceNumber: "INV-2026-000045" }),
+    });
+    await handler.handle(
+      { templateKey: "payment-receipt", orderId: buildOrder()["id"], locale: "es" },
+      MESSAGE,
+    );
+    const parsed = parseTemplatePayload("payment-receipt", sends[0]?.data);
+    expect(parsed.invoiceNumber).toBe("INV-2026-000045");
+  });
+});
+
+describe("EmailOutboxHandler — result mapping and validation", () => {
+  it("returns without throwing on a duplicate (idempotent success)", async () => {
+    const { handler } = makeHandler({
+      result: { status: "duplicate", templateKey: "order-confirmation" },
+    });
+    await expect(
+      handler.handle(
+        { templateKey: "order-confirmation", orderId: buildOrder()["id"], locale: "es" },
+        MESSAGE,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("returns without throwing on a suppressed recipient", async () => {
+    const { handler } = makeHandler({
+      result: { status: "suppressed", reason: "hard-bounce" },
+    });
+    await expect(
+      handler.handle(
+        { templateKey: "order-confirmation", orderId: buildOrder()["id"], locale: "es" },
+        MESSAGE,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("throws on a transient failure so the dispatcher retries", async () => {
+    const { handler } = makeHandler({
+      result: { status: "failed", eventId: "ev-1", error: "Resend 503", attempts: 1 },
+    });
+    await expect(
+      handler.handle(
+        { templateKey: "order-confirmation", orderId: buildOrder()["id"], locale: "es" },
+        MESSAGE,
+      ),
+    ).rejects.toThrow(/delivery failed/i);
+  });
+
+  it("throws on an unrecognised payload shape", async () => {
+    const { handler } = makeHandler({});
+    await expect(handler.handle({ nonsense: true }, MESSAGE)).rejects.toThrow(/Unrecognised/i);
+  });
+});
