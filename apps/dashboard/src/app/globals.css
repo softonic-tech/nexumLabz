@@ -1,0 +1,300 @@
+@import "tailwindcss";
+
+/* Tailwind v4 roots content detection at the nearest package (apps/dashboard),
+   so libs/ui falls outside the scan and its utilities would silently never be
+   generated. No error, just unstyled components — declare it explicitly. */
+@source "../../../../libs/ui/src/**/*.{ts,tsx}";
+
+/* ============================================================
+   Nexum Labs — dashboard
+   ------------------------------------------------------------
+   The token block below is COPIED VERBATIM from
+   apps/storefront/src/app/globals.css. Same names, same values, so a
+   component moved between the two apps renders identically and the shop and
+   the account area read as one product rather than two vendors.
+
+   Copied rather than imported because Tailwind v4 resolves @theme relative to
+   the app package; the shared home for these is libs/ui, which is still a
+   shell (see followUps). Any change to a value here MUST be mirrored in the
+   storefront — divergence shows up as a subtly different blue on sign-in,
+   which is exactly the kind of thing nobody files a bug for and everybody
+   notices.
+   ============================================================ */
+
+@theme {
+  --color-paper: #ffffff;
+  --color-surface: #f3f4f8;
+  --color-base: #ffffff;
+  --color-ink: #0d0f15;
+  --color-ink2: #21242e;
+  --color-muted: #565b67;
+  --color-muted2: #878d9a;
+  --color-line: rgba(13, 15, 21, 0.11);
+  --color-accent: #2b2fd9;
+  --color-accent-bright: #5256ff;
+  --color-accent-ink: #2326c0;
+  --color-dark: #0a0b12;
+  --color-on-dark: #f3f4f8;
+  --color-on-dark-muted: #9aa0b0;
+  --color-dark-line: rgba(255, 255, 255, 0.12);
+  --color-warn: #c2442f;
+
+  --font-sans: var(--font-schibsted), system-ui, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+:root {
+  --paper: #ffffff;
+  --paper-2: #f3f4f8;
+  --card: #ffffff;
+  --ink: #0d0f15;
+  --ink-2: #21242e;
+  --muted: #565b67;
+  --muted-2: #878d9a;
+  --line: rgba(13, 15, 21, 0.11);
+  --line-soft: rgba(13, 15, 21, 0.06);
+
+  --dark: #0a0b12;
+  --dark-line: rgba(255, 255, 255, 0.12);
+  --on-dark: #f3f4f8;
+  --on-dark-muted: #9aa0b0;
+
+  --accent: #2b2fd9;
+  --accent-bright: #5256ff;
+  --accent-soft: rgba(43, 47, 217, 0.09);
+  --accent-ink: #2326c0;
+  --warn: #c2442f;
+  --ok: #1f7a4d;
+
+  --radius: 14px;
+  --radius-lg: 22px;
+  --radius-sm: 9px;
+  --maxw: 1240px;
+  --pad: clamp(20px, 5vw, 64px);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--paper-2);
+  color: var(--ink);
+  line-height: 1.5;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; margin: 0; }
+
+/* ---------- shared type (storefront parity) ---------- */
+.eyebrow {
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--accent-ink);
+  display: inline-flex; align-items: center; gap: 9px; font-weight: 500;
+}
+.eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.lede { font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 56ch; letter-spacing: -0.012em; }
+
+/* ---------- buttons (storefront parity) ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 13px 22px; border-radius: 100px; font-weight: 500; font-size: 15px;
+  letter-spacing: -0.01em; border: 1px solid transparent;
+  transition: transform .18s ease, background .18s ease, color .18s ease, border-color .18s ease;
+  white-space: nowrap;
+}
+.btn--primary { background: var(--accent); color: #fff; }
+.btn--primary:hover:not(:disabled) { background: var(--accent-ink); transform: translateY(-1px); }
+.btn--ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn--ghost:hover:not(:disabled) { background: rgba(13, 15, 21, 0.05); border-color: rgba(13, 15, 21, 0.25); }
+.btn--sm { padding: 9px 15px; font-size: 14px; }
+.btn--block { width: 100%; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+.link-accent { color: var(--accent-ink); font-weight: 500; }
+.link-accent:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ============================================================
+   Auth screens
+   ============================================================ */
+
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr;
+  background: var(--paper-2);
+}
+
+/* The dark brand panel only appears where there is room for it. Below 900px it
+   is removed entirely rather than stacked: on a phone it would push the form —
+   the only thing the user came for — below the fold. */
+.auth__brand { display: none; }
+
+@media (min-width: 900px) {
+  .auth { grid-template-columns: 0.9fr 1.1fr; }
+  .auth__brand {
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: clamp(32px, 4vw, 56px);
+    background: radial-gradient(120% 90% at 20% 10%, #1c2034 0%, var(--dark) 62%);
+    color: var(--on-dark);
+    position: relative; overflow: hidden;
+  }
+  .auth__brand::before {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 38px 38px;
+    mask-image: radial-gradient(80% 80% at 40% 30%, #000, transparent 78%);
+  }
+}
+
+.auth__brand-inner { position: relative; z-index: 1; }
+.auth__brand-mark {
+  font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.34em;
+  text-transform: uppercase; color: rgba(255, 255, 255, 0.62);
+}
+.auth__brand-line {
+  margin-top: 22px; font-size: clamp(26px, 2.6vw, 38px); font-weight: 500;
+  letter-spacing: -0.035em; line-height: 1.1; max-width: 18ch;
+}
+.auth__brand-foot {
+  position: relative; z-index: 1;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--on-dark-muted);
+}
+
+.auth__panel {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: clamp(28px, 6vw, 64px) var(--pad);
+}
+.auth__card { width: 100%; max-width: 424px; }
+.auth__head { margin-bottom: 28px; }
+.auth__head h1 { font-size: clamp(26px, 3vw, 34px); margin: 14px 0 10px; }
+.auth__foot { margin-top: 26px; font-size: 14.5px; color: var(--muted); text-align: center; }
+
+/* ---------- forms ---------- */
+.field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; }
+.field__label { font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+.field__hint { font-size: 12.5px; color: var(--muted-2); }
+.field__error { font-size: 12.5px; color: var(--warn); font-weight: 500; }
+
+.input {
+  width: 100%; padding: 12px 14px; font-size: 15.5px; font-family: inherit;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.input::placeholder { color: var(--muted-2); }
+.input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input[aria-invalid="true"] { border-color: var(--warn); }
+.input--code {
+  font-family: var(--font-mono); letter-spacing: 0.42em; text-align: center; font-size: 20px;
+}
+
+.check { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; font-size: 14px; color: var(--ink-2); }
+.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+@media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+
+/* ---------- alerts ---------- */
+.alert {
+  border-radius: var(--radius-sm); padding: 13px 15px; font-size: 14.5px;
+  border: 1px solid; margin-bottom: 18px; line-height: 1.45;
+}
+.alert--error { background: rgba(194, 68, 47, 0.07); border-color: rgba(194, 68, 47, 0.28); color: #8c2f1f; }
+.alert--ok { background: rgba(31, 122, 77, 0.08); border-color: rgba(31, 122, 77, 0.26); color: #17603c; }
+.alert--info { background: var(--accent-soft); border-color: rgba(43, 47, 217, 0.22); color: var(--accent-ink); }
+.alert__ref { display: block; margin-top: 6px; font-family: var(--font-mono); font-size: 11px; opacity: 0.75; }
+
+/* ============================================================
+   Application shell
+   ============================================================ */
+
+.shell { min-height: 100dvh; display: flex; flex-direction: column; }
+
+.shell__top {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line-soft);
+}
+.shell__top-row {
+  display: flex; align-items: center; gap: 18px;
+  height: 64px; max-width: var(--maxw); margin: 0 auto;
+  padding-inline: var(--pad);
+}
+.shell__brand {
+  font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.28em;
+  text-transform: uppercase; color: var(--ink); font-weight: 500;
+}
+.shell__badge {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--accent-ink);
+  background: var(--accent-soft); border: 1px solid rgba(43, 47, 217, 0.22);
+  padding: 3px 8px; border-radius: 100px;
+}
+.shell__spacer { margin-left: auto; }
+.shell__identity { font-size: 13.5px; color: var(--muted); }
+@media (max-width: 700px) { .shell__identity { display: none; } }
+
+.shell__body {
+  flex: 1; width: 100%; max-width: var(--maxw); margin: 0 auto;
+  padding: 28px var(--pad) 64px;
+  display: grid; grid-template-columns: 232px 1fr; gap: clamp(24px, 3vw, 44px);
+  align-items: start;
+}
+@media (max-width: 860px) { .shell__body { grid-template-columns: 1fr; } }
+
+.sidenav { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 22px; }
+@media (max-width: 860px) { .sidenav { position: static; } }
+
+.sidenav__group { display: flex; flex-direction: column; gap: 2px; }
+.sidenav__title {
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--muted-2); margin-bottom: 8px;
+}
+.sidenav__link {
+  display: block; padding: 8px 12px; border-radius: var(--radius-sm);
+  font-size: 14.5px; color: var(--ink-2);
+  transition: background .14s ease, color .14s ease;
+}
+.sidenav__link:hover { background: rgba(13, 15, 21, 0.045); }
+/* aria-current is the accessibility signal AND the styling hook, so the two can
+   never disagree — a highlighted link is always the one screen readers announce
+   as current. */
+.sidenav__link[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+
+@media (max-width: 860px) {
+  .sidenav { flex-direction: row; flex-wrap: wrap; gap: 10px; }
+  .sidenav__group { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .sidenav__title { display: none; }
+  .sidenav__link { border: 1px solid var(--line); background: var(--card); }
+}
+
+.page-head { margin-bottom: 26px; }
+.page-head h1 { font-size: clamp(24px, 3vw, 32px); margin: 12px 0 8px; }
+
+.card {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 22px;
+  box-shadow: 0 1px 2px rgba(13, 15, 21, 0.04);
+}
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.card__title { font-size: 17px; font-weight: 600; margin-bottom: 6px; letter-spacing: -0.02em; }
+.card__body { font-size: 14.5px; color: var(--muted); margin: 0 0 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

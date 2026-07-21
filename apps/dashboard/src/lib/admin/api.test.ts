@@ -1,0 +1,395 @@
+import { describe, expect, it } from "vitest";
+import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
+import {
+  adjustInventory,
+  deleteProduct,
+  getOrder,
+  listProducts,
+  listProductSyncStatus,
+  requestRefund,
+  transitionOrder,
+} from "./api";
+
+/**
+ * A recording fake. Deliberately hand-written rather than a mocking library:
+ * the assertions below are mostly about the REQUEST the layer builds (path,
+ * query, idempotency key), and a fake that records is easier to read than a
+ * chain of `expect(vi.fn()).toHaveBeenCalledWith(...)`.
+ */
+function fakeHttp(
+  responder: (input: AdminHttpRequest) => { status: number; body: unknown },
+): { http: AdminHttp; calls: AdminHttpRequest[] } {
+  const calls: AdminHttpRequest[] = [];
+
+  return {
+    calls,
+    http: {
+      async request(input) {
+        calls.push(input);
+        return responder(input);
+      },
+    },
+  };
+}
+
+function ok(body: unknown) {
+  return () => ({ status: 200, body });
+}
+
+const ISO = "2026-07-20T10:00:00.000Z";
+
+function buildVariant() {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    productId: "22222222-2222-4222-8222-222222222222",
+    sku: "NX-BPC-10",
+    name: { es: "10 mg", en: "10 mg" },
+    options: { size: "10mg" },
+    price: {
+      currency: "EUR",
+      net: 4132,
+      tax: 867,
+      gross: 4999,
+      compareAtGross: null,
+      taxRateBps: 2100,
+    },
+    weightGrams: 20,
+    inventory: {
+      variantId: "11111111-1111-4111-8111-111111111111",
+      onHand: 12,
+      reserved: 2,
+      available: 10,
+      lowStockThreshold: 5,
+      allowBackorder: false,
+    },
+    batch: null,
+    isActive: true,
+    version: 3,
+  };
+}
+
+function buildProduct() {
+  return {
+    id: "22222222-2222-4222-8222-222222222222",
+    slug: "bpc-157",
+    status: "ACTIVE",
+    taxClass: "STANDARD",
+    translations: [
+      { locale: "es", name: "BPC-157", shortDescription: "Péptido", description: "..." },
+    ],
+    variants: [buildVariant()],
+    media: [],
+    categories: [],
+    restrictedCountries: [],
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+  };
+}
+
+describe("listProducts", () => {
+  it("parses the paginated envelope and preserves branded money", () => {
+    // The regression this pins: `z.ZodType<T>` (Input defaulting to Output)
+    // silently infers from the input side for any schema with a .transform(),
+    // which every money field has. The value below must arrive as an integer
+    // number of minor units, not as a float and not re-derived.
+    const { http } = fakeHttp(
+      ok({ items: [buildProduct()], nextCursor: null, hasMore: false }),
+    );
+
+    return listProducts(http, {}).then((page) => {
+      const product = page.items[0];
+      expect(product).toBeDefined();
+      const variant = product?.variants[0];
+      expect(variant?.price.gross).toBe(4999);
+      expect(variant?.price.net).toBe(4132);
+      // net + tax === gross is a DB CHECK constraint; assert the wire agrees.
+      expect((variant?.price.net ?? 0) + (variant?.price.tax ?? 0)).toBe(
+        variant?.price.gross,
+      );
+    });
+  });
+
+  it("omits absent filters from the query rather than sending undefined", async () => {
+    const { http, calls } = fakeHttp(
+      ok({ items: [], nextCursor: null, hasMore: false }),
+    );
+
+    await listProducts(http, { status: "DRAFT", search: "bpc" });
+
+    expect(calls[0]?.query).toMatchObject({ status: "DRAFT", search: "bpc" });
+    expect(calls[0]?.query?.cursor).toBeUndefined();
+  });
+
+  it("throws a typed error carrying the API's code, not just a status", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "Admin role required",
+          requestId: "req-1",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(listProducts(http, {})).rejects.toBeInstanceOf(AdminApiError);
+    await expect(listProducts(http, {})).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      status: 403,
+      requestId: "req-1",
+    });
+  });
+
+  it("reports a contract mismatch instead of rendering undefined", async () => {
+    // A field the API renamed must fail HERE, with a path, rather than three
+    // components deep as an empty price cell.
+    const { http } = fakeHttp(ok({ items: [{ id: "not-a-product" }], hasMore: false }));
+
+    await expect(listProducts(http, {})).rejects.toMatchObject({
+      code: "UNPARSEABLE_RESPONSE",
+    });
+  });
+});
+
+describe("deleteProduct", () => {
+  it("accepts a 204 with no body", async () => {
+    const { http } = fakeHttp(() => ({ status: 204, body: null }));
+    await expect(deleteProduct(http, "22222222-2222-4222-8222-222222222222")).resolves
+      .toBeUndefined();
+  });
+
+  it("still surfaces a 403 rather than silently reporting success", async () => {
+    // A swallowed 403 renders as a successful delete and the operator only finds
+    // out on the next page load — with the product still there.
+    const { http } = fakeHttp(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "nope",
+          requestId: "req-2",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(
+      deleteProduct(http, "22222222-2222-4222-8222-222222222222"),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("requestRefund", () => {
+  it("sends the caller's idempotency key on this money-creating POST", async () => {
+    // Spec §9: the key must come from the CALLER so a retry of the same user
+    // action reuses it. Generating one inside the function would make every
+    // retry a fresh non-idempotent request — worse than having no key.
+    const { http, calls } = fakeHttp(
+      ok({
+        id: "33333333-3333-4333-8333-333333333333",
+        paymentId: "44444444-4444-4444-8444-444444444444",
+        orderId: "55555555-5555-4555-8555-555555555555",
+        status: "PENDING",
+        reason: "REQUESTED_BY_CUSTOMER",
+        amount: 2500,
+        currency: "EUR",
+        stripeRefundId: null,
+        note: null,
+        createdAt: ISO,
+        completedAt: null,
+      }),
+    );
+
+    await requestRefund(
+      http,
+      "NX-2026-000123",
+      { reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+      "idem-key-abc",
+    );
+
+    expect(calls[0]?.idempotencyKey).toBe("idem-key-abc");
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/orders/NX-2026-000123/refunds");
+  });
+
+  it("omits amount entirely when refunding the full balance", async () => {
+    const { http, calls } = fakeHttp(
+      ok({
+        id: "33333333-3333-4333-8333-333333333333",
+        paymentId: "44444444-4444-4444-8444-444444444444",
+        orderId: "55555555-5555-4555-8555-555555555555",
+        status: "PENDING",
+        reason: "DAMAGED",
+        amount: 5000,
+        currency: "EUR",
+        stripeRefundId: null,
+        note: null,
+        createdAt: ISO,
+        completedAt: null,
+      }),
+    );
+
+    await requestRefund(
+      http,
+      "NX-2026-000123",
+      { reason: "DAMAGED", restockVariantIds: [] },
+      "idem-key-def",
+    );
+
+    // An omitted amount means "the full remaining refundable balance, resolved
+    // server-side". Sending an explicit 0 or null would mean something else.
+    expect(calls[0]?.body).not.toHaveProperty("amount");
+  });
+});
+
+describe("transitionOrder", () => {
+  it("PATCHes the status route with the chosen status", async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "ILLEGAL_STATE_TRANSITION",
+          message: "Illegal order status transition PAID -> DELIVERED",
+          requestId: "req-3",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    // The server remains the enforcement point; the dashboard's dropdown is only
+    // a rendering decision. A 409 must surface as one, with its code intact.
+    await expect(
+      transitionOrder(http, "NX-2026-000123", { status: "DELIVERED" }),
+    ).rejects.toMatchObject({ code: "ILLEGAL_STATE_TRANSITION" });
+
+    expect(calls[0]?.path).toBe("/admin/orders/NX-2026-000123/status");
+    expect(calls[0]?.method).toBe("PATCH");
+  });
+});
+
+describe("adjustInventory", () => {
+  it("posts a signed delta with its mandatory reason", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 204, body: null }));
+
+    await adjustInventory(http, "11111111-1111-4111-8111-111111111111", {
+      delta: -3,
+      reason: "Damaged in transit",
+    });
+
+    expect(calls[0]?.body).toEqual({ delta: -3, reason: "Damaged in transit" });
+  });
+});
+
+describe("listProductSyncStatus", () => {
+  it("returns an empty list without calling the API for no products", async () => {
+    const { http, calls } = fakeHttp(ok([]));
+    await expect(listProductSyncStatus(http, [])).resolves.toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("degrades to null when the endpoint does not exist yet", async () => {
+    // The sync projection is supplementary. A missing endpoint must not take the
+    // whole product list down — and must not be reported as "synced" either.
+    const { http } = fakeHttp(() => ({ status: 404, body: null }));
+
+    await expect(
+      listProductSyncStatus(http, ["22222222-2222-4222-8222-222222222222"]),
+    ).resolves.toBeNull();
+  });
+
+  it("parses a real sync projection", async () => {
+    const { http } = fakeHttp(
+      ok([
+        {
+          productId: "22222222-2222-4222-8222-222222222222",
+          state: "FAILED",
+          pendingCount: 0,
+          deadCount: 2,
+          lastSyncedAt: ISO,
+          lastError: "No such price",
+        },
+      ]),
+    );
+
+    const statuses = await listProductSyncStatus(http, [
+      "22222222-2222-4222-8222-222222222222",
+    ]);
+
+    expect(statuses?.[0]?.state).toBe("FAILED");
+    expect(statuses?.[0]?.deadCount).toBe(2);
+  });
+});
+
+describe("getOrder", () => {
+  it("parses an order and keeps its money integral", async () => {
+    const { http } = fakeHttp(
+      ok({
+        id: "55555555-5555-4555-8555-555555555555",
+        orderNumber: "NX-2026-000123",
+        customerId: null,
+        email: "buyer@example.com",
+        status: "PAID",
+        locale: "es",
+        currency: "EUR",
+        items: [
+          {
+            id: "66666666-6666-4666-8666-666666666666",
+            variantId: "11111111-1111-4111-8111-111111111111",
+            productName: "BPC-157",
+            variantName: "10 mg",
+            sku: "NX-BPC-10",
+            imageUrl: null,
+            quantity: 2,
+            unitPriceNet: 4132,
+            unitPriceGross: 4999,
+            lineDiscount: 0,
+            taxRateBps: 2100,
+            taxAmount: 1734,
+            lineTotalNet: 8264,
+            lineTotalGross: 9998,
+            batchLotCode: "LOT-A",
+          },
+        ],
+        subtotal: 9998,
+        discountTotal: 0,
+        shippingTotal: 500,
+        taxTotal: 1734,
+        grandTotal: 10498,
+        refundedTotal: 0,
+        shippingAddress: buildAddress(),
+        billingAddress: buildAddress(),
+        invoiceNumber: "INV-2026-000045",
+        vatNumber: null,
+        events: [],
+        placedAt: ISO,
+        paidAt: ISO,
+        cancelledAt: null,
+        updatedAt: ISO,
+        version: 1,
+      }),
+    );
+
+    const order = await getOrder(http, "NX-2026-000123");
+
+    expect(order.grandTotal).toBe(10498);
+    expect(Number.isInteger(order.grandTotal)).toBe(true);
+    expect(order.items[0]?.lineTotalGross).toBe(9998);
+  });
+});
+
+function buildAddress() {
+  return {
+    firstName: "Ana",
+    lastName: "García",
+    company: null,
+    line1: "Calle Mayor 1",
+    line2: null,
+    city: "Madrid",
+    region: null,
+    postalCode: "28001",
+    countryCode: "ES",
+    phone: null,
+  };
+}

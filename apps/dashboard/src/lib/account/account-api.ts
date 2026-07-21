@@ -1,0 +1,238 @@
+import {
+  addressSchema,
+  createAddressSchema,
+  customerSchema,
+  orderSchema,
+  orderSummarySchema,
+  paginatedSchema,
+  paymentSchema,
+  shipmentSchema,
+  updateAddressSchema,
+  type Address,
+  type Customer,
+  type Order,
+  type OrderSummary,
+  type Paginated,
+  type Payment,
+  type Shipment,
+} from "@nexum/contracts";
+import { z } from "zod";
+import type { ServerApiClient } from "@/lib/api/client";
+import type { ApiResult } from "@/lib/api/errors";
+
+/**
+ * The typed customer-account API.
+ *
+ * A thin, named layer over the shared `ServerApiClient` (owned by the auth
+ * shell). It adds exactly two things and deliberately nothing else:
+ *
+ *   1. It binds each endpoint to its `@nexum/contracts` response schema, so a
+ *      caller cannot accidentally parse an order list with an address schema.
+ *   2. It names the account operations, so a page reads `api.listOrders()`
+ *      rather than a bare path string that no compiler checks for typos.
+ *
+ * Everything else — bearer token, request id, no-store caching, envelope
+ * decoding — belongs to the shared client and is not reimplemented here.
+ *
+ * RESULTS, NOT EXCEPTIONS. Every method returns `ApiResult<T>`, matching the
+ * shared client. An API 404 on an order is an ordinary outcome the UI renders,
+ * not an exception; making it a return value means the compiler forces each
+ * caller to handle it, which `throw` cannot do.
+ *
+ * REQUESTS ARE STRICT, RESPONSES ARE TOLERANT. Request schemas are `.strict()`
+ * because an unknown key is our bug and should fail before the wire. Response
+ * schemas use `.passthrough()` where forward-compatibility matters: a server
+ * that starts sending a NEW field must not break an already-deployed dashboard.
+ */
+
+// ---------------------------------------------------------------------------
+// Request schemas
+// ---------------------------------------------------------------------------
+
+/**
+ * Derived from `customerSchema` with `.pick()` rather than redeclared, so the
+ * field types cannot drift from the entity they update. Mirrors the API's
+ * `updateProfileSchema`; `email` and `role` are deliberately absent — changing
+ * an email is an identity operation that must re-verify, and a self-service
+ * role change is privilege escalation.
+ */
+export const updateProfileRequestSchema = customerSchema
+  .pick({ firstName: true, lastName: true, phone: true, preferredLocale: true })
+  .partial()
+  .strict();
+
+export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;
+
+export const createAddressRequestSchema = createAddressSchema;
+export type CreateAddressRequest = z.infer<typeof createAddressRequestSchema>;
+
+export const updateAddressRequestSchema = updateAddressSchema;
+export type UpdateAddressRequest = z.infer<typeof updateAddressRequestSchema>;
+
+export const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(12).max(200),
+  })
+  .strict();
+
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Response schemas
+// ---------------------------------------------------------------------------
+
+const orderListResponseSchema = paginatedSchema(orderSummarySchema);
+const addressListResponseSchema = z.array(addressSchema);
+
+/**
+ * The order-detail payload.
+ *
+ * `GET /orders/:orderNumber` currently returns exactly `orderSchema` — no
+ * shipments, no payment. The order-detail PAGE needs both (tracking and payment
+ * state are the two things a customer opens this page to see), so they are
+ * parsed as OPTIONAL: absent today, rendered automatically the moment the API
+ * mapper includes them, with no dashboard change. The API side is a mapper
+ * addition, tracked in followUps.
+ *
+ * `.passthrough()` is load-bearing, not stylistic: `orderSchema` is `.strict()`,
+ * so once the API does send `shipments`, a strict parse would reject the very
+ * response we asked it for.
+ */
+const orderDetailResponseSchema = orderSchema
+  .extend({
+    shipments: z.array(shipmentSchema).optional(),
+    payment: paymentSchema.nullish(),
+  })
+  .passthrough()
+  .transform((raw): OrderDetail => {
+    // Re-parse the order half strictly so `OrderDetail.order` is exactly an
+    // `Order` and does not carry the passthrough index signature outward.
+    const order: Order = orderSchema.passthrough().parse(raw);
+    return {
+      order,
+      shipments: raw.shipments ?? [],
+      payment: raw.payment ?? null,
+    };
+  });
+
+export interface OrderDetail {
+  readonly order: Order;
+  readonly shipments: readonly Shipment[];
+  /** Null when no payment has been attempted, or when the API omits it. */
+  readonly payment: Payment | null;
+}
+
+// ---------------------------------------------------------------------------
+// The client
+// ---------------------------------------------------------------------------
+
+export interface OrderListQuery {
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export interface AccountApi {
+  getProfile(): Promise<ApiResult<Customer>>;
+  updateProfile(input: UpdateProfileRequest): Promise<ApiResult<Customer>>;
+  listOrders(query?: OrderListQuery): Promise<ApiResult<Paginated<OrderSummary>>>;
+  getOrder(orderNumber: string): Promise<ApiResult<OrderDetail>>;
+  listAddresses(): Promise<ApiResult<readonly Address[]>>;
+  createAddress(input: CreateAddressRequest): Promise<ApiResult<Address>>;
+  updateAddress(
+    addressId: string,
+    input: UpdateAddressRequest,
+  ): Promise<ApiResult<Address>>;
+  deleteAddress(addressId: string): Promise<ApiResult<undefined>>;
+  changePassword(input: ChangePasswordRequest): Promise<ApiResult<undefined>>;
+}
+
+/**
+ * Build the query string for the order list.
+ *
+ * Undefined values are DROPPED rather than stringified. `?cursor=undefined` is a
+ * real bug class: the server sees a present-but-nonsense cursor and either 400s
+ * or, worse, silently returns page one forever.
+ */
+function orderListPath(query: OrderListQuery | undefined): string {
+  const params = new URLSearchParams();
+  if (query?.cursor !== undefined) {
+    params.set("cursor", query.cursor);
+  }
+  if (query?.limit !== undefined) {
+    params.set("limit", String(query.limit));
+  }
+  const suffix = params.toString();
+  return suffix === "" ? "/orders" : `/orders?${suffix}`;
+}
+
+/**
+ * Every mutating method is `async` even where the body is a one-liner.
+ *
+ * That is not stylistic. The request-schema `.parse()` throws on a malformed
+ * argument, and from a NON-async function declared to return a Promise it would
+ * throw SYNCHRONOUSLY — sailing straight past the caller's `.catch()` and past
+ * any `try` that only awaits. `async` guarantees the failure arrives as a
+ * rejection, which is the one thing every caller is already prepared for.
+ *
+ * (A thrown parse error means our own code built a bad request, i.e. a bug. It
+ * is deliberately NOT folded into `ApiResult`, which models outcomes the server
+ * legitimately produces and the UI is expected to render.)
+ */
+export function createAccountApi(client: ServerApiClient): AccountApi {
+  return {
+    async getProfile() {
+      return client.get("/me", customerSchema);
+    },
+
+    async updateProfile(input) {
+      // Parsed before the wire so an unknown or malformed field fails here,
+      // with a stack pointing at the caller, rather than as a 400 from the API.
+      const body = updateProfileRequestSchema.parse(input);
+      return client.patch("/me", customerSchema, body);
+    },
+
+    async listOrders(query) {
+      return client.get(orderListPath(query), orderListResponseSchema);
+    },
+
+    async getOrder(orderNumber) {
+      return client.get(
+        `/orders/${encodeURIComponent(orderNumber)}`,
+        orderDetailResponseSchema,
+      );
+    },
+
+    async listAddresses() {
+      return client.get("/me/addresses", addressListResponseSchema);
+    },
+
+    async createAddress(input) {
+      const body = createAddressRequestSchema.parse(input);
+      return client.post("/me/addresses", addressSchema, body);
+    },
+
+    async updateAddress(addressId, input) {
+      const body = updateAddressRequestSchema.parse(input);
+      return client.patch(
+        `/me/addresses/${encodeURIComponent(addressId)}`,
+        addressSchema,
+        body,
+      );
+    },
+
+    async deleteAddress(addressId) {
+      // 204 with no body — `z.undefined()` is how the shared client expresses
+      // "there is legitimately nothing to parse".
+      return client.delete(
+        `/me/addresses/${encodeURIComponent(addressId)}`,
+        z.undefined(),
+      );
+    },
+
+    async changePassword(input) {
+      const body = changePasswordRequestSchema.parse(input);
+      return client.post("/auth/password/change", z.undefined(), body);
+    },
+  };
+}
