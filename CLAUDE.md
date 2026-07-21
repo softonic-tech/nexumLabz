@@ -8,13 +8,21 @@ Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce plat
 Bilingual throughout (Spanish default at `/`, English at `/en`, via next-intl).
 
 **The architecture is mid-migration and the direction is settled — do not relitigate it.**
-A new NestJS API + PostgreSQL + Stripe is becoming the source of truth for products,
+A new NestJS API + PostgreSQL + TagadaPay is becoming the source of truth for products,
 customers, carts, orders, payments and email. WooCommerce is legacy. The migration is
 **additive**: the existing storefront keeps rendering off WordPress until it is cut over
 in a later pass.
 
-`docs/superpowers/**` describes the **superseded** Woo-backed design. Treat it as
-historical context, never as requirements.
+`docs/superpowers/**` is **historical context by default, never requirements** — it
+describes the superseded Woo-backed design.
+
+**One file in that tree is the exception and is BINDING:**
+`docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md`. It is the
+TagadaPay design lock — every payments decision, every recorded deviation, and the
+evidence each rests on. Where it disagrees with the code, it wins and the code is the
+defect; where the code has to deviate, the contract is amended in the same commit.
+Treating it as historical because of the directory it sits in is how the payments plane
+gets rebuilt from a superseded Woo design.
 
 ## Workspace layout
 
@@ -127,16 +135,29 @@ origins, endpoints) must update it in the same commit.
 ## Payments — this SUPERSEDES the old rules
 
 The former standing rules *"checkout is a redirect, never a form"* and *"never build
-payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout now redirects to
-**Stripe hosted Checkout Sessions**, not to WooCommerce.
+payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout redirects to
+**TagadaPay hosted checkout**. There is no Stripe code in this repository; Tagada is a
+PSP orchestrator and may route card traffic over Stripe rails internally.
 
-- **Our API is the source of truth; Stripe is a downstream replica.** Sync is one-way,
-  through a transactional outbox — never an inline Stripe call in a request handler.
-- **Stripe Prices are immutable.** A price change creates a new Price and archives the old.
-- **An order becomes PAID only via webhook.** The browser return URL renders a "processing"
-  state and polls. A client-side success redirect is forged in ten seconds.
+- **Our API is the source of truth; Tagada is a downstream replica.** Sync is one-way,
+  through a transactional outbox — never an inline Tagada call in a request handler.
+- **The catalog mirror is load-bearing, not an optimisation.** Tagada checkout items are
+  `{ variantId, quantity }` and an amount cannot be passed in, so a variant that has not
+  synced cannot be purchased. Sync failure is an outage.
+- **An order becomes PAID only via a signature-verified webhook whose reported amount
+  matches our own.** The browser return URL renders a "processing" state and polls. A
+  client-side success redirect is forged in ten seconds.
+- **The webhook's reported amount is untrusted input.** A mismatch — or an absent amount —
+  moves the order to `PAYMENT_MISMATCH` and alerts. It never becomes `PAID`. Our ledger
+  stays authoritative and a silent mispricing becomes a loud failure.
+- **Webhook verification is ours, not the SDK's.** `tagada.webhooks.constructEvent` is an
+  unvalidated `JSON.parse` into a caller-named generic, and the SDK's honest verifier is
+  not exported. See `payments/webhook/tagada-signature.ts`.
 - The grand total is **always** recomputed server-side. The API never accepts an amount
   from the client.
+- Full contract: `docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md` —
+  **binding, not historical**, notwithstanding the `docs/superpowers/**` default above.
+  It is the only file in that tree with that status; see the note at the top of this file.
 
 ## TypeScript conventions
 

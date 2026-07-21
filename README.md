@@ -3,12 +3,15 @@
 Nx monorepo for a bilingual (Spanish default / English) sports-supplements
 e-commerce platform.
 
-A NestJS API + PostgreSQL + Stripe is being built as the new source of truth.
+A NestJS API + PostgreSQL + TagadaPay is being built as the new source of truth.
 The migration is **additive**: `apps/storefront` keeps rendering off
 WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later pass.
 
 - Conventions and architecture rules: `CLAUDE.md`
-- `docs/superpowers/**` describes the **superseded** Woo-backed design (historical only)
+- `docs/superpowers/**` is **historical only by default** — it describes the superseded
+  Woo-backed design. The one exception is
+  `docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md`, the TagadaPay
+  design lock, which is **binding**. See the note at the top of `CLAUDE.md`.
 
 ## Workspace
 
@@ -25,7 +28,7 @@ WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later p
 - **Products** — WooCommerce Store API, ISR (60s revalidate + on-demand webhook). Prices are **public**, rendered server-side.
 - **i18n** — next-intl. Spanish at `/` (no prefix), English at `/en`. UI strings live in `apps/storefront/messages/{es,en}.json`. Components import `Link`/`useRouter`/`usePathname` from `@/i18n/navigation`.
 - **Cart** — CoCart session; cart key in the `nexum_cart_key` cookie.
-- **Checkout** — today, a redirect to `{WP}/checkout/?cocart-load-cart={key}`. This is **scheduled to be replaced** by Stripe hosted Checkout against the new API — see the payments section of `CLAUDE.md`.
+- **Checkout** — today, a redirect to `{WP}/checkout/?cocart-load-cart={key}`. This is **scheduled to be replaced** by TagadaPay hosted checkout against the new API — see the payments section of `CLAUDE.md`.
 - **Accounts** — currently the WP `my-account` page (the header links out). `apps/dashboard` replaces this.
 
 ## Local development
@@ -54,8 +57,28 @@ All scripts delegate to Nx and run across every project.
 | `pnpm e2e` | Playwright E2E (starts the dev server; needs network to the WP backend) |
 | `pnpm build` | Production builds (storefront performs ISR fetches — needs `NEXT_PUBLIC_WP_URL`) |
 | `pnpm affected` | typecheck + lint + test + build, scoped to affected projects |
+| `pnpm tagada:register-webhook` | **One-off, per environment.** Registers the TagadaPay CRM webhook endpoint and prints `TAGADA_WEBHOOK_SECRET` |
 
 Single project: `pnpm nx run storefront:test`. Bypass the cache with `--skip-nx-cache`.
+
+### Standing up TagadaPay in a new environment
+
+The API will not boot without `TAGADA_WEBHOOK_SECRET`, and that value exists nowhere
+until the webhook endpoint is registered. Order of operations:
+
+```bash
+export TAGADA_API_KEY=sk_crm_test_…      # CRM plane key
+export TAGADA_STORE_ID=store_…
+pnpm tagada:register-webhook -- --url https://<host>/v1/webhooks/tagada
+```
+
+The secret is printed to stdout once — never to the logger, which redacts it by path —
+and goes straight into that environment's secret store. Re-running for a URL that is
+already registered reprints the existing secret rather than creating a second endpoint;
+two endpoints on one URL deliver every event twice under two different secrets, and only
+one of them verifies. **Each environment needs its own secret**: sharing staging's with
+production means a delivery captured at staging replays against production, because the
+CRM HMAC covers the raw body alone with no timestamp bound into it.
 
 ## Environment variables
 
@@ -67,7 +90,14 @@ NEXT_PUBLIC_WP_URL=https://nexumlabs.eu          # WP/Woo base URL (no trailing 
 WP_IMAGE_HOST=nexumlabs.eu                        # hostname for next/image
 REVALIDATE_SECRET=...                             # shared secret for the revalidate webhook
 NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=https://nexumlabs.eu/affiliate-registration/
+NEXT_PUBLIC_API_URL=http://localhost:3333          # platform API (no trailing slash)
 ```
+
+`NEXT_PUBLIC_API_URL` is read in the browser by the post-checkout processing screen
+(`/checkout/processing?order=…`, the TagadaPay return URL), which polls
+`GET /v1/payments/orders/:number/status` until the payment settles. An order becomes
+`PAID` only via a verified webhook, so that page asks the API instead of trusting the
+redirect it arrived on.
 
 ## WordPress requirements (one-time, in wp-admin)
 
