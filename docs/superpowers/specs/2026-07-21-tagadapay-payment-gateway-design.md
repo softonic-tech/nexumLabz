@@ -76,9 +76,23 @@ Non-negotiable, in this order:
 2. Reject unless `X-TagadaPay-Signature` starts with `sha256=`.
 3. `HMAC-SHA256(secret, rawBody)`, hex, compared with
    `crypto.timingSafeEqual`. Never `===`.
-4. Reject if `X-TagadaPay-Timestamp` is outside a 5-minute window (replay).
+4. ~~Reject if `X-TagadaPay-Timestamp` is outside a 5-minute window (replay).~~
+   **SUPERSEDED — see integration contract §4.3.** No such header exists on the
+   CRM plane: the HMAC covers the raw body *alone*, and the SDK ships no
+   timestamp handling for this plane at all. Honouring an unsigned header would
+   be strictly worse than nothing, because a replayer would simply set it to
+   `now`. The 5-minute window is therefore enforced on a timestamp **inside the
+   signed body** — a value the HMAC covers, which is the same property Stripe's
+   `t=` provides — and, because no timestamp field is proven to exist, it is
+   **conditional**: a delivery carrying none is not rejected. That leaves
+   `ProviderEvent` as the only *unconditional* replay defence, which raises its
+   criticality above what this document assumed. The gap is logged once per
+   process and tracked as spike gate S1.
 5. Dedupe before any side effect, inside the same transaction as the state
-   change, via the `ProviderEvent` table.
+   change, via the `ProviderEvent` table. **This includes the alert raised for a
+   body whose signature verified but whose shape did not parse** — that write is
+   reachable by replay too, so it is keyed on the SHA-256 of the raw body and
+   goes through the same table. "Any side effect" means any.
 6. Only then parse and act.
 
 ### Schema

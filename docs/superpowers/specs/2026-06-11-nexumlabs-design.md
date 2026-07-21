@@ -1,7 +1,39 @@
 # Nexum Labs — Headless WooCommerce Storefront Design
 
 **Date:** 2026-06-11
-**Status:** Approved by user (sections reviewed individually); revised v2 same day
+**Status:** **SUPERSEDED — historical only. Do not implement from this document.**
+Originally approved by user (sections reviewed individually); revised v2 same day.
+
+## Superseded by (2026-07-21)
+
+The commerce architecture described below — WooCommerce as the source of truth for
+products, cart, orders and payments, with checkout as a redirect to the native WooCommerce
+checkout page — has been replaced by a NestJS API + PostgreSQL + TagadaPay. The
+replacements are:
+
+- `docs/superpowers/specs/2026-07-21-tagadapay-payment-gateway-design.md` — the approved
+  payment-gateway design.
+- `docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md` — its design lock,
+  which is **binding**; where it disagrees with this file, it wins without argument.
+
+**What survives here, and it is the only reason this file is kept:** the storefront's
+*presentation* decisions still hold, because `apps/storefront` was moved into the Nx
+monorepo untouched and still renders off WordPress until a later pass cuts it over. The
+specimen-label design direction, the bilingual next-intl routing (Spanish at `/`, English
+at `/en`), the structural EU food-supplement disclaimer in the root-layout footer, and the
+ISR + webhook revalidation model are all live today.
+
+**What is dead:** every payment, checkout, cart-ownership and order statement in this
+document. Two specific traps for anyone reading further:
+
+1. **"Checkout happens on the native WooCommerce checkout page via redirect"** is obsolete.
+   Checkout redirects to TagadaPay hosted checkout, and an order becomes `PAID` only via a
+   signature-verified webhook whose reported amount matches our own ledger.
+2. **The "Constraints & Context" note that Stripe/PayPal/Square prohibit research
+   peptides** was written when the niche was research peptides. Revision v2 below already
+   repositioned the store as sports supplements, and the current gateway is TagadaPay — a
+   PSP orchestrator that may route card traffic over Stripe rails internally. Do not read
+   that line as a live constraint on payment-provider choice.
 
 ## Revision v2 — 2026-06-11 (supplement pivot)
 
