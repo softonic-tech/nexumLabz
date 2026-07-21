@@ -8,7 +8,9 @@ import { ConfigValidationError, loadServerConfig } from "@nexum/config";
 import { createLogger } from "@nexum/observability";
 
 import { AppModule } from "./app.module";
+import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "./common/api-paths";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { createRawBodyMiddleware } from "./common/middleware/raw-body";
 import { OutboxRunner } from "./modules/outbox/outbox.runner";
 import { ScheduledJobsRunner } from "./modules/queue/scheduled-jobs.runner";
 import { createSecurityHeadersMiddleware } from "./common/middleware/security-headers";
@@ -30,11 +32,11 @@ async function bootstrap(): Promise<void> {
     serviceName: "api",
   });
 
-  // `rawBody: true` is enabled up front, not later: the Stripe webhook verifies
-  // signatures against the UNPARSED body, and adding this after the fact is an
-  // easy thing to forget and presents as a 400 on every webhook.
+  // NOTE the ABSENCE of `rawBody: true`. That option is global — it retains a
+  // second, verbatim Buffer copy of every request body in the platform, when
+  // exactly one route needs one. The raw bytes are captured by a middleware
+  // mounted on the webhook path alone; see below.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    rawBody: true,
     // Nest's own logs go through pino so everything is one JSON stream with the
     // same redaction rules applied.
     bufferLogs: true,
@@ -56,10 +58,28 @@ async function bootstrap(): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // Raw body — ONE ROUTE, and the mounting order is the whole trick.
+  //
+  // TagadaPay signs the exact octets it transmitted, so the signature can only be
+  // checked against bytes that were never parsed and re-serialised. This must run
+  // BEFORE Nest registers its JSON body-parser, and it does: `app.use()` binds on
+  // the Express instance immediately, whereas the parsers are registered inside
+  // `app.init()`, which `app.listen()` triggers further down. Move this call
+  // below `listen()` and every webhook 400s with RAW_BODY_UNAVAILABLE.
+  //
+  // The path carries the `v1` prefix explicitly. `setGlobalPrefix` rewrites
+  // Nest's ROUTER, not raw Express middleware mounts, so `/webhooks/tagada`
+  // alone would silently match nothing — the controller would still be reached,
+  // with no raw body attached, and the endpoint would fail closed on every
+  // delivery. It is asserted by a test rather than trusted.
+  // ---------------------------------------------------------------------------
+  app.use(TAGADA_WEBHOOK_PATH, createRawBodyMiddleware());
+
+  // ---------------------------------------------------------------------------
   // 2. Validation.
   //
   // ts-rest + zod validates the contract routes, but this pipe still guards the
-  // two routes that are deliberately outside ts-rest (the Stripe webhook and
+  // two routes that are deliberately outside ts-rest (the TagadaPay webhook and
   // health). `forbidNonWhitelisted` rejects unknown keys rather than stripping
   // them, so a client cannot smuggle a field toward a Prisma `data:` spread.
   // ---------------------------------------------------------------------------
@@ -101,7 +121,7 @@ async function bootstrap(): Promise<void> {
 
   // Version the surface from the start. Retrofitting a prefix once clients exist
   // means either breaking them or maintaining two routing tables.
-  app.setGlobalPrefix("v1", {
+  app.setGlobalPrefix(API_GLOBAL_PREFIX, {
     // Probes must stay at a stable, unversioned path — orchestrator config
     // should not have to change when the API version does.
     exclude: ["health/live", "health/ready"],
@@ -137,11 +157,12 @@ async function bootstrap(): Promise<void> {
 
   await app.listen(config.PORT);
 
-  // Drain the transactional outbox: deliver order/auth emails, drive Stripe
-  // sync, and everything else producers commit to `outbox_message`. Started
-  // AFTER listen and only from this entrypoint, so integration tests (which
-  // never run main.ts) do not open a background poller. Shutdown is handled by
-  // the runner's OnApplicationShutdown hook, wired by enableShutdownHooks above.
+  // Drain the transactional outbox: deliver order/auth emails, drive the
+  // TagadaPay catalog mirror, and everything else producers commit to
+  // `outbox_message`. Started AFTER listen and only from this entrypoint, so
+  // integration tests (which never run main.ts) do not open a background
+  // poller. Shutdown is handled by the runner's OnApplicationShutdown hook,
+  // wired by enableShutdownHooks above.
   app.get(OutboxRunner).start();
 
   // Start the recurring background sweeps (reservation-expiry, cart-expiry).

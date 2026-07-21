@@ -1,0 +1,145 @@
+import "reflect-metadata";
+
+import { ExpressAdapter, type NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
+import { resetServerConfigCache } from "@nexum/config";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { AppModule } from "./app.module";
+import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "./common/api-paths";
+import { createRawBodyMiddleware } from "./common/middleware/raw-body";
+import { TAGADA_GATEWAY } from "./modules/payments/tagada/tagada.gateway";
+import { FakeTagadaGateway } from "./modules/payments/testing/fake-tagada.gateway";
+import { PrismaService } from "./modules/prisma/prisma.service";
+
+/**
+ * THE RAW-BODY MOUNT-ORDER PROOF.
+ *
+ * `main.ts` mounts `createRawBodyMiddleware()` on `TAGADA_WEBHOOK_PATH` and does so
+ * BEFORE `app.init()` registers Nest's JSON body parser, because the TagadaPay HMAC is
+ * computed over the exact transmitted octets — a body that has been JSON-parsed and
+ * re-serialised no longer verifies. That ordering is load-bearing and was previously
+ * asserted only as string-equality of two path constants (`app.module.test.ts`), which
+ * cannot catch a regression that moves the `app.use` call below `init()`/`listen()`.
+ *
+ * These tests exercise the SAME bootstrap sequence main.ts uses, against the real
+ * `AppModule` and the real webhook controller, and distinguish the two orderings by their
+ * observable 400 code:
+ *
+ *   - mounted BEFORE init  -> raw body present  -> the controller reaches the signature
+ *     check and rejects a forged signature with INVALID_SIGNATURE.
+ *   - mounted AFTER init   -> the JSON parser consumed the stream first, so the middleware
+ *     skips (its body-parser handshake sees `_body === true`) and no raw body is attached
+ *     -> the controller fails closed with RAW_BODY_UNAVAILABLE. This is exactly the
+ *     "every check green, every delivery 400s" drift the ordering exists to prevent.
+ *
+ * A forged (not signed) body is used deliberately: verification short-circuits at the
+ * signature step, so neither ordering reaches the service or the database, and the test
+ * needs no Postgres. PrismaService and the Tagada gateway are stubbed only to let the full
+ * graph boot and `init()` fire its module hooks without a network or a database.
+ */
+
+const TEST_ENV: NodeJS.ProcessEnv = {
+  NODE_ENV: "test",
+  DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
+  DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
+  JWT_ACCESS_SECRET: "a".repeat(32),
+  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+  TAGADA_STORE_ID: "store_test_1",
+  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
+  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+  EMAIL_TRANSPORT: "smtp",
+  SMTP_URL: "smtp://localhost:1025",
+  EMAIL_FROM: "no-reply@example.com",
+  S3_ENDPOINT: "http://localhost:9000",
+  S3_BUCKET: "nexum-media",
+  S3_ACCESS_KEY_ID: "key",
+  S3_SECRET_ACCESS_KEY: "secret",
+  CORS_ALLOWED_ORIGINS: "http://localhost:3000",
+  STOREFRONT_URL: "http://localhost:3000",
+  DASHBOARD_URL: "http://localhost:3001",
+  REVALIDATE_SIGNING_SECRET: "b".repeat(32),
+};
+
+let savedEnv: NodeJS.ProcessEnv;
+
+beforeEach(() => {
+  savedEnv = process.env;
+  process.env = { ...TEST_ENV };
+  resetServerConfigCache();
+});
+
+afterEach(() => {
+  process.env = savedEnv;
+  resetServerConfigCache();
+});
+
+type MountOrder = "before-init" | "after-init";
+
+async function buildApp(order: MountOrder): Promise<NestExpressApplication> {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PrismaService)
+    .useValue({
+      $connect: async () => undefined,
+      $disconnect: async () => undefined,
+      ping: async () => undefined,
+    })
+    // `LiveTagadaGateway.onModuleInit` boot-checks the real API; `init()` below fires it.
+    // Nothing on the forged-signature path calls the gateway, so the fake costs no fidelity.
+    .overrideProvider(TAGADA_GATEWAY)
+    .useValue(new FakeTagadaGateway())
+    .compile();
+
+  const app = moduleRef.createNestApplication<NestExpressApplication>(new ExpressAdapter());
+
+  if (order === "before-init") {
+    // The order main.ts ships: middleware binds before init registers the JSON parser.
+    app.use(TAGADA_WEBHOOK_PATH, createRawBodyMiddleware());
+    app.setGlobalPrefix(API_GLOBAL_PREFIX);
+    await app.init();
+  } else {
+    // The regression: init first (JSON parser wins the stream), middleware after.
+    app.setGlobalPrefix(API_GLOBAL_PREFIX);
+    await app.init();
+    app.use(TAGADA_WEBHOOK_PATH, createRawBodyMiddleware());
+  }
+
+  return app;
+}
+
+describe("raw-body middleware mount order", () => {
+  it("exposes the raw body when mounted BEFORE init: a forged signature reaches the signature check", async () => {
+    const app = await buildApp("before-init");
+
+    try {
+      const response = await request(app.getHttpServer())
+        .post(TAGADA_WEBHOOK_PATH)
+        .set("content-type", "application/json")
+        .set("x-tagadapay-signature", "sha256=deadbeef")
+        .send({ type: "payment/succeeded" });
+
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe("INVALID_SIGNATURE");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("400s with RAW_BODY_UNAVAILABLE when mounted AFTER init — the exact drift main.ts warns about", async () => {
+    const app = await buildApp("after-init");
+
+    try {
+      const response = await request(app.getHttpServer())
+        .post(TAGADA_WEBHOOK_PATH)
+        .set("content-type", "application/json")
+        .set("x-tagadapay-signature", "sha256=deadbeef")
+        .send({ type: "payment/succeeded" });
+
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe("RAW_BODY_UNAVAILABLE");
+    } finally {
+      await app.close();
+    }
+  });
+});

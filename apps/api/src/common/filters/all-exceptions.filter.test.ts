@@ -6,6 +6,7 @@ import { z } from "zod";
 import { errorEnvelopeSchema } from "@nexum/contracts";
 import { RecordNotFoundError } from "@nexum/db";
 import type { Logger } from "@nexum/observability";
+import { RawBodyTooLargeError } from "../middleware/raw-body";
 import { AllExceptionsFilter } from "./all-exceptions.filter";
 
 interface CapturedResponse {
@@ -183,6 +184,29 @@ describe("AllExceptionsFilter", () => {
   it("SHOWS the detail in development, where it is the whole point", () => {
     const parsed = errorEnvelopeSchema.parse(run(new Error("boom"), false).body);
     expect(parsed.error.message).toBe("boom");
+  });
+
+  /**
+   * The webhook raw-body cap, end to end.
+   *
+   * The middleware hands `RawBodyTooLargeError` to Express `next()`; Nest's registered
+   * error handler rethrows it here. While it extended plain `Error` it fell to the
+   * catch-all below and answered 500 — our bug, reported for a caller's oversized
+   * request, on the ONE route whose contract treats a non-2xx as a retry instruction. An
+   * over-cap body is refused identically on every attempt, so that 500 was a permanent
+   * retry loop reachable by anyone on the internet. This is the assertion that the
+   * refusal is a 413 and stays one.
+   */
+  it("maps an over-sized raw webhook body to 413, not 500", () => {
+    const { status, body } = run(new RawBodyTooLargeError(1_048_576));
+    const parsed = errorEnvelopeSchema.parse(body);
+
+    expect(status).toBe(HttpStatus.PAYLOAD_TOO_LARGE);
+    expect(status).not.toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+    // No `PAYLOAD_TOO_LARGE` member is added to the published code enum for this: the
+    // enum is a client contract and nothing branches on it. The 4xx fallback is correct.
+    expect(parsed.error.code).toBe("VALIDATION_FAILED");
+    expect(parsed.error.message).toContain("1048576");
   });
 
   it("returns 500 with INTERNAL_ERROR for an unknown throwable", () => {
