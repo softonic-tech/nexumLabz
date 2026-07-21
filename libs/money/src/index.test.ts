@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest";
+import {
+  ZERO,
+  add,
+  allocate,
+  allocateEvenly,
+  applyBasisPoints,
+  formatMoney,
+  grossFromNet,
+  minorUnitExponent,
+  multiply,
+  parseMinorUnitString,
+  roundHalfUp,
+  splitGross,
+  subtract,
+  sum,
+  toMinor,
+  tryParseMinorUnitString,
+} from "./index";
+
+describe("arithmetic", () => {
+  it("adds, subtracts and sums", () => {
+    expect(add(toMinor(1999), toMinor(1))).toBe(2000);
+    expect(subtract(toMinor(2000), toMinor(1))).toBe(1999);
+    expect(sum([toMinor(100), toMinor(250), toMinor(3)])).toBe(353);
+    expect(sum([])).toBe(ZERO);
+  });
+
+  it("multiplies by a line quantity", () => {
+    expect(multiply(toMinor(1999), 3)).toBe(5997);
+  });
+
+  it("refuses a fractional multiply factor so rounding is never implicit", () => {
+    expect(() => multiply(toMinor(1000), 1.5)).toThrow(/integer factor/);
+  });
+
+  it("throws on overflow rather than wrapping", () => {
+    expect(() => multiply(toMinor(2_000_000_000), 2)).toThrow(/overflow/i);
+  });
+});
+
+describe("rounding rule", () => {
+  it("rounds half-up, symmetrically across zero", () => {
+    expect(roundHalfUp(0.5)).toBe(1);
+    expect(roundHalfUp(1.5)).toBe(2);
+    expect(roundHalfUp(2.5)).toBe(3); // NOT banker's rounding, which gives 2
+    expect(roundHalfUp(-0.5)).toBe(-1);
+    expect(roundHalfUp(-2.5)).toBe(-3);
+  });
+
+  it("applies basis points", () => {
+    // 21% VAT on €100.00 net
+    expect(applyBasisPoints(toMinor(10_000), 2100)).toBe(2100);
+    // 10% on an odd amount, rounded half-up: 999 * 0.10 = 99.9 -> 100
+    expect(applyBasisPoints(toMinor(999), 1000)).toBe(100);
+  });
+});
+
+describe("VAT-inclusive splitting", () => {
+  it("guarantees net + tax === gross exactly", () => {
+    for (const grossAmount of [4999, 100, 1, 12_345, 999_99]) {
+      const split = splitGross(toMinor(grossAmount), 2100);
+      expect(split.net + split.tax).toBe(grossAmount);
+    }
+  });
+
+  it("splits €49.99 at 21% into 4131 net + 868 tax", () => {
+    const split = splitGross(toMinor(4999), 2100);
+    expect(split.net).toBe(4131);
+    expect(split.tax).toBe(868);
+  });
+
+  it("round-trips net -> gross", () => {
+    const built = grossFromNet(toMinor(10_000), 2100);
+    expect(built.gross).toBe(12_100);
+    expect(built.tax).toBe(2100);
+  });
+
+  it("treats a zero rate as a no-op", () => {
+    const split = splitGross(toMinor(4999), 0);
+    expect(split.net).toBe(4999);
+    expect(split.tax).toBe(0);
+  });
+});
+
+describe("allocate — the no-lost-cent guarantee", () => {
+  it("distributes a remainder instead of dropping it", () => {
+    // The canonical Fowler example: 5 cents across 3 ways.
+    expect(allocateEvenly(toMinor(5), 3)).toEqual([2, 2, 1]);
+  });
+
+  it("always sums back to the original amount", () => {
+    const cases: ReadonlyArray<[number, readonly number[]]> = [
+      [1000, [1, 1, 1]],
+      [999, [3, 7]],
+      [1, [1, 1, 1, 1, 1]],
+      [123_45, [2, 3, 5, 7, 11]],
+      [0, [1, 1]],
+    ];
+    for (const [amount, ratios] of cases) {
+      const shares = allocate(toMinor(amount), ratios);
+      expect(shares.reduce((a, b) => a + b, 0)).toBe(amount);
+      expect(shares).toHaveLength(ratios.length);
+    }
+  });
+
+  it("handles negative amounts (a discount pushed onto lines)", () => {
+    const shares = allocate(toMinor(-1000), [1, 1, 1]);
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(-1000);
+  });
+
+  it("splits proportionally to the ratios", () => {
+    // A €10.00 order discount across lines worth €30 and €70.
+    expect(allocate(toMinor(1000), [30, 70])).toEqual([300, 700]);
+  });
+
+  it("rejects degenerate ratio sets", () => {
+    expect(() => allocate(toMinor(100), [])).toThrow();
+    expect(() => allocate(toMinor(100), [0, 0])).toThrow(/sum to zero/);
+    expect(() => allocate(toMinor(100), [-1, 2])).toThrow(/non-negative/);
+  });
+});
+
+describe("parseMinorUnitString — the Woo boundary", () => {
+  it("parses a well-formed minor-unit string", () => {
+    expect(parseMinorUnitString("4999")).toBe(4999);
+    expect(parseMinorUnitString("0")).toBe(0);
+    expect(parseMinorUnitString(" 250 ")).toBe(250);
+  });
+
+  it("REJECTS the inputs the old parseInt(x || '0') silently turned into a free product", () => {
+    expect(() => parseMinorUnitString("")).toThrow();
+    expect(() => parseMinorUnitString("abc")).toThrow();
+    expect(() => parseMinorUnitString(undefined)).toThrow(TypeError);
+    expect(() => parseMinorUnitString(null)).toThrow(TypeError);
+  });
+
+  it("REJECTS a decimal string rather than truncating it", () => {
+    // parseInt("49.99") === 49 — a 99% discount, delivered silently.
+    expect(() => parseMinorUnitString("49.99")).toThrow(/MAJOR units/);
+  });
+
+  it("rejects a number, which would bypass the audited boundary", () => {
+    expect(() => parseMinorUnitString(4999)).toThrow(TypeError);
+  });
+
+  it("rejects values beyond the safe integer range", () => {
+    expect(() => parseMinorUnitString("99999999999999999999")).toThrow();
+  });
+
+  it("degrades to null in the non-throwing variant", () => {
+    expect(tryParseMinorUnitString("abc")).toBeNull();
+    expect(tryParseMinorUnitString("4999")).toBe(4999);
+  });
+});
+
+describe("formatting", () => {
+  // Intl output contains non-breaking spaces; normalise before asserting.
+  const normalise = (value: string): string => value.replace(/ | /g, " ");
+
+  it("formats Spanish as the EU store expects — NOT the old hardcoded en-US", () => {
+    // Comma decimal separator, trailing symbol. The old en-US formatter
+    // rendered this same amount as "€1,234.56", which reads as a different
+    // number entirely to a Spanish customer.
+    expect(normalise(formatMoney(toMinor(123_456), "EUR", "es"))).toBe("1234,56 €");
+  });
+
+  it("follows the Spanish rule of NO group separator below five digits", () => {
+    // Pinned deliberately: es-ES omits the separator for 4-digit integers but
+    // uses "." from 10000 up. A future 'fix' that forces grouping everywhere
+    // would be wrong, and this test says so.
+    expect(normalise(formatMoney(toMinor(1_234_567), "EUR", "es"))).toBe("12.345,67 €");
+  });
+
+  it("formats English with a leading symbol", () => {
+    expect(normalise(formatMoney(toMinor(123_456), "EUR", "en"))).toBe("€1,234.56");
+  });
+
+  it("respects currencies whose minor unit is not 1/100", () => {
+    expect(minorUnitExponent("JPY")).toBe(0);
+    expect(minorUnitExponent("EUR")).toBe(2);
+    expect(minorUnitExponent("KWD")).toBe(3);
+    // 5000 JPY minor units is ¥5000, not ¥50.
+    expect(normalise(formatMoney(toMinor(5000), "JPY", "en"))).toContain("5,000");
+  });
+});

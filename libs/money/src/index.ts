@@ -1,0 +1,322 @@
+/**
+ * @nexum/money — the ONLY money implementation in the platform.
+ *
+ * Absorbs the old apps/storefront/src/lib/pricing.ts and fixes its two defects:
+ *   1. it hardcoded `Intl.NumberFormat("en-US")`, rendering "€1,234.56" to a
+ *      Spanish-default EU store that expects "1.234,56 €";
+ *   2. it parsed Woo's string minor units inline with `parseInt(x || "0")`,
+ *      which silently turns malformed input into zero — a free product.
+ *
+ * The `Minor` brand is imported from @nexum/contracts rather than redeclared;
+ * see the rationale at the top of libs/contracts/src/lib/money.ts. This lib owns
+ * all ARITHMETIC over that type.
+ */
+
+import {
+  MINOR_MAX,
+  type CurrencyCode,
+  type Locale,
+  type Minor,
+  type Money,
+  toMinor,
+} from "@nexum/contracts";
+
+export type { Minor, Money, CurrencyCode };
+export { toMinor };
+
+/** Zero, pre-branded. Avoids `toMinor(0)` noise in reducers. */
+export const ZERO: Minor = toMinor(0);
+
+/**
+ * Every arithmetic result goes through here. Two things it guarantees that raw
+ * `+` does not: the result is still an integer (so no float leaked in via a
+ * mis-typed input), and it is still inside the range a Postgres Int column can
+ * hold. Overflow is thrown, never wrapped.
+ */
+function guard(value: number, operation: string): Minor {
+  if (!Number.isInteger(value)) {
+    throw new RangeError(
+      `Money ${operation} produced a non-integer result (${value}). ` +
+        `Minor units must stay integral — a float entered the money path.`,
+    );
+  }
+  if (value > MINOR_MAX || value < -MINOR_MAX) {
+    throw new RangeError(
+      `Money ${operation} overflowed the supported range (${value}). ` +
+        `Limit is ±${MINOR_MAX} minor units.`,
+    );
+  }
+  return value as Minor;
+}
+
+export function add(a: Minor, b: Minor): Minor {
+  return guard(a + b, "add");
+}
+
+export function subtract(a: Minor, b: Minor): Minor {
+  return guard(a - b, "subtract");
+}
+
+export function sum(amounts: readonly Minor[]): Minor {
+  return amounts.reduce<Minor>((total, amount) => add(total, amount), ZERO);
+}
+
+export function negate(amount: Minor): Minor {
+  return guard(-amount, "negate");
+}
+
+export function absolute(amount: Minor): Minor {
+  return guard(Math.abs(amount), "absolute");
+}
+
+/**
+ * Multiply by an integer factor (a line quantity). Separate from the
+ * fractional path so the overwhelmingly common case cannot round at all.
+ */
+export function multiply(amount: Minor, factor: number): Minor {
+  if (!Number.isInteger(factor)) {
+    throw new RangeError(
+      `multiply() takes an integer factor; got ${factor}. ` +
+        `For a rate or percentage use multiplyByRate() or applyBasisPoints(), ` +
+        `which document their rounding.`,
+    );
+  }
+  return guard(amount * factor, "multiply");
+}
+
+/**
+ * THE ROUNDING RULE, stated once: round HALF-UP, per line, then sum.
+ *
+ * The alternative (sum then round) produces different totals on multi-line
+ * orders, and the difference is a real accounting defect that surfaces as an
+ * invoice that does not foot. Half-up is chosen because it matches what EU
+ * invoicing conventions and every finance stakeholder expect; banker's rounding
+ * would be defensible but must not be mixed in.
+ *
+ * Note `Math.round` is half-up only toward +∞ (it maps -0.5 to -0), so
+ * negatives are mirrored explicitly to keep the rule symmetric.
+ */
+export function roundHalfUp(value: number): number {
+  return value < 0 ? -Math.round(-value) : Math.round(value);
+}
+
+/** Multiply by an arbitrary rate, rounding half-up. Use for tax and discounts. */
+export function multiplyByRate(amount: Minor, rate: number): Minor {
+  if (!Number.isFinite(rate)) {
+    throw new RangeError(`Rate must be finite; got ${rate}`);
+  }
+  return guard(roundHalfUp(amount * rate), "multiplyByRate");
+}
+
+/**
+ * Apply a rate expressed in BASIS POINTS (1 bp = 0.01%).
+ *
+ * Tax rates are stored as integer bps rather than floats precisely so the
+ * stored rate is exact: 21% VAT is 2100, not 0.21000000000000002.
+ */
+export function applyBasisPoints(amount: Minor, basisPoints: number): Minor {
+  if (!Number.isInteger(basisPoints)) {
+    throw new RangeError(`Basis points must be an integer; got ${basisPoints}`);
+  }
+  return guard(roundHalfUp((amount * basisPoints) / 10_000), "applyBasisPoints");
+}
+
+/**
+ * Extract the tax component from a VAT-INCLUSIVE (gross) amount.
+ *
+ * EU consumer prices are displayed gross, so this is the direction that
+ * actually runs at checkout: given €49.99 gross at 21%, the net is
+ * gross / 1.21 and the tax is the remainder. Deriving tax as `gross - net`
+ * rather than computing it independently guarantees `net + tax === gross`
+ * exactly, with no ±1 cent drift on the invoice.
+ */
+export function splitGross(
+  gross: Minor,
+  taxRateBps: number,
+): { net: Minor; tax: Minor; gross: Minor } {
+  if (!Number.isInteger(taxRateBps) || taxRateBps < 0) {
+    throw new RangeError(
+      `Tax rate must be a non-negative integer bps; got ${taxRateBps}`,
+    );
+  }
+  const net = guard(
+    roundHalfUp((gross * 10_000) / (10_000 + taxRateBps)),
+    "splitGross",
+  );
+  return { net, tax: subtract(gross, net), gross };
+}
+
+/** Build a gross amount from a net one. Inverse of splitGross. */
+export function grossFromNet(
+  net: Minor,
+  taxRateBps: number,
+): { net: Minor; tax: Minor; gross: Minor } {
+  const tax = applyBasisPoints(net, taxRateBps);
+  return { net, tax, gross: add(net, tax) };
+}
+
+/**
+ * Split an amount across N shares with NO cent lost or invented (Fowler's
+ * remainder-distributing allocator).
+ *
+ * This is why an order-level discount can be pushed down onto lines and the
+ * lines still sum to the order total. Naive per-line rounding loses cents, and
+ * a €10.00 discount that only removes €9.99 is a defect nobody can explain to
+ * an accountant.
+ *
+ * Remainder cents go to the earliest shares, which is deterministic and
+ * therefore reproducible in a dispute.
+ */
+export function allocate(amount: Minor, ratios: readonly number[]): Minor[] {
+  if (ratios.length === 0) {
+    throw new RangeError("allocate() requires at least one ratio");
+  }
+  if (ratios.some((ratio) => ratio < 0 || !Number.isFinite(ratio))) {
+    throw new RangeError("allocate() ratios must be finite and non-negative");
+  }
+
+  const total = ratios.reduce((acc, ratio) => acc + ratio, 0);
+  if (total === 0) {
+    throw new RangeError("allocate() ratios must not sum to zero");
+  }
+
+  const shares: Minor[] = [];
+  let allocated = 0;
+
+  for (const ratio of ratios) {
+    // Truncate toward zero so the remainder is always distributable and the
+    // last share can never be over-allocated.
+    const share = Math.trunc((amount * ratio) / total);
+    shares.push(guard(share, "allocate"));
+    allocated += share;
+  }
+
+  let remainder = amount - allocated;
+  const step = remainder < 0 ? -1 : 1;
+
+  for (let index = 0; remainder !== 0; index = (index + 1) % shares.length) {
+    const current = shares[index];
+    // noUncheckedIndexedAccess: the modulo keeps index in range, but prove it
+    // to the compiler rather than silencing it with a non-null assertion.
+    if (current === undefined) {
+      break;
+    }
+    shares[index] = guard(current + step, "allocate");
+    remainder -= step;
+  }
+
+  return shares;
+}
+
+/** Split evenly — the common case of allocate(). */
+export function allocateEvenly(amount: Minor, shareCount: number): Minor[] {
+  if (!Number.isInteger(shareCount) || shareCount < 1) {
+    throw new RangeError(`shareCount must be a positive integer; got ${shareCount}`);
+  }
+  return allocate(amount, new Array<number>(shareCount).fill(1));
+}
+
+// ---------------------------------------------------------------------------
+// Boundary conversion
+// ---------------------------------------------------------------------------
+
+/**
+ * The SINGLE audited boundary converting WooCommerce's string minor units into
+ * integer minor units.
+ *
+ * The old storefront helper did `parseInt(value || "0", 10)`, which maps "",
+ * "abc" and undefined all to 0 — i.e. a malformed upstream response silently
+ * renders a free product. This rejects instead. It is deliberately strict about
+ * the string's SHAPE too: `parseInt("49.99")` returns 49, quietly discarding the
+ * fraction, so a decimal point is an error rather than a truncation.
+ */
+export function parseMinorUnitString(value: unknown): Minor {
+  if (typeof value !== "string") {
+    throw new TypeError(
+      `Expected a minor-unit string, got ${typeof value}. ` +
+        `Upstream money values must arrive as strings of digits.`,
+    );
+  }
+
+  const trimmed = value.trim();
+  if (!/^-?\d+$/.test(trimmed)) {
+    throw new RangeError(
+      `Malformed minor-unit string ${JSON.stringify(value)}. ` +
+        `Expected only digits (optionally signed) — a decimal point means the ` +
+        `upstream value is in MAJOR units and would be silently truncated.`,
+    );
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new RangeError(`Minor-unit string ${trimmed} exceeds safe integer range`);
+  }
+
+  return guard(parsed, "parseMinorUnitString");
+}
+
+/** Non-throwing variant for rendering paths that must degrade rather than 500. */
+export function tryParseMinorUnitString(value: unknown): Minor | null {
+  try {
+    return parseMinorUnitString(value);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+/**
+ * Minor units per major unit, by currency. Almost everything is 100, but
+ * assuming so breaks on JPY (0) and the dinars (1000) the moment the store
+ * sells outside the euro zone.
+ */
+const CURRENCY_EXPONENT: Readonly<Record<string, number>> = {
+  JPY: 0,
+  KRW: 0,
+  BHD: 3,
+  JOD: 3,
+  KWD: 3,
+  TND: 3,
+};
+
+export function minorUnitExponent(currency: CurrencyCode): number {
+  return CURRENCY_EXPONENT[currency] ?? 2;
+}
+
+/**
+ * Format for display, driven by the ACTIVE locale.
+ *
+ * `es` yields "49,99 €" and `en` yields "€49.99" — the storefront's default
+ * locale is Spanish, so the old hardcoded en-US was wrong for most visitors.
+ * Locale is a required parameter precisely so no call site can forget it.
+ */
+export function formatMoney(
+  amount: Minor,
+  currency: CurrencyCode,
+  locale: Locale,
+): string {
+  const exponent = minorUnitExponent(currency);
+  const major = amount / 10 ** exponent;
+
+  // en-IE rather than en-US: English-speaking EU formatting keeps the euro
+  // symbol leading without importing US thousand-separator conventions.
+  return new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-IE", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: exponent,
+    maximumFractionDigits: exponent,
+  }).format(major);
+}
+
+/** Convenience over the Money envelope. */
+export function formatMoneyValue(value: Money, locale: Locale): string {
+  return formatMoney(value.amount, value.currency, locale);
+}
+
+/** Build a Money envelope. Prefer this over object literals so the brand is enforced. */
+export function money(amount: Minor, currency: CurrencyCode): Money {
+  return { amount, currency };
+}
