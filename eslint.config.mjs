@@ -121,6 +121,43 @@ const eslintConfig = [
   },
 
   // ---------------------------------------------------------------------------
+  // apps/api-e2e may reach into apps/api's source. Nothing else may.
+  //
+  // The integration suites exist to boot the REAL Nest graph — AppModule, the
+  // real repository, the real webhook controller — against a real Postgres. A
+  // suite that hand-assembled a smaller graph, or imported a copy of the module
+  // under test, would be verifying a container the application never builds,
+  // which is the one thing an integration test must not do.
+  //
+  // There is no `@nexum/*` alias to route this through: those exist for `libs/*`
+  // only, deliberately, because an application is not an importable package. So
+  // a relative path is the only mechanism available, and this override is scoped
+  // to `apps/api-e2e/**` + `../../api/src/**` so it cannot become a general
+  // licence for apps to import each other's internals. The depConstraints above
+  // still apply to every other import in these files: api-e2e is tagged
+  // `scope:server`, so it still cannot reach a `scope:web` lib.
+  // ---------------------------------------------------------------------------
+  {
+    files: ["apps/api-e2e/**/*.ts"],
+    plugins: { "@nx": nxPlugin },
+    rules: {
+      "@nx/enforce-module-boundaries": [
+        "error",
+        {
+          enforceBuildableLibDependency: false,
+          allow: ["@/*", "@/**", "../../api/src/*", "../../api/src/**"],
+          depConstraints: [
+            {
+              sourceTag: "scope:server",
+              onlyDependOnLibsWithTags: ["scope:shared", "scope:server"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
   // Next.js presets — scoped with `files:` so React-hooks and next/* rules are
   // never applied to NestJS source in apps/api and apps/worker.
   // ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@
 #
 # Same modules as the API, different composition root: this process has no HTTP
 # surface beyond a health listener and runs every pg-boss consumer and cron job.
-# It is a SEPARATE deployable specifically so a Stripe webhook can ACK in under
+# It is a SEPARATE deployable specifically so a TagadaPay webhook can ACK in under
 # a second — the handler enqueues, this process does the slow work.
 #
 # Scale this independently of the API. They have opposite load profiles: the API
