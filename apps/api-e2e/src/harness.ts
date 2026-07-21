@@ -1,0 +1,113 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { PrismaClient } from "@nexum/db";
+
+/**
+ * Integration-test harness: a REAL Postgres per suite.
+ *
+ * Why a real database rather than a mocked Prisma client: every guarantee this
+ * schema makes lives in Postgres, not in TypeScript. The CHECK constraints, the
+ * append-only triggers, the unique index that makes email idempotent, the
+ * conditional UPDATE that prevents oversell — a mocked client validates none of
+ * them, and those are precisely the mechanisms worth testing.
+ *
+ * Requires Docker. Suites that call this are skipped automatically when Docker
+ * is unavailable (see `describeIntegration`), so a laptop without Docker still
+ * gets a green unit run rather than a wall of infrastructure errors.
+ */
+
+const WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
+const SCHEMA_PATH = path.join(WORKSPACE_ROOT, "libs/db/prisma/schema.prisma");
+
+export interface TestDatabase {
+  readonly prisma: PrismaClient;
+  readonly databaseUrl: string;
+  stop(): Promise<void>;
+  /**
+   * Truncate every table between tests.
+   *
+   * TRUNCATE rather than dropping and re-migrating: it is roughly two orders of
+   * magnitude faster, and re-running migrations per test would dominate the
+   * suite's runtime. `RESTART IDENTITY` also resets order_number_seq, so a test
+   * asserting on NX-2026-000001 is not order-dependent.
+   */
+  reset(): Promise<void>;
+}
+
+export async function startTestDatabase(): Promise<TestDatabase> {
+  const container: StartedPostgreSqlContainer = await new PostgreSqlContainer(
+    "postgres:16-alpine",
+  )
+    .withDatabase("nexum_test")
+    .withUsername("nexum")
+    .withPassword("nexum")
+    .start();
+
+  const databaseUrl = container.getConnectionUri();
+
+  // `migrate deploy`, the SAME command CI and production run. Using `db push`
+  // here would test a schema that no environment actually applies, and would
+  // silently skip the companion migration carrying the CHECK constraints,
+  // sequences and append-only triggers.
+  execFileSync(
+    process.platform === "win32" ? "npx.cmd" : "npx",
+    ["prisma", "migrate", "deploy", "--schema", SCHEMA_PATH],
+    {
+      cwd: WORKSPACE_ROOT,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        DIRECT_DATABASE_URL: databaseUrl,
+        CHECKPOINT_DISABLE: "1",
+      },
+      stdio: "inherit",
+    },
+  );
+
+  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  await prisma.$connect();
+
+  return {
+    prisma,
+    databaseUrl,
+
+    async reset(): Promise<void> {
+      const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`
+        SELECT tablename FROM pg_tables
+        WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
+      `;
+
+      if (tables.length === 0) return;
+
+      const list = tables.map((row) => `"public"."${row.tablename}"`).join(", ");
+      // CASCADE because the graph is heavily foreign-keyed; RESTART IDENTITY so
+      // order and invoice numbers start from a known point in every test.
+      await prisma.$executeRawUnsafe(
+        `TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`,
+      );
+    },
+
+    async stop(): Promise<void> {
+      await prisma.$disconnect();
+      await container.stop();
+    },
+  };
+}
+
+/**
+ * True when Docker appears usable.
+ *
+ * Integration suites gate on this so a developer without Docker sees skipped
+ * tests rather than failures they cannot act on. CI sets `CI=true` and provides
+ * Docker, so the suites always run there — the escape hatch is for laptops, not
+ * for the pipeline.
+ */
+export function isDockerAvailable(): boolean {
+  try {
+    execFileSync("docker", ["info"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
