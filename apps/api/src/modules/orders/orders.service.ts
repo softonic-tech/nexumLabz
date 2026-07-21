@@ -157,13 +157,13 @@ export interface CreateOrderFromCartInput {
 
 export interface MarkPaidInput {
   readonly orderId: string;
-  readonly stripeCheckoutSessionId?: string;
+  readonly providerCheckoutToken?: string;
   readonly paidAt?: Date;
 }
 
 export interface SettleRefundInput {
   readonly refundId: string;
-  readonly stripeRefundId?: string;
+  readonly providerRefundId?: string;
 }
 
 @Injectable()
@@ -446,9 +446,10 @@ export class OrdersService {
   }
 
   /**
-   * Backs the post-Stripe "processing" screen.
+   * Backs the post-checkout "processing" screen.
    *
-   * The browser returning from Stripe polls this rather than asserting success,
+   * The browser returning from the hosted payment page polls this rather than
+   * asserting success,
    * because an order becomes PAID only via a signature-verified webhook. A
    * client-side success redirect is forged in ten seconds.
    */
@@ -565,13 +566,13 @@ export class OrdersService {
   }
 
   /**
-   * The ONLY path to PAID. Called by the Stripe webhook handler, never by a
+   * The ONLY path to PAID. Called by the TagadaPay webhook handler, never by a
    * controller.
    *
-   * Idempotent by design: Stripe retries webhooks aggressively and delivers
-   * events out of order, so a second `checkout.session.completed` for an order
-   * that is already PAID (or already SHIPPED) must be a no-op returning the
-   * current state, not a 409 that makes Stripe retry forever.
+   * Idempotent by design: providers retry webhooks aggressively and deliver
+   * events out of order, so a second `payment/succeeded` (or `order/paid`) for
+   * an order that is already PAID (or already SHIPPED) must be a no-op returning
+   * the current state, not a 409 that makes the provider retry forever.
    */
   async markPaid(input: MarkPaidInput): Promise<Order> {
     const outcome = await this.prisma.$transaction(async (tx) => {
@@ -622,9 +623,9 @@ export class OrdersService {
         extra: {
           paidAt: input.paidAt ?? new Date(),
           invoiceNumber,
-          ...(input.stripeCheckoutSessionId === undefined
+          ...(input.providerCheckoutToken === undefined
             ? {}
-            : { stripeCheckoutSessionId: input.stripeCheckoutSessionId }),
+            : { providerCheckoutToken: input.providerCheckoutToken }),
         },
       });
 
@@ -848,7 +849,7 @@ export class OrdersService {
 
   /**
    * Record an INTENT to refund. Deliberately does not touch `refundedTotal` or
-   * the order status — see the DTO comment. The actual Stripe call belongs to
+   * the order status — see the DTO comment. The actual gateway call belongs to
    * RefundsModule, driven off this row through the outbox.
    */
   async requestRefund(
@@ -974,9 +975,9 @@ export class OrdersService {
         data: {
           status: "SUCCEEDED",
           completedAt: new Date(),
-          ...(input.stripeRefundId === undefined
+          ...(input.providerRefundId === undefined
             ? {}
-            : { stripeRefundId: input.stripeRefundId }),
+            : { providerRefundId: input.providerRefundId }),
         },
       });
 
@@ -1045,7 +1046,7 @@ interface ApplyStatusInput {
  * Apply a status change under optimistic concurrency.
  *
  * `updateMany` with the expected status AND version in the WHERE clause, then a
- * zero-count check. Read-then-write would let two out-of-order Stripe webhooks
+ * zero-count check. Read-then-write would let two out-of-order provider webhooks
  * both read PAID and both apply their own next status, with the loser silently
  * overwriting the winner. Here the loser updates zero rows and gets a 409, which
  * makes the provider retry against fresh state.

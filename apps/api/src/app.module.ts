@@ -37,12 +37,9 @@ import { OutboxModule } from "./modules/outbox/outbox.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
 import { QueueModule } from "./modules/queue/queue.module";
-import { RefundsModule } from "./modules/refunds/refunds.module";
 import { ReturnsModule } from "./modules/returns/returns.module";
 import { RevalidationModule } from "./modules/revalidation/revalidation.module";
 import { ShippingModule } from "./modules/shipping/shipping.module";
-import { StripeSyncModule } from "./modules/stripe-sync/stripe-sync.module";
-import { StripeWebhookModule } from "./modules/stripe-webhook/stripe-webhook.module";
 import { TaxModule } from "./modules/tax/tax.module";
 import { ThrottlerModule } from "./modules/throttler/throttler.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -101,14 +98,9 @@ import { UsersModule } from "./modules/users/users.module";
     PaymentsModule,
     InvoicesModule,
 
-    // Stripe.
-    StripeWebhookModule,
-    StripeSyncModule,
-
     // Post-purchase.
     FulfilmentModule,
     ReturnsModule,
-    RefundsModule,
     DisputesModule,
 
     // Platform.

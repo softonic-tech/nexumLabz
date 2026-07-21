@@ -106,7 +106,7 @@ export type CreateShipmentRequest = z.infer<typeof createShipmentRequestSchema>;
  *
  * It records an intent to refund and reserves the amount against the order's
  * refundable balance. It does NOT move money and does NOT change the order
- * status — that happens in `settleRefund`, driven by a Stripe webhook, because
+ * status — that happens in `settleRefund`, driven by a provider webhook, because
  * an order marked REFUNDED before the money left our account is a lie that a
  * customer will act on.
  *

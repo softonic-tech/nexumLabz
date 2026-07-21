@@ -71,7 +71,7 @@ describe("AdminProductsService — import", () => {
     await service.importProducts(ACTOR, request);
 
     // A second implementation of catalogue writes would mean price derivation,
-    // slug history and the Stripe outbox all drift on the bulk path.
+    // slug history and the provider-sync outbox all drift on the bulk path.
     expect(upsert).toHaveBeenCalledTimes(2);
   });
 

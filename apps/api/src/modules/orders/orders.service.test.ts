@@ -81,7 +81,7 @@ function orderRow(overrides: OrderRowOverrides = {}): Record<string, unknown> {
     reverseCharge: false,
     shippingMethodName: "Estándar",
     acceptedTermsVersion: "2026-01",
-    stripeCheckoutSessionId: null,
+    providerCheckoutToken: null,
     placedAt: new Date("2026-07-01T10:00:00.000Z"),
     paidAt: null,
     cancelledAt: null,
@@ -426,9 +426,9 @@ describe("OrdersService — markPaid", () => {
   });
 
   /**
-   * Stripe retries webhooks aggressively and delivers them out of order. A
-   * second `checkout.session.completed` for an already-PAID order must be a
-   * no-op, not a 409 (which makes Stripe retry forever) and above all not a
+   * TagadaPay retries webhooks aggressively and delivers them out of order. A
+   * second `payment/succeeded` for an already-PAID order must be a
+   * no-op, not a 409 (which makes the provider retry forever) and above all not a
    * second invoice number — invoice numbering is legally required to be
    * gap-free, and burning one per retry destroys that.
    */
@@ -607,7 +607,7 @@ describe("OrdersService — refunds", () => {
       reason: "REQUESTED_BY_CUSTOMER",
       amount: 7500,
       currency: "EUR",
-      stripeRefundId: null,
+      providerRefundId: null,
       note: null,
       createdAt: new Date("2026-07-02T00:00:00.000Z"),
       completedAt: null,
@@ -644,7 +644,7 @@ describe("OrdersService — refunds", () => {
       reason: "DAMAGED",
       amount: 1000,
       currency: "EUR",
-      stripeRefundId: null,
+      providerRefundId: null,
       note: null,
       createdAt: new Date("2026-07-02T00:00:00.000Z"),
       completedAt: null,
@@ -713,7 +713,7 @@ describe("OrdersService — refunds", () => {
       reason: "REQUESTED_BY_CUSTOMER",
       amount: 10_000,
       currency: "EUR",
-      stripeRefundId: "re_123",
+      providerRefundId: "re_123",
       note: null,
       createdAt: new Date("2026-07-02T00:00:00.000Z"),
       completedAt: new Date("2026-07-03T00:00:00.000Z"),
@@ -721,7 +721,7 @@ describe("OrdersService — refunds", () => {
 
     await service.settleRefund({
       refundId: "ffffffff-0000-4000-8000-0000000000aa",
-      stripeRefundId: "re_123",
+      providerRefundId: "re_123",
     });
 
     expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
@@ -750,7 +750,7 @@ describe("OrdersService — refunds", () => {
       reason: "DAMAGED",
       amount: 2500,
       currency: "EUR",
-      stripeRefundId: null,
+      providerRefundId: null,
       note: null,
       createdAt: new Date("2026-07-02T00:00:00.000Z"),
       completedAt: new Date("2026-07-03T00:00:00.000Z"),
@@ -772,7 +772,7 @@ describe("OrdersService — refunds", () => {
       reason: "DAMAGED",
       amount: 2500,
       currency: "EUR",
-      stripeRefundId: "re_123",
+      providerRefundId: "re_123",
       note: null,
       createdAt: new Date("2026-07-02T00:00:00.000Z"),
       completedAt: new Date("2026-07-03T00:00:00.000Z"),

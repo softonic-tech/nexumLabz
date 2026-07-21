@@ -28,7 +28,7 @@ export type MinorTotal = number & { readonly [AGGREGATE_MINOR_BRAND]: "aggregate
  * Statuses that count as realised revenue.
  *
  * PENDING/AWAITING_PAYMENT are excluded: money that has not been captured is not
- * revenue, and counting it makes the dashboard disagree with Stripe. CANCELLED
+ * revenue, and counting it makes the dashboard disagree with the gateway. CANCELLED
  * and FAILED are likewise excluded. REFUNDED orders ARE included at gross and
  * then netted off via `refundedTotal`, so a refund shows up as a reduction
  * rather than an order vanishing from history.

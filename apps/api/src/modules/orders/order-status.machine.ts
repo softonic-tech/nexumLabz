@@ -6,7 +6,7 @@ import { ORDER_STATUS_TRANSITIONS, type OrderStatus } from "@nexum/contracts";
  *
  * This file is the only place that decides whether a status change is legal.
  * Nothing else in the platform may write `order.status` (spec §13) — not the
- * Stripe webhook, not an admin controller, not a fulfilment job. They all route
+ * TagadaPay webhook, not an admin controller, not a fulfilment job. They all route
  * through `assertTransition`.
  *
  * The transition table itself is deliberately NOT redeclared here: it is
@@ -15,7 +15,7 @@ import { ORDER_STATUS_TRANSITIONS, type OrderStatus } from "@nexum/contracts";
  * table drifting apart is a guaranteed production incident.
  *
  * The machine THROWS on an illegal transition rather than coercing. That is the
- * whole point. Stripe delivers events out of order and retries them
+ * whole point. The provider delivers events out of order and retries them
  * aggressively, so a `payment_intent.succeeded` can land after a
  * `charge.refunded`. Coercion is exactly how a refunded order silently becomes
  * PAID again and ships free product.
@@ -111,8 +111,9 @@ export function isPaidStatus(status: OrderStatus): boolean {
  * Everything omitted here is owned by a system event, and the omissions are the
  * security-relevant part of this file:
  *
- *  - PAID is absent because an order becomes PAID ONLY via a verified Stripe
- *    webhook (spec §9). If an operator could set PAID by hand, the "did the
+ *  - PAID is absent because an order becomes PAID ONLY via a signature-verified
+ *    TagadaPay webhook whose reported amount matched (spec §9). If an operator
+ *    could set PAID by hand, the "did the
  *    money actually arrive" question would have two answers, and the one an
  *    operator can click is forgeable by anyone who gets a staff session.
  *  - REFUNDED / PARTIALLY_REFUNDED are absent because they are derived from the
@@ -134,7 +135,7 @@ const ADMIN_ASSIGNABLE: ReadonlySet<OrderStatus> = new Set(ADMIN_ASSIGNABLE_STAT
 
 /** Why each operator-forbidden status is forbidden. Surfaced in the 403 body. */
 const NOT_ADMIN_ASSIGNABLE_REASON: Readonly<Partial<Record<OrderStatus, string>>> = {
-  PAID: "An order becomes PAID only through a signature-verified Stripe webhook.",
+  PAID: "An order becomes PAID only through a signature-verified provider webhook.",
   REFUNDED: "Refunded status is derived from the refund ledger; issue a refund instead.",
   PARTIALLY_REFUNDED:
     "Refunded status is derived from the refund ledger; issue a refund instead.",

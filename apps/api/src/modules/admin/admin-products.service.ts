@@ -15,7 +15,7 @@ import type { BulkImportRequest, BulkImportRow } from "./admin.dto";
  * This service does NOT implement product CRUD. It orchestrates: validate the
  * file, delegate each row to CatalogAdminPort, audit the outcome, and report
  * per-row results. Reimplementing catalogue writes here would mean price
- * derivation, slug history and Stripe outbox rows all have a second
+ * derivation, slug history and provider-sync outbox rows all have a second
  * implementation that drifts from the first — and the bulk path is precisely
  * where you least want a divergent one.
  */

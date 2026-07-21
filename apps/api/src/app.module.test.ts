@@ -3,6 +3,15 @@ import { Test } from "@nestjs/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetServerConfigCache } from "@nexum/config";
 import { AppModule } from "./app.module";
+import { TAGADA_WEBHOOK_PATH } from "./common/api-paths";
+import { PAYMENTS_REPOSITORY } from "./modules/payments/repository/payments.repository";
+import { TAGADA_GATEWAY } from "./modules/payments/tagada/tagada.gateway";
+import {
+  TAGADA_WEBHOOK_ROUTE,
+  TagadaWebhookController,
+} from "./modules/payments/webhook/tagada-webhook.controller";
+import { TagadaWebhookService } from "./modules/payments/webhook/tagada-webhook.service";
+import { PaymentsService } from "./modules/payments/payments.service";
 import { PrismaService } from "./modules/prisma/prisma.service";
 import { SERVER_CONFIG } from "./modules/config/config.module";
 
@@ -20,9 +29,10 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   JWT_ACCESS_SECRET: "a".repeat(32),
-  STRIPE_SECRET_KEY: "sk_test_abc",
-  STRIPE_WEBHOOK_SECRET: "whsec_abc",
-  STRIPE_API_VERSION: "2025-08-27.basil",
+  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+  TAGADA_STORE_ID: "store_test_1",
+  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
+  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
   EMAIL_TRANSPORT: "smtp",
   SMTP_URL: "smtp://localhost:1025",
   EMAIL_FROM: "no-reply@example.com",
@@ -79,5 +89,60 @@ describe("AppModule", () => {
     expect(config.PORT).toBe(3333);
     expect(config.NODE_ENV).toBe("test");
     await moduleRef.close();
+  });
+});
+
+/**
+ * DI GATE for the payments plane.
+ *
+ * Nest resolves constructor dependencies from emitted decorator metadata, so a
+ * missing provider or a mistyped token is a RUNTIME failure at the first
+ * webhook — invisible to `tsc`, and by then a customer has already been charged.
+ * These assertions are the reason the graph is compiled in a test at all.
+ */
+describe("payments wiring", () => {
+  async function compile() {
+    return Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $connect: async () => undefined,
+        $disconnect: async () => undefined,
+        ping: async () => undefined,
+      })
+      .compile();
+  }
+
+  it("resolves the webhook controller, its service and the gateway", async () => {
+    const moduleRef = await compile();
+
+    // If any of these throws, every inbound payment notification 500s.
+    expect(moduleRef.get(TagadaWebhookController)).toBeDefined();
+    expect(moduleRef.get(TagadaWebhookService)).toBeDefined();
+    expect(moduleRef.get(TAGADA_GATEWAY, { strict: false })).toBeDefined();
+    expect(moduleRef.get(PAYMENTS_REPOSITORY, { strict: false })).toBeDefined();
+    expect(moduleRef.get(PaymentsService, { strict: false })).toBeDefined();
+
+    await moduleRef.close();
+  });
+
+  it("binds exactly ONE payment gateway", async () => {
+    const moduleRef = await compile();
+
+    // The Stripe adapter and its token are deleted. Two live payment adapters in
+    // one container is a routing decision nobody made, and the way it fails is
+    // that a refund goes to the provider that did not take the money.
+    expect(() => moduleRef.get<unknown>("STRIPE_GATEWAY", { strict: false })).toThrow();
+
+    await moduleRef.close();
+  });
+
+  it("mounts the raw-body middleware on the SAME path the controller answers on", () => {
+    // `setGlobalPrefix` rewrites Nest's router but NOT raw Express mounts, so
+    // these two are reconciled by hand in main.ts. If they drift, the middleware
+    // silently never runs, the controller is still reached with no raw body, and
+    // every delivery fails closed with RAW_BODY_UNAVAILABLE — a failure mode no
+    // type-checker can see.
+    expect(TAGADA_WEBHOOK_PATH).toBe(`/v1/${TAGADA_WEBHOOK_ROUTE}`);
+    expect(TAGADA_WEBHOOK_PATH).toBe("/v1/webhooks/tagada");
   });
 });

@@ -119,7 +119,7 @@ function describeError(error: unknown): string {
  *    that triggered it, and the control flow says so.
  *
  * 2. IT NEVER DOUBLE-SENDS AN ORDER MAIL. Idempotency is a DB unique constraint
- *    on `(orderId, templateKey)`, claimed BEFORE the provider call. Stripe
+ *    on `(orderId, templateKey)`, claimed BEFORE the provider call. TagadaPay
  *    retries webhooks aggressively; a check-then-send would race and mail three
  *    confirmations for one order.
  *
@@ -191,7 +191,7 @@ export class EmailService {
     if (claim.kind === "error") {
       // The database is unreachable or rejected the insert. We deliberately do
       // NOT send anyway: without the claim row there is no idempotency guard,
-      // and a Stripe webhook retry would then mail the customer a second order
+      // and a webhook retry would then mail the customer a second order
       // confirmation. A missing email is recoverable; a duplicate charge
       // notification erodes trust and generates support load.
       this.logger.error(
@@ -435,7 +435,7 @@ export class EmailService {
    * so this deduplicates only when `orderId` is non-null. That is the correct
    * semantic, not a gap — a customer may legitimately request three password
    * resets in a row, and those rows carry no order id. Order mail, which is
-   * exactly what a Stripe webhook retry would duplicate, always carries one.
+   * exactly what a webhook retry would duplicate, always carries one.
    *
    * Returns a discriminated result rather than throwing: an infrastructure
    * failure here must reach the caller as a value, because `send()` promises

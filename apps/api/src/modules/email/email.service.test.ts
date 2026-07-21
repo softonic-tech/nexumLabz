@@ -248,7 +248,7 @@ describe("EmailService — idempotency", () => {
     expect(first.status).toBe("sent");
     expect(second.status).toBe("duplicate");
 
-    // THE assertion this module exists for: a Stripe webhook retry must not
+    // THE assertion this module exists for: a provider webhook retry must not
     // mail the customer a second order confirmation.
     expect(harness.transport.messages).toHaveLength(1);
     expect(harness.prisma.events).toHaveLength(1);

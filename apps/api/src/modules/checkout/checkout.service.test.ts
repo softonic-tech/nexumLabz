@@ -191,7 +191,7 @@ class FakePayments implements CheckoutPaymentsPort {
     this.calls.push(orderId);
     return {
       orderNumber: "NX-2026-000123",
-      checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_123",
+      checkoutUrl: "https://checkout.tagadapay.com/c/ct_test_123",
     };
   }
 }
@@ -247,12 +247,12 @@ describe("CheckoutService.startCheckout", () => {
     harness = buildHarness();
   });
 
-  it("reserves every line, creates the order, links stock, consumes the cart and opens Stripe", async () => {
+  it("reserves every line, creates the order, links stock, consumes the cart and opens the gateway session", async () => {
     const result = await harness.service.startCheckout(ACTOR, request());
 
     expect(result).toEqual({
       orderNumber: "NX-2026-000123",
-      checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_123",
+      checkoutUrl: "https://checkout.tagadapay.com/c/ct_test_123",
     });
 
     // One reservation per line, each against the caller's cart, held with a TTL
@@ -276,7 +276,7 @@ describe("CheckoutService.startCheckout", () => {
     // sale. The orchestrator supplies no amount of its own.
     expect(harness.inventory.reserved.map((r) => r.cartId)).toEqual([CART_ID, CART_ID]);
 
-    // Cart consumed, then Stripe opened for THAT order.
+    // Cart consumed, then the gateway session opened for THAT order.
     expect(harness.cart.clearCalls).toBe(1);
     expect(harness.payments.calls).toEqual([ORDER_ID]);
     // Nothing was released — the happy path holds all stock through to payment.

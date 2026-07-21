@@ -70,8 +70,8 @@ export class OrdersController {
   @ApiOperation({
     summary: "Poll an order's payment status",
     description:
-      "Backs the post-Stripe 'processing' screen. The browser returning from " +
-      "Stripe polls this rather than asserting success, because an order becomes " +
+      "Backs the post-checkout 'processing' screen. The browser returning from " +
+      "the hosted payment page polls this rather than asserting success, because an order becomes " +
       "PAID only via a signature-verified webhook.",
   })
   async status(

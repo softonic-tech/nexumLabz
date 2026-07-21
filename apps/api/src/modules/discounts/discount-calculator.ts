@@ -21,7 +21,7 @@ import { ZERO, applyBasisPoints, toMinor } from "@nexum/money";
  *
  * EVERY RESULT IS CLAMPED TO THE SUBTOTAL. A 150%-off code, or a €50 fixed
  * discount on a €30 basket, can never drive the line negative — the classic path
- * to a successful zero-amount charge or a refund Stripe will not process. The
+ * to a successful zero-amount charge or a refund the gateway will not process. The
  * cart totals clamp again as defence in depth, but the discount engine must not
  * emit garbage in the first place.
  */

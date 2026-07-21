@@ -7,10 +7,10 @@ import { ShippingError } from "./shipping.errors";
  * Resolves the VAT rate to apply to a shipping charge.
  *
  * WHY A PORT: shipping tax is a genuinely fuzzy area (spec §13 defers the full
- * treatment to Stripe Tax for v1) and the order-totals `ShippingCharge` needs a
+ * treatment to a dedicated tax service for v1) and the order-totals `ShippingCharge` needs a
  * `taxRateBps` regardless, because EU shipping prices are displayed GROSS and
  * must be split into net + tax on the invoice. Isolating the rate behind a port
- * keeps ShippingService's selection logic testable and lets the Stripe-Tax
+ * keeps ShippingService's selection logic testable and lets the tax-service
  * treatment replace this one provider without touching the engine.
  *
  * V1 RULE (documented, not hidden): shipping follows the DESTINATION country's

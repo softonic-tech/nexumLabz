@@ -202,7 +202,7 @@ export function toRefundDto(row: Prisma.RefundGetPayload<object>): Refund {
     reason: row.reason,
     amount: toMinor(row.amount),
     currency: row.currency,
-    stripeRefundId: row.stripeRefundId,
+    providerRefundId: row.providerRefundId,
     note: row.note,
     createdAt: row.createdAt.toISOString(),
     completedAt: row.completedAt?.toISOString() ?? null,

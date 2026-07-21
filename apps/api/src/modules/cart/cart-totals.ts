@@ -61,7 +61,7 @@ export function calculateTotals(input: TotalsInput): CalculatedTotals {
 
   // Clamp before anything else. An unclamped discount larger than the basket
   // produces a negative grand total, which downstream becomes either a refund
-  // Stripe will not process or — worse — a successful zero-amount charge.
+  // the gateway will not process or — worse — a successful zero-amount charge.
   const discountTotal = input.discountTotal > subtotal ? subtotal : input.discountTotal;
 
   const taxTotal = calculateTaxTotal(chargeable, lineGrossAmounts, discountTotal);

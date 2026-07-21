@@ -144,7 +144,7 @@ describe("EmailOutboxHandler — reference (order) rows", () => {
     expect(sends).toHaveLength(1);
     const call = sends[0];
     expect(call?.to).toBe("buyer@example.com");
-    // Idempotency key is threaded so a Stripe retry cannot double-send.
+    // Idempotency key is threaded so a webhook retry cannot double-send.
     expect(call?.orderId).toBe(buildOrder()["id"]);
     // The load-bearing assertion: the built payload is VALID for the template.
     expect(() => parseTemplatePayload("order-confirmation", call?.data)).not.toThrow();

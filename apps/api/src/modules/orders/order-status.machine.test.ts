@@ -46,7 +46,7 @@ describe("order state machine", () => {
   });
 
   it("refuses a self-transition, including the tempting no-op ones", () => {
-    // PAID -> PAID looks harmless and is the shape a duplicate Stripe webhook
+    // PAID -> PAID looks harmless and is the shape a duplicate provider webhook
     // takes. It is refused so that idempotency is handled deliberately, in
     // markPaid, rather than by accidentally allowing every status to re-enter
     // itself and re-run its side effects (a second invoice number, a second
@@ -119,7 +119,7 @@ describe("operator-assignable statuses", () => {
   /**
    * THE security assertion of this file.
    *
-   * An order becomes PAID only through a signature-verified Stripe webhook. If
+   * An order becomes PAID only through a signature-verified provider webhook. If
    * an operator could set PAID by hand, then anyone who obtains a staff session
    * — phishing, a shared laptop, a disgruntled leaver whose access was not
    * revoked — can mark arbitrary orders paid and have them shipped for free.

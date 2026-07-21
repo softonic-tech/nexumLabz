@@ -59,6 +59,13 @@
         "cwd": ".",
         "command": "tsx apps/api/src/seed/seed.ts"
       }
+    },
+    "tagada-register-webhook": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": ".",
+        "command": "tsx apps/api/src/modules/payments/tagada/register-webhook.script.ts"
+      }
     }
   }
 }

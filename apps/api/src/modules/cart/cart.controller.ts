@@ -130,7 +130,7 @@ export class CartController {
    * never by an id in the request. The optional `countryCode` adds destination
    * restriction checks; without it the caller gets stock/availability/price
    * problems only. The cart page blocks the "pay" button while `problems` is
-   * non-empty (price-changed excepted), so the customer fixes issues before Stripe
+   * non-empty (price-changed excepted), so the customer fixes issues before the gateway
    * rather than after their card is charged.
    *
    * A read that issues no token, so no `@Res` — it never creates a cart.

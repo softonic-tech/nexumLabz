@@ -14,7 +14,7 @@ import { CheckoutController } from "./checkout.controller";
 import { CheckoutService } from "./checkout.service";
 
 /**
- * CheckoutModule — the one place a cart becomes an order and a Stripe Checkout
+ * CheckoutModule — the one place a cart becomes an order and a hosted checkout
  * session.
  *
  * OWNS the ORCHESTRATION only; it holds none of the invariants. It composes the
@@ -26,7 +26,10 @@ import { CheckoutService } from "./checkout.service";
  *                       that is the oversell guard.
  *   - OrdersModule    → createFromCart, the sole writer of a new order and the
  *                       server-side re-price.
- *   - PaymentsModule  → startCheckout, which opens the Stripe-hosted session.
+ *   - PaymentsModule  → startCheckout, which opens the gateway-hosted session.
+ *                       This module names no provider: `CheckoutPaymentsPort`
+ *                       is `Pick<PaymentsService, "startCheckout">` and that is
+ *                       the whole coupling.
  *
  * It imports every one of those rather than reaching into Prisma for their
  * tables, so the re-price, the ownership check and the oversell guard each keep

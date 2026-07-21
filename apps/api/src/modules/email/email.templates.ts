@@ -134,8 +134,9 @@ export const paymentFailedPayloadSchema = z
     firstName: firstNameSchema,
     orderNumber: orderNumberSchema,
     /**
-     * A human-readable decline reason, already mapped from Stripe's code by the
-     * payments module. Never the raw Stripe error — those carry internal ids.
+     * A human-readable decline reason, already mapped from the gateway's
+     * `failureCode` by the payments module. Never the raw provider error —
+     * those carry internal ids.
      */
     reason: z.string().min(1).max(300),
     retryUrl: urlSchema,

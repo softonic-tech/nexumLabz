@@ -98,7 +98,7 @@ describe("AdminMetricsService — revenue", () => {
 
   it("counts only realised revenue, excluding uncaptured and failed orders", () => {
     // Counting AWAITING_PAYMENT as revenue makes the dashboard disagree with
-    // Stripe; excluding REFUNDED entirely would make orders vanish from history
+    // the gateway; excluding REFUNDED entirely would make orders vanish from history
     // instead of showing as a reduction.
     expect(REVENUE_STATUSES).not.toContain("PENDING");
     expect(REVENUE_STATUSES).not.toContain("AWAITING_PAYMENT");

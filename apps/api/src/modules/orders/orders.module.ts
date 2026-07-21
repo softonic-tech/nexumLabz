@@ -11,7 +11,7 @@ import { OrdersService } from "./orders.service";
  * OrdersModule.
  *
  * OWNS: the order state machine. Nothing else in the platform may write
- * `order.status` — not the Stripe webhook, not a fulfilment job, not an admin
+ * `order.status` — not the TagadaPay webhook, not a fulfilment job, not an admin
  * controller. They all call into OrdersService, which is why it is exported.
  *
  * The exported surface is deliberately the SERVICE, not a repository. The
@@ -22,8 +22,9 @@ import { OrdersService } from "./orders.service";
  * them, and "the webhook handler updated status directly, just this once" is how
  * a state machine stops being one.
  *
- * Expected consumers: CheckoutModule (createFromCart), StripeWebhookModule
- * (markPaid), RefundsModule (settleRefund), FulfilmentModule (shipments).
+ * Expected consumers: CheckoutModule (createFromCart), the TagadaPay webhook
+ * plane in PaymentsModule (markPaid), RefundsModule (settleRefund),
+ * FulfilmentModule (shipments).
  */
 // PrismaModule is @Global (see its own comment), so it is deliberately NOT
 // imported here — an explicit import would be ceremony that adds no safety.

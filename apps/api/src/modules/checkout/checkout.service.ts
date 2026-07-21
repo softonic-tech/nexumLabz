@@ -46,17 +46,21 @@ export type CheckoutPaymentsPort = Pick<PaymentsService, "startCheckout">;
 /**
  * How long stock is withheld for an in-flight checkout.
  *
- * Capped at 1800s by the reserve schema. This is deliberately GENEROUS but still
- * SHORTER than the 3600s Stripe Checkout window (PaymentsService.CHECKOUT_TTL),
- * a gap tracked in followUps: if a customer pays after the reservation lapses,
- * the sale is still recorded but the stock decrement can no longer be
- * guaranteed. Aligning the two (and widening the reserve cap) is the fix.
+ * Capped at 1800s by the reserve schema. This is deliberately GENEROUS, but the
+ * gateway's hosted-session lifetime is NOT documented by the TagadaPay SDK and
+ * we no longer pin one ourselves (the Stripe path's `CHECKOUT_TTL` had no
+ * TagadaPay analogue and was deleted rather than invented). So the two windows
+ * are currently UNRELATED, which is strictly worse than the known-3600s gap it
+ * replaced and is tracked in followUps: if a customer pays after the
+ * reservation lapses, the sale is still recorded but the stock decrement can no
+ * longer be guaranteed. Measuring the real session lifetime, then aligning the
+ * two (and widening the reserve cap), is the fix.
  */
 const RESERVATION_TTL_SECONDS = 1800;
 
 /**
- * CheckoutService — the missing bridge between a validated cart and a Stripe
- * Checkout session. This is the single most important e-commerce path, and until
+ * CheckoutService — the missing bridge between a validated cart and a hosted
+ * checkout session. This is the single most important e-commerce path, and until
  * now it did not exist end-to-end: OrdersService.createFromCart,
  * ProductInventoryService.reserve and PaymentsService.startCheckout were each
  * built and tested in isolation but nothing called them in sequence.
@@ -76,8 +80,8 @@ const RESERVATION_TTL_SECONDS = 1800;
  *     variant. No amount from this method reaches that computation.
  *  5. Bind the reservations to the order so the PAID webhook can convert them to
  *     a sale, then consume the cart.
- *  6. Open the Stripe session. The order is already PENDING and payable, so a
- *     Stripe outage here is recoverable (staff re-issue) rather than a lost sale.
+ *  6. Open the hosted session. The order is already PENDING and payable, so a
+ *     gateway outage here is recoverable (staff re-issue) rather than a lost sale.
  *
  * NO AMOUNT IS EVER TRUSTED FROM THE CLIENT. The DTO cannot even express one.
  */
@@ -152,12 +156,12 @@ export class CheckoutService {
     const order = await this.createOrder(actor, request, shipping, reservationIds);
 
     // The immutable order now exists and owns the held stock, so the cart is
-    // consumed. Clearing here — not after Stripe — is what stops a double-submit
+    // consumed. Clearing here — not after the gateway call — is what stops a double-submit
     // from reserving the same stock twice and creating a second order.
     await this.cart.clearCart(actor);
 
     // Last, because everything above is our own state and this is the one
-    // network call. The order is already PENDING and payable, so if Stripe is
+    // network call. The order is already PENDING and payable, so if the gateway is
     // degraded the reservation still protects the stock and the session can be
     // re-issued (staff endpoint) rather than the sale being lost.
     return this.payments.startCheckout(order.id);

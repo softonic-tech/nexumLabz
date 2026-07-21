@@ -33,7 +33,7 @@
   },
   "include": ["src/**/*.ts"],
   // Test-only code is excluded from the PRODUCTION build, not merely from the
-  // test run. Without these globs, in-memory repositories, fake Stripe
+  // test run. Without these globs, in-memory repositories, fake payment
   // gateways and always-allow captcha verifiers are compiled into dist/ and
   // ship to production, where a mis-wired provider token would bind to one
   // silently. Excluding `*.test.ts` alone does not cover them: the doubles live

@@ -35,7 +35,7 @@ export class CheckoutController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: "Reserve stock, create the order, and open a Stripe Checkout session",
+    summary: "Reserve stock, create the order, and open a TagadaPay checkout session",
   })
   async start(
     @CurrentCartActor() actor: CartActor,
