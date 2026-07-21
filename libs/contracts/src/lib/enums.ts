@@ -21,13 +21,23 @@ export type ProductStatus = z.infer<typeof productStatusSchema>;
 
 /**
  * Order lifecycle. The OrdersModule state machine THROWS on an illegal
- * transition rather than coercing (spec §13) — Stripe delivers events out of
+ * transition rather than coercing (spec §13) — The provider delivers events out of
  * order, and coercion is how a refunded order silently becomes PAID again.
  */
 export const orderStatusSchema = z.enum([
   "PENDING",
   "AWAITING_PAYMENT",
   "PAID",
+  /**
+   * The payment provider reported a settlement whose amount or currency does
+   * NOT match our own recomputed grand total — or reported one without saying
+   * what was charged at all, which is never agreement.
+   *
+   * Deliberately NOT a terminal state and deliberately NOT reachable back to
+   * PAID by any automated path: a webhook may put an order here, only a human
+   * may take it out.
+   */
+  "PAYMENT_MISMATCH",
   "FULFILLING",
   "SHIPPED",
   "DELIVERED",
@@ -46,9 +56,29 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export const ORDER_STATUS_TRANSITIONS: Readonly<
   Record<OrderStatus, readonly OrderStatus[]>
 > = {
-  PENDING: ["AWAITING_PAYMENT", "CANCELLED", "FAILED"],
-  AWAITING_PAYMENT: ["PAID", "CANCELLED", "FAILED"],
+  PENDING: ["AWAITING_PAYMENT", "CANCELLED", "FAILED", "PAYMENT_MISMATCH"],
+  AWAITING_PAYMENT: ["PAID", "CANCELLED", "FAILED", "PAYMENT_MISMATCH"],
   PAID: ["FULFILLING", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"],
+  // Non-terminal and OPERATOR-RESOLVED. Money may well have moved, so every
+  // outcome stays reachable — but only by a human. The automated webhook path
+  // treats PAYMENT_MISMATCH -> PAID as redundant rather than legal, so a second
+  // "succeeded" event can never quietly promote a flagged order.
+  //
+  // PARTIALLY_REFUNDED IS HERE FOR A SPECIFIC REASON. Refunding is the most
+  // likely way an operator resolves a mismatch — the provider took money we did
+  // not agree to, so some of it goes back — and that refund is very often
+  // partial. Without this edge a FULL refund would succeed and a PARTIAL one
+  // would throw IllegalOrderTransitionError *after* the gateway call had already
+  // moved the money, leaving a refund at the provider with no ledger row on our
+  // side. The transition has to exist before the status can be admitted to
+  // REFUNDABLE_STATUSES, and it is what admits it.
+  PAYMENT_MISMATCH: [
+    "PAID",
+    "REFUNDED",
+    "PARTIALLY_REFUNDED",
+    "CANCELLED",
+    "FAILED",
+  ],
   FULFILLING: ["SHIPPED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"],
   SHIPPED: ["DELIVERED", "REFUNDED", "PARTIALLY_REFUNDED"],
   DELIVERED: ["REFUNDED", "PARTIALLY_REFUNDED"],
@@ -69,7 +99,15 @@ export const paymentStatusSchema = z.enum([
 ]);
 export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
 
-export const paymentProviderSchema = z.enum(["STRIPE"]);
+/**
+ * The payment providers a `Payment` row can name.
+ *
+ * BROWSER-REACHABLE, so widening it is a client-visible change. One member is
+ * correct: the Stripe adapter is gone, and leaving `STRIPE` here would let a
+ * dashboard fixture or an API response carry a value nothing can produce and
+ * nothing knows how to refund against.
+ */
+export const paymentProviderSchema = z.enum(["TAGADA"]);
 export type PaymentProvider = z.infer<typeof paymentProviderSchema>;
 
 export const refundStatusSchema = z.enum([

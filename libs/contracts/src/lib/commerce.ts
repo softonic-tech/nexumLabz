@@ -220,9 +220,9 @@ export const orderSummarySchema = z
 export type OrderSummary = z.infer<typeof orderSummarySchema>;
 
 /**
- * The polled status endpoint backing the post-Stripe "processing" screen.
+ * The polled status endpoint backing the post-checkout "processing" screen.
  * An order becomes PAID only via webhook (spec §9), so the browser returning
- * from Stripe polls this instead of asserting success — a client-side success
+ * from the hosted payment page polls this instead of asserting success — a client-side success
  * redirect is forged in ten seconds.
  */
 export const orderStatusResponseSchema = z
@@ -256,7 +256,7 @@ export type CreateCheckoutSession = z.infer<typeof createCheckoutSessionSchema>;
 export const checkoutSessionResponseSchema = z
   .object({
     orderNumber: z.string(),
-    /** Stripe-hosted Checkout URL. The browser is redirected here. */
+    /** Gateway-hosted checkout URL. The browser is redirected here. */
     checkoutUrl: z.string().url(),
   })
   .strict();
@@ -274,8 +274,8 @@ export const paymentSchema = z
     status: paymentStatusSchema,
     amount: nonNegativeMinorSchema,
     currency: currencyCodeSchema,
-    stripePaymentIntentId: z.string().nullable(),
-    stripeChargeId: z.string().nullable(),
+    providerPaymentId: z.string().nullable(),
+    providerTransactionId: z.string().nullable(),
     /** Display-only card metadata. Never a PAN, never a token we could replay. */
     cardBrand: z.string().max(32).nullable(),
     cardLast4: z.string().length(4).nullable(),
@@ -297,7 +297,7 @@ export const refundSchema = z
     reason: refundReasonSchema,
     amount: nonNegativeMinorSchema,
     currency: currencyCodeSchema,
-    stripeRefundId: z.string().nullable(),
+    providerRefundId: z.string().nullable(),
     note: z.string().max(1000).nullable(),
     createdAt: isoDateTimeSchema,
     completedAt: isoDateTimeSchema.nullable(),

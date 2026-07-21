@@ -15,7 +15,7 @@ import { emailSchema, idSchema, isoDateTimeSchema, localeSchema } from "./common
  * One transactional send.
  *
  * Sends are idempotent per (orderId, templateKey) — that unique pair is what
- * stops a Stripe webhook retry from mailing three order confirmations. The
+ * stops a provider webhook retry from mailing three order confirmations. The
  * uniqueness is enforced in the DB, not in application code.
  */
 export const emailEventSchema = z
