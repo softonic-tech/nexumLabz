@@ -22,7 +22,7 @@ import { ProductSyncService, type ProductSyncResult } from "./product-sync.servi
  *
  * WHAT IS DELIBERATELY NOT HERE: a public "start a checkout for this order id"
  * route. Such an endpoint is a direct IDOR — order ids are the only input, so
- * anyone holding or guessing one could mint a Stripe Checkout page displaying
+ * anyone holding or guessing one could mint a hosted checkout page displaying
  * another customer's email and line items. Ownership of a checkout is
  * established by the CART, which CheckoutModule owns, so that module calls
  * `PaymentsService.startCheckout()` in-process once it has verified the caller
@@ -38,7 +38,7 @@ export class PaymentsController {
   ) {}
 
   /**
-   * Poll for payment settlement after returning from Stripe.
+   * Poll for payment settlement after returning from the hosted checkout.
    *
    * `@Public()` because a guest checkout has no session, and it returns only a
    * status — no PII, no totals, no line items.
@@ -46,7 +46,7 @@ export class PaymentsController {
    * KNOWN TRADEOFF: order numbers are sequential (NX-2026-000123), so this is
    * enumerable — a scraper could learn that an order exists and whether it was
    * paid. Acceptable for the information disclosed, but the fix is a signed,
-   * short-lived polling token issued with the Checkout session. Tracked in
+   * short-lived polling token issued with the checkout session. Tracked in
    * followUps.
    */
   @Public()
@@ -88,7 +88,7 @@ export class PaymentsController {
   @Roles("ADMIN", "STAFF")
   @Post("admin/payments/orders/:orderId/checkout-sessions")
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Re-issue a Stripe Checkout link for an unpaid order" })
+  @ApiOperation({ summary: "Re-issue a hosted checkout link for an unpaid order" })
   async reissueCheckout(
     @Param("orderId", new ZodValidationPipe(orderIdParamSchema)) orderId: string,
   ): Promise<StartCheckoutResponse> {
@@ -96,15 +96,21 @@ export class PaymentsController {
   }
 
   /**
-   * Force a catalog product to be re-mirrored into Stripe.
+   * Force a catalog product to be re-mirrored to the payment provider.
    *
    * ADMIN only — it is a manual override of the normal outbox-driven path, used
    * when the DLQ is being drained at /admin/jobs.
+   *
+   * The route is `resync`, not the provider's name. The mirror is a concept
+   * that outlived Stripe and will outlive TagadaPay; naming the endpoint after
+   * whichever vendor is currently behind it guarantees a breaking client change
+   * on the next migration, for no descriptive gain. The dashboard must call this
+   * exact string.
    */
   @Roles("ADMIN")
-  @Post("admin/payments/products/:productId/stripe-sync")
+  @Post("admin/payments/products/:productId/resync")
   @HttpCode(HttpStatus.ACCEPTED)
-  @ApiOperation({ summary: "Re-mirror a product to Stripe (admin only)" })
+  @ApiOperation({ summary: "Re-mirror a product to the payment provider (admin only)" })
   async syncProduct(
     @Param("productId", new ZodValidationPipe(orderIdParamSchema)) productId: string,
   ): Promise<ProductSyncResult> {

@@ -51,9 +51,9 @@ export class TransitionTableOrderState implements OrderStatePort {
 /**
  * Is the order already at (or past) the state this event wants to set?
  *
- * Stripe delivers events OUT OF ORDER and retries aggressively, so
- * `checkout.session.completed` and `payment_intent.succeeded` routinely both
- * arrive wanting PAID. They carry different event ids, so the `stripe_event`
+ * TagadaPay delivers events OUT OF ORDER and retries aggressively, so
+ * `payment/succeeded` and `order/paid` routinely both
+ * arrive wanting PAID. They carry different event ids, so the `provider_event`
  * dedupe does not collapse them — the second must be recognised as a no-op here
  * instead of throwing PAID -> PAID at the transition table.
  *
@@ -81,6 +81,42 @@ export function isRedundantTransition(
     return true;
   }
 
+  // PAYMENT_MISMATCH may only be ENTERED from the pre-settlement states.
+  //
+  // §6 places PAYMENT_MISMATCH downstream of PENDING / AWAITING_PAYMENT only. A
+  // settlement event that reports a wrong — or, crucially, an ABSENT — amount
+  // targets PAYMENT_MISMATCH, and TagadaPay routinely delivers a SECOND settlement
+  // for the same order (`payment/succeeded` then `order/paid`, each a distinct event
+  // id the dedupe table cannot collapse) where the second carries no amount. If the
+  // order has already left the pre-settlement states — it is PAID, refunded,
+  // cancelled or failed — that late, out-of-order event must be a no-op, NOT an
+  // attempt to drag a resolved order into an operator-only hold. Without this clause
+  // `assertTransition("PAID", "PAYMENT_MISMATCH")` throws (PAID has no edge to
+  // PAYMENT_MISMATCH), the webhook 500s, and because the transaction rolls the
+  // `provider_event` row back with it, TagadaPay replays the identical 500 forever.
+  // Only PENDING and AWAITING_PAYMENT may enter PAYMENT_MISMATCH.
+  if (
+    target === "PAYMENT_MISMATCH" &&
+    current !== "PENDING" &&
+    current !== "AWAITING_PAYMENT"
+  ) {
+    return true;
+  }
+
+  // PAYMENT_MISMATCH -> PAID IS A HUMAN-ONLY TRANSITION (contract §6.3).
+  //
+  // `ORDER_STATUS_TRANSITIONS` deliberately permits it — an operator who has
+  // reconciled the discrepancy must be able to settle the order — but the
+  // AUTOMATED path must never take it. Without this clause a second
+  // `payment/succeeded` delivery reporting the correct amount would quietly
+  // promote a flagged order to PAID, erasing the very discrepancy the state
+  // exists to surface, and triggering the invoice and fulfilment jobs that
+  // `applyMismatch` withheld on purpose. "Legal" and "legal for a webhook to do"
+  // are different questions; this is the second one.
+  if (target === "PAID" && current === "PAYMENT_MISMATCH") {
+    return true;
+  }
+
   // A payment-failure event arriving after the order is demonstrably paid or
   // beyond is stale; the successful attempt is the truth.
   const PAID_OR_BEYOND: readonly OrderStatus[] = [
@@ -91,6 +127,21 @@ export function isRedundantTransition(
   ];
 
   if (target === "FAILED" && PAID_OR_BEYOND.includes(current)) {
+    return true;
+  }
+
+  // A SETTLEMENT event arriving after the order is already paid or beyond is a
+  // late, out-of-order redelivery, not a new settlement. TagadaPay emits both
+  // `payment/succeeded` and `order/paid` for one settlement under DISTINCT event
+  // ids the dedupe table cannot collapse, and `applyPaid` enqueues the fulfilment
+  // job in the SAME transaction that marks the order PAID — so the order can
+  // legitimately be FULFILLING (or beyond) by the time the second event id lands.
+  // Without this clause `assertTransition("FULFILLING", "PAID")` throws (FULFILLING
+  // has no edge back to PAID), the webhook 500s, and because the transaction rolls
+  // the `provider_event` row back with it, TagadaPay replays the identical 500
+  // forever. `current === "PAID"` is already caught above by the identity check;
+  // the states this adds are FULFILLING / SHIPPED / DELIVERED.
+  if (target === "PAID" && PAID_OR_BEYOND.includes(current)) {
     return true;
   }
 

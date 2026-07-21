@@ -68,7 +68,16 @@ export type RefundRequest = z.infer<typeof refundRequestSchema>;
 
 export const refundResponseSchema = z
   .object({
-    refundId: z.string(),
+    /**
+     * NULLABLE, and that is not defensive padding. `payments.refund` is declared
+     * `Promise<unknown>` by the SDK — no typed refund id exists to read, and the
+     * real response shape is unconfirmed until spike gate S3 captures one. The
+     * refund is recorded either way, because the money moved regardless of what
+     * the response body looked like; reporting `null` is honest about not
+     * knowing the provider's id, whereas inventing a placeholder string would
+     * put an unusable value into an operator's hands.
+     */
+    refundId: z.string().nullable(),
     orderNumber: z.string(),
     amount: nonNegativeMinorSchema,
     currency: z.string().length(3),
