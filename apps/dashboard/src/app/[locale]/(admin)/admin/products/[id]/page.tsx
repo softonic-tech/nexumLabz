@@ -5,9 +5,9 @@ import { createServerApiClient } from "@/lib/api/client";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { getProduct, listProductSyncStatus } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
-import { resolveSyncStatus } from "@/lib/admin/stripe-sync";
+import { resolveSyncStatus } from "@/lib/admin/provider-sync";
 import { ProductEditor } from "@/components/admin/product-editor";
-import { StripeSyncBadge } from "@/components/admin/stripe-sync-badge";
+import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
 import {
   Badge,
   ErrorState,
@@ -71,7 +71,7 @@ export default async function EditProductPage({
             <Badge tone={product.status === "ACTIVE" ? "positive" : "neutral"}>
               {product.status}
             </Badge>
-            <StripeSyncBadge status={resolveSyncStatus(product.id, syncStatuses)} />
+            <ProviderSyncBadge status={resolveSyncStatus(product.id, syncStatuses)} />
           </div>
         }
       />

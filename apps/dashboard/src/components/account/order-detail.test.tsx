@@ -115,7 +115,7 @@ describe("OrderDetailView", () => {
     });
 
     it("tells the customer we are still confirming while awaiting payment", () => {
-      // An order becomes PAID only via a signed Stripe webhook, so this state is
+      // An order becomes PAID only via a signed provider webhook, so this state is
       // normal for seconds after checkout and must not read as a failure.
       renderDetail({ order: buildOrder({ status: "AWAITING_PAYMENT", paidAt: null }) });
 

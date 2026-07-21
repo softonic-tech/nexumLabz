@@ -23,7 +23,7 @@ describe("ADMIN_ASSIGNABLE_STATUSES", () => {
   });
 
   it.each<[OrderStatus, string]>([
-    ["PAID", "set only by a signature-verified Stripe webhook"],
+    ["PAID", "set only by a signature-verified provider webhook"],
     ["REFUNDED", "derived from the refund ledger"],
     ["PARTIALLY_REFUNDED", "derived from the refund ledger"],
     ["FAILED", "recorded by the payments module"],
@@ -129,7 +129,7 @@ describe("canRefund", () => {
   });
 
   it("refuses before the money has settled", () => {
-    // Refunding an unpaid order would ask Stripe to reverse a charge that does
+    // Refunding an unpaid order would ask the provider to reverse a charge that does
     // not exist.
     expect(canRefund("PENDING", 5_000)).toBe(false);
     expect(canRefund("AWAITING_PAYMENT", 5_000)).toBe(false);

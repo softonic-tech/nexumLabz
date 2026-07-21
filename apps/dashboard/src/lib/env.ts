@@ -4,7 +4,7 @@ import { z } from "zod";
  * Dashboard environment configuration.
  *
  * Deliberately NOT `@nexum/config`: that lib validates the API/worker surface
- * (DATABASE_URL, Stripe keys, SMTP) and refuses to boot without it. The
+ * (DATABASE_URL, payment keys, SMTP) and refuses to boot without it. The
  * dashboard is a browser-facing Next app that must never hold those secrets, so
  * it validates its own, much smaller set. Same discipline, different surface.
  *

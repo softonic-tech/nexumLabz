@@ -158,6 +158,7 @@
       "PENDING": "Pending",
       "AWAITING_PAYMENT": "Awaiting payment",
       "PAID": "Paid",
+      "PAYMENT_MISMATCH": "Charged amount incorrect",
       "FULFILLING": "Preparing",
       "SHIPPED": "Shipped",
       "DELIVERED": "Delivered",

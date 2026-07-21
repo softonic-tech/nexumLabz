@@ -21,7 +21,7 @@ import {
   type TransitionOrderRequest,
   type UpdateVariantRequest,
 } from "./schemas";
-import { productSyncStatusMapSchema, type ProductSyncStatus } from "./stripe-sync";
+import { productSyncStatusMapSchema, type ProductSyncStatus } from "./provider-sync";
 
 /**
  * The typed admin API surface.
@@ -173,13 +173,13 @@ export async function adjustInventory(
 }
 
 /**
- * Per-product Stripe sync status.
+ * Per-product catalog sync status.
  *
  * Returns null rather than throwing when the endpoint is absent (404): the
  * indicator is supplementary, and a missing sync projection must not take the
  * whole product list down with it. The null propagates to `resolveSyncStatus`,
  * which renders UNKNOWN — an honest "we could not determine this" rather than a
- * green badge that has not checked anything. See stripe-sync.ts.
+ * green badge that has not checked anything. See provider-sync.ts.
  */
 export async function listProductSyncStatus(
   http: AdminHttp,
@@ -191,7 +191,7 @@ export async function listProductSyncStatus(
 
   const response = await http.request({
     method: "GET",
-    path: "/admin/products/stripe-sync",
+    path: "/admin/products/sync-status",
     query: { productIds: productIds.join(",") },
   });
 

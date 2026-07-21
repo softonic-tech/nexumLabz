@@ -5,8 +5,8 @@ import type { CurrencyCode, OrderStatus } from "@nexum/contracts";
 import { OrderStatusControl } from "./order-status-control";
 import { RefundForm } from "./refund-form";
 import { DeleteProductButton } from "./delete-product-button";
-import { StripeSyncBadge } from "./stripe-sync-badge";
-import type { ProductSyncStatus } from "@/lib/admin/stripe-sync";
+import { ProviderSyncBadge } from "./provider-sync-badge";
+import type { ProductSyncStatus } from "@/lib/admin/provider-sync";
 
 const EUR = "EUR" as CurrencyCode;
 
@@ -26,7 +26,7 @@ describe("<OrderStatusControl />", () => {
   });
 
   it("never offers PAID from any status", () => {
-    // PAID is set only by a signature-verified Stripe webhook. A clickable PAID
+    // PAID is set only by a signature-verified provider webhook. A clickable PAID
     // would make "did the money arrive" forgeable by anyone with a staff session.
     for (const status of [
       "PENDING",
@@ -321,7 +321,7 @@ describe("<DeleteProductButton />", () => {
   });
 });
 
-describe("<StripeSyncBadge />", () => {
+describe("<ProviderSyncBadge />", () => {
   function status(overrides: Partial<ProductSyncStatus>): ProductSyncStatus {
     return {
       productId: "22222222-2222-4222-8222-222222222222",
@@ -336,7 +336,7 @@ describe("<StripeSyncBadge />", () => {
 
   it("shows the dead-letter count and the failure reason on a failed sync", () => {
     render(
-      <StripeSyncBadge
+      <ProviderSyncBadge
         status={status({ state: "FAILED", deadCount: 2, lastError: "No such price" })}
       />,
     );
@@ -350,11 +350,11 @@ describe("<StripeSyncBadge />", () => {
 
   it("distinguishes 'unknown' from 'not synced'", () => {
     // Collapsing these is how a dashboard reports healthy while the DLQ fills.
-    const { unmount } = render(<StripeSyncBadge status={status({ state: "UNKNOWN" })} />);
+    const { unmount } = render(<ProviderSyncBadge status={status({ state: "UNKNOWN" })} />);
     expect(screen.getByText("Unknown")).toBeInTheDocument();
     unmount();
 
-    render(<StripeSyncBadge status={status({ state: "NEVER_SYNCED" })} />);
+    render(<ProviderSyncBadge status={status({ state: "NEVER_SYNCED" })} />);
     expect(screen.getByText("Not synced")).toBeInTheDocument();
   });
 
@@ -362,7 +362,7 @@ describe("<StripeSyncBadge />", () => {
     // PENDING is the normal steady state of an eventually consistent replica.
     // Flagging it trains operators to ignore the indicator entirely — which
     // then hides the FAILED case it exists for.
-    render(<StripeSyncBadge status={status({ state: "PENDING", pendingCount: 1 })} />);
+    render(<ProviderSyncBadge status={status({ state: "PENDING", pendingCount: 1 })} />);
 
     expect(screen.getByText("Syncing")).toBeInTheDocument();
     expect(screen.queryByText(/Requires attention/)).toBeNull();

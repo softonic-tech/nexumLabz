@@ -48,7 +48,7 @@ const REASONS: readonly RefundReason[] = [
  * THREE THINGS THIS FORM DOES NOT DO, each deliberate:
  *
  *  - It does not move money. The API records intent at status PENDING; the order
- *    reaches REFUNDED only when Stripe confirms via webhook. The copy says so,
+ *    reaches REFUNDED only when the provider confirms via webhook. The copy says so,
  *    because an operator who believes the refund is done will tell the customer
  *    it is done.
  *  - It does not decide the amount. Leaving the field empty means "the full
@@ -153,7 +153,7 @@ export function RefundForm({
       <h2 className="text-sm font-semibold">Refund</h2>
       <p className="mt-1 text-sm text-zinc-600">
         Records a refund request. The money moves — and the order status changes —
-        only once Stripe confirms it.
+        only once the provider confirms it.
       </p>
       <p className="mt-1 text-sm text-zinc-600">
         Refundable:{" "}

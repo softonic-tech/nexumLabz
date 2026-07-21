@@ -4,8 +4,8 @@ import { Link } from "@/i18n/navigation";
 import { createServerApiClient } from "@/lib/api/client";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { listProductSyncStatus, listProducts } from "@/lib/admin/api";
-import { resolveSyncStatus } from "@/lib/admin/stripe-sync";
-import { StripeSyncBadge } from "@/components/admin/stripe-sync-badge";
+import { resolveSyncStatus } from "@/lib/admin/provider-sync";
+import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
 import {
   Badge,
   EmptyState,
@@ -162,7 +162,7 @@ export default async function AdminProductsPage({
               <Th>Variants</Th>
               <Th>Price from</Th>
               <Th>Stock</Th>
-              <Th>Stripe</Th>
+              <Th>Sync</Th>
             </tr>
           </thead>
           <tbody>
@@ -195,7 +195,7 @@ export default async function AdminProductsPage({
                     else's in-flight checkout is not available to sell. */}
                 <Td numeric>{totalAvailable(product)}</Td>
                 <Td>
-                  <StripeSyncBadge
+                  <ProviderSyncBadge
                     status={resolveSyncStatus(product.id, syncStatuses)}
                   />
                 </Td>

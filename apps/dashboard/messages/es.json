@@ -158,6 +158,7 @@
       "PENDING": "Pendiente",
       "AWAITING_PAYMENT": "Esperando pago",
       "PAID": "Pagado",
+      "PAYMENT_MISMATCH": "Importe cobrado incorrecto",
       "FULFILLING": "En preparación",
       "SHIPPED": "Enviado",
       "DELIVERED": "Entregado",

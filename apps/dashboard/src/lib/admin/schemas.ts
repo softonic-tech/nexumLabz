@@ -20,7 +20,7 @@ import {
  *
  * Everything the API RETURNS is parsed against a schema before a component sees
  * it. The API is a separately-deployable service, so its output is external
- * input to this app — the same rule that governs a Stripe webhook governs it.
+ * input to this app — the same rule that governs a provider webhook governs it.
  *
  * WHERE THESE COME FROM. Response shapes reuse @nexum/contracts verbatim
  * (`productSchema`, `orderSchema`, `adminCustomerSchema`, …) so a drift between

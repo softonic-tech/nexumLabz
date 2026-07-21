@@ -44,6 +44,10 @@ const ORDER_TONE: Readonly<Record<OrderStatus, Tone>> = {
   PENDING: "neutral",
   AWAITING_PAYMENT: "warning",
   PAID: "success",
+  // Deliberately "danger" and deliberately NOT the same tone as
+  // AWAITING_PAYMENT: the order is frozen pending a human decision about money
+  // that may already have moved.
+  PAYMENT_MISMATCH: "danger",
   FULFILLING: "progress",
   SHIPPED: "info",
   DELIVERED: "success",

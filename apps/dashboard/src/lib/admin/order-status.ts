@@ -37,7 +37,7 @@ import { ORDER_STATUS_TRANSITIONS, type OrderStatus } from "@nexum/contracts";
  * a UI preference:
  *
  *  - PAID is absent because an order becomes PAID only through a
- *    signature-verified Stripe webhook. A clickable PAID would mean the "did the
+ *    signature-verified provider webhook. A clickable PAID would mean the "did the
  *    money arrive" question has two answers, one of which is forgeable by
  *    anyone who obtains a staff session.
  *  - REFUNDED / PARTIALLY_REFUNDED are absent because they are DERIVED from the
@@ -118,6 +118,11 @@ export const ORDER_STATUS_TONE: Readonly<Record<OrderStatus, StatusTone>> = {
   PENDING: "neutral",
   AWAITING_PAYMENT: "warning",
   PAID: "positive",
+  // "danger", NOT the "warning" that AWAITING_PAYMENT gets. A mismatch means
+  // money may have moved for the wrong amount and the order is frozen until an
+  // operator rules on it. Sharing a tone with an ordinary pending payment would
+  // let the single most urgent state in the list read as routine.
+  PAYMENT_MISMATCH: "danger",
   FULFILLING: "progress",
   SHIPPED: "progress",
   DELIVERED: "positive",
