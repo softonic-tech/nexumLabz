@@ -1,0 +1,46 @@
+{
+  "name": "storefront",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/storefront/src",
+  "tags": ["scope:web", "type:app"],
+  "targets": {
+    "dev": {
+      "executor": "nx:run-commands",
+      "options": { "command": "next dev", "cwd": "apps/storefront" }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/.next"],
+      "options": { "command": "next build", "cwd": "apps/storefront" }
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "options": { "command": "next start", "cwd": "apps/storefront" }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/storefront",
+        "commands": [
+          "tsc -p tsconfig.json --noEmit",
+          "tsc -p tsconfig.spec.json --noEmit"
+        ],
+        "parallel": false
+      }
+    },
+    "test": {
+      "//": "No --passWithNoTests here, unlike the shell projects: this is the project that actually owns the 42 tests, and a vitest include glob that silently matches zero files must fail rather than look green.",
+      "executor": "nx:run-commands",
+      "options": { "command": "vitest run", "cwd": "apps/storefront" }
+    },
+    "test:watch": {
+      "executor": "nx:run-commands",
+      "options": { "command": "vitest", "cwd": "apps/storefront" }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": { "command": "eslint apps/storefront" }
+    }
+  }
+}

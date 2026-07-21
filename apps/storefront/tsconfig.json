@@ -1,0 +1,49 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+
+    // `paths` is a SHALLOW override: declaring it here replaces the base block
+    // entirely, so every alias this app may use must be listed. `@/*` is
+    // app-local and intentionally not in tsconfig.base.json (one shared `@/*`
+    // could only ever point at one app). Adding a @nexum/* import to this app
+    // means adding it here too.
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@nexum/contracts": ["../../libs/contracts/src/index.ts"],
+      "@nexum/money": ["../../libs/money/src/index.ts"],
+      "@nexum/config": ["../../libs/config/src/index.ts"],
+      "@nexum/i18n": ["../../libs/i18n/src/index.ts"],
+      "@nexum/ui": ["../../libs/ui/src/index.ts"],
+      "@nexum/observability": ["../../libs/observability/src/index.ts"]
+    },
+
+    // TECH DEBT — deliberately relaxed for the migration only.
+    // R1 mandates that the storefront move WHOLESALE and untouched, so these two
+    // flags (which tsconfig.base.json turns on for all new code) are scoped off
+    // here rather than smuggling ~20 behavioural edits into a pure-move commit.
+    // Real latent bugs they surface, to fix in the follow-up that deletes these
+    // two lines: unchecked array indexing in src/components/home/vial-rail.tsx,
+    // and an unchecked regex match in src/lib/wp/cocart.ts:15.
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "next.config.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": ["node_modules", ".next", "src/**/*.test.ts", "src/**/*.test.tsx"]
+}
