@@ -37,6 +37,13 @@ const durationString = z
 const secret = (name: string) =>
   z.string().min(32, `${name} must be at least 32 characters of high-entropy random data`);
 
+/**
+ * A bare UUID, which TagadaPay still accepts as a legacy CRM key. It encodes no
+ * live/test scope, so production refuses it outright.
+ */
+const LEGACY_UUID_KEY =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const nodeEnvSchema = z.enum(["development", "test", "production"]);
 export type NodeEnv = z.infer<typeof nodeEnvSchema>;
 
@@ -65,11 +72,39 @@ export const serverEnvSchema = z
     ARGON2_MEMORY_KIB: z.coerce.number().int().min(19_456).default(19_456),
     ARGON2_TIME_COST: z.coerce.number().int().min(2).default(2),
 
-    // --- Stripe ------------------------------------------------------------
-    STRIPE_SECRET_KEY: z.string().min(1).startsWith("sk_"),
-    STRIPE_WEBHOOK_SECRET: z.string().min(1).startsWith("whsec_"),
-    /** Pinned, never "latest": an unpinned API version changes payload shapes under you. */
-    STRIPE_API_VERSION: z.string().min(1),
+    // --- TagadaPay -----------------------------------------------------------
+    //
+    // The former STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / STRIPE_API_VERSION
+    // block is DELETED, not commented out, and it is deleted in the same change
+    // that removed `apps/api/src/modules/payments/stripe/**`. Keeping required
+    // variables for an adapter that no longer exists means every deployment
+    // must keep supplying a Stripe secret to boot a system that cannot reach
+    // Stripe — an operator would reasonably conclude the key is live and rotate
+    // it on a schedule, forever.
+    /**
+     * CRM API key. NO PREFIX CHECK: the SDK README documents `sk_crm_live_…` /
+     * `sk_crm_test_…` but adds "legacy UUID accepted", so `startsWith("sk_crm_")`
+     * would reject a key the API honours. The live/test discriminator is
+     * enforced in the production guard below instead, where it can fail closed
+     * without locking anyone out of development.
+     */
+    TAGADA_API_KEY: z.string().min(20),
+    TAGADA_STORE_ID: z.string().min(1),
+    /**
+     * The CRM webhook endpoint secret, as returned by `webhooks.create()` in
+     * `Webhook.secret`. No prefix is documented for this plane — `whsec_`
+     * belongs to the PROCESSING plane and asserting it here would reject a
+     * valid CRM secret.
+     *
+     * The CRM HMAC covers the raw body ALONE — no timestamp is bound into the
+     * signed material — so this secret is the only thing standing between an
+     * attacker and a forged "order paid" notification. Hence the 32-char floor.
+     */
+    TAGADA_WEBHOOK_SECRET: secret("TAGADA_WEBHOOK_SECRET"),
+    /** Hosted checkout origin, passed as `checkoutUrl` on every session. */
+    TAGADA_CHECKOUT_URL: z.string().url(),
+    /** SDK default. Overridable for sandbox. */
+    TAGADA_BASE_URL: z.string().url().default("https://api.tagada.io/api/public/v1"),
 
     // --- Email -------------------------------------------------------------
     EMAIL_TRANSPORT: z.enum(["resend", "smtp"]).default("smtp"),
@@ -116,13 +151,27 @@ export const serverEnvSchema = z
     }
 
     if (env.NODE_ENV === "production") {
-      // A production build wired to Stripe test keys takes real orders that
-      // never settle. Catch it at boot, not at the first refund request.
-      if (env.STRIPE_SECRET_KEY.startsWith("sk_test_")) {
+      // A production build wired to a TEST key takes real orders that never
+      // settle. Catch it at boot, not at the first refund request.
+      if (env.TAGADA_API_KEY.startsWith("sk_crm_test_")) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["STRIPE_SECRET_KEY"],
-          message: "Refusing to boot production with a Stripe TEST secret key",
+          path: ["TAGADA_API_KEY"],
+          message: "Refusing to boot production with a TagadaPay TEST CRM key",
+        });
+      }
+
+      // A legacy UUID key is accepted by the TagadaPay API but carries NO
+      // live/test discriminator, so the check above cannot see through it. Fail
+      // closed rather than hope: production must use an explicitly-scoped
+      // `sk_crm_live_` key.
+      if (LEGACY_UUID_KEY.test(env.TAGADA_API_KEY)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["TAGADA_API_KEY"],
+          message:
+            "A legacy UUID TagadaPay key carries no live/test discriminator and cannot be " +
+            "verified as a live key. Rotate to an sk_crm_live_ key before production.",
         });
       }
 

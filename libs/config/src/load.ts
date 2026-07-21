@@ -89,7 +89,12 @@ const LOGGABLE_KEYS = [
   "LOG_LEVEL",
   "EMAIL_TRANSPORT",
   "EMAIL_FROM",
-  "STRIPE_API_VERSION",
+  // TagadaPay: identifiers and endpoints only. TAGADA_API_KEY and
+  // TAGADA_WEBHOOK_SECRET are deliberately ABSENT and therefore redacted —
+  // `load.test.ts` asserts it, so re-adding one is a failing test.
+  "TAGADA_STORE_ID",
+  "TAGADA_BASE_URL",
+  "TAGADA_CHECKOUT_URL",
   "S3_ENDPOINT",
   "S3_BUCKET",
   "CORS_ALLOWED_ORIGINS",

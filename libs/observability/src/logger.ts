@@ -59,8 +59,16 @@ export const REDACT_PATHS: readonly string[] = [
   // card metadata, and there is no reason for it to be in a log line.
   "cardLast4",
   "*.cardLast4",
-  "stripeSecretKey",
+  // Provider-neutral: `client_secret` is a conventional name for a
+  // browser-visible payment handle across gateways, not a Stripe-only field.
   "*.client_secret",
+  // TagadaPay. The webhook secret in particular is the ONLY thing that makes a
+  // signature mean anything — the CRM plane signs the raw body with no
+  // timestamp — so a single leaked log line is a forgeable "order paid" event.
+  "tagadaApiKey",
+  "*.tagadaApiKey",
+  "tagadaWebhookSecret",
+  "*.tagadaWebhookSecret",
 ];
 
 export interface LoggerConfig {

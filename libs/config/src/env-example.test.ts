@@ -52,4 +52,32 @@ describe(".env.example", () => {
     // `whsec_placeholder` is fine; a real signing secret is 32+ random chars.
     expect(contents).not.toMatch(/whsec_[A-Za-z0-9]{32,}/);
   });
+
+  it("contains no real-looking TagadaPay credentials", () => {
+    const contents = readFileSync(ENV_EXAMPLE, "utf8");
+
+    // A LIVE CRM key, in any form. `sk_crm_test_placeholder` is fine; the live
+    // prefix never belongs in a file that is committed.
+    expect(contents).not.toMatch(/sk_crm_live_/);
+    // The processing-plane live key, in case someone pastes the wrong plane's
+    // credential in here.
+    expect(contents).not.toMatch(/tp_sk_live_/);
+    // A test key is allowed, but only as a visible placeholder. Anything with a
+    // long random-looking tail is a real credential.
+    expect(contents).not.toMatch(/sk_crm_test_[A-Za-z0-9]{24,}/);
+
+    // TAGADA_API_KEY also accepts a bare legacy UUID, which no pattern above
+    // would catch: a committed UUID key looks exactly like a placeholder.
+    // Assert the declared value is not UUID-shaped.
+    const apiKey = /^TAGADA_API_KEY=(.*)$/m.exec(contents)?.[1] ?? "";
+    expect(apiKey).not.toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+
+    // The webhook secret has a 32-char floor in the schema, so a placeholder
+    // must be long enough to be copy-pasteable AND obviously not entropy.
+    const webhookSecret = /^TAGADA_WEBHOOK_SECRET=(.*)$/m.exec(contents)?.[1] ?? "";
+    expect(webhookSecret.length).toBeGreaterThanOrEqual(32);
+    expect(webhookSecret).toMatch(/change_me/);
+  });
 });

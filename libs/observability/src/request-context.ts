@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
  *
  * The goal: one customer complaint ("my order NX-2026-000123 never confirmed")
  * can be traced from the HTTP request, through the queued job, to the outbound
- * Stripe call, by grepping ONE id.
+ * gateway call, by grepping ONE id.
  *
  * AsyncLocalStorage rather than passing a context parameter everywhere: the
  * propagation has to survive queue handlers and Prisma middleware that never

@@ -14,9 +14,10 @@ function validEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
     DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
     DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
     JWT_ACCESS_SECRET: "a".repeat(32),
-    STRIPE_SECRET_KEY: "sk_test_abc123",
-    STRIPE_WEBHOOK_SECRET: "whsec_abc123",
-    STRIPE_API_VERSION: "2025-08-27.basil",
+    TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+    TAGADA_STORE_ID: "store_test_1",
+    TAGADA_WEBHOOK_SECRET: "c".repeat(32),
+    TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
     EMAIL_TRANSPORT: "smtp",
     SMTP_URL: "smtp://localhost:1025",
     EMAIL_FROM: "no-reply@example.com",
@@ -67,7 +68,7 @@ describe("parseServerEnv", () => {
   it("reports EVERY problem at once, not just the first", () => {
     const env = validEnv();
     delete env["DATABASE_URL"];
-    delete env["STRIPE_SECRET_KEY"];
+    delete env["TAGADA_STORE_ID"];
     delete env["S3_BUCKET"];
 
     try {
@@ -78,7 +79,7 @@ describe("parseServerEnv", () => {
       if (!(error instanceof ConfigValidationError)) throw error;
       const paths = error.issues.map((issue) => issue.path);
       expect(paths).toContain("DATABASE_URL");
-      expect(paths).toContain("STRIPE_SECRET_KEY");
+      expect(paths).toContain("TAGADA_STORE_ID");
       expect(paths).toContain("S3_BUCKET");
     }
   });
@@ -131,19 +132,21 @@ describe("cross-field rules", () => {
     );
   });
 
-  it("refuses to boot production against Stripe TEST keys", () => {
+  it("refuses to boot production against a TagadaPay TEST key", () => {
+    // A production build wired to a test key takes real orders that never
+    // settle. It must fail at boot, not at the first customer's checkout.
     expect(() =>
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
+          TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
           TURNSTILE_SECRET_KEY: "ts",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
-          STRIPE_SECRET_KEY: "sk_test_abc",
         }),
       ),
-    ).toThrow(/TEST secret key/);
+    ).toThrow(/TEST CRM key/);
   });
 
   it("refuses production with the local Mailpit transport", () => {
@@ -151,7 +154,7 @@ describe("cross-field rules", () => {
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          STRIPE_SECRET_KEY: "sk_live_abc",
+          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
           TURNSTILE_SECRET_KEY: "ts",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
         }),
@@ -164,7 +167,7 @@ describe("cross-field rules", () => {
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          STRIPE_SECRET_KEY: "sk_live_abc",
+          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
           TURNSTILE_SECRET_KEY: "ts",
@@ -174,11 +177,64 @@ describe("cross-field rules", () => {
     ).toThrow(/plaintext origin/);
   });
 
+  it("refuses to boot production against a TagadaPay TEST CRM key", () => {
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "production",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live",
+          TURNSTILE_SECRET_KEY: "ts",
+          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
+          TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+        }),
+      ),
+    ).toThrow(/TagadaPay TEST CRM key/);
+  });
+
+  it("refuses a legacy UUID TagadaPay key in production — it has no live/test scope", () => {
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "production",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live",
+          TURNSTILE_SECRET_KEY: "ts",
+          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
+          // Accepted by the TagadaPay API, so the prefix check above cannot see
+          // through it. Fails closed instead.
+          TAGADA_API_KEY: "3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17",
+        }),
+      ),
+    ).toThrow(/no live\/test discriminator/);
+  });
+
+  it("accepts a legacy UUID TagadaPay key OUTSIDE production", () => {
+    // Development and CI must not be locked out of a key the API honours.
+    const config = parseServerEnv(
+      validEnv({ TAGADA_API_KEY: "3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17" }),
+    );
+    expect(config.TAGADA_API_KEY).toBe("3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17");
+  });
+
+  it("applies the documented TAGADA_BASE_URL default", () => {
+    const config = parseServerEnv(validEnv());
+    expect(config.TAGADA_BASE_URL).toBe("https://api.tagada.io/api/public/v1");
+  });
+
+  it("rejects a weak TAGADA_WEBHOOK_SECRET — it is the only forgery defence", () => {
+    // The CRM HMAC signs the raw body alone, with no timestamp, so this secret
+    // is the entire barrier to a forged "order paid" notification.
+    expect(() =>
+      parseServerEnv(validEnv({ TAGADA_WEBHOOK_SECRET: "short" })),
+    ).toThrow(/at least 32 characters/);
+  });
+
   it("accepts a fully-configured production environment", () => {
     const config = parseServerEnv(
       validEnv({
         NODE_ENV: "production",
-        STRIPE_SECRET_KEY: "sk_live_abc",
+        TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
         EMAIL_TRANSPORT: "resend",
         RESEND_API_KEY: "re_live",
         TURNSTILE_SECRET_KEY: "ts",
@@ -204,19 +260,22 @@ describe("redactedConfig", () => {
     const redacted = redactedConfig(parseServerEnv(validEnv()));
     expect(redacted["PORT"]).toBe(3333);
     expect(redacted["NODE_ENV"]).toBe("development");
+    // Identifiers and endpoints are operationally useful and carry no secret.
+    expect(redacted["TAGADA_STORE_ID"]).toBe("store_test_1");
+    expect(redacted["TAGADA_BASE_URL"]).toBe("https://api.tagada.io/api/public/v1");
   });
 
   it("omits every secret — allowlist, so new secrets are excluded by default", () => {
     const redacted = redactedConfig(parseServerEnv(validEnv()));
     for (const secretKey of [
       "JWT_ACCESS_SECRET",
-      "STRIPE_SECRET_KEY",
-      "STRIPE_WEBHOOK_SECRET",
       "DATABASE_URL",
       "DIRECT_DATABASE_URL",
       "S3_SECRET_ACCESS_KEY",
       "REVALIDATE_SIGNING_SECRET",
       "RESEND_API_KEY",
+      "TAGADA_API_KEY",
+      "TAGADA_WEBHOOK_SECRET",
     ]) {
       expect(redacted).not.toHaveProperty(secretKey);
     }
