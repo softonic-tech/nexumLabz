@@ -1,0 +1,1027 @@
+import { randomUUID } from "node:crypto";
+import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import type { Customer, Role } from "@nexum/contracts";
+import { LOGGER } from "../observability/logger.module";
+import { AUTH_REPOSITORY, type AuthRepository } from "./auth.repository";
+import {
+  DuplicateEmailError,
+  invalidCredentials,
+  invalidToken,
+  twoFactorEnrolmentRequired,
+} from "./auth.errors";
+import { AUTH_POLICY, type AuthPolicy } from "./auth.policy";
+import type {
+  AuthCustomer,
+  AuthenticatedUser,
+  AuthLogger,
+  RequestContext,
+  SessionRecord,
+  TokenPair,
+} from "./auth.types";
+import { AccessTokenService } from "./crypto/access-token.service";
+import {
+  generateOpaqueToken,
+  generateRecoveryCodes,
+  hashOpaqueToken,
+  hashRecoveryCode,
+} from "./crypto/opaque-token";
+import { deriveEncryptionKey, open, seal } from "./crypto/secret-box";
+import { TotpService } from "./crypto/totp.service";
+import { CLOCK, type Clock } from "./ports/clock.port";
+import {
+  AUTH_EVENT_PUBLISHER,
+  type AuthDomainEvent,
+  type AuthEventPublisher,
+} from "./ports/auth-events.port";
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from "./ports/password-hasher.port";
+import type {
+  Acknowledgement,
+  ConfirmTotpBody,
+  DisableTotpBody,
+  LoginBody,
+  LoginResult,
+  LogoutBody,
+} from "./dto/auth.dto";
+import { ACKNOWLEDGEMENT } from "./dto/auth.dto";
+
+/** Root secret for sealing TOTP secrets. See crypto/secret-box.ts. */
+export interface AuthSecrets {
+  readonly totpEncryptionRootSecret: string;
+}
+
+export const AUTH_SECRETS = Symbol("AUTH_SECRETS");
+
+/**
+ * Refresh-token TTL, injected separately from the policy because it comes
+ * straight from REFRESH_TOKEN_TTL in validated config.
+ */
+export const REFRESH_TOKEN_TTL_MS = Symbol("REFRESH_TOKEN_TTL_MS");
+
+/**
+ * Roles for which a second factor is NOT optional (spec §8: "mandatory for
+ * ADMIN"). A member of this set that has not enrolled TOTP cannot obtain a
+ * session at all — enforced in `login`, so no privileged principal can ever
+ * authenticate on a password alone. STAFF is intentionally not here: the spec
+ * mandates 2FA for ADMIN, and the admin surface's fresh-assertion gate already
+ * blocks an un-enrolled STAFF from anything privileged.
+ */
+const ROLES_REQUIRING_TWO_FACTOR: readonly Role[] = ["ADMIN"];
+
+interface RegisterInput {
+  readonly email: string;
+  readonly password: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly preferredLocale: "es" | "en";
+  readonly marketingConsent: boolean;
+}
+
+interface PasswordResetConfirmInput {
+  readonly token: string;
+  readonly password: string;
+}
+
+interface ChangePasswordInput {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+}
+
+/**
+ * The auth domain service.
+ *
+ * Everything here is written against `AuthRepository`, never Prisma, so the
+ * security rules below are provable in unit tests with no database:
+ *
+ *   - a credential failure is INDISTINGUISHABLE from an unknown account
+ *     (identical exception, and a dummy hash is verified so the timing matches);
+ *   - a replayed refresh token revokes its entire family AND its session;
+ *   - single-use tokens are consumed via a conditional write, so two concurrent
+ *     redemptions cannot both succeed;
+ *   - `role` on an authenticated request always comes from the database row,
+ *     never from the JWT claim.
+ */
+@Injectable()
+export class AuthService {
+  /**
+   * A real hash of a random value, verified when no account exists so that
+   * "unknown email" costs the same wall-clock time as "wrong password".
+   * Without it, login latency alone enumerates the customer table.
+   *
+   * Computed lazily and cached: doing it in the constructor would make module
+   * initialisation await a deliberately slow KDF.
+   */
+  private dummyHashPromise: Promise<string> | null = null;
+
+  private readonly totpKey: Buffer;
+
+  constructor(
+    @Inject(AUTH_REPOSITORY) private readonly repository: AuthRepository,
+    @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
+    @Inject(AUTH_EVENT_PUBLISHER) private readonly events: AuthEventPublisher,
+    @Inject(AUTH_POLICY) private readonly policy: AuthPolicy,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(REFRESH_TOKEN_TTL_MS) private readonly refreshTokenTtlMs: number,
+    @Inject(AUTH_SECRETS) secrets: AuthSecrets,
+    @Inject(LOGGER) private readonly logger: AuthLogger,
+    private readonly accessTokens: AccessTokenService,
+    private readonly totp: TotpService,
+  ) {
+    this.totpKey = deriveEncryptionKey(secrets.totpEncryptionRootSecret);
+  }
+
+  // -------------------------------------------------------------------------
+  // Registration
+  // -------------------------------------------------------------------------
+
+  /**
+   * Always returns the same acknowledgement, whether or not the address was
+   * already registered. The real owner of an existing address gets a
+   * "someone tried to sign up" mail instead of a verification mail — which is
+   * the honest way to close the loop without telling the caller anything.
+   */
+  async register(input: RegisterInput): Promise<Acknowledgement> {
+    const existing = await this.repository.findCustomerByEmail(input.email);
+    if (existing !== null) {
+      await this.publish({
+        type: "auth.registration.duplicate_attempt",
+        customerId: existing.id,
+        email: existing.email,
+        locale: existing.preferredLocale,
+        occurredAt: this.clock.now(),
+      });
+      return ACKNOWLEDGEMENT;
+    }
+
+    const passwordHash = await this.hasher.hash(input.password);
+    const now = this.clock.now();
+
+    let customer: AuthCustomer;
+    try {
+      customer = await this.repository.createCustomer({
+        email: input.email,
+        passwordHash,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        preferredLocale: input.preferredLocale,
+        marketingConsentAt: input.marketingConsent ? now : null,
+      });
+    } catch (error: unknown) {
+      // Lost a race against a concurrent signup for the same address. The
+      // unique index is the real guarantee; the check above is only an
+      // optimisation, so this branch must produce the identical neutral
+      // response rather than a 409 that confirms the address is taken.
+      if (error instanceof DuplicateEmailError) {
+        return ACKNOWLEDGEMENT;
+      }
+      throw error;
+    }
+
+    const { rawToken, expiresAt } = await this.issueAuthToken(
+      customer.id,
+      "EMAIL_VERIFICATION",
+      this.policy.emailVerificationTtlMs,
+    );
+
+    await this.publish({
+      type: "auth.customer.registered",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+      verificationToken: rawToken,
+      expiresAt,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Login
+  // -------------------------------------------------------------------------
+
+  async login(input: LoginBody, context: RequestContext): Promise<LoginResult> {
+    const customer = await this.repository.findCustomerByEmail(input.email);
+    const now = this.clock.now();
+
+    // Every rejection below throws the SAME exception. The `reason` only ever
+    // reaches the logs.
+    if (customer === null || customer.passwordHash === null) {
+      await this.burnPasswordTime(input.password);
+      this.logger.warn({ reason: "unknown-account" }, "Login rejected");
+      throw invalidCredentials();
+    }
+
+    if (customer.anonymisedAt !== null) {
+      await this.burnPasswordTime(input.password);
+      this.logger.warn({ reason: "anonymised" }, "Login rejected");
+      throw invalidCredentials();
+    }
+
+    if (customer.lockedUntil !== null && customer.lockedUntil.getTime() > now.getTime()) {
+      await this.burnPasswordTime(input.password);
+      this.logger.warn({ customerId: customer.id, reason: "locked" }, "Login rejected");
+      throw invalidCredentials();
+    }
+
+    const passwordValid = await this.hasher.verify(customer.passwordHash, input.password);
+    if (!passwordValid) {
+      await this.recordFailure(customer);
+      this.logger.warn({ customerId: customer.id, reason: "bad-password" }, "Login rejected");
+      throw invalidCredentials();
+    }
+
+    // --- privileged accounts MUST have a second factor ---------------------
+    // An ADMIN who never enrolled TOTP is blocked here rather than issued a
+    // password-only session. This runs AFTER password verification so the check
+    // is only ever reachable by someone already holding the credentials, and it
+    // fails closed: there is no code to prompt for, so the account must complete
+    // enrolment before it can sign in (spec §8).
+    if (
+      customer.totpEnabledAt === null &&
+      ROLES_REQUIRING_TWO_FACTOR.includes(customer.role)
+    ) {
+      this.logger.error(
+        { customerId: customer.id, role: customer.role, reason: "admin-2fa-missing" },
+        "Privileged account without an enrolled second factor was blocked from signing in",
+      );
+      throw twoFactorEnrolmentRequired();
+    }
+
+    // --- second factor -----------------------------------------------------
+    let twoFactorAssertedAt: Date | null = null;
+
+    if (customer.totpEnabledAt !== null) {
+      const supplied = input.totpCode ?? input.recoveryCode;
+      if (supplied === undefined) {
+        // Credentials were right, but NO session and NO tokens are created and
+        // the customer object is withheld — a correct password alone must not
+        // reveal the account holder's identity.
+        return { requiresTwoFactor: true };
+      }
+
+      const secondFactorValid = await this.verifySecondFactor(customer, input, now);
+      if (!secondFactorValid) {
+        await this.recordFailure(customer);
+        this.logger.warn({ customerId: customer.id, reason: "bad-2fa" }, "Login rejected");
+        throw invalidCredentials();
+      }
+      twoFactorAssertedAt = now;
+    }
+
+    await this.repository.clearFailedLogins(customer.id);
+
+    // Opportunistic upgrade to current KDF parameters. This is the only moment
+    // the plaintext is available, so it is the only moment a rehash is possible.
+    if (this.hasher.needsRehash(customer.passwordHash)) {
+      await this.repository.updatePasswordHash(
+        customer.id,
+        await this.hasher.hash(input.password),
+      );
+    }
+
+    const tokens = await this.createSessionWithTokens(customer, context, twoFactorAssertedAt);
+
+    return {
+      customer: toPublicCustomer(customer),
+      requiresTwoFactor: false,
+      tokens: serialiseTokens(tokens),
+    };
+  }
+
+  private async verifySecondFactor(
+    customer: AuthCustomer,
+    input: LoginBody,
+    now: Date,
+  ): Promise<boolean> {
+    if (input.recoveryCode !== undefined) {
+      // Single-use, enforced by a conditional write in the repository so two
+      // concurrent submissions of the same code cannot both succeed.
+      return this.repository.consumeRecoveryCode(
+        customer.id,
+        hashRecoveryCode(input.recoveryCode),
+        now,
+      );
+    }
+
+    if (input.totpCode === undefined || customer.totpSecret === null) {
+      return false;
+    }
+
+    const secret = open(customer.totpSecret, this.totpKey);
+    if (secret === null) {
+      // Sealed secret will not open: wrong key or a tampered row. Fail closed
+      // and make it loud — this is an operational alarm, not a user error.
+      this.logger.error(
+        { customerId: customer.id },
+        "TOTP secret could not be decrypted",
+      );
+      return false;
+    }
+
+    return this.totp.verify(secret, input.totpCode, now).valid;
+  }
+
+  // -------------------------------------------------------------------------
+  // Refresh — rotation with reuse detection
+  // -------------------------------------------------------------------------
+
+  /**
+   * Rotates a refresh token.
+   *
+   * The security property: a token is valid exactly once. Presenting a
+   * previously-consumed token means either an attacker stole it and the real
+   * user already rotated, or vice versa — and since we cannot tell which, the
+   * only safe response is to revoke the WHOLE family and the session with it,
+   * logging both parties out. That is the reuse-detection scheme spec §8
+   * requires, and it is why rotation must write a new row rather than update
+   * one in place.
+   */
+  async refresh(rawToken: string, context: RequestContext): Promise<TokenPair> {
+    const now = this.clock.now();
+    const record = await this.repository.findRefreshTokenByHash(hashOpaqueToken(rawToken));
+
+    if (record === null) {
+      throw invalidToken();
+    }
+
+    if (record.consumedAt !== null) {
+      await this.handleReuse(record.familyId, record.sessionId, record.customerId, now, context);
+      throw invalidToken();
+    }
+
+    if (record.revokedAt !== null || record.expiresAt.getTime() <= now.getTime()) {
+      throw invalidToken();
+    }
+
+    // Conditional consume. A false result means a concurrent request won the
+    // race, which is indistinguishable from a replay — treated as one.
+    const consumed = await this.repository.consumeRefreshToken(record.id, now);
+    if (!consumed) {
+      await this.handleReuse(record.familyId, record.sessionId, record.customerId, now, context);
+      throw invalidToken();
+    }
+
+    const session = await this.repository.findSessionById(record.sessionId);
+    if (
+      session === null ||
+      session.revokedAt !== null ||
+      session.expiresAt.getTime() <= now.getTime()
+    ) {
+      throw invalidToken();
+    }
+
+    const customer = await this.repository.findCustomerById(record.customerId);
+    if (customer === null || customer.anonymisedAt !== null) {
+      throw invalidToken();
+    }
+
+    await this.repository.touchSession(session.id, now);
+
+    // Role is re-read from the customer row here, so a demotion applied while a
+    // session was live is reflected in the very next access token.
+    return this.issueTokenPair(customer, session, record.familyId);
+  }
+
+  private async handleReuse(
+    familyId: string,
+    sessionId: string,
+    customerId: string,
+    now: Date,
+    context: RequestContext,
+  ): Promise<void> {
+    await this.repository.revokeRefreshTokenFamily(familyId, now);
+    await this.repository.revokeSession(sessionId, now);
+
+    // The presenting client is recorded deliberately: the IP and user agent
+    // that replayed a rotated token are the first thing a security
+    // investigation asks for, and they are unrecoverable after the fact.
+    this.logger.error(
+      {
+        customerId,
+        familyId,
+        sessionId,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      },
+      "Refresh token reuse detected — family revoked",
+    );
+
+    const customer = await this.repository.findCustomerById(customerId);
+    if (customer !== null) {
+      await this.publish({
+        type: "auth.refresh_token.reuse_detected",
+        customerId,
+        email: customer.email,
+        locale: customer.preferredLocale,
+        occurredAt: now,
+        familyId,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Logout
+  // -------------------------------------------------------------------------
+
+  async logout(user: AuthenticatedUser, input: LogoutBody): Promise<Acknowledgement> {
+    const now = this.clock.now();
+
+    if (input.allDevices) {
+      await this.repository.revokeAllRefreshTokens(user.customerId, now);
+      await this.repository.revokeAllSessions(user.customerId, now, null);
+      return ACKNOWLEDGEMENT;
+    }
+
+    await this.repository.revokeSession(user.sessionId, now);
+
+    // Revoke the presented token's family too. Revoking only the session would
+    // leave a live refresh token that could mint a session again.
+    if (input.refreshToken !== undefined) {
+      const record = await this.repository.findRefreshTokenByHash(
+        hashOpaqueToken(input.refreshToken),
+      );
+      // Ownership check: a caller must not be able to revoke a stranger's
+      // token family by presenting a token they happen to have obtained.
+      if (record !== null && record.customerId === user.customerId) {
+        await this.repository.revokeRefreshTokenFamily(record.familyId, now);
+      }
+    }
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Access-token authentication (used by JwtAuthGuard)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Resolves a bearer token to a principal, or null.
+   *
+   * Returns null rather than throwing for every rejection so the guard owns the
+   * response shape, and so no branch here can accidentally leak WHY a token was
+   * rejected to the caller.
+   */
+  async authenticate(accessToken: string): Promise<AuthenticatedUser | null> {
+    const verification = this.accessTokens.verify(accessToken);
+    if (!verification.ok) {
+      return null;
+    }
+
+    const { payload } = verification;
+    const now = this.clock.now();
+
+    const session = await this.repository.findSessionById(payload.sessionId);
+    if (session === null) {
+      return null;
+    }
+
+    // A valid signature over a revoked session must still fail. This lookup is
+    // what makes logout and reuse-revocation take effect immediately instead of
+    // at the end of the access token's 15-minute life.
+    if (session.revokedAt !== null || session.expiresAt.getTime() <= now.getTime()) {
+      return null;
+    }
+
+    // Binds the token to its session. A token whose `sub` disagrees with the
+    // session's owner is a forgery attempt or a serious bug; either way, deny.
+    if (session.customerId !== payload.sub) {
+      this.logger.error(
+        { sessionId: session.id },
+        "Access token subject does not match session owner",
+      );
+      return null;
+    }
+
+    const customer = await this.repository.findCustomerById(session.customerId);
+    if (customer === null || customer.anonymisedAt !== null) {
+      return null;
+    }
+
+    if (
+      now.getTime() - session.lastSeenAt.getTime() >=
+      this.policy.sessionTouchIntervalMs
+    ) {
+      await this.repository.touchSession(session.id, now);
+    }
+
+    return {
+      customerId: customer.id,
+      sessionId: session.id,
+      // FROM THE DATABASE, never `payload.role` (spec §8).
+      role: customer.role,
+      email: customer.email,
+      emailVerified: customer.emailVerifiedAt !== null,
+      twoFactorAssertedAt: session.twoFactorAssertedAt,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Email verification
+  // -------------------------------------------------------------------------
+
+  async verifyEmail(rawToken: string): Promise<Acknowledgement> {
+    const now = this.clock.now();
+    const record = await this.consumeAuthToken(rawToken, "EMAIL_VERIFICATION", now);
+
+    const customer = await this.repository.findCustomerById(record.customerId);
+    if (customer === null) {
+      throw invalidToken();
+    }
+
+    if (customer.emailVerifiedAt === null) {
+      await this.repository.markEmailVerified(customer.id, now);
+    }
+
+    await this.publish({
+      type: "auth.email_verification.completed",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  /** Neutral response regardless of whether the address exists or is verified. */
+  async resendVerification(email: string): Promise<Acknowledgement> {
+    const customer = await this.repository.findCustomerByEmail(email);
+
+    if (
+      customer !== null &&
+      customer.anonymisedAt === null &&
+      customer.emailVerifiedAt === null
+    ) {
+      await this.repository.invalidateAuthTokens(
+        customer.id,
+        "EMAIL_VERIFICATION",
+        this.clock.now(),
+      );
+      const { rawToken, expiresAt } = await this.issueAuthToken(
+        customer.id,
+        "EMAIL_VERIFICATION",
+        this.policy.emailVerificationTtlMs,
+      );
+
+      await this.publish({
+        type: "auth.email_verification.requested",
+        customerId: customer.id,
+        email: customer.email,
+        locale: customer.preferredLocale,
+        occurredAt: this.clock.now(),
+        verificationToken: rawToken,
+        expiresAt,
+      });
+    }
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Password reset
+  // -------------------------------------------------------------------------
+
+  async requestPasswordReset(email: string): Promise<Acknowledgement> {
+    const customer = await this.repository.findCustomerByEmail(email);
+    const now = this.clock.now();
+
+    if (customer !== null && customer.anonymisedAt === null) {
+      // Only one live reset link at a time: a mailbox holding five valid links
+      // is five chances for one of them to leak.
+      await this.repository.invalidateAuthTokens(customer.id, "PASSWORD_RESET", now);
+
+      const { rawToken, expiresAt } = await this.issueAuthToken(
+        customer.id,
+        "PASSWORD_RESET",
+        this.policy.passwordResetTtlMs,
+      );
+
+      await this.publish({
+        type: "auth.password_reset.requested",
+        customerId: customer.id,
+        email: customer.email,
+        locale: customer.preferredLocale,
+        occurredAt: now,
+        resetToken: rawToken,
+        expiresAt,
+      });
+    }
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  async confirmPasswordReset(input: PasswordResetConfirmInput): Promise<Acknowledgement> {
+    const now = this.clock.now();
+    const record = await this.consumeAuthToken(input.token, "PASSWORD_RESET", now);
+
+    const customer = await this.repository.findCustomerById(record.customerId);
+    if (customer === null || customer.anonymisedAt !== null) {
+      throw invalidToken();
+    }
+
+    await this.repository.updatePasswordHash(
+      customer.id,
+      await this.hasher.hash(input.password),
+    );
+
+    // A reset is the response to a suspected compromise, so every existing
+    // credential is destroyed: all refresh families, all sessions, and any
+    // other outstanding reset links.
+    await this.repository.revokeAllRefreshTokens(customer.id, now);
+    await this.repository.revokeAllSessions(customer.id, now, null);
+    await this.repository.invalidateAuthTokens(customer.id, "PASSWORD_RESET", now);
+
+    // Redeeming the link proves control of the mailbox, which is exactly what
+    // verification asks for — so a reset also clears an unverified address.
+    if (customer.emailVerifiedAt === null) {
+      await this.repository.markEmailVerified(customer.id, now);
+    }
+
+    // The lockout is lifted: the legitimate owner just proved themselves, and
+    // leaving it armed would let an attacker lock someone out at will.
+    await this.repository.clearFailedLogins(customer.id);
+
+    await this.publish({
+      type: "auth.password_reset.completed",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  async changePassword(
+    user: AuthenticatedUser,
+    input: ChangePasswordInput,
+  ): Promise<Acknowledgement> {
+    const customer = await this.repository.findCustomerById(user.customerId);
+    if (customer === null || customer.passwordHash === null) {
+      throw invalidCredentials();
+    }
+
+    const valid = await this.hasher.verify(customer.passwordHash, input.currentPassword);
+    if (!valid) {
+      throw invalidCredentials();
+    }
+
+    if (input.currentPassword === input.newPassword) {
+      throw new BadRequestException("New password must differ from the current one");
+    }
+
+    const now = this.clock.now();
+    await this.repository.updatePasswordHash(
+      customer.id,
+      await this.hasher.hash(input.newPassword),
+    );
+
+    // Every OTHER device is signed out; the session that performed the change
+    // survives, so a deliberate password rotation is not self-inflicted logout.
+    await this.repository.revokeAllRefreshTokens(customer.id, now);
+    await this.repository.revokeAllSessions(customer.id, now, user.sessionId);
+
+    await this.publish({
+      type: "auth.password.changed",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Two-factor enrolment
+  // -------------------------------------------------------------------------
+
+  /**
+   * Step 1. Generates a secret and returns it with a QR URI, WITHOUT persisting
+   * anything. Storing it here would half-enrol an account if the user never
+   * completes the scan, and for an ADMIN that means locked out of the admin
+   * surface with no way back.
+   */
+  async beginTotpEnrolment(
+    user: AuthenticatedUser,
+  ): Promise<{ secret: string; keyUri: string }> {
+    // The email is re-read rather than taken from the principal: the principal
+    // deliberately does not carry it, and a blank label in an authenticator app
+    // is how a user with two accounts locks themselves out of the wrong one.
+    const customer = await this.repository.findCustomerById(user.customerId);
+    if (customer === null) {
+      throw invalidCredentials();
+    }
+
+    const secret = this.totp.generateSecret();
+    return { secret, keyUri: this.totp.keyUri(secret, customer.email) };
+  }
+
+  /** Step 2. Proof of possession before the secret is stored. */
+  async confirmTotpEnrolment(
+    user: AuthenticatedUser,
+    input: ConfirmTotpBody,
+  ): Promise<{ recoveryCodes: string[] }> {
+    const now = this.clock.now();
+
+    if (!this.totp.verify(input.secret, input.code, now).valid) {
+      throw new BadRequestException("Invalid authentication code");
+    }
+
+    await this.repository.setTotpSecret(
+      user.customerId,
+      seal(input.secret, this.totpKey),
+      now,
+    );
+
+    const codes = generateRecoveryCodes(this.policy.recoveryCodeCount);
+    await this.repository.replaceRecoveryCodes(
+      user.customerId,
+      codes.map((code) => hashRecoveryCode(code)),
+    );
+
+    // This session has just proved a second factor, so it is marked fresh —
+    // otherwise an admin who enrols is immediately asked to prove 2FA again.
+    await this.repository.markTwoFactorAsserted(user.sessionId, now);
+
+    const customer = await this.repository.findCustomerById(user.customerId);
+    if (customer !== null) {
+      await this.publish({
+        type: "auth.two_factor.enabled",
+        customerId: customer.id,
+        email: customer.email,
+        locale: customer.preferredLocale,
+        occurredAt: now,
+      });
+    }
+
+    // Returned exactly once. Only SHA-256 hashes are stored, so no endpoint can
+    // ever show these again.
+    return { recoveryCodes: codes };
+  }
+
+  /** Re-authenticates with the password: holding the device is not enough. */
+  async disableTotp(
+    user: AuthenticatedUser,
+    input: DisableTotpBody,
+  ): Promise<Acknowledgement> {
+    const customer = await this.repository.findCustomerById(user.customerId);
+    if (customer === null || customer.passwordHash === null) {
+      throw invalidCredentials();
+    }
+
+    if (!(await this.hasher.verify(customer.passwordHash, input.password))) {
+      throw invalidCredentials();
+    }
+
+    const now = this.clock.now();
+    await this.repository.setTotpSecret(customer.id, null, null);
+    await this.repository.replaceRecoveryCodes(customer.id, []);
+
+    await this.publish({
+      type: "auth.two_factor.disabled",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Profile / sessions
+  // -------------------------------------------------------------------------
+
+  async currentCustomer(user: AuthenticatedUser): Promise<Customer> {
+    const customer = await this.repository.findCustomerById(user.customerId);
+    if (customer === null) {
+      throw invalidCredentials();
+    }
+    return toPublicCustomer(customer);
+  }
+
+  async listSessions(user: AuthenticatedUser): Promise<readonly SessionRecord[]> {
+    return this.repository.listActiveSessions(user.customerId, this.clock.now());
+  }
+
+  /** Ownership-scoped: a customer may only revoke their OWN sessions. */
+  async revokeSession(
+    user: AuthenticatedUser,
+    sessionId: string,
+  ): Promise<Acknowledgement> {
+    const session = await this.repository.findSessionById(sessionId);
+
+    // 200 for a stranger's session id as well as a missing one. Returning 403
+    // would confirm the id exists and let sessions be enumerated.
+    if (session !== null && session.customerId === user.customerId) {
+      await this.repository.revokeSession(sessionId, this.clock.now());
+    }
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  // -------------------------------------------------------------------------
+  // Internals
+  // -------------------------------------------------------------------------
+
+  private async createSessionWithTokens(
+    customer: AuthCustomer,
+    context: RequestContext,
+    twoFactorAssertedAt: Date | null,
+  ): Promise<TokenPair> {
+    const now = this.clock.now();
+    const session = await this.repository.createSession({
+      customerId: customer.id,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      expiresAt: new Date(now.getTime() + this.policy.sessionTtlMs),
+      twoFactorAssertedAt,
+    });
+
+    // A fresh login starts a NEW family. Families are what bound the blast
+    // radius of a reuse revocation to a single device.
+    return this.issueTokenPair(customer, session, randomUUID());
+  }
+
+  private async issueTokenPair(
+    customer: AuthCustomer,
+    session: SessionRecord,
+    familyId: string,
+  ): Promise<TokenPair> {
+    const now = this.clock.now();
+
+    const access = this.accessTokens.issue({
+      customerId: customer.id,
+      sessionId: session.id,
+      role: customer.role,
+    });
+
+    const rawRefresh = generateOpaqueToken();
+    const refreshExpiresAt = new Date(now.getTime() + this.refreshTokenTtlMs);
+
+    await this.repository.createRefreshToken({
+      customerId: customer.id,
+      sessionId: session.id,
+      familyId,
+      // Only the hash is persisted. A database dump yields nothing replayable.
+      tokenHash: hashOpaqueToken(rawRefresh),
+      expiresAt: refreshExpiresAt,
+    });
+
+    return {
+      accessToken: access.token,
+      accessTokenExpiresAt: access.expiresAt,
+      refreshToken: rawRefresh,
+      refreshTokenExpiresAt: refreshExpiresAt,
+      sessionId: session.id,
+    };
+  }
+
+  private async issueAuthToken(
+    customerId: string,
+    purpose: "EMAIL_VERIFICATION" | "PASSWORD_RESET",
+    ttlMs: number,
+  ): Promise<{ rawToken: string; expiresAt: Date }> {
+    const rawToken = generateOpaqueToken();
+    const expiresAt = new Date(this.clock.now().getTime() + ttlMs);
+
+    await this.repository.createAuthToken({
+      customerId,
+      purpose,
+      tokenHash: hashOpaqueToken(rawToken),
+      expiresAt,
+    });
+
+    return { rawToken, expiresAt };
+  }
+
+  /**
+   * Validates and atomically consumes a single-use token.
+   *
+   * The purpose check matters: without it, an email-verification token (issued
+   * freely, long-lived) could be redeemed at the password-reset endpoint and
+   * used to take over the account.
+   */
+  private async consumeAuthToken(
+    rawToken: string,
+    purpose: "EMAIL_VERIFICATION" | "PASSWORD_RESET",
+    now: Date,
+  ): Promise<{ customerId: string }> {
+    const record = await this.repository.findAuthTokenByHash(hashOpaqueToken(rawToken));
+
+    if (
+      record === null ||
+      record.purpose !== purpose ||
+      record.usedAt !== null ||
+      record.expiresAt.getTime() <= now.getTime()
+    ) {
+      throw invalidToken();
+    }
+
+    const consumed = await this.repository.consumeAuthToken(record.id, now);
+    if (!consumed) {
+      throw invalidToken();
+    }
+
+    return { customerId: record.customerId };
+  }
+
+  private async recordFailure(customer: AuthCustomer): Promise<void> {
+    const now = this.clock.now();
+    const nextCount = customer.failedLoginCount + 1;
+    const shouldLock = nextCount >= this.policy.maxFailedLogins;
+    const lockedUntil = shouldLock
+      ? new Date(now.getTime() + this.policy.lockoutMs)
+      : null;
+
+    await this.repository.recordFailedLogin(customer.id, lockedUntil);
+
+    if (lockedUntil !== null) {
+      await this.publish({
+        type: "auth.account.locked",
+        customerId: customer.id,
+        email: customer.email,
+        locale: customer.preferredLocale,
+        occurredAt: now,
+        lockedUntil,
+      });
+    }
+  }
+
+  /**
+   * Spends roughly one password-verification's worth of time on a request that
+   * has already failed, so the response latency of "no such account" matches
+   * "wrong password".
+   */
+  private async burnPasswordTime(candidate: string): Promise<void> {
+    this.dummyHashPromise ??= this.hasher.hash(
+      `nexum-timing-equaliser-${randomUUID()}`,
+    );
+    await this.hasher.verify(await this.dummyHashPromise, candidate);
+  }
+
+  /**
+   * Event publication must never fail the operation that produced it. A
+   * verification email that could not be enqueued is a retryable annoyance; a
+   * registration that 500s after the customer row was committed is a corrupt
+   * account the user cannot re-create (the address is now taken).
+   */
+  private async publish(event: AuthDomainEvent): Promise<void> {
+    try {
+      await this.events.publish(event);
+    } catch (error: unknown) {
+      this.logger.error(
+        { err: error, eventType: event.type, customerId: event.customerId },
+        "Failed to publish auth domain event",
+      );
+    }
+  }
+}
+
+/**
+ * Maps the credential-bearing internal record onto the public contract shape.
+ *
+ * This is the ONLY function that produces a serialisable customer, and it
+ * builds the object field by field rather than spreading. A spread would mean
+ * that adding `passwordHash` or `totpSecret` to `AuthCustomer` later silently
+ * publishes it through every endpoint.
+ */
+export function toPublicCustomer(customer: AuthCustomer): Customer {
+  return {
+    id: customer.id,
+    email: customer.email,
+    emailVerifiedAt: customer.emailVerifiedAt?.toISOString() ?? null,
+    firstName: customer.firstName,
+    lastName: customer.lastName,
+    phone: customer.phone,
+    role: customer.role,
+    preferredLocale: customer.preferredLocale,
+    twoFactorEnabled: customer.totpEnabledAt !== null,
+    anonymisedAt: customer.anonymisedAt?.toISOString() ?? null,
+    createdAt: customer.createdAt.toISOString(),
+    updatedAt: customer.updatedAt.toISOString(),
+  };
+}
+
+export function serialiseTokens(tokens: TokenPair): {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+  sessionId: string;
+} {
+  return {
+    accessToken: tokens.accessToken,
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt.toISOString(),
+    refreshToken: tokens.refreshToken,
+    refreshTokenExpiresAt: tokens.refreshTokenExpiresAt.toISOString(),
+    sessionId: tokens.sessionId,
+  };
+}
+
+/** Re-exported for the guards, which need the same role vocabulary. */
+export type { Role };
