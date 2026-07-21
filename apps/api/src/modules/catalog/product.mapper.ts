@@ -1,0 +1,260 @@
+import { z } from "zod";
+import { Prisma } from "@nexum/db";
+import {
+  localeSchema,
+  type Batch,
+  type Category,
+  type InventoryItem,
+  type MediaAsset,
+  type Price,
+  type Product,
+  type ProductTranslation,
+  type ProductVariant,
+} from "@nexum/contracts";
+import { toMinor } from "@nexum/money";
+
+/**
+ * Prisma row → the wire shape in @nexum/contracts.
+ *
+ * This file exists because those two shapes are NOT the same and must not be
+ * allowed to become the same by accident. Returning Prisma rows straight from a
+ * controller is the single most common way a schema-internal field ends up
+ * public — here that would be `stripeProductId`, `stripePriceId`, the raw
+ * `onHand` count and the S3 `objectKey`. Every one of them is dropped below,
+ * and `product.mapper.test.ts` asserts their absence rather than trusting this
+ * comment.
+ */
+
+// ---------------------------------------------------------------------------
+// Json column narrowing
+// ---------------------------------------------------------------------------
+
+/**
+ * Prisma types Json columns as `Prisma.JsonValue`, which is a union that
+ * includes `null`, arrays and nested objects. Casting it to
+ * `Record<string,string>` would typecheck and then explode at the first render
+ * on a legacy row — so every Json column is PARSED, not cast. This is the
+ * "unknown + narrowing for external data" rule applied to our own database,
+ * which is external the moment a migration, a seed script or a manual UPDATE
+ * can write to it.
+ */
+const localizedTextSchema = z.record(localeSchema, z.string());
+const optionsSchema = z.record(z.string(), z.string());
+
+/**
+ * Narrow a Json column, falling back to an empty value rather than throwing.
+ *
+ * DELIBERATE ASYMMETRY WITH THE REQUEST BOUNDARY: an invalid request body must
+ * fail loudly (400), but an unexpected shape in one product's `options` column
+ * must not take down the entire catalog listing for every visitor. A malformed
+ * row degrades to "no options" and stays purchasable; the alternative is a 500
+ * on the storefront home page caused by one bad row an admin can no longer
+ * reach, because the admin UI is served by the same failing query.
+ */
+function narrowJson<T>(value: Prisma.JsonValue | null, schema: z.ZodType<T>, fallback: T): T {
+  if (value === null || value === undefined) {
+    return fallback;
+  }
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Hydration shape
+// ---------------------------------------------------------------------------
+
+/**
+ * The include set every product read uses.
+ *
+ * Declared once and shared so the mapper's input type and the query's actual
+ * selection cannot drift — with two copies, adding an include to one query
+ * produces a type that claims a relation the other query never loaded, and the
+ * mapper reads `undefined` at runtime with no compile error.
+ */
+export const productInclude = {
+  translations: true,
+  media: { orderBy: { sortOrder: "asc" } },
+  categories: { include: { category: true }, orderBy: { sortOrder: "asc" } },
+  variants: {
+    where: { deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    include: {
+      inventory: true,
+      // Newest tested lot only. The contract exposes ONE batch (the one that
+      // would ship), not the full lot history, which is an admin concern.
+      batches: { orderBy: { testedAt: "desc" }, take: 1 },
+    },
+  },
+} satisfies Prisma.ProductInclude;
+
+export type HydratedProduct = Prisma.ProductGetPayload<{ include: typeof productInclude }>;
+export type HydratedVariant = HydratedProduct["variants"][number];
+
+// ---------------------------------------------------------------------------
+// Mapping
+// ---------------------------------------------------------------------------
+
+function toIso(value: Date): string {
+  return value.toISOString();
+}
+
+function mapPrice(variant: HydratedVariant): Price {
+  return {
+    currency: variant.currency,
+    // Minor is a branded type: these go through toMinor() rather than a cast,
+    // so a non-integer that somehow reached the column throws here instead of
+    // silently propagating a float into a cart total.
+    net: toMinor(variant.priceNet),
+    tax: toMinor(variant.priceTax),
+    gross: toMinor(variant.priceGross),
+    compareAtGross:
+      variant.compareAtGross === null ? null : toMinor(variant.compareAtGross),
+    taxRateBps: variant.taxRateBps,
+  };
+}
+
+/**
+ * Stock, as a customer-safe shape.
+ *
+ * `available = onHand - reserved`, floored at zero, and it is the ONLY figure
+ * that reaches a buying surface. Publishing `onHand` would advertise units that
+ * are already inside someone else's in-flight checkout, which is how a store
+ * oversells without any race condition at all — just by telling the truth about
+ * the wrong number.
+ *
+ * A variant with no inventory row is treated as zero stock, not unlimited. The
+ * missing-row case means "never stocked", and defaulting it to purchasable is
+ * the kind of assumption that only surfaces as an unfulfillable order.
+ */
+function mapInventory(variant: HydratedVariant): InventoryItem {
+  const inventory = variant.inventory;
+
+  if (inventory === null) {
+    return {
+      variantId: variant.id,
+      onHand: 0,
+      reserved: 0,
+      available: 0,
+      lowStockThreshold: 0,
+      allowBackorder: false,
+    };
+  }
+
+  return {
+    variantId: variant.id,
+    onHand: inventory.onHand,
+    reserved: inventory.reserved,
+    available: Math.max(0, inventory.onHand - inventory.reserved),
+    lowStockThreshold: inventory.lowStockThreshold,
+    allowBackorder: inventory.allowBackorder,
+  };
+}
+
+function mapBatch(variant: HydratedVariant): Batch | null {
+  const [batch] = variant.batches;
+  if (batch === undefined) {
+    return null;
+  }
+
+  return {
+    id: batch.id,
+    lotCode: batch.lotCode,
+    // Decimal(5,2) → number. Purity is a measurement, not money, so a float is
+    // correct here; the integer-minor-units rule governs money only.
+    purityPercent: batch.purityPercent.toNumber(),
+    testedAt: toIso(batch.testedAt),
+    testMethod: batch.testMethod,
+    // NOT the S3 key. The contract's `coaUrl` is an expiring SIGNED url and
+    // MediaModule owns signing, so this module leaves it null rather than
+    // leaking a bucket path that would either 403 or, worse, work. See followUps.
+    coaUrl: null,
+    expiresAt: batch.expiresAt === null ? null : toIso(batch.expiresAt),
+  };
+}
+
+export function mapVariant(variant: HydratedVariant): ProductVariant {
+  const name = variant.name === null ? null : narrowJson(variant.name, localizedTextSchema, {});
+
+  return {
+    id: variant.id,
+    productId: variant.productId,
+    sku: variant.sku,
+    name,
+    options: narrowJson(variant.options, optionsSchema, {}),
+    price: mapPrice(variant),
+    weightGrams: variant.weightGrams,
+    inventory: mapInventory(variant),
+    batch: mapBatch(variant),
+    isActive: variant.isActive,
+    version: variant.version,
+    // stripePriceId is deliberately NOT mapped.
+  };
+}
+
+function mapTranslation(
+  row: HydratedProduct["translations"][number],
+): ProductTranslation {
+  return {
+    locale: row.locale,
+    name: row.name,
+    shortDescription: row.shortDescription,
+    description: row.description,
+  };
+}
+
+function mapMedia(row: HydratedProduct["media"][number]): MediaAsset {
+  return {
+    id: row.id,
+    url: row.url,
+    alt: narrowJson(row.alt, localizedTextSchema, {}),
+    width: row.width,
+    height: row.height,
+    sortOrder: row.sortOrder,
+    // objectKey is deliberately NOT mapped.
+  };
+}
+
+function mapCategory(row: HydratedProduct["categories"][number]): Category {
+  return {
+    id: row.category.id,
+    slug: row.category.slug,
+    name: narrowJson(row.category.name, localizedTextSchema, {}),
+    sortOrder: row.sortOrder,
+  };
+}
+
+/**
+ * Map a hydrated row to the public/admin product shape.
+ *
+ * `visibleVariants` lets the caller decide which variants a given audience may
+ * see (public reads pass active-only, admin reads pass all) WITHOUT a second
+ * mapper. The alternative — a boolean `isAdmin` flag threaded into the mapper —
+ * puts an authorisation decision inside a formatting function, which is where
+ * such decisions go to be forgotten.
+ */
+export function mapProduct(
+  product: HydratedProduct,
+  options: { readonly activeVariantsOnly: boolean },
+): Product {
+  const variants = options.activeVariantsOnly
+    ? product.variants.filter((variant) => variant.isActive)
+    : product.variants;
+
+  return {
+    id: product.id,
+    slug: product.slug,
+    status: product.status,
+    taxClass: product.taxClass,
+    translations: product.translations.map(mapTranslation),
+    variants: variants.map(mapVariant),
+    media: product.media.map(mapMedia),
+    categories: product.categories.map(mapCategory),
+    restrictedCountries: product.restrictedCountries,
+    createdAt: toIso(product.createdAt),
+    updatedAt: toIso(product.updatedAt),
+    deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),
+    // stripeProductId and hygieneExempt are deliberately NOT mapped:
+    // the first is an internal sync detail, the second is consumed by the
+    // returns module server-side and is not a storefront concern.
+  };
+}

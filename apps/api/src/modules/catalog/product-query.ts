@@ -1,0 +1,250 @@
+import { Prisma } from "@nexum/db";
+import type { Locale, ProductStatus } from "@nexum/contracts";
+
+/**
+ * Builds the SQL that selects ONE PAGE OF PRODUCT IDS, in order.
+ *
+ * WHY RAW SQL RATHER THAN prisma.product.findMany:
+ * `price_asc`/`price_desc` sort by the minimum price across a product's active
+ * variants. Prisma's `orderBy` can only order by a to-ONE relation's field, so a
+ * to-many aggregate is not expressible in the query API at all. The realistic
+ * alternatives were to load every matching product and sort in memory (unbounded
+ * — the whole catalog on page one) or to denormalise a `minPrice` column onto
+ * `product` (a schema change this module is not permitted to make, plus a new
+ * cache-invalidation obligation on every variant write).
+ *
+ * WHY *EVERY* SORT GOES THROUGH IT, not just the price ones:
+ * the obvious split — Prisma for the easy sorts, SQL for price — means the
+ * filter predicates (soft delete, status, category, search, purchasability)
+ * exist twice, in two dialects, and the two copies drift. The first symptom of
+ * that drift is a soft-deleted product appearing under one sort order and not
+ * another. One builder, one set of predicates, five orderings.
+ *
+ * The query returns IDS ONLY. Hydration is a separate Prisma `findMany` with the
+ * shared `productInclude`, so the typed relation loading stays in Prisma's hands
+ * and no raw row is ever mapped by hand.
+ *
+ * INJECTION: every caller-supplied value is bound through `Prisma.sql`'s
+ * parameterisation. The only fragments interpolated as SQL text are sort
+ * directions chosen by a `switch` over a closed union — never a string from the
+ * request.
+ */
+
+export type ProductSort = "newest" | "price_asc" | "price_desc" | "name";
+
+export interface ProductQueryFilters {
+  readonly status?: ProductStatus | undefined;
+  readonly categorySlug?: string | undefined;
+  readonly search?: string | undefined;
+  readonly includeDeleted: boolean;
+  /**
+   * Require at least one active, non-deleted variant.
+   *
+   * True for public reads: a product whose every variant is inactive has
+   * nothing purchasable behind it, and listing it produces a detail page where
+   * every buy button is disabled. It is also the condition that keeps the
+   * contract satisfiable — `productSchema` requires `variants` to be non-empty,
+   * so a product filtered down to zero visible variants cannot be serialised.
+   */
+  readonly requirePurchasableVariant: boolean;
+}
+
+export interface ProductQueryOptions extends ProductQueryFilters {
+  readonly sort: ProductSort;
+  readonly locale: Locale;
+  readonly cursor?: string | undefined;
+  /** Rows to fetch. The service asks for limit+1 to detect a next page. */
+  readonly take: number;
+}
+
+/**
+ * `int4` maximum, used as the NULL sentinel for ascending price sorts.
+ *
+ * A product with no active variant has a NULL min price. Left NULL, two things
+ * break: `ORDER BY` places NULLs unpredictably relative to the keyset
+ * predicate, and — worse — the tuple comparison `(price, id) > (NULL, id)`
+ * evaluates to NULL, which is not TRUE, so pagination silently returns an empty
+ * page forever once a NULL-priced product is the cursor. COALESCE to a sentinel
+ * makes the sort key total, so the comparison is always decidable.
+ */
+const PRICE_SENTINEL_ASC = 2_147_483_647;
+const PRICE_SENTINEL_DESC = -1;
+
+/**
+ * Escape LIKE metacharacters in user input.
+ *
+ * Without this, a search for "50%" matches every product (the `%` is a
+ * wildcard), and "a_b" matches "axb". Backslash is escaped FIRST — doing it
+ * after would double-escape the backslashes this function itself introduces.
+ */
+export function escapeLikePattern(input: string): string {
+  return input.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+function buildFilters(options: ProductQueryFilters): Prisma.Sql[] {
+  const conditions: Prisma.Sql[] = [];
+
+  if (!options.includeDeleted) {
+    conditions.push(Prisma.sql`p."deletedAt" IS NULL`);
+  }
+
+  if (options.status !== undefined) {
+    // Cast the bound text parameter to the Postgres enum Prisma generated.
+    // Without the cast Postgres reports "operator does not exist: ProductStatus = text".
+    conditions.push(Prisma.sql`p.status = ${options.status}::"ProductStatus"`);
+  }
+
+  if (options.categorySlug !== undefined) {
+    conditions.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM "product_category" pc
+      JOIN "category" c ON c.id = pc."categoryId"
+      WHERE pc."productId" = p.id
+        AND c.slug = ${options.categorySlug}
+        AND c."deletedAt" IS NULL
+    )`);
+  }
+
+  if (options.search !== undefined && options.search.trim() !== "") {
+    const pattern = `%${escapeLikePattern(options.search.trim())}%`;
+    // Searches ALL locales, not just the display one: a Spanish visitor who
+    // types an English product name should still find the product. SKU is
+    // included because it is how staff and repeat customers actually search.
+    conditions.push(Prisma.sql`(
+      EXISTS (
+        SELECT 1 FROM "product_translation" ts
+        WHERE ts."productId" = p.id
+          AND (ts.name ILIKE ${pattern} ESCAPE '\\'
+            OR ts."shortDescription" ILIKE ${pattern} ESCAPE '\\'
+            OR ts.description ILIKE ${pattern} ESCAPE '\\')
+      )
+      OR EXISTS (
+        SELECT 1 FROM "product_variant" vs
+        WHERE vs."productId" = p.id
+          AND vs."deletedAt" IS NULL
+          AND vs.sku ILIKE ${pattern} ESCAPE '\\'
+      )
+    )`);
+  }
+
+  if (options.requirePurchasableVariant) {
+    conditions.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM "product_variant" v2
+      WHERE v2."productId" = p.id
+        AND v2."deletedAt" IS NULL
+        AND v2."isActive" = TRUE
+    )`);
+  }
+
+  return conditions;
+}
+
+interface SortPlan {
+  /** ORDER BY clause, applied identically to the page query. */
+  readonly orderBy: Prisma.Sql;
+  /**
+   * Keyset predicate against the cursor row's sort key. A tuple comparison
+   * rather than `OFFSET`: offsets skip or duplicate rows when a write lands
+   * between page fetches, and on a catalog that means a product a customer was
+   * scrolling toward silently disappearing.
+   */
+  readonly keyset: (cursor: string) => Prisma.Sql;
+  readonly priceSentinel: number;
+}
+
+function planFor(sort: ProductSort): SortPlan {
+  switch (sort) {
+    case "newest":
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.created_at DESC, candidate.id DESC`,
+        keyset: (cursor) => Prisma.sql`(candidate.created_at, candidate.id) < (
+          SELECT c2.created_at, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        priceSentinel: PRICE_SENTINEL_ASC,
+      };
+    case "name":
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.sort_name ASC, candidate.id ASC`,
+        keyset: (cursor) => Prisma.sql`(candidate.sort_name, candidate.id) > (
+          SELECT c2.sort_name, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        priceSentinel: PRICE_SENTINEL_ASC,
+      };
+    case "price_asc":
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.sort_price ASC, candidate.id ASC`,
+        keyset: (cursor) => Prisma.sql`(candidate.sort_price, candidate.id) > (
+          SELECT c2.sort_price, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        priceSentinel: PRICE_SENTINEL_ASC,
+      };
+    case "price_desc":
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.sort_price DESC, candidate.id DESC`,
+        keyset: (cursor) => Prisma.sql`(candidate.sort_price, candidate.id) < (
+          SELECT c2.sort_price, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        // Descending puts NULL-priced products LAST, so their sentinel must sort
+        // below every real price rather than above it.
+        priceSentinel: PRICE_SENTINEL_DESC,
+      };
+  }
+}
+
+/**
+ * Build the ordered page-of-ids query.
+ *
+ * Exported and pure so `product-query.test.ts` can assert the generated SQL and
+ * bound parameters without a database — which is the only way to test that a
+ * search term is parameterised rather than concatenated, and that the keyset
+ * predicate matches the ORDER BY direction. A mismatch between those two is the
+ * classic pagination bug: it does not error, it just returns the same page
+ * forever or skips half the catalog.
+ */
+export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql {
+  const plan = planFor(options.sort);
+  const conditions = buildFilters(options);
+
+  const where =
+    conditions.length > 0
+      ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`
+      : Prisma.empty;
+
+  const keyset =
+    options.cursor === undefined
+      ? Prisma.empty
+      : Prisma.sql`WHERE ${plan.keyset(options.cursor)}`;
+
+  return Prisma.sql`
+    WITH candidate AS (
+      SELECT
+        p.id                                            AS id,
+        p."createdAt"                                   AS created_at,
+        COALESCE(t.name, '')                            AS sort_name,
+        COALESCE(pv.min_price, ${plan.priceSentinel})   AS sort_price
+      FROM "product" p
+      LEFT JOIN LATERAL (
+        -- Prefer the requested locale, but fall back to any translation rather
+        -- than sorting the product to the top under an empty name. ORDER BY on
+        -- a boolean puts TRUE first under DESC; the locale tiebreak keeps the
+        -- fallback deterministic across replicas.
+        SELECT tt.name
+        FROM "product_translation" tt
+        WHERE tt."productId" = p.id
+        ORDER BY (tt.locale = ${options.locale}::"Locale") DESC, tt.locale ASC
+        LIMIT 1
+      ) t ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT MIN(v."priceGross") AS min_price
+        FROM "product_variant" v
+        WHERE v."productId" = p.id
+          AND v."deletedAt" IS NULL
+          AND v."isActive" = TRUE
+      ) pv ON TRUE
+      ${where}
+    )
+    SELECT candidate.id FROM candidate
+    ${keyset}
+    ${plan.orderBy}
+    LIMIT ${options.take}
+  `;
+}

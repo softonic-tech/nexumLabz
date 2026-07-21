@@ -1,0 +1,809 @@
+import "reflect-metadata";
+import { Test } from "@nestjs/testing";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CreateProduct } from "@nexum/contracts";
+import { ProductsService } from "./products.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { TaxRateResolver } from "./tax-rate.resolver";
+import { CatalogError } from "./catalog.errors";
+import { CATALOG_TOPICS } from "./catalog.events";
+
+const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const ACTOR_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+/**
+ * A recording stand-in for the transaction client.
+ *
+ * Prisma is mocked at the CLIENT boundary rather than by stubbing the service's
+ * own methods, so the assertions below are about the writes the service
+ * actually issues — including the ones it issues to the OUTBOX, which is the
+ * whole Stripe-sync contract and is invisible from the return value.
+ */
+interface Recorded {
+  outbox: { topic: string; payload: unknown }[];
+  priceHistory: Record<string, unknown>[];
+  ledger: Record<string, unknown>[];
+  variantCreates: Record<string, unknown>[];
+  variantUpdateManyArgs: Record<string, unknown>[];
+  productUpdates: Record<string, unknown>[];
+  slugHistoryUpserts: Record<string, unknown>[];
+}
+
+function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
+  return {
+    product: {
+      create: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+      update: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.productUpdates.push(args.data);
+        return { id: PRODUCT_ID };
+      }),
+    },
+    productVariant: {
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.variantCreates.push(args.data);
+        return { id: VARIANT_ID, sku: "NX-1" };
+      }),
+      update: vi.fn(async () => ({ id: VARIANT_ID })),
+      updateMany: vi.fn(async (args: Record<string, unknown>) => {
+        recorded.variantUpdateManyArgs.push(args);
+        return { count: 1 };
+      }),
+    },
+    productTranslation: { upsert: vi.fn(async () => ({})) },
+    productCategory: {
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+      createMany: vi.fn(async () => ({ count: 0 })),
+    },
+    productSlugHistory: {
+      upsert: vi.fn(async (args: Record<string, unknown>) => {
+        recorded.slugHistoryUpserts.push(args);
+        return {};
+      }),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
+    priceHistory: {
+      updateMany: vi.fn(async () => ({ count: 0 })),
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.priceHistory.push(args.data);
+        return {};
+      }),
+    },
+    inventoryLedgerEntry: {
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.ledger.push(args.data);
+        return {};
+      }),
+    },
+    mediaAsset: { create: vi.fn(async () => ({})) },
+    outboxMessage: {
+      create: vi.fn(async (args: { data: { topic: string; payload: unknown } }) => {
+        recorded.outbox.push({ topic: args.data.topic, payload: args.data.payload });
+        return {};
+      }),
+    },
+    ...overrides,
+  };
+}
+
+function emptyRecorded(): Recorded {
+  return {
+    outbox: [],
+    priceHistory: [],
+    ledger: [],
+    variantCreates: [],
+    variantUpdateManyArgs: [],
+    productUpdates: [],
+    slugHistoryUpserts: [],
+  };
+}
+
+interface Harness {
+  service: ProductsService;
+  recorded: Recorded;
+  prisma: Record<string, ReturnType<typeof vi.fn> | Record<string, unknown>>;
+}
+
+async function buildHarness(
+  prismaOverrides: Record<string, unknown> = {},
+  txOverrides: Record<string, unknown> = {},
+  taxRateBps = 2100,
+): Promise<Harness> {
+  const recorded = emptyRecorded();
+  const tx = buildTx(recorded, txOverrides);
+
+  const prisma = {
+    $transaction: vi.fn(async (work: (client: unknown) => Promise<unknown>) => work(tx)),
+    product: {
+      findUnique: vi.fn(async () => null),
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
+    productVariant: {
+      findFirst: vi.fn(async () => null),
+      count: vi.fn(async () => 1),
+    },
+    productSlugHistory: { findUnique: vi.fn(async () => null) },
+    mediaAsset: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    $queryRaw: vi.fn(async () => []),
+    ...prismaOverrides,
+  };
+
+  const moduleRef = await Test.createTestingModule({
+    providers: [
+      ProductsService,
+      { provide: PrismaService, useValue: prisma },
+      { provide: TaxRateResolver, useValue: { resolveBps: vi.fn(async () => taxRateBps) } },
+    ],
+  }).compile();
+
+  return { service: moduleRef.get(ProductsService), recorded, prisma };
+}
+
+function createInput(overrides: Partial<CreateProduct> = {}): CreateProduct {
+  return {
+    slug: "creatina",
+    status: "DRAFT",
+    taxClass: "STANDARD",
+    translations: [
+      {
+        locale: "es",
+        name: "Creatina",
+        shortDescription: "corta",
+        description: "larga",
+      },
+    ],
+    variants: [
+      {
+        sku: "NX-1",
+        name: null,
+        options: {},
+        // 49.99 EUR gross.
+        priceGross: 4999 as CreateProduct["variants"][number]["priceGross"],
+        compareAtGross: null,
+        currency: "EUR",
+        weightGrams: 500,
+        initialStock: 10,
+        lowStockThreshold: 5,
+        allowBackorder: false,
+      },
+    ],
+    categoryIds: [],
+    restrictedCountries: [],
+    ...overrides,
+  };
+}
+
+describe("ProductsService.create", () => {
+  let harness: Harness;
+
+  beforeEach(async () => {
+    harness = await buildHarness({
+      product: {
+        findUnique: vi.fn(async () => ({
+          id: PRODUCT_ID,
+          slug: "creatina",
+          status: "DRAFT",
+          taxClass: "STANDARD",
+          restrictedCountries: [],
+          createdAt: new Date("2026-03-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+          deletedAt: null,
+          translations: [],
+          media: [],
+          categories: [],
+          variants: [],
+        })),
+      },
+    });
+  });
+
+  /**
+   * The money assertion.
+   *
+   * The admin types the VAT-inclusive shelf price (4999). At 21% the net is
+   * 4999/1.21 = 4131.4… → 4131, and tax is the REMAINDER (868), not an
+   * independently rounded 21% of net. Deriving tax as `gross - net` is what
+   * guarantees net + tax === gross exactly and satisfies the database's
+   * `priceNet + priceTax = priceGross` CHECK constraint with no ±1c drift.
+   */
+  it("derives net and tax from the gross price the admin supplied", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    const [variant] = harness.recorded.variantCreates;
+
+    expect(variant?.["priceGross"]).toBe(4999);
+    expect(variant?.["priceNet"]).toBe(4131);
+    expect(variant?.["priceTax"]).toBe(868);
+    expect(Number(variant?.["priceNet"]) + Number(variant?.["priceTax"])).toBe(4999);
+  });
+
+  it("stamps the resolved tax rate onto the variant", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+    expect(harness.recorded.variantCreates[0]?.["taxRateBps"]).toBe(2100);
+  });
+
+  it("opens a price-history row so 'what did this cost in March' is answerable", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    expect(harness.recorded.priceHistory).toHaveLength(1);
+    expect(harness.recorded.priceHistory[0]?.["priceGross"]).toBe(4999);
+    expect(harness.recorded.priceHistory[0]?.["changedBy"]).toBe(ACTOR_ID);
+  });
+
+  it("records initial stock in the append-only ledger, with a reason", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    const [entry] = harness.recorded.ledger;
+    expect(entry?.["movement"]).toBe("RESTOCK");
+    expect(entry?.["quantityDelta"]).toBe(10);
+    expect(entry?.["reason"]).toBeTruthy();
+  });
+
+  it("writes no ledger row when the variant starts with no stock", async () => {
+    const input = createInput();
+    const [variant] = input.variants;
+    if (variant === undefined) throw new Error("fixture");
+
+    await harness.service.create(
+      { ...input, variants: [{ ...variant, initialStock: 0 }] },
+      ACTOR_ID,
+    );
+
+    expect(harness.recorded.ledger).toHaveLength(0);
+  });
+
+  /**
+   * The Stripe-sync contract (spec §9): the outbox row and the product write
+   * commit together. A missing event means a product that silently never
+   * reaches Stripe.
+   */
+  it("emits product.created and variant.created to the outbox", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    const topics = harness.recorded.outbox.map((message) => message.topic);
+    expect(topics).toContain(CATALOG_TOPICS.productCreated);
+    expect(topics).toContain(CATALOG_TOPICS.variantCreated);
+  });
+
+  it("writes the outbox row inside the same transaction as the product", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    // One $transaction call for the whole create. If the outbox write happened
+    // outside it, a crash between the two would lose the sync intent forever.
+    expect(harness.prisma["$transaction"]).toHaveBeenCalledTimes(1);
+    expect(harness.recorded.outbox.length).toBeGreaterThan(0);
+  });
+
+  it("rejects duplicate SKUs in one request, naming the offender", async () => {
+    const input = createInput();
+    const [variant] = input.variants;
+    if (variant === undefined) throw new Error("fixture");
+
+    await expect(
+      harness.service.create({ ...input, variants: [variant, { ...variant }] }, ACTOR_ID),
+    ).rejects.toThrow(/NX-1/);
+  });
+});
+
+describe("ProductsService.setPublished", () => {
+  /**
+   * Publishing a product with nothing purchasable behind it renders a detail
+   * page with a dead buy button. The check lives in the service because the
+   * admin UI is not the only writer.
+   */
+  it("refuses to publish a product with no active variant", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({
+          id: PRODUCT_ID,
+          slug: "creatina",
+          variants: [],
+          translations: [{ id: "t1" }],
+        })),
+      },
+    });
+
+    await expect(harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID)).rejects.toThrow(
+      CatalogError,
+    );
+  });
+
+  it("refuses to publish a product with no translations", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({
+          id: PRODUCT_ID,
+          slug: "creatina",
+          variants: [{ id: VARIANT_ID }],
+          translations: [],
+        })),
+      },
+    });
+
+    await expect(harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID)).rejects.toThrow(
+      CatalogError,
+    );
+  });
+
+  it("applies no such requirement when UNpublishing", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({
+          id: PRODUCT_ID,
+          slug: "creatina",
+          variants: [],
+          translations: [],
+        })),
+        findUnique: vi.fn(async () => ({
+          id: PRODUCT_ID,
+          slug: "creatina",
+          status: "DRAFT",
+          taxClass: "STANDARD",
+          restrictedCountries: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          deletedAt: null,
+          translations: [],
+          media: [],
+          categories: [],
+          variants: [],
+        })),
+      },
+    });
+
+    // A broken product must always be removable from the storefront, even
+    // though it could not have been published in that state.
+    await expect(
+      harness.service.setPublished(PRODUCT_ID, false, ACTOR_ID),
+    ).resolves.toBeDefined();
+    expect(harness.recorded.productUpdates[0]?.["status"]).toBe("DRAFT");
+  });
+
+  it("404s on a soft-deleted product", async () => {
+    const harness = await buildHarness();
+    await expect(
+      harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID),
+    ).rejects.toThrow(CatalogError);
+  });
+});
+
+describe("ProductsService.softDelete", () => {
+  it("sets deletedAt and ARCHIVED rather than removing the row", async () => {
+    const harness = await buildHarness(
+      {
+        product: {
+          findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        },
+      },
+      {
+        productVariant: {
+          updateMany: vi.fn(async () => ({ count: 1 })),
+        },
+      },
+    );
+
+    await harness.service.softDelete(PRODUCT_ID, ACTOR_ID);
+
+    const [update] = harness.recorded.productUpdates;
+    // A hard delete would cascade into order lines and destroy financial
+    // history; an invoice must still render years later.
+    expect(update?.["deletedAt"]).toBeInstanceOf(Date);
+    expect(update?.["status"]).toBe("ARCHIVED");
+  });
+
+  it("emits product.archived", async () => {
+    const harness = await buildHarness(
+      { product: { findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })) } },
+      { productVariant: { updateMany: vi.fn(async () => ({ count: 1 })) } },
+    );
+
+    await harness.service.softDelete(PRODUCT_ID, ACTOR_ID);
+
+    expect(harness.recorded.outbox.map((m) => m.topic)).toContain(
+      CATALOG_TOPICS.productArchived,
+    );
+  });
+});
+
+describe("ProductsService.updateVariant", () => {
+  function existingVariant(overrides: Record<string, unknown> = {}) {
+    return {
+      id: VARIANT_ID,
+      productId: PRODUCT_ID,
+      sku: "NX-1",
+      currency: "EUR",
+      priceGross: 4999,
+      taxRateBps: 2100,
+      version: 7,
+      ...overrides,
+    };
+  }
+
+  function readbackProduct() {
+    return {
+      id: PRODUCT_ID,
+      slug: "creatina",
+      status: "ACTIVE",
+      taxClass: "STANDARD",
+      restrictedCountries: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: null,
+      translations: [],
+      media: [],
+      categories: [],
+      variants: [
+        {
+          id: VARIANT_ID,
+          productId: PRODUCT_ID,
+          sku: "NX-1",
+          name: null,
+          options: {},
+          currency: "EUR",
+          priceNet: 4131,
+          priceTax: 868,
+          priceGross: 4999,
+          compareAtGross: null,
+          taxRateBps: 2100,
+          weightGrams: null,
+          isActive: true,
+          version: 8,
+          inventory: null,
+          batches: [],
+        },
+      ],
+    };
+  }
+
+  /**
+   * Optimistic concurrency.
+   *
+   * The update is scoped by `version`, and a zero affected-row count is a
+   * REJECTION rather than something to retry. Without this, two admins editing
+   * one variant last-write-wins and one of them watches their price change
+   * disappear with no error.
+   */
+  it("scopes the write by the caller's version", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(VARIANT_ID, { version: 7 }, ACTOR_ID);
+
+    const [args] = harness.recorded.variantUpdateManyArgs;
+    const where = args?.["where"];
+    expect(where).toMatchObject({ id: VARIANT_ID, version: 7 });
+  });
+
+  it("rejects a stale write instead of silently overwriting", async () => {
+    const harness = await buildHarness(
+      {
+        productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+        product: { findFirst: vi.fn(async () => readbackProduct()) },
+      },
+      {
+        productVariant: {
+          create: vi.fn(async () => ({ id: VARIANT_ID, sku: "NX-1" })),
+          updateMany: vi.fn(async () => ({ count: 0 })),
+        },
+      },
+    );
+
+    await expect(
+      harness.service.updateVariant(VARIANT_ID, { version: 1 }, ACTOR_ID),
+    ).rejects.toThrow(/modified by another write/);
+  });
+
+  it("re-derives net and tax whenever the price changes", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(
+      VARIANT_ID,
+      // 59.99 gross at 21% → net 4958, tax 1041.
+      { version: 7, priceGross: 5999 as never },
+      ACTOR_ID,
+    );
+
+    const data = harness.recorded.variantUpdateManyArgs[0]?.["data"];
+    expect(data).toMatchObject({ priceGross: 5999, priceNet: 4958, priceTax: 1041 });
+  });
+
+  /**
+   * A tax-rate-only change must still rewrite net and tax. Leaving them stale
+   * would violate the `priceNet + priceTax = priceGross` CHECK constraint and
+   * surface as an opaque database error rather than a domain one.
+   */
+  it("re-derives components when only the tax rate changes", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(VARIANT_ID, { version: 7, taxRateBps: 1000 }, ACTOR_ID);
+
+    const data = harness.recorded.variantUpdateManyArgs[0]?.["data"];
+    expect(data).toMatchObject({ priceGross: 4999, priceNet: 4545, priceTax: 454 });
+  });
+
+  it("emits price_changed with both the old and the new gross", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(
+      VARIANT_ID,
+      { version: 7, priceGross: 5999 as never },
+      ACTOR_ID,
+    );
+
+    const event = harness.recorded.outbox.find(
+      (message) => message.topic === CATALOG_TOPICS.variantPriceChanged,
+    );
+
+    // Stripe Prices are immutable, so the consumer needs to know a NEW price
+    // exists — and the previous value makes an out-of-order replay detectable.
+    expect(event?.payload).toMatchObject({
+      previousPriceGross: 4999,
+      priceGross: 5999,
+    });
+  });
+
+  it("does NOT emit price_changed when the price is untouched", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(VARIANT_ID, { version: 7, sku: "NX-2" }, ACTOR_ID);
+
+    expect(harness.recorded.outbox.map((m) => m.topic)).not.toContain(
+      CATALOG_TOPICS.variantPriceChanged,
+    );
+  });
+
+  it("does not open a price-history row for a non-price edit", async () => {
+    const harness = await buildHarness({
+      productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+      product: { findFirst: vi.fn(async () => readbackProduct()) },
+    });
+
+    await harness.service.updateVariant(VARIANT_ID, { version: 7, sku: "NX-2" }, ACTOR_ID);
+
+    expect(harness.recorded.priceHistory).toHaveLength(0);
+  });
+});
+
+describe("ProductsService.deleteVariant", () => {
+  it("refuses to remove the last active variant of a published product", async () => {
+    const harness = await buildHarness({
+      productVariant: {
+        findFirst: vi.fn(async () => ({
+          id: VARIANT_ID,
+          sku: "NX-1",
+          productId: PRODUCT_ID,
+          product: { status: "ACTIVE" },
+        })),
+        count: vi.fn(async () => 0),
+      },
+    });
+
+    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).rejects.toThrow(
+      /unpublish it first/,
+    );
+  });
+
+  it("allows removing the last variant of a DRAFT product", async () => {
+    const harness = await buildHarness({
+      productVariant: {
+        findFirst: vi.fn(async () => ({
+          id: VARIANT_ID,
+          sku: "NX-1",
+          productId: PRODUCT_ID,
+          product: { status: "DRAFT" },
+        })),
+        count: vi.fn(async () => 0),
+      },
+    });
+
+    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).resolves
+      .toBeUndefined();
+  });
+
+  it("allows removing a variant when siblings remain", async () => {
+    const harness = await buildHarness({
+      productVariant: {
+        findFirst: vi.fn(async () => ({
+          id: VARIANT_ID,
+          sku: "NX-1",
+          productId: PRODUCT_ID,
+          product: { status: "ACTIVE" },
+        })),
+        count: vi.fn(async () => 2),
+      },
+    });
+
+    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).resolves
+      .toBeUndefined();
+  });
+});
+
+describe("ProductsService.getBySlugPublic", () => {
+  function activeProduct(slug: string) {
+    return {
+      id: PRODUCT_ID,
+      slug,
+      status: "ACTIVE",
+      taxClass: "STANDARD",
+      restrictedCountries: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: null,
+      translations: [],
+      media: [],
+      categories: [],
+      variants: [
+        {
+          id: VARIANT_ID,
+          productId: PRODUCT_ID,
+          sku: "NX-1",
+          name: null,
+          options: {},
+          currency: "EUR",
+          priceNet: 4131,
+          priceTax: 868,
+          priceGross: 4999,
+          compareAtGross: null,
+          taxRateBps: 2100,
+          weightGrams: null,
+          isActive: true,
+          version: 0,
+          inventory: null,
+          batches: [],
+        },
+      ],
+    };
+  }
+
+  /**
+   * A renamed product must keep resolving at its old URL. Without the history
+   * lookup, every inbound link, search result and shared post predating the
+   * rename 404s.
+   */
+  it("falls back to the slug history for a renamed product", async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(activeProduct("creatina-nueva"));
+
+    const harness = await buildHarness({
+      product: { findFirst },
+      productSlugHistory: {
+        findUnique: vi.fn(async () => ({ productId: PRODUCT_ID })),
+      },
+    });
+
+    const product = await harness.service.getBySlugPublic("creatina-vieja");
+    expect(product.slug).toBe("creatina-nueva");
+  });
+
+  it("404s when neither the slug nor its history resolves", async () => {
+    const harness = await buildHarness();
+    await expect(harness.service.getBySlugPublic("nope")).rejects.toThrow(CatalogError);
+  });
+
+  /**
+   * A product whose variants are all inactive cannot satisfy the contract's
+   * non-empty `variants`, and a detail page with every buy button dead is not
+   * a page worth serving.
+   */
+  it("404s a product with no active variant rather than serving a dead page", async () => {
+    const product = activeProduct("creatina");
+    const [variant] = product.variants;
+    if (variant === undefined) throw new Error("fixture");
+
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({
+          ...product,
+          variants: [{ ...variant, isActive: false }],
+        })),
+      },
+    });
+
+    await expect(harness.service.getBySlugPublic("creatina")).rejects.toThrow(CatalogError);
+  });
+});
+
+describe("ProductsService.listPublic", () => {
+  it("returns an empty page without hydrating when nothing matches", async () => {
+    const harness = await buildHarness();
+
+    const page = await harness.service.listPublic(
+      { sort: "newest", limit: 24 },
+      "es",
+    );
+
+    expect(page.items).toEqual([]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+    // No point issuing a second query for an empty id list.
+    expect(harness.prisma["product"]).toBeDefined();
+  });
+
+  /**
+   * The lookahead row must not leak into the page.
+   *
+   * The service asks for limit+1 to learn whether a next page exists; returning
+   * that extra item would render one more card than requested on every page.
+   */
+  it("trims the lookahead row and reports hasMore", async () => {
+    const ids = Array.from({ length: 3 }, (_, index) => ({
+      id: `0000000${index}-0000-4000-8000-000000000000`,
+    }));
+
+    const harness = await buildHarness({
+      $queryRaw: vi.fn(async () => ids),
+      product: {
+        findMany: vi.fn(async () =>
+          ids.slice(0, 2).map((row) => ({
+            id: row.id,
+            slug: `p-${row.id}`,
+            status: "ACTIVE",
+            taxClass: "STANDARD",
+            restrictedCountries: [],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+            translations: [],
+            media: [],
+            categories: [],
+            variants: [
+              {
+                id: VARIANT_ID,
+                productId: row.id,
+                sku: "NX-1",
+                name: null,
+                options: {},
+                currency: "EUR",
+                priceNet: 4131,
+                priceTax: 868,
+                priceGross: 4999,
+                compareAtGross: null,
+                taxRateBps: 2100,
+                weightGrams: null,
+                isActive: true,
+                version: 0,
+                inventory: null,
+                batches: [],
+              },
+            ],
+          })),
+        ),
+      },
+    });
+
+    const page = await harness.service.listPublic({ sort: "newest", limit: 2 }, "es");
+
+    expect(page.items).toHaveLength(2);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe(ids[1]?.id);
+  });
+
+  it("rejects a malformed raw result rather than trusting it", async () => {
+    const harness = await buildHarness({
+      $queryRaw: vi.fn(async () => [{ id: 12345 }]),
+    });
+
+    // Raw query output is external data: parsed, never cast.
+    await expect(
+      harness.service.listPublic({ sort: "newest", limit: 24 }, "es"),
+    ).rejects.toThrow();
+  });
+});

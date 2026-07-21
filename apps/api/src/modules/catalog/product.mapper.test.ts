@@ -1,0 +1,292 @@
+import { describe, expect, it } from "vitest";
+import { Prisma } from "@nexum/db";
+import { productSchema, productVariantSchema } from "@nexum/contracts";
+import { mapProduct, mapVariant, type HydratedProduct } from "./product.mapper";
+
+const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const CREATED = new Date("2026-03-01T10:00:00.000Z");
+
+type HydratedVariant = HydratedProduct["variants"][number];
+
+function variantFixture(overrides: Partial<HydratedVariant> = {}): HydratedVariant {
+  const base: HydratedVariant = {
+    id: VARIANT_ID,
+    productId: PRODUCT_ID,
+    sku: "NX-CREA-500",
+    name: { es: "500 g", en: "500 g" },
+    options: { size: "500g" },
+    currency: "EUR",
+    // 49.99 EUR gross at 21% VAT.
+    priceNet: 4131,
+    priceTax: 868,
+    priceGross: 4999,
+    compareAtGross: 5999,
+    taxRateBps: 2100,
+    saleStartsAt: null,
+    saleEndsAt: null,
+    weightGrams: 500,
+    lengthMm: null,
+    widthMm: null,
+    heightMm: null,
+    isActive: true,
+    stripePriceId: "price_live_SECRET",
+    version: 3,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    deletedAt: null,
+    inventory: {
+      variantId: VARIANT_ID,
+      onHand: 40,
+      reserved: 12,
+      lowStockThreshold: 5,
+      allowBackorder: false,
+      version: 1,
+      updatedAt: CREATED,
+    },
+    batches: [
+      {
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        variantId: VARIANT_ID,
+        lotCode: "LOT-2026-03",
+        purityPercent: new Prisma.Decimal("99.42"),
+        testedAt: CREATED,
+        testMethod: "HPLC",
+        coaObjectKey: "coa/secret-bucket-path.pdf",
+        expiresAt: null,
+        createdAt: CREATED,
+      },
+    ],
+  };
+
+  return { ...base, ...overrides };
+}
+
+function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProduct {
+  const base: HydratedProduct = {
+    id: PRODUCT_ID,
+    slug: "creatina-monohidrato",
+    status: "ACTIVE",
+    taxClass: "STANDARD",
+    restrictedCountries: ["US"],
+    hygieneExempt: true,
+    stripeProductId: "prod_live_SECRET",
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    deletedAt: null,
+    translations: [
+      {
+        id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        productId: PRODUCT_ID,
+        locale: "es",
+        name: "Creatina Monohidrato",
+        shortDescription: "Pureza verificada",
+        description: "Descripcion larga",
+      },
+    ],
+    media: [
+      {
+        id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        productId: PRODUCT_ID,
+        objectKey: "products/secret-key.jpg",
+        url: "https://cdn.example.com/creatina.jpg",
+        alt: { es: "Bote de creatina" },
+        width: 1200,
+        height: 1200,
+        sortOrder: 0,
+        createdAt: CREATED,
+      },
+    ],
+    categories: [
+      {
+        productId: PRODUCT_ID,
+        categoryId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        sortOrder: 2,
+        category: {
+          id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          slug: "recuperacion",
+          name: { es: "Recuperación", en: "Recovery" },
+          sortOrder: 1,
+          createdAt: CREATED,
+          deletedAt: null,
+        },
+      },
+    ],
+    variants: [variantFixture()],
+  };
+
+  return { ...base, ...overrides };
+}
+
+describe("mapProduct", () => {
+  it("produces a value the shared contract accepts", () => {
+    const mapped = mapProduct(productFixture(), { activeVariantsOnly: true });
+    const parsed = productSchema.safeParse(mapped);
+
+    // Parsing against the real contract is the assertion that matters: it
+    // catches a missing field, an extra field (the schema is .strict()) and a
+    // Date that was never serialised, all at once.
+    expect(parsed.success).toBe(true);
+  });
+
+  /**
+   * The leak test.
+   *
+   * Every one of these is a real column on the hydrated row that must never
+   * reach a client. Asserting on the SERIALISED string rather than on object
+   * keys catches a value nested anywhere in the tree, including a field added
+   * to a relation later.
+   */
+  it("never serialises Stripe ids or S3 object keys", () => {
+    const serialised = JSON.stringify(
+      mapProduct(productFixture(), { activeVariantsOnly: false }),
+    );
+
+    expect(serialised).not.toContain("prod_live_SECRET");
+    expect(serialised).not.toContain("price_live_SECRET");
+    expect(serialised).not.toContain("products/secret-key.jpg");
+    expect(serialised).not.toContain("coa/secret-bucket-path.pdf");
+    expect(serialised).not.toContain("stripeProductId");
+    expect(serialised).not.toContain("objectKey");
+  });
+
+  it("serialises timestamps as ISO strings, not Date instances", () => {
+    const mapped = mapProduct(productFixture(), { activeVariantsOnly: true });
+
+    expect(mapped.createdAt).toBe("2026-03-01T10:00:00.000Z");
+    expect(mapped.deletedAt).toBeNull();
+  });
+
+  it("maps the soft-delete timestamp when present", () => {
+    const deletedAt = new Date("2026-04-02T08:30:00.000Z");
+    const mapped = mapProduct(productFixture({ deletedAt }), {
+      activeVariantsOnly: false,
+    });
+
+    expect(mapped.deletedAt).toBe("2026-04-02T08:30:00.000Z");
+  });
+
+  it("hides inactive variants from a public mapping but keeps them for admin", () => {
+    const product = productFixture({
+      variants: [variantFixture(), variantFixture({ id: PRODUCT_ID, isActive: false })],
+    });
+
+    expect(mapProduct(product, { activeVariantsOnly: true }).variants).toHaveLength(1);
+    expect(mapProduct(product, { activeVariantsOnly: false }).variants).toHaveLength(2);
+  });
+
+  it("carries the join-table sort order onto the category, not the category's own", () => {
+    const [category] = mapProduct(productFixture(), { activeVariantsOnly: true }).categories;
+
+    // 2 is the per-product ordering; 1 is the category's global ordering. Using
+    // the wrong one makes an admin's drag-to-reorder silently do nothing.
+    expect(category?.sortOrder).toBe(2);
+  });
+});
+
+describe("mapVariant", () => {
+  it("produces a value the shared contract accepts", () => {
+    expect(productVariantSchema.safeParse(mapVariant(variantFixture())).success).toBe(true);
+  });
+
+  /**
+   * `available` is the only stock figure a buying surface may read.
+   *
+   * 40 on hand with 12 reserved is 28 available. Publishing 40 would advertise
+   * units already inside other customers' checkouts.
+   */
+  it("derives available as onHand minus reserved", () => {
+    expect(mapVariant(variantFixture()).inventory.available).toBe(28);
+  });
+
+  it("floors available at zero rather than reporting negative stock", () => {
+    const variant = variantFixture({
+      inventory: {
+        variantId: VARIANT_ID,
+        onHand: 2,
+        reserved: 5,
+        lowStockThreshold: 5,
+        allowBackorder: false,
+        version: 1,
+        updatedAt: CREATED,
+      },
+    });
+
+    expect(mapVariant(variant).inventory.available).toBe(0);
+  });
+
+  /**
+   * A variant with no inventory row means "never stocked", not "unlimited".
+   * Defaulting the missing row to purchasable is how an unfulfillable order
+   * gets taken.
+   */
+  it("treats a missing inventory row as zero stock, not unlimited", () => {
+    const mapped = mapVariant(variantFixture({ inventory: null }));
+
+    expect(mapped.inventory.available).toBe(0);
+    expect(mapped.inventory.onHand).toBe(0);
+    expect(mapped.inventory.allowBackorder).toBe(false);
+  });
+
+  it("keeps money as integer minor units through the mapping", () => {
+    const price = mapVariant(variantFixture()).price;
+
+    expect(price.gross).toBe(4999);
+    expect(price.net + price.tax).toBe(price.gross);
+    expect(Number.isInteger(price.gross)).toBe(true);
+  });
+
+  it("maps a null compareAtGross rather than dropping the key", () => {
+    expect(mapVariant(variantFixture({ compareAtGross: null })).price.compareAtGross)
+      .toBeNull();
+  });
+
+  it("exposes the newest batch without its S3 key, and leaves the signed url unset", () => {
+    const batch = mapVariant(variantFixture()).batch;
+
+    expect(batch?.lotCode).toBe("LOT-2026-03");
+    expect(batch?.purityPercent).toBe(99.42);
+    // MediaModule owns signing; emitting the raw key here would either 403 or,
+    // worse, work.
+    expect(batch?.coaUrl).toBeNull();
+  });
+
+  it("maps a variant with no batches to a null batch", () => {
+    expect(mapVariant(variantFixture({ batches: [] })).batch).toBeNull();
+  });
+
+  // -- Json column narrowing ------------------------------------------------
+
+  it("narrows well-formed json columns", () => {
+    const mapped = mapVariant(variantFixture());
+
+    expect(mapped.name).toEqual({ es: "500 g", en: "500 g" });
+    expect(mapped.options).toEqual({ size: "500g" });
+  });
+
+  /**
+   * A malformed Json column degrades to empty rather than throwing.
+   *
+   * This asymmetry with the request boundary is deliberate: a bad request must
+   * 400, but one corrupt row must not 500 the entire catalog listing for every
+   * visitor — including the admin trying to reach the row and fix it.
+   */
+  it("degrades a malformed options column to empty instead of throwing", () => {
+    const variant = variantFixture({ options: ["not", "an", "object"] });
+
+    expect(() => mapVariant(variant)).not.toThrow();
+    expect(mapVariant(variant).options).toEqual({});
+  });
+
+  it("degrades a json column of the wrong value type to empty", () => {
+    const variant = variantFixture({ name: { es: 42 } });
+
+    expect(mapVariant(variant).name).toEqual({});
+  });
+
+  it("keeps an explicitly null variant name as null, not an empty object", () => {
+    // null means "single-variant product, no size label" — semantically
+    // different from "a label exists but is empty".
+    expect(mapVariant(variantFixture({ name: null })).name).toBeNull();
+  });
+});

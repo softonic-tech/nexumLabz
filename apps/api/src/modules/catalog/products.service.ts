@@ -1,0 +1,994 @@
+import { Injectable } from "@nestjs/common";
+import { z } from "zod";
+import { Prisma } from "@nexum/db";
+import {
+  type CreateProduct,
+  type CreateVariant,
+  type Locale,
+  type Paginated,
+  type Product,
+  type ProductListQuery,
+  type ProductVariant,
+  type TaxClass,
+  type UpdateProduct,
+} from "@nexum/contracts";
+import { splitGross, toMinor } from "@nexum/money";
+import { PrismaService } from "../prisma/prisma.service";
+import { CatalogError } from "./catalog.errors";
+import { CATALOG_TOPICS, type CatalogTopic } from "./catalog.events";
+import {
+  mapProduct,
+  mapVariant,
+  productInclude,
+  type HydratedProduct,
+} from "./product.mapper";
+import { buildProductPageQuery, type ProductSort } from "./product-query";
+import { TaxRateResolver } from "./tax-rate.resolver";
+import type {
+  AddMedia,
+  AdminProductListQuery,
+  SetCategories,
+  SetRestrictions,
+  UpdateVariant,
+} from "./dto/catalog.dto";
+
+/** Raw id rows from the pagination query. Validated, never cast. */
+const idRowsSchema = z.array(z.object({ id: z.string().uuid() }));
+
+/**
+ * Products and variants: reads, writes, lifecycle.
+ *
+ * STRIPE IS NEVER CALLED FROM HERE. Every mutation that a downstream replica
+ * needs to know about writes an outbox row inside the SAME transaction as the
+ * change (spec §9). See catalog.events.ts for why that is not merely tidier.
+ */
+@Injectable()
+export class ProductsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly taxRates: TaxRateResolver,
+  ) {}
+
+  // -------------------------------------------------------------------------
+  // Reads
+  // -------------------------------------------------------------------------
+
+  /**
+   * Public catalog listing.
+   *
+   * The audience restrictions are structural, not conditional: status is pinned
+   * to ACTIVE, deleted rows are excluded, and a product with no purchasable
+   * variant is filtered out. None of those are parameters the caller can
+   * influence, because the public query schema has no fields that reach them.
+   */
+  async listPublic(query: ProductListQuery, locale: Locale): Promise<Paginated<Product>> {
+    return this.list(
+      {
+        status: "ACTIVE",
+        categorySlug: query.category,
+        search: query.search,
+        includeDeleted: false,
+        requirePurchasableVariant: true,
+        sort: query.sort,
+        cursor: query.cursor,
+        limit: query.limit,
+        locale,
+      },
+      { activeVariantsOnly: true },
+    );
+  }
+
+  /** Admin listing: drafts and soft-deleted rows are reachable. */
+  async listAdmin(
+    query: AdminProductListQuery,
+    locale: Locale,
+  ): Promise<Paginated<Product>> {
+    return this.list(
+      {
+        status: query.status,
+        categorySlug: query.category,
+        search: query.search,
+        includeDeleted: query.includeDeleted,
+        requirePurchasableVariant: false,
+        sort: query.sort,
+        cursor: query.cursor,
+        limit: query.limit,
+        locale,
+      },
+      { activeVariantsOnly: false },
+    );
+  }
+
+  private async list(
+    options: {
+      status: Product["status"] | undefined;
+      categorySlug: string | undefined;
+      search: string | undefined;
+      includeDeleted: boolean;
+      requirePurchasableVariant: boolean;
+      sort: ProductSort;
+      cursor: string | undefined;
+      limit: number;
+      locale: Locale;
+    },
+    mapping: { activeVariantsOnly: boolean },
+  ): Promise<Paginated<Product>> {
+    // limit+1: fetching one extra row is how `hasMore` is known without a second
+    // COUNT query, which on a filtered catalog costs as much as the page itself.
+    const sql = buildProductPageQuery({
+      status: options.status,
+      categorySlug: options.categorySlug,
+      search: options.search,
+      includeDeleted: options.includeDeleted,
+      requirePurchasableVariant: options.requirePurchasableVariant,
+      sort: options.sort,
+      locale: options.locale,
+      cursor: options.cursor,
+      take: options.limit + 1,
+    });
+
+    const raw: unknown = await this.prisma.$queryRaw(sql);
+    const rows = idRowsSchema.parse(raw);
+
+    const hasMore = rows.length > options.limit;
+    const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
+    const ids = pageRows.map((row) => row.id);
+
+    if (ids.length === 0) {
+      return { items: [], nextCursor: null, hasMore: false };
+    }
+
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      include: productInclude,
+    });
+
+    // `IN (...)` does not preserve order, so the SQL ordering is re-applied here.
+    // Skipping this step is a silent bug: the page contains the right products
+    // in the wrong sequence, which looks like a broken sort, not a broken join.
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const ordered = ids
+      .map((id) => byId.get(id))
+      .filter((product): product is HydratedProduct => product !== undefined)
+      // A product whose every variant is hidden from this audience cannot
+      // satisfy the contract's non-empty `variants`, so it is dropped rather
+      // than serialised into an invalid shape.
+      .filter(
+        (product) =>
+          !mapping.activeVariantsOnly ||
+          product.variants.some((variant) => variant.isActive),
+      );
+
+    const lastRow = pageRows[pageRows.length - 1];
+
+    return {
+      items: ordered.map((product) => mapProduct(product, mapping)),
+      nextCursor: hasMore && lastRow !== undefined ? lastRow.id : null,
+      hasMore,
+    };
+  }
+
+  /**
+   * Public product detail by slug.
+   *
+   * Falls back to `product_slug_history`, so a renamed product keeps resolving
+   * at its old URL instead of 404ing every inbound link, search result and
+   * shared post that predates the rename.
+   */
+  async getBySlugPublic(slug: string): Promise<Product> {
+    const direct = await this.prisma.product.findFirst({
+      where: { slug, deletedAt: null, status: "ACTIVE" },
+      include: productInclude,
+    });
+
+    const product = direct ?? (await this.resolveHistoricSlug(slug));
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    if (!product.variants.some((variant) => variant.isActive)) {
+      // Nothing purchasable behind it. 404 rather than an empty detail page.
+      throw CatalogError.notFound("Product");
+    }
+
+    return mapProduct(product, { activeVariantsOnly: true });
+  }
+
+  private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {
+    const historic = await this.prisma.productSlugHistory.findUnique({
+      where: { slug },
+      select: { productId: true },
+    });
+
+    if (historic === null) {
+      return null;
+    }
+
+    return this.prisma.product.findFirst({
+      where: { id: historic.productId, deletedAt: null, status: "ACTIVE" },
+      include: productInclude,
+    });
+  }
+
+  /** Admin detail: drafts and soft-deleted rows included, all variants visible. */
+  async getByIdAdmin(id: string): Promise<Product> {
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+      include: productInclude,
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    return mapProduct(product, { activeVariantsOnly: false });
+  }
+
+  // -------------------------------------------------------------------------
+  // Writes
+  // -------------------------------------------------------------------------
+
+  async create(input: CreateProduct, actorId: string): Promise<Product> {
+    this.assertUniqueSkus(input.variants.map((variant) => variant.sku));
+
+    const priced = await Promise.all(
+      input.variants.map(async (variant) => ({
+        variant,
+        taxRateBps: await this.taxRates.resolveBps(input.taxClass),
+      })),
+    );
+
+    const created = await this.runWrite(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          slug: input.slug,
+          status: input.status,
+          taxClass: input.taxClass,
+          restrictedCountries: input.restrictedCountries,
+          translations: { create: input.translations.map((t) => ({ ...t })) },
+          categories: {
+            create: input.categoryIds.map((categoryId, index) => ({
+              categoryId,
+              sortOrder: index,
+            })),
+          },
+        },
+        select: { id: true, slug: true },
+      });
+
+      for (const { variant, taxRateBps } of priced) {
+        await this.insertVariant(tx, product.id, variant, taxRateBps, actorId);
+      }
+
+      await this.emit(tx, CATALOG_TOPICS.productCreated, {
+        productId: product.id,
+        slug: product.slug,
+        actorId,
+      });
+
+      return product.id;
+    }, "Product");
+
+    return this.getByIdAdmin(created);
+  }
+
+  async update(id: string, input: UpdateProduct, actorId: string): Promise<Product> {
+    const existing = await this.prisma.product.findUnique({
+      where: { id },
+      select: { id: true, slug: true, deletedAt: true },
+    });
+
+    if (existing === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.runWrite(async (tx) => {
+      // A slug change preserves the old value in history BEFORE the update, so
+      // the unique index on `product.slug` is free the moment the new one lands.
+      if (input.slug !== undefined && input.slug !== existing.slug) {
+        await tx.productSlugHistory.upsert({
+          where: { slug: existing.slug },
+          create: { slug: existing.slug, productId: id },
+          update: {},
+        });
+        // If the incoming slug was itself a historic slug of THIS product,
+        // free it — otherwise the unique index rejects reusing a former name.
+        await tx.productSlugHistory.deleteMany({
+          where: { slug: input.slug, productId: id },
+        });
+      }
+
+      await tx.product.update({
+        where: { id },
+        data: {
+          ...(input.slug === undefined ? {} : { slug: input.slug }),
+          ...(input.status === undefined ? {} : { status: input.status }),
+          ...(input.taxClass === undefined ? {} : { taxClass: input.taxClass }),
+          ...(input.restrictedCountries === undefined
+            ? {}
+            : { restrictedCountries: input.restrictedCountries }),
+        },
+      });
+
+      if (input.translations !== undefined) {
+        for (const translation of input.translations) {
+          await tx.productTranslation.upsert({
+            where: { productId_locale: { productId: id, locale: translation.locale } },
+            create: { productId: id, ...translation },
+            update: {
+              name: translation.name,
+              shortDescription: translation.shortDescription,
+              description: translation.description,
+            },
+          });
+        }
+      }
+
+      if (input.categoryIds !== undefined) {
+        await this.replaceCategories(tx, id, input.categoryIds);
+      }
+
+      await this.emit(tx, CATALOG_TOPICS.productUpdated, {
+        productId: id,
+        slug: input.slug ?? existing.slug,
+        actorId,
+      });
+    }, "Product");
+
+    return this.getByIdAdmin(id);
+  }
+
+  /**
+   * Publish / unpublish.
+   *
+   * Publishing REQUIRES at least one active variant and at least one
+   * translation. A published product with nothing to sell renders a detail page
+   * with a dead buy button; the check belongs here rather than in the UI,
+   * because the UI is not the only writer.
+   */
+  async setPublished(id: string, published: boolean, actorId: string): Promise<Product> {
+    const product = await this.prisma.product.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        variants: { where: { deletedAt: null, isActive: true }, select: { id: true } },
+        translations: { select: { id: true } },
+      },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    if (published) {
+      if (product.variants.length === 0) {
+        throw CatalogError.validation(
+          "Cannot publish a product with no active variant — there would be nothing to buy",
+        );
+      }
+      if (product.translations.length === 0) {
+        throw CatalogError.validation("Cannot publish a product with no translations");
+      }
+    }
+
+    await this.runWrite(async (tx) => {
+      await tx.product.update({
+        where: { id },
+        data: { status: published ? "ACTIVE" : "DRAFT" },
+      });
+
+      await this.emit(
+        tx,
+        published ? CATALOG_TOPICS.productPublished : CATALOG_TOPICS.productUnpublished,
+        { productId: id, slug: product.slug, actorId },
+      );
+    }, "Product");
+
+    return this.getByIdAdmin(id);
+  }
+
+  /**
+   * Soft delete.
+   *
+   * Sets `deletedAt` and flips status to ARCHIVED; the row is never removed.
+   * A hard delete would cascade into order lines and destroy financial history
+   * — an invoice must still render years later, and it references this product.
+   * Setting BOTH fields matters: `deletedAt` hides it from queries, ARCHIVED
+   * makes the intent legible to anyone reading the row directly.
+   */
+  async softDelete(id: string, actorId: string): Promise<void> {
+    const product = await this.prisma.product.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, slug: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.runWrite(async (tx) => {
+      const now = new Date();
+
+      await tx.product.update({
+        where: { id },
+        data: { deletedAt: now, status: "ARCHIVED" },
+      });
+
+      // Variants are soft-deleted alongside so an orphaned variant cannot be
+      // added to a cart by id after its product is gone.
+      await tx.productVariant.updateMany({
+        where: { productId: id, deletedAt: null },
+        data: { deletedAt: now, isActive: false },
+      });
+
+      await this.emit(tx, CATALOG_TOPICS.productArchived, {
+        productId: id,
+        slug: product.slug,
+        actorId,
+      });
+    }, "Product");
+  }
+
+  /** Restore returns the product as a DRAFT, never straight back to ACTIVE. */
+  async restore(id: string, actorId: string): Promise<Product> {
+    const product = await this.prisma.product.findFirst({
+      where: { id, deletedAt: { not: null } },
+      select: { id: true, slug: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.runWrite(async (tx) => {
+      await tx.product.update({
+        where: { id },
+        // DRAFT, not ACTIVE: restoring is an admin recovering a record, and
+        // silently re-listing it to customers in the same step is a decision
+        // they did not make.
+        data: { deletedAt: null, status: "DRAFT" },
+      });
+
+      await tx.productVariant.updateMany({
+        where: { productId: id },
+        data: { deletedAt: null },
+      });
+
+      await this.emit(tx, CATALOG_TOPICS.productRestored, {
+        productId: id,
+        slug: product.slug,
+        actorId,
+      });
+    }, "Product");
+
+    return this.getByIdAdmin(id);
+  }
+
+  // -------------------------------------------------------------------------
+  // Variants
+  // -------------------------------------------------------------------------
+
+  async addVariant(
+    productId: string,
+    input: CreateVariant,
+    actorId: string,
+  ): Promise<ProductVariant> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true, taxClass: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    const taxRateBps = await this.taxRates.resolveBps(product.taxClass);
+
+    const variantId = await this.runWrite(
+      async (tx) => this.insertVariant(tx, productId, input, taxRateBps, actorId),
+      "Variant",
+    );
+
+    return this.readVariant(variantId);
+  }
+
+  /**
+   * Update a variant under optimistic concurrency.
+   *
+   * The write is `updateMany({ where: { id, version } })` and a count of zero is
+   * a rejection, not a retry. Two admins editing the same variant otherwise
+   * last-write-wins, and the price change one of them made disappears with no
+   * error shown to either.
+   */
+  async updateVariant(
+    variantId: string,
+    input: UpdateVariant,
+    actorId: string,
+  ): Promise<ProductVariant> {
+    const existing = await this.prisma.productVariant.findFirst({
+      where: { id: variantId, deletedAt: null },
+      select: {
+        id: true,
+        productId: true,
+        sku: true,
+        currency: true,
+        priceGross: true,
+        taxRateBps: true,
+        version: true,
+      },
+    });
+
+    if (existing === null) {
+      throw CatalogError.notFound("Variant");
+    }
+
+    const taxRateBps = input.taxRateBps ?? existing.taxRateBps;
+    const priceChanged =
+      input.priceGross !== undefined && input.priceGross !== existing.priceGross;
+    const rateChanged = taxRateBps !== existing.taxRateBps;
+
+    // Net and tax are ALWAYS re-derived from gross rather than accepted or
+    // partially updated. A caller changing only the tax rate must still get a
+    // consistent triple, or the `priceNet + priceTax = priceGross` CHECK
+    // constraint rejects the write at the database with an opaque error.
+    const gross = toMinor(input.priceGross ?? existing.priceGross);
+    const components = splitGross(gross, taxRateBps);
+
+    await this.runWrite(async (tx) => {
+      const result = await tx.productVariant.updateMany({
+        where: { id: variantId, version: input.version, deletedAt: null },
+        data: {
+          ...(input.sku === undefined ? {} : { sku: input.sku }),
+          ...(input.name === undefined ? {} : { name: jsonOrDbNull(input.name) }),
+          ...(input.options === undefined ? {} : { options: toJsonObject(input.options) }),
+          ...(input.weightGrams === undefined ? {} : { weightGrams: input.weightGrams }),
+          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
+          ...(input.compareAtGross === undefined
+            ? {}
+            : { compareAtGross: input.compareAtGross }),
+          priceNet: components.net,
+          priceTax: components.tax,
+          priceGross: components.gross,
+          taxRateBps,
+          version: { increment: 1 },
+        },
+      });
+
+      if (result.count === 0) {
+        throw CatalogError.staleWrite("Variant");
+      }
+
+      if (priceChanged || rateChanged) {
+        await this.recordPriceChange(tx, variantId, {
+          currency: existing.currency,
+          net: components.net,
+          tax: components.tax,
+          gross: components.gross,
+          taxRateBps,
+          actorId,
+        });
+
+        await this.emitJson(tx, CATALOG_TOPICS.variantPriceChanged, {
+          productId: existing.productId,
+          variantId,
+          sku: input.sku ?? existing.sku,
+          currency: existing.currency,
+          previousPriceGross: existing.priceGross,
+          priceGross: components.gross,
+          actorId,
+        });
+      }
+
+      if (input.isActive === false) {
+        await this.emitJson(tx, CATALOG_TOPICS.variantDeactivated, {
+          productId: existing.productId,
+          variantId,
+          sku: input.sku ?? existing.sku,
+          actorId,
+        });
+      }
+
+      await this.emitJson(tx, CATALOG_TOPICS.variantUpdated, {
+        productId: existing.productId,
+        variantId,
+        sku: input.sku ?? existing.sku,
+        actorId,
+      });
+    }, "Variant");
+
+    return this.readVariant(variantId);
+  }
+
+  /**
+   * Soft-delete a variant.
+   *
+   * Refuses to remove the LAST active variant of a published product: the
+   * contract requires a product to have at least one variant, and a live product
+   * with none is unrenderable. Unpublish the product instead — which the error
+   * says explicitly, because "cannot delete" without a remedy is a dead end.
+   */
+  async deleteVariant(variantId: string, actorId: string): Promise<void> {
+    const variant = await this.prisma.productVariant.findFirst({
+      where: { id: variantId, deletedAt: null },
+      select: {
+        id: true,
+        sku: true,
+        productId: true,
+        product: { select: { status: true } },
+      },
+    });
+
+    if (variant === null) {
+      throw CatalogError.notFound("Variant");
+    }
+
+    const siblings = await this.prisma.productVariant.count({
+      where: {
+        productId: variant.productId,
+        deletedAt: null,
+        isActive: true,
+        id: { not: variantId },
+      },
+    });
+
+    if (siblings === 0 && variant.product.status === "ACTIVE") {
+      throw CatalogError.conflict(
+        "Cannot remove the last active variant of a published product — unpublish it first",
+      );
+    }
+
+    await this.runWrite(async (tx) => {
+      await tx.productVariant.update({
+        where: { id: variantId },
+        data: { deletedAt: new Date(), isActive: false },
+      });
+
+      await this.emitJson(tx, CATALOG_TOPICS.variantDeactivated, {
+        productId: variant.productId,
+        variantId,
+        sku: variant.sku,
+        actorId,
+      });
+    }, "Variant");
+  }
+
+  private async readVariant(variantId: string): Promise<ProductVariant> {
+    const product = await this.prisma.product.findFirst({
+      where: { variants: { some: { id: variantId } } },
+      include: productInclude,
+    });
+
+    const variant = product?.variants.find((candidate) => candidate.id === variantId);
+
+    if (variant === undefined) {
+      throw CatalogError.notFound("Variant");
+    }
+
+    return mapVariant(variant);
+  }
+
+  // -------------------------------------------------------------------------
+  // Media, categories, restrictions
+  // -------------------------------------------------------------------------
+
+  async addMedia(productId: string, input: AddMedia, actorId: string): Promise<Product> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true, slug: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.runWrite(async (tx) => {
+      await tx.mediaAsset.create({
+        data: {
+          productId,
+          objectKey: input.objectKey,
+          url: input.url,
+          alt: toJsonObject(input.alt),
+          width: input.width,
+          height: input.height,
+          sortOrder: input.sortOrder,
+        },
+      });
+
+      await this.emit(tx, CATALOG_TOPICS.productUpdated, {
+        productId,
+        slug: product.slug,
+        actorId,
+      });
+    }, "Media");
+
+    return this.getByIdAdmin(productId);
+  }
+
+  async removeMedia(productId: string, mediaId: string): Promise<Product> {
+    // Scoped by BOTH ids: deleting by mediaId alone would let an admin holding
+    // one product's id remove another product's asset by guessing. Same
+    // ownership discipline as the customer-scoped repositories, applied to a
+    // parent/child relationship.
+    const deleted = await this.prisma.mediaAsset.deleteMany({
+      where: { id: mediaId, productId },
+    });
+
+    if (deleted.count === 0) {
+      throw CatalogError.notFound("Media");
+    }
+
+    return this.getByIdAdmin(productId);
+  }
+
+  async setCategories(productId: string, input: SetCategories): Promise<Product> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.runWrite(
+      async (tx) => this.replaceCategories(tx, productId, input.categoryIds),
+      "Category",
+    );
+
+    return this.getByIdAdmin(productId);
+  }
+
+  async setRestrictions(productId: string, input: SetRestrictions): Promise<Product> {
+    const updated = await this.prisma.product.updateMany({
+      where: { id: productId, deletedAt: null },
+      data: { restrictedCountries: input.restrictedCountries },
+    });
+
+    if (updated.count === 0) {
+      throw CatalogError.notFound("Product");
+    }
+
+    return this.getByIdAdmin(productId);
+  }
+
+  // -------------------------------------------------------------------------
+  // Internals
+  // -------------------------------------------------------------------------
+
+  private async replaceCategories(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    categoryIds: readonly string[],
+  ): Promise<void> {
+    await tx.productCategory.deleteMany({ where: { productId } });
+    await tx.productCategory.createMany({
+      data: categoryIds.map((categoryId, index) => ({
+        productId,
+        categoryId,
+        sortOrder: index,
+      })),
+    });
+  }
+
+  private async insertVariant(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    input: CreateVariant,
+    taxRateBps: number,
+    actorId: string,
+  ): Promise<string> {
+    // The admin supplies GROSS — the VAT-inclusive figure a Spanish customer
+    // sees on the shelf — and net/tax are derived from it. Deriving tax from
+    // net instead would make the displayed price a rounding artefact that
+    // drifts by a cent from what the admin typed.
+    const gross = toMinor(input.priceGross);
+    const components = splitGross(gross, taxRateBps);
+
+    const variant = await tx.productVariant.create({
+      data: {
+        productId,
+        sku: input.sku,
+        name: jsonOrDbNull(input.name),
+        options: toJsonObject(input.options),
+        currency: input.currency,
+        priceNet: components.net,
+        priceTax: components.tax,
+        priceGross: components.gross,
+        compareAtGross: input.compareAtGross,
+        taxRateBps,
+        weightGrams: input.weightGrams,
+        inventory: {
+          create: {
+            onHand: input.initialStock,
+            lowStockThreshold: input.lowStockThreshold,
+            allowBackorder: input.allowBackorder,
+          },
+        },
+      },
+      select: { id: true, sku: true },
+    });
+
+    await this.recordPriceChange(tx, variant.id, {
+      currency: input.currency,
+      net: components.net,
+      tax: components.tax,
+      gross: components.gross,
+      taxRateBps,
+      actorId,
+    });
+
+    if (input.initialStock > 0) {
+      await tx.inventoryLedgerEntry.create({
+        data: {
+          variantId: variant.id,
+          movement: "RESTOCK",
+          quantityDelta: input.initialStock,
+          resultingOnHand: input.initialStock,
+          actorId,
+          reason: "Initial stock on variant creation",
+        },
+      });
+    }
+
+    await this.emitJson(tx, CATALOG_TOPICS.variantCreated, {
+      productId,
+      variantId: variant.id,
+      sku: variant.sku,
+      actorId,
+    });
+
+    return variant.id;
+  }
+
+  /**
+   * Close the open price row and open a new one.
+   *
+   * Stripe Prices are immutable (spec §9), so the sync consumer needs to know a
+   * NEW price exists rather than that a field changed. This table is also what
+   * answers "what did this cost in March?" when finance or support asks — a
+   * question that has no answer at all if prices are only ever overwritten.
+   */
+  private async recordPriceChange(
+    tx: Prisma.TransactionClient,
+    variantId: string,
+    price: {
+      currency: string;
+      net: number;
+      tax: number;
+      gross: number;
+      taxRateBps: number;
+      actorId: string;
+    },
+  ): Promise<void> {
+    const now = new Date();
+
+    await tx.priceHistory.updateMany({
+      where: { variantId, validTo: null },
+      data: { validTo: now },
+    });
+
+    await tx.priceHistory.create({
+      data: {
+        variantId,
+        currency: price.currency,
+        priceNet: price.net,
+        priceTax: price.tax,
+        priceGross: price.gross,
+        taxRateBps: price.taxRateBps,
+        validFrom: now,
+        changedBy: price.actorId,
+      },
+    });
+  }
+
+  private assertUniqueSkus(skus: readonly string[]): void {
+    const seen = new Set<string>();
+    for (const sku of skus) {
+      if (seen.has(sku)) {
+        // Caught here rather than left to the unique index so the message names
+        // the offending SKU; a raw P2002 says only "unique constraint failed".
+        throw CatalogError.conflict(`Duplicate SKU in request: ${sku}`);
+      }
+      seen.add(sku);
+    }
+  }
+
+  /**
+   * Run a write, translating Prisma's constraint errors into domain errors.
+   *
+   * P2002 (unique violation) reaching the client unhandled leaks the table and
+   * column names of a database the caller should know nothing about, and arrives
+   * as a 500 for what is really a 409 the caller can fix.
+   */
+  private async runWrite<T>(
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+    entity: string,
+  ): Promise<T> {
+    try {
+      return await this.prisma.$transaction(work);
+    } catch (error: unknown) {
+      throw this.translateWriteError(error, entity);
+    }
+  }
+
+  private translateWriteError(error: unknown, entity: string): unknown {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2002") {
+        return CatalogError.conflict(
+          `${entity} violates a uniqueness constraint${formatTarget(error.meta)}`,
+        );
+      }
+      if (error.code === "P2003" || error.code === "P2025") {
+        return CatalogError.validation(
+          `${entity} references a record that does not exist`,
+        );
+      }
+    }
+    return error;
+  }
+
+  private async emit(
+    tx: Prisma.TransactionClient,
+    topic: CatalogTopic,
+    payload: { productId: string; slug: string; actorId: string | null },
+  ): Promise<void> {
+    await this.emitJson(tx, topic, payload);
+  }
+
+  private async emitJson(
+    tx: Prisma.TransactionClient,
+    topic: CatalogTopic,
+    payload: Record<string, string | number | boolean | null>,
+  ): Promise<void> {
+    await tx.outboxMessage.create({ data: { topic, payload } });
+  }
+}
+
+/**
+ * Extract the conflicting column names from Prisma's untyped `meta` bag.
+ *
+ * `meta` is `Record<string, unknown> | undefined` — narrowed rather than cast,
+ * because the shape differs per error code and an assertion here would be a
+ * guess that holds until the first P2002 on a composite index.
+ */
+function formatTarget(meta: unknown): string {
+  if (typeof meta !== "object" || meta === null || !("target" in meta)) {
+    return "";
+  }
+  const { target } = meta as { target: unknown };
+  if (Array.isArray(target)) {
+    const fields = target.filter((entry): entry is string => typeof entry === "string");
+    return fields.length > 0 ? ` on ${fields.join(", ")}` : "";
+  }
+  return typeof target === "string" ? ` on ${target}` : "";
+}
+
+/**
+ * Coerce a validated record into Prisma's `InputJsonObject`.
+ *
+ * Prisma's Json input type is a recursive union that a `Record<string, string>`
+ * does not structurally satisfy, and the usual workaround is `as any`. Rebuilding
+ * the object entry-by-entry produces a value that genuinely IS an InputJsonObject
+ * rather than one asserted to be.
+ */
+function toJsonObject(source: Readonly<Record<string, string>>): Prisma.InputJsonObject {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    result[key] = value;
+  }
+  return result;
+}
+
+/**
+ * Null on a nullable Json column must be `Prisma.DbNull` (SQL NULL), not
+ * JavaScript `null` — which Prisma would store as the JSON literal `null`, a
+ * different value that `name IS NULL` does not match.
+ */
+function jsonOrDbNull(
+  source: Readonly<Record<string, string>> | null,
+): Prisma.InputJsonObject | typeof Prisma.DbNull {
+  return source === null ? Prisma.DbNull : toJsonObject(source);
+}
+
+/** Re-exported for the tax resolver's consumers; keeps TaxClass off every import site. */
+export type { TaxClass };

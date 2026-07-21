@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import {
+  addMediaSchema,
+  adjustInventorySchema,
+  adminProductListQuerySchema,
+  publicProductListQuerySchema,
+  reserveStockSchema,
+  setCategoriesSchema,
+  updateVariantSchema,
+} from "./catalog.dto";
+
+const VARIANT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+describe("publicProductListQuerySchema", () => {
+  it("applies the documented defaults", () => {
+    const parsed = publicProductListQuerySchema.parse({});
+
+    expect(parsed.sort).toBe("newest");
+    expect(parsed.limit).toBe(24);
+    expect(parsed.locale).toBe("es");
+  });
+
+  /**
+   * THE PRIVILEGE BOUNDARY.
+   *
+   * The public listing must not be able to reach draft or soft-deleted rows.
+   * That is enforced by ABSENCE — the schema has no such members and is
+   * `.strict()` — rather than by a runtime check the service must remember to
+   * perform. A crafted query string is a 400, not a leak.
+   */
+  it("rejects a crafted status filter", () => {
+    expect(publicProductListQuerySchema.safeParse({ status: "DRAFT" }).success).toBe(false);
+  });
+
+  it("rejects a crafted includeDeleted filter", () => {
+    expect(publicProductListQuerySchema.safeParse({ includeDeleted: "true" }).success)
+      .toBe(false);
+  });
+
+  it("rejects any unknown key at all", () => {
+    expect(publicProductListQuerySchema.safeParse({ orderBy: "id" }).success).toBe(false);
+  });
+
+  it("caps the page size so one request cannot pull the whole catalog", () => {
+    expect(publicProductListQuerySchema.safeParse({ limit: 1000 }).success).toBe(false);
+    expect(publicProductListQuerySchema.parse({ limit: "50" }).limit).toBe(50);
+  });
+
+  it("rejects a cursor that is not a uuid", () => {
+    expect(publicProductListQuerySchema.safeParse({ cursor: "1; DROP TABLE" }).success)
+      .toBe(false);
+  });
+
+  it("rejects an unsupported sort key", () => {
+    expect(publicProductListQuerySchema.safeParse({ sort: "random" }).success).toBe(false);
+  });
+});
+
+describe("adminProductListQuerySchema", () => {
+  it("does allow the privileged filters", () => {
+    const parsed = adminProductListQuerySchema.parse({
+      status: "DRAFT",
+      includeDeleted: "true",
+    });
+
+    expect(parsed.status).toBe("DRAFT");
+    expect(parsed.includeDeleted).toBe(true);
+  });
+
+  it("still rejects unknown keys", () => {
+    expect(adminProductListQuerySchema.safeParse({ sneaky: 1 }).success).toBe(false);
+  });
+});
+
+describe("updateVariantSchema", () => {
+  /**
+   * `version` is required, not optional.
+   *
+   * An optional version would let any client silently opt out of optimistic
+   * concurrency, and two admins editing one variant would last-write-wins with
+   * no error — one of them watching their price change simply vanish.
+   */
+  it("requires a version, so a caller cannot opt out of concurrency control", () => {
+    expect(updateVariantSchema.safeParse({ priceGross: 1000 }).success).toBe(false);
+    expect(updateVariantSchema.safeParse({ version: 3, priceGross: 1000 }).success)
+      .toBe(true);
+  });
+
+  /**
+   * Net and tax are DERIVED server-side. Accepting them would let a caller
+   * submit an inconsistent triple and either violate the database CHECK
+   * constraint or, worse, satisfy it with the wrong tax split.
+   */
+  it("refuses client-supplied net and tax components", () => {
+    expect(updateVariantSchema.safeParse({ version: 1, priceNet: 100 }).success)
+      .toBe(false);
+    expect(updateVariantSchema.safeParse({ version: 1, priceTax: 21 }).success)
+      .toBe(false);
+  });
+
+  it("rejects a fractional price — money is integer minor units", () => {
+    expect(updateVariantSchema.safeParse({ version: 1, priceGross: 49.99 }).success)
+      .toBe(false);
+  });
+
+  it("rejects a negative price", () => {
+    expect(updateVariantSchema.safeParse({ version: 1, priceGross: -1 }).success)
+      .toBe(false);
+  });
+
+  it("rejects a tax rate above 100%", () => {
+    expect(updateVariantSchema.safeParse({ version: 1, taxRateBps: 10_001 }).success)
+      .toBe(false);
+  });
+
+  it("distinguishes clearing a name from omitting it", () => {
+    // null means "single-variant product, no label"; omitted means "leave as is".
+    expect(updateVariantSchema.parse({ version: 1, name: null }).name).toBeNull();
+    expect(updateVariantSchema.parse({ version: 1 }).name).toBeUndefined();
+  });
+});
+
+describe("adjustInventorySchema", () => {
+  /**
+   * The ledger is append-only and permanent. An adjustment with no reason is a
+   * row nobody can explain months later when the count fails to reconcile.
+   */
+  it("requires a reason", () => {
+    expect(adjustInventorySchema.safeParse({ delta: 10 }).success).toBe(false);
+    expect(adjustInventorySchema.safeParse({ delta: 10, reason: "no" }).success)
+      .toBe(false);
+    expect(adjustInventorySchema.safeParse({ delta: 10, reason: "Restock" }).success)
+      .toBe(true);
+  });
+
+  it("rejects a zero delta, which would assert nothing", () => {
+    expect(adjustInventorySchema.safeParse({ delta: 0, reason: "Nothing" }).success)
+      .toBe(false);
+  });
+
+  it("accepts a negative delta for shrinkage", () => {
+    expect(adjustInventorySchema.parse({ delta: -3, reason: "Damaged in transit" }).delta)
+      .toBe(-3);
+  });
+
+  it("rejects a fractional delta — stock is whole units", () => {
+    expect(adjustInventorySchema.safeParse({ delta: 1.5, reason: "Half a tub" }).success)
+      .toBe(false);
+  });
+});
+
+describe("reserveStockSchema", () => {
+  it("defaults to a fifteen minute hold", () => {
+    expect(reserveStockSchema.parse({ variantId: VARIANT_ID, quantity: 1 }).ttlSeconds)
+      .toBe(900);
+  });
+
+  /**
+   * The TTL upper bound is a denial-of-inventory control, not a tidiness rule.
+   * Unbounded, one unprivileged request can park the entire catalog's stock
+   * indefinitely and the traffic looks completely ordinary.
+   */
+  it("caps the reservation TTL", () => {
+    expect(
+      reserveStockSchema.safeParse({
+        variantId: VARIANT_ID,
+        quantity: 1,
+        ttlSeconds: 86_400,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires a positive whole quantity", () => {
+    for (const quantity of [0, -1, 2.5]) {
+      expect(reserveStockSchema.safeParse({ variantId: VARIANT_ID, quantity }).success)
+        .toBe(false);
+    }
+  });
+
+  it("rejects a non-uuid variant id", () => {
+    expect(reserveStockSchema.safeParse({ variantId: "abc", quantity: 1 }).success)
+      .toBe(false);
+  });
+});
+
+describe("addMediaSchema", () => {
+  it("requires dimensions so the grid can reserve space before load", () => {
+    expect(
+      addMediaSchema.safeParse({
+        objectKey: "products/a.jpg",
+        url: "https://cdn.example.com/a.jpg",
+      }).success,
+    ).toBe(false);
+  });
+
+  /**
+   * Regression test for a real hole found while writing these tests.
+   *
+   * `z.string().url()` alone ACCEPTS every one of these — it only asks whether
+   * the WHATWG parser can parse the string, not whether a browser should be
+   * told to navigate to it. Stored in `media_asset.url` and rendered into an
+   * `<img src>` or `<a href>`, each is stored XSS.
+   */
+  it.each([
+    "javascript:alert(1)",
+    "JavaScript:alert(1)",
+    "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+    "vbscript:msgbox(1)",
+    "file:///etc/passwd",
+  ])("rejects the non-http url %s", (url) => {
+    expect(
+      addMediaSchema.safeParse({
+        objectKey: "products/a.jpg",
+        url,
+        width: 10,
+        height: 10,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts ordinary http and https urls", () => {
+    for (const url of ["https://cdn.example.com/a.jpg", "http://localhost:9000/a.jpg"]) {
+      expect(
+        addMediaSchema.safeParse({
+          objectKey: "products/a.jpg",
+          url,
+          width: 10,
+          height: 10,
+        }).success,
+      ).toBe(true);
+    }
+  });
+});
+
+describe("setCategoriesSchema", () => {
+  it("accepts an empty list, so all categories can be cleared", () => {
+    expect(setCategoriesSchema.parse({ categoryIds: [] }).categoryIds).toEqual([]);
+  });
+
+  it("rejects non-uuid ids", () => {
+    expect(setCategoriesSchema.safeParse({ categoryIds: ["../../etc/passwd"] }).success)
+      .toBe(false);
+  });
+});
