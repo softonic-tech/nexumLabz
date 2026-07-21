@@ -1,6 +1,5 @@
 import { type Minor, toMinor } from "@nexum/contracts";
 import { add, subtract } from "@nexum/money";
-import Stripe from "stripe";
 
 import type {
   CatalogProductSnapshot,
@@ -10,31 +9,33 @@ import type {
   PaymentSnapshot,
   PaymentsRepository,
   PaymentsWriter,
+  ProviderOrderReference,
   RecordDisputeInput,
   RecordPaymentAttemptInput,
   RecordRefundInput,
-  StripeOrderReference,
   UpdatePaymentInput,
+  UpsertSettlementPaymentInput,
 } from "../repository/payments.repository";
-import { PINNED_STRIPE_API_VERSION } from "../stripe/stripe-api-version";
-import type { StripeGateway } from "../stripe/stripe.gateway";
-import {
-  stripeCheckoutSession,
-  stripeCoupon,
-  stripePrice,
-  stripeProduct,
-  stripeRefund,
-} from "./stripe-objects";
 
 /**
- * In-memory test doubles.
+ * In-memory test doubles for the payments persistence port.
  *
- * These implement the module's PORTS, so they are checked against a real
- * interface — if a signature changes, these stop compiling. That is the whole
- * reason the services depend on ports instead of on `PrismaService` and the
- * `Stripe` class directly: a double for either of those would need
- * `as unknown as T`, which the engineering rules forbid and which would let the
- * fake silently diverge from the thing it stands in for.
+ * `FakePaymentsRepository` implements the real `PaymentsRepository`, so it is
+ * checked against a real interface — if a signature changes, this stops
+ * compiling. That is the whole reason the services depend on a port instead of
+ * on `PrismaService` directly: a double for that would need
+ * `as unknown as PrismaClient`, which the engineering rules forbid and which
+ * would let the fake silently diverge from the thing it stands in for.
+ *
+ * THIS IS THE ONLY FAKE REPOSITORY IN THE MODULE, and that is deliberate. The
+ * checkout/refund lane and the webhook lane were built in parallel and each grew
+ * its own — two classes implementing the same port, each modelling a different
+ * subset of it. Two fakes for one port is worse than none: a change that breaks
+ * an invariant in one can pass every suite that uses the other, and "does the
+ * repository behave like this?" acquires two answers. The webhook-specific
+ * behaviours (the `provider_event` dedupe ledger with its `derived` flag, the
+ * three-way correlation lookup, the never-overwrite `providerOrderId` backfill)
+ * are modelled HERE, where every suite gets them.
  */
 
 // ---------------------------------------------------------------------------
@@ -54,7 +55,8 @@ export function orderSnapshot(overrides: Partial<OrderSnapshot> = {}): OrderSnap
     shippingTotal: toMinor(0),
     taxTotal: toMinor(867),
     refundedTotal: toMinor(0),
-    stripeCheckoutSessionId: null,
+    providerCheckoutToken: null,
+    providerOrderId: null,
   };
 
   return Object.assign({}, base, overrides);
@@ -70,6 +72,10 @@ export function orderLine(overrides: Partial<OrderLineSnapshot> = {}): OrderLine
     quantity: 1,
     unitPriceGross: toMinor(4999),
     lineTotalGross: toMinor(4999),
+    // Defaults to MIRRORED so existing callers keep working. A test that cares
+    // about the sync gate sets it to null explicitly, which reads as the thing
+    // it is testing rather than as incidental setup.
+    providerVariantId: "tgd_variant_default",
   };
 
   return Object.assign({}, base, overrides);
@@ -84,26 +90,16 @@ export function paymentSnapshot(
     status: "SUCCEEDED",
     amount: toMinor(4999),
     currency: "EUR",
-    stripePaymentIntentId: "pi_test_intent",
-    stripeChargeId: "ch_test_charge",
+    providerPaymentId: "tgd_pay_test",
+    providerTransactionId: "tgd_txn_test",
   };
 
   return Object.assign({}, base, overrides);
 }
 
 // ---------------------------------------------------------------------------
-// Repository
+// Recorded calls
 // ---------------------------------------------------------------------------
-
-interface StateSnapshot {
-  readonly orders: Map<string, OrderSnapshot>;
-  readonly outboxLength: number;
-  readonly eventsLength: number;
-  readonly refundsLength: number;
-  readonly disputesLength: number;
-  readonly committedReservationsLength: number;
-  readonly releasedReservationsLength: number;
-}
 
 export interface RecordedOrderEvent {
   readonly orderId: string;
@@ -116,6 +112,30 @@ export interface RecordedOutbox {
   readonly topic: string;
   readonly payload: JsonObject;
 }
+
+/** One accepted `provider_event` row, including how its id was derived. */
+export interface RecordedProviderEvent {
+  readonly id: string;
+  readonly type: string;
+  readonly derived: boolean;
+}
+
+interface StateSnapshot {
+  readonly orders: Map<string, OrderSnapshot>;
+  readonly payments: PaymentSnapshot[];
+  readonly outboxLength: number;
+  readonly eventsLength: number;
+  readonly refundsLength: number;
+  readonly disputesLength: number;
+  readonly committedReservationsLength: number;
+  readonly releasedReservationsLength: number;
+  readonly providerOrderLinksLength: number;
+  readonly checkoutTokenLinksLength: number;
+}
+
+// ---------------------------------------------------------------------------
+// The fake
+// ---------------------------------------------------------------------------
 
 export class FakePaymentsRepository implements PaymentsRepository {
   readonly orders = new Map<string, OrderSnapshot>();
@@ -131,11 +151,21 @@ export class FakePaymentsRepository implements PaymentsRepository {
   readonly committedReservationOrders: string[] = [];
   /** Order ids whose reservations were released (payment failed / cancelled). */
   readonly releasedReservationOrders: string[] = [];
-  readonly processedEvents = new Set<string>();
-  readonly linkedStripeProducts = new Map<string, string>();
-  readonly linkedStripePrices = new Map<string, string>();
 
-  /** Set to make the next `runInTransaction` body fail after Stripe succeeded. */
+  /** Every `provider_event` row this fake accepted, in order. */
+  readonly providerEvents: RecordedProviderEvent[] = [];
+  /** Every `linkProviderOrder` CALL, so a suppressed second write is assertable. */
+  readonly providerOrderLinks: { orderId: string; providerOrderId: string }[] = [];
+  readonly checkoutTokenLinks: { orderId: string; checkoutToken: string }[] = [];
+  /** When each order was marked paid — the settlement time the event carried. */
+  readonly paidAt = new Map<string, Date>();
+  readonly linkedProviderProducts = new Map<string, string>();
+  readonly linkedProviderVariants = new Map<string, string>();
+
+  /** How many times a `runOnceForEvent` body actually executed. */
+  handlerRuns = 0;
+
+  /** Set to make the next `runInTransaction` body fail AFTER the gateway succeeded. */
   failNextTransaction = false;
 
   seedOrder(order: OrderSnapshot, lines: readonly OrderLineSnapshot[] = []): void {
@@ -149,6 +179,23 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   seedCatalogProduct(product: CatalogProductSnapshot): void {
     this.catalog.set(product.id, product);
+  }
+
+  /** The seeded order, or a loud test-setup failure. Never silently undefined. */
+  order(orderId = "11111111-1111-4111-8111-111111111111"): OrderSnapshot {
+    const found = this.orders.get(orderId);
+    if (found === undefined) {
+      throw new Error(`Test setup error: no seeded order ${orderId}`);
+    }
+    return found;
+  }
+
+  outboxFor(topic: string): readonly RecordedOutbox[] {
+    return this.outbox.filter((entry) => entry.topic === topic);
+  }
+
+  emailTemplates(): readonly unknown[] {
+    return this.outboxFor("email").map((entry) => entry.payload["templateKey"]);
   }
 
   // --- Reads ---------------------------------------------------------------
@@ -166,34 +213,30 @@ export class FakePaymentsRepository implements PaymentsRepository {
     return null;
   }
 
-  async findOrderByStripeReference(
-    reference: StripeOrderReference,
+  async findOrderByProviderReference(
+    reference: ProviderOrderReference,
   ): Promise<OrderSnapshot | null> {
     switch (reference.kind) {
-      case "orderId":
-        return this.findOrderById(reference.id);
-
-      case "checkoutSession": {
+      case "checkoutToken": {
         for (const order of this.orders.values()) {
-          if (order.stripeCheckoutSessionId === reference.id) {
+          if (order.providerCheckoutToken === reference.id) {
             return order;
           }
         }
         return null;
       }
 
-      case "paymentIntent": {
-        const payment = this.payments.find(
-          (entry) => entry.stripePaymentIntentId === reference.id,
-        );
-        return payment === undefined ? null : this.findOrderById(payment.orderId);
-      }
+      // Our own order UUID, round-tripped — a primary-key lookup.
+      case "cartToken":
+        return this.findOrderById(reference.id);
 
-      case "charge": {
-        const payment = this.payments.find(
-          (entry) => entry.stripeChargeId === reference.id,
-        );
-        return payment === undefined ? null : this.findOrderById(payment.orderId);
+      case "providerOrderId": {
+        for (const order of this.orders.values()) {
+          if (order.providerOrderId === reference.id) {
+            return order;
+          }
+        }
+        return null;
       }
     }
   }
@@ -202,10 +245,11 @@ export class FakePaymentsRepository implements PaymentsRepository {
     return this.lines.get(orderId) ?? [];
   }
 
-  async findPaymentByIntentId(paymentIntentId: string): Promise<PaymentSnapshot | null> {
+  async findPaymentByProviderId(
+    providerPaymentId: string,
+  ): Promise<PaymentSnapshot | null> {
     return (
-      this.payments.find((entry) => entry.stripePaymentIntentId === paymentIntentId) ??
-      null
+      this.payments.find((entry) => entry.providerPaymentId === providerPaymentId) ?? null
     );
   }
 
@@ -215,6 +259,10 @@ export class FakePaymentsRepository implements PaymentsRepository {
         (entry) => entry.orderId === orderId && entry.status === "SUCCEEDED",
       ) ?? null
     );
+  }
+
+  async findCatalogProduct(productId: string): Promise<CatalogProductSnapshot | null> {
+    return this.catalog.get(productId) ?? null;
   }
 
   // --- Writes --------------------------------------------------------------
@@ -228,17 +276,61 @@ export class FakePaymentsRepository implements PaymentsRepository {
       status: input.status,
       amount: input.amount,
       currency: input.currency,
-      stripePaymentIntentId: input.stripePaymentIntentId,
-      stripeChargeId: null,
+      providerPaymentId: input.providerPaymentId,
+      providerTransactionId: null,
     };
 
     this.payments.push(payment);
     return payment;
   }
 
-  async updatePaymentByIntentId(input: UpdatePaymentInput): Promise<void> {
+  /**
+   * Insert-or-update on `providerPaymentId`, mirroring the production upsert.
+   *
+   * Modelled as ONE operation, not a find followed by a push, because the whole
+   * reason the port has this method is that a check-then-insert is not atomic. A
+   * fake that split it in two would let a test pass against an implementation the
+   * database rejects.
+   */
+  async upsertSettlementPayment(input: UpsertSettlementPaymentInput): Promise<void> {
     const index = this.payments.findIndex(
-      (entry) => entry.stripePaymentIntentId === input.stripePaymentIntentId,
+      (entry) => entry.providerPaymentId === input.providerPaymentId,
+    );
+
+    const existing = this.payments[index];
+
+    if (existing === undefined) {
+      this.payments.push({
+        id: `pay_${this.payments.length + 1}`,
+        orderId: input.orderId,
+        status: input.status,
+        amount: input.amount,
+        currency: input.currency,
+        providerPaymentId: input.providerPaymentId,
+        providerTransactionId: null,
+      });
+      return;
+    }
+
+    // `amount` deliberately NOT rewritten — the first settlement figure is the
+    // evidence the mismatch path preserves. `orderId` IS re-scoped, mirroring the
+    // Prisma repo: `providerPaymentId` is globally unique, so a settlement for one
+    // order landing on a row another order created must re-attribute the row to the
+    // order this settlement belongs to, not silently mutate the other order's row.
+    this.payments[index] = {
+      ...existing,
+      orderId: input.orderId,
+      status: input.status,
+    };
+  }
+
+  async updatePaymentByProviderId(input: UpdatePaymentInput): Promise<void> {
+    // Scoped to the correlated order too: mirrors the production `updateMany` predicate,
+    // so an event correlated to order A cannot mutate a paymentId belonging to order B.
+    const index = this.payments.findIndex(
+      (entry) =>
+        entry.providerPaymentId === input.providerPaymentId &&
+        entry.orderId === input.orderId,
     );
 
     const existing = this.payments[index];
@@ -249,30 +341,47 @@ export class FakePaymentsRepository implements PaymentsRepository {
     this.payments[index] = {
       ...existing,
       status: input.status,
-      stripeChargeId: input.stripeChargeId,
+      providerTransactionId: input.providerTransactionId,
     };
   }
 
-  async linkCheckoutSession(orderId: string, checkoutSessionId: string): Promise<void> {
-    this.mutateOrder(orderId, (order) => ({
-      ...order,
-      stripeCheckoutSessionId: checkoutSessionId,
-    }));
+  async linkCheckoutToken(orderId: string, checkoutToken: string): Promise<void> {
+    this.checkoutTokenLinks.push({ orderId, checkoutToken });
+    this.mutateOrder(orderId, { providerCheckoutToken: checkoutToken });
+  }
+
+  /**
+   * Mirrors the production write: a NO-OP when the column is already set.
+   *
+   * The call is still recorded, so a test can assert the backfill was attempted
+   * once and suppressed the second time rather than merely observing that the
+   * value did not change — which would also be true if the code never ran.
+   */
+  async linkProviderOrder(orderId: string, providerOrderId: string): Promise<void> {
+    this.providerOrderLinks.push({ orderId, providerOrderId });
+
+    const order = this.orders.get(orderId);
+
+    if (order !== undefined && order.providerOrderId === null) {
+      this.mutateOrder(orderId, { providerOrderId });
+    }
   }
 
   async setOrderStatus(orderId: string, status: OrderSnapshot["status"]): Promise<void> {
-    this.mutateOrder(orderId, (order) => ({ ...order, status }));
+    this.mutateOrder(orderId, { status });
   }
 
-  async markOrderPaid(orderId: string): Promise<void> {
-    this.mutateOrder(orderId, (order) => ({ ...order, status: "PAID" }));
+  async markOrderPaid(orderId: string, paidAt: Date): Promise<void> {
+    this.paidAt.set(orderId, paidAt);
+    this.mutateOrder(orderId, { status: "PAID" });
   }
 
   async addRefundedTotal(orderId: string, delta: Minor): Promise<void> {
-    this.mutateOrder(orderId, (order) => ({
-      ...order,
-      refundedTotal: add(order.refundedTotal, delta),
-    }));
+    const order = this.orders.get(orderId);
+    if (order === undefined) {
+      return;
+    }
+    this.mutateOrder(orderId, { refundedTotal: add(order.refundedTotal, delta) });
   }
 
   async commitReservationsForOrder(orderId: string): Promise<void> {
@@ -299,42 +408,46 @@ export class FakePaymentsRepository implements PaymentsRepository {
     this.outbox.push({ topic, payload });
   }
 
-  async findCatalogProduct(productId: string): Promise<CatalogProductSnapshot | null> {
-    return this.catalog.get(productId) ?? null;
+  async linkProviderProduct(productId: string, providerProductId: string): Promise<void> {
+    this.linkedProviderProducts.set(productId, providerProductId);
   }
 
-  async linkStripeProduct(productId: string, stripeProductId: string): Promise<void> {
-    this.linkedStripeProducts.set(productId, stripeProductId);
-  }
-
-  async linkStripePrice(variantId: string, stripePriceId: string): Promise<void> {
-    this.linkedStripePrices.set(variantId, stripePriceId);
+  async linkProviderVariant(variantId: string, providerVariantId: string): Promise<void> {
+    this.linkedProviderVariants.set(variantId, providerVariantId);
   }
 
   // --- Transactions --------------------------------------------------------
 
   /**
-   * Emulates the real thing faithfully enough to test rollback: the event id is
-   * recorded FIRST, and if the handler throws, both the id and every write it
-   * made are rolled back — which is what the single-transaction design gives us
-   * in production.
+   * Models the real thing faithfully enough to test BOTH properties that matter.
+   *
+   * Insert-first-then-run, so a duplicate id short-circuits before the handler
+   * can touch anything — the ordering a primary-key violation gives. And if the
+   * handler throws, the event row AND every write it made roll back together,
+   * which is what the single-transaction design buys in production.
+   *
+   * What it CANNOT prove is that Postgres actually behaves this way under
+   * concurrency; that is what `apps/api-e2e/src/tagada-webhook-dedupe.spec.ts`
+   * is for.
    */
   async runOnceForEvent(
-    event: { readonly id: string; readonly type: string },
+    event: { readonly id: string; readonly type: string; readonly derived: boolean },
     apply: (tx: PaymentsWriter) => Promise<void>,
   ): Promise<boolean> {
-    if (this.processedEvents.has(event.id)) {
+    if (this.providerEvents.some((entry) => entry.id === event.id)) {
       return false;
     }
 
-    this.processedEvents.add(event.id);
+    this.providerEvents.push({ ...event });
     const snapshot = this.snapshot();
+    this.handlerRuns += 1;
 
     try {
       await apply(this);
     } catch (error) {
       this.restore(snapshot);
-      this.processedEvents.delete(event.id);
+      this.providerEvents.pop();
+      this.handlerRuns -= 1;
       throw error;
     }
 
@@ -359,26 +472,26 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   // --- Internals -----------------------------------------------------------
 
-  private mutateOrder(
-    orderId: string,
-    change: (order: OrderSnapshot) => OrderSnapshot,
-  ): void {
+  private mutateOrder(orderId: string, patch: Partial<OrderSnapshot>): void {
     const order = this.orders.get(orderId);
     if (order === undefined) {
       return;
     }
-    this.orders.set(orderId, change(order));
+    this.orders.set(orderId, Object.assign({}, order, patch));
   }
 
   private snapshot(): StateSnapshot {
     return {
       orders: new Map(this.orders),
+      payments: [...this.payments],
       outboxLength: this.outbox.length,
       eventsLength: this.orderEvents.length,
       refundsLength: this.refunds.length,
       disputesLength: this.disputes.length,
       committedReservationsLength: this.committedReservationOrders.length,
       releasedReservationsLength: this.releasedReservationOrders.length,
+      providerOrderLinksLength: this.providerOrderLinks.length,
+      checkoutTokenLinksLength: this.checkoutTokenLinks.length,
     };
   }
 
@@ -387,146 +500,16 @@ export class FakePaymentsRepository implements PaymentsRepository {
     for (const [id, order] of snapshot.orders) {
       this.orders.set(id, order);
     }
+    this.payments.length = 0;
+    this.payments.push(...snapshot.payments);
     this.outbox.length = snapshot.outboxLength;
     this.orderEvents.length = snapshot.eventsLength;
     this.refunds.length = snapshot.refundsLength;
     this.disputes.length = snapshot.disputesLength;
     this.committedReservationOrders.length = snapshot.committedReservationsLength;
     this.releasedReservationOrders.length = snapshot.releasedReservationsLength;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Stripe gateway
-// ---------------------------------------------------------------------------
-
-export interface RecordedStripeCall<TParams> {
-  readonly params: TParams;
-  readonly options: Stripe.RequestOptions;
-}
-
-/**
- * A Stripe double that records what it was asked to do.
- *
- * `constructWebhookEvent` delegates to a REAL `Stripe` instance, so signature
- * verification is genuinely exercised in every test that goes through it — the
- * one part of the integration that must never be stubbed, because a webhook
- * endpoint that skips it lets anyone on the internet mark orders paid.
- */
-export class FakeStripeGateway implements StripeGateway {
-  private readonly sdk: Stripe;
-
-  readonly checkoutSessions: RecordedStripeCall<Stripe.Checkout.SessionCreateParams>[] =
-    [];
-  readonly refundCalls: RecordedStripeCall<Stripe.RefundCreateParams>[] = [];
-  readonly couponCalls: RecordedStripeCall<Stripe.CouponCreateParams>[] = [];
-  readonly productCreates: RecordedStripeCall<Stripe.ProductCreateParams>[] = [];
-  readonly productUpdates: {
-    readonly id: string;
-    readonly params: Stripe.ProductUpdateParams;
-  }[] = [];
-  readonly priceCreates: RecordedStripeCall<Stripe.PriceCreateParams>[] = [];
-  readonly archivedPriceIds: string[] = [];
-
-  /** Overrides for what the fake returns. */
-  sessionOverrides: Partial<Stripe.Checkout.Session> = {};
-  priceLookup = new Map<string, Stripe.Price>();
-  createRefundError: Error | null = null;
-
-  constructor(webhookSecret: string) {
-    this.sdk = new Stripe(`sk_test_${"0".repeat(24)}`, {
-      apiVersion: PINNED_STRIPE_API_VERSION,
-    });
-    this.webhookSecret = webhookSecret;
-  }
-
-  private readonly webhookSecret: string;
-
-  constructWebhookEvent(payload: Buffer | string, signature: string): Stripe.Event {
-    return this.sdk.webhooks.constructEvent(payload, signature, this.webhookSecret);
-  }
-
-  async createCheckoutSession(
-    params: Stripe.Checkout.SessionCreateParams,
-    options: Stripe.RequestOptions,
-  ): Promise<Stripe.Checkout.Session> {
-    this.checkoutSessions.push({ params, options });
-    return stripeCheckoutSession(this.sessionOverrides);
-  }
-
-  async retrieveCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
-    return stripeCheckoutSession({ id: sessionId });
-  }
-
-  async retrievePaymentIntent(paymentIntentId: string): Promise<Stripe.PaymentIntent> {
-    throw new Error(`retrievePaymentIntent(${paymentIntentId}) not stubbed`);
-  }
-
-  async createOneOffCoupon(
-    params: Stripe.CouponCreateParams,
-    options: Stripe.RequestOptions,
-  ): Promise<Stripe.Coupon> {
-    this.couponCalls.push({ params, options });
-    return stripeCoupon({ amount_off: params.amount_off ?? null });
-  }
-
-  async createRefund(
-    params: Stripe.RefundCreateParams,
-    options: Stripe.RequestOptions,
-  ): Promise<Stripe.Refund> {
-    if (this.createRefundError !== null) {
-      throw this.createRefundError;
-    }
-
-    this.refundCalls.push({ params, options });
-    return stripeRefund({
-      id: `re_test_${this.refundCalls.length}`,
-      amount: params.amount ?? 0,
-    });
-  }
-
-  async createProduct(
-    params: Stripe.ProductCreateParams,
-    options: Stripe.RequestOptions,
-  ): Promise<Stripe.Product> {
-    this.productCreates.push({ params, options });
-    return stripeProduct({
-      id: `prod_test_${this.productCreates.length}`,
-      name: params.name,
-    });
-  }
-
-  async updateProduct(
-    productId: string,
-    params: Stripe.ProductUpdateParams,
-  ): Promise<Stripe.Product> {
-    this.productUpdates.push({ id: productId, params });
-    return stripeProduct({ id: productId });
-  }
-
-  async retrieveProduct(productId: string): Promise<Stripe.Product> {
-    return stripeProduct({ id: productId });
-  }
-
-  async createPrice(
-    params: Stripe.PriceCreateParams,
-    options: Stripe.RequestOptions,
-  ): Promise<Stripe.Price> {
-    this.priceCreates.push({ params, options });
-    return stripePrice({
-      id: `price_test_${this.priceCreates.length}`,
-      unit_amount: params.unit_amount ?? null,
-      currency: params.currency,
-    });
-  }
-
-  async archivePrice(priceId: string): Promise<Stripe.Price> {
-    this.archivedPriceIds.push(priceId);
-    return stripePrice({ id: priceId, active: false });
-  }
-
-  async retrievePrice(priceId: string): Promise<Stripe.Price> {
-    return this.priceLookup.get(priceId) ?? stripePrice({ id: priceId });
+    this.providerOrderLinks.length = snapshot.providerOrderLinksLength;
+    this.checkoutTokenLinks.length = snapshot.checkoutTokenLinksLength;
   }
 }
 
