@@ -1,74 +1,209 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code (claude.ai/code) working in this repository.
 
 ## Project
 
-Nexum Labs — headless e-commerce storefront for precision sports supplements. Next.js 15 (App Router, TypeScript, Tailwind v4) frontend, bilingual (Spanish default at `/`, English at `/en` via next-intl); the existing WordPress + WooCommerce install at `https://nexumlabs.eu` is the backend (products, cart, orders, payments).
+Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce platform.
+Bilingual throughout (Spanish default at `/`, English at `/en`, via next-intl).
 
-- **Spec:** `docs/superpowers/specs/2026-06-11-nexumlabs-design.md` — read the **Revision v2** section first; it supersedes conflicting sections below it.
-- **Implementation plan:** `docs/superpowers/plans/2026-06-11-nexumlabs-storefront.md` — TDD tasks with complete code. **Addendum A overrides task text** (supplement copy, i18n, public prices, dropped auth). Follow plan + addendum task-by-task; deviations must be justified and noted.
+**The architecture is mid-migration and the direction is settled — do not relitigate it.**
+A new NestJS API + PostgreSQL + Stripe is becoming the source of truth for products,
+customers, carts, orders, payments and email. WooCommerce is legacy. The migration is
+**additive**: the existing storefront keeps rendering off WordPress until it is cut over
+in a later pass.
+
+`docs/superpowers/**` describes the **superseded** Woo-backed design. Treat it as
+historical context, never as requirements.
+
+## Workspace layout
+
+```
+apps/
+  storefront/       Next 15 public storefront. Woo-backed TODAY. Bilingual.
+  storefront-e2e/   Playwright specs for the storefront.
+  dashboard/        Next 15 customer + admin dashboard. SHELL — not implemented.
+  dashboard-e2e/    Playwright specs for the dashboard.
+  api/              NestJS 11 HTTP API (Express adapter). SHELL.
+  api-e2e/          Integration suites: supertest + real Postgres via testcontainers.
+  worker/           Headless Nest process: pg-boss consumers + cron. SHELL.
+libs/
+  contracts/        ts-rest routers + zod schemas. Depends on NOTHING but zod.
+  db/               Prisma client, schema, migrations, ownership-scoped repos. SERVER ONLY.
+  money/            The ONLY money implementation.
+  config/           Zod-validated, fail-fast typed env config.
+  i18n/             Shared locale routing + locale-aware navigation.
+  ui/               Shared React components.
+  email-templates/  React Email templates, rendered in both es and en.
+  testing/          Test fakes and builders.
+  observability/    Logging, tracing, request-id propagation.
+wp/                 mu-plugin, version-controlled here, uploaded to WP by hand.
+docs/               Historical specs and plans (superseded).
+```
+
+The `libs/*` shells and the `api` / `worker` / `dashboard` app shells typecheck and build
+but implement nothing yet. Later passes own their contents.
 
 ## Commands
 
+**pnpm only. Never `npm install`** — there is one pnpm lockfile, and a second dependency
+graph is a real hazard.
+
 ```bash
-npm run dev          # dev server (http://localhost:3000)
-npm test             # all unit/integration tests (Vitest)
-npm test -- src/lib/pricing.test.ts   # single test file
-npm run test:watch   # watch mode
-npm run typecheck    # tsc --noEmit
-npm run build        # production build (performs ISR fetches — needs NEXT_PUBLIC_WP_URL)
-npm run e2e          # Playwright (needs staging WP + E2E_USER/E2E_PASS env vars)
+pnpm install
+pnpm dev                  # storefront on :3000
+pnpm dev:dashboard        # dashboard on :3001
+pnpm build                # nx run-many -t build
+pnpm typecheck            # nx run-many -t typecheck
+pnpm test                 # nx run-many -t test
+pnpm lint                 # nx run-many -t lint
+pnpm e2e                  # nx run-many -t e2e
+pnpm affected             # typecheck,lint,test,build on affected projects only
+
+pnpm nx run storefront:test                    # one project
+pnpm nx run storefront:build --skip-nx-cache   # bypass the Nx cache
 ```
 
-Env setup: `cp .env.local.example .env.local`, fill in the staging WP URL. Tests get a deterministic `NEXT_PUBLIC_WP_URL=https://wp.test` from `vitest.setup.ts`.
+Env: copy `.env.example`. The storefront reads its own `apps/storefront/.env.local` —
+Next resolves env from the app root, not the workspace root.
 
-## Architecture (the parts that span multiple files)
+## Non-negotiable engineering rules
 
-```
-Browser ── Next.js (this repo) ── WordPress/WooCommerce (separate install)
-              │                        │
-              │  Store API (products, ISR-cached, tag "products")
-              │  CoCart (cart sessions; key in nexum_cart_key cookie)
-              │  JWT auth (token in httpOnly nexum_token cookie)
-              │
-              └─ checkout = REDIRECT to {WP}/checkout/?cocart-load-cart={key}
-```
+1. **Zero `any`.** No `as any`, no `@ts-ignore`, no `@ts-expect-error` to silence a real
+   error, no non-null assertion (`!`) used to dodge a type error. Use `unknown` +
+   narrowing for external data. Wrap loose library types in a typed adapter.
+   ESLint enforces this repo-wide.
+2. **Validate every external input at the boundary** with zod (`.strict()` on request
+   schemas = whitelist + forbidNonWhitelisted). The static type must be earned at runtime,
+   not asserted.
+3. **Money is INTEGER minor units end-to-end.** Never floats, never `Decimal`. Format only
+   through `libs/money`.
+4. **No secrets in code.** All config flows through `libs/config`, which fails fast on boot.
+5. **Every module ships tests.** TDD: failing test → minimal implementation → pass → commit.
+6. **Never fabricate passing results.** Run the command; report the real output.
 
-**Prices are public.** They render server-side directly from Store API products (`product.prices`) in ISR pages. There is no auth in the Next.js app — accounts/order history live on the WP `my-account` page (header links out to it).
+## Architecture facts that span files
 
-**Checkout is a redirect, never a form.** Payments stay on the WooCommerce checkout page. Never build payment/checkout UI in Next.js; the cart page's only exit is `buildCheckoutUrl(cartKey)`.
+**Module boundaries are mechanically enforced** by `@nx/enforce-module-boundaries` at
+`error`. Tags live in each `project.json`:
 
-**Everything user-facing is translated.** UI strings live in `messages/es.json` + `messages/en.json` (next-intl) — never hardcode user-visible text in components. Import `Link`/`useRouter`/`usePathname` from `src/i18n/navigation.ts`, never from `next/link`/`next/navigation` (locale-aware routing). Pages live under `src/app/[locale]/`; API routes stay at `src/app/api/`.
+- `scope:web` (storefront, dashboard) → may depend on `scope:shared` only.
+- `scope:server` (api, worker) → may depend on `scope:shared` + `scope:server`.
+- `libs/db` is `scope:server`, so a Next app importing it is a **lint error** — this is the
+  only thing keeping Prisma out of a browser bundle.
+- `libs/contracts` is `type:contract` and may depend on nothing.
 
-**Compliance is structural.** The EU food-supplement disclaimer renders in the root layout's `<Footer />` (translated, `data-testid="compliance-disclaimer"`), so no page can omit it. Don't move it into individual pages.
+**`@/*` is app-local**, mapped in each Next app's own tsconfig to that app's `./src`. It is
+deliberately NOT in `tsconfig.base.json`: one shared `@/*` could only point at one app, so
+a dashboard import would silently resolve into storefront source. `paths` is a **shallow
+override** — declaring it in an app config replaces the base block entirely, so
+cross-project `@nexum/*` aliases must be repeated there. Cross-project imports always use
+`@nexum/*`.
 
-**WP-side code lives in the repo.** `wp/mu-plugins/nexum-headless.php` is version-controlled here and manually uploaded to `wp-content/mu-plugins/`. If frontend changes assume new WP behavior (CORS origins, endpoints), update this file in the same commit.
+**tsconfig.base.json has no `include`.** Every project supplies its own, so a NestJS file
+can never be swallowed into the Next.js program. `apps/api/tsconfig.app.json` pins
+`useDefineForClassFields: false` — `target: ES2022` flips it true by default and silently
+destroys decorator metadata, producing opaque runtime DI failures rather than compile errors.
+
+**Everything user-facing is translated.** UI strings live in
+`apps/storefront/messages/{es,en}.json` — never hardcode user-visible text. Import
+`Link` / `useRouter` / `usePathname` from `@/i18n/navigation`, never from `next/link` or
+`next/navigation`. ESLint enforces this; the navigation module itself is the one exemption.
+
+**`src/` and `messages/` must never be separated.** `src/i18n/request.ts` loads
+translations through a template-literal dynamic import that is invisible to both tsc and
+eslint. Split them and typecheck and lint stay green while every page 500s at runtime.
+`apps/storefront-e2e/src/locale-smoke.spec.ts` is the only guard against this — do not
+delete it.
+
+**Compliance is structural.** The EU food-supplement disclaimer renders in the storefront's
+root layout `<Footer />` (`data-testid="compliance-disclaimer"`), so no page can omit it.
+Don't move it into individual pages.
+
+**WP-side code lives in the repo.** `wp/mu-plugins/nexum-headless.php` is uploaded to
+`wp-content/mu-plugins/` manually. Frontend changes assuming new WP behaviour (CORS
+origins, endpoints) must update it in the same commit.
+
+## Payments — this SUPERSEDES the old rules
+
+The former standing rules *"checkout is a redirect, never a form"* and *"never build
+payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout now redirects to
+**Stripe hosted Checkout Sessions**, not to WooCommerce.
+
+- **Our API is the source of truth; Stripe is a downstream replica.** Sync is one-way,
+  through a transactional outbox — never an inline Stripe call in a request handler.
+- **Stripe Prices are immutable.** A price change creates a new Price and archives the old.
+- **An order becomes PAID only via webhook.** The browser return URL renders a "processing"
+  state and polls. A client-side success redirect is forged in ten seconds.
+- The grand total is **always** recomputed server-side. The API never accepts an amount
+  from the client.
 
 ## TypeScript conventions
 
-- `strict` is on. No `any`, no non-null assertions to silence errors — fix the type. `unknown` + narrowing for external data.
-- API shapes live in `src/lib/types.ts` only — `Product`, `ProductPrices`, `Cart`, `CartItem` mirror Store API / CoCart v2 responses (only fields we consume). Extend these; never redeclare response shapes inline.
-- `prices: ProductPrices | null` — `null` means *gated or unavailable*, and every consumer must handle it. This nullability is intentional; do not "fix" it.
-- Money is **strings in minor units** (`"4999"` = $49.99) end-to-end, exactly as the APIs return it. Convert to display strings only via `formatAmount`/`formatPrice` in `src/lib/pricing.ts`. Never do float math on prices, never format inline.
-- Route handlers take `NextRequest` (not `Request`) — this keeps them directly testable in Vitest (`new NextRequest(url, init)`).
-- Component props: explicit `interface XxxProps` above the component. Callbacks typed precisely (`(itemKey: string, quantity: number) => Promise<void>`, not `Function`).
+- `strict` everywhere, plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
+  `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noImplicitReturns`.
+  **Known exception:** `apps/storefront` scopes off the first two, recorded as tech debt in
+  its `tsconfig.json`, because the migration required moving it untouched. New code does
+  not get that exemption.
+- Storefront Woo API shapes live in `apps/storefront/src/lib/types.ts` only. Note
+  `prices: ProductPrices` is **NON-nullable** — price gating was removed (mu-plugin v2.0.0)
+  and prices are unconditionally public. Any older doc claiming that nullability is
+  intentional is wrong.
+- Route handlers take `NextRequest` (not `Request`) so they stay directly testable in Vitest.
+- Component props: explicit `interface XxxProps` above the component. Callbacks typed
+  precisely (`(itemKey: string, quantity: number) => Promise<void>`, not `Function`).
 
 ## Component conventions
 
-- **Server components by default.** `"use client"` only where state/effects/browser APIs are needed. Current client components: `CartProvider`, Header, ProductGrid, AddToCart, cart/contact pages. Keep new ones server-side unless they genuinely need interactivity. Prices render server-side — there is no auth provider.
-- **Pure display components take props, not context.** `ProductCard` receives `{ product }` — it never fetches or reads providers. Data fetching happens server-side (pages) or in the nearest client boundary. Follow this split for new UI: fetch high, render pure.
-- **Context comes from one provider** (`CartProvider`), wired once in `[locale]/layout.tsx`. Access via `useCart` (throws outside the provider). Don't add new global contexts when prop-drilling one level suffices.
-- **All WP communication goes through `src/lib/wp/`** (`store-api.ts`, `cocart.ts`). Components never call `fetch` against the WP origin directly; server-side mutations go through `/api/*` route handlers.
-- Reuse before creating: `ProductGrid` has `showFilters` for its variants (catalog vs. home sections); `FaqAccordion` takes `entries`. Prefer adding a prop to an existing component over forking it.
+- **Server components by default.** `"use client"` only where state/effects/browser APIs
+  are needed. Current client components: `CartProvider`, Header, ProductGrid, AddToCart,
+  cart and contact pages.
+- **Pure display components take props, not context.** `ProductCard` receives
+  `{ product }`; it never fetches or reads providers. Fetch high, render pure.
+- **All WP communication goes through `apps/storefront/src/lib/wp/`.** Components never
+  fetch the WP origin directly; server-side mutations go through `/api/*` route handlers.
+- **Context comes from one provider** (`CartProvider`), wired once in
+  `[locale]/layout.tsx`. Access via `useCart` (throws outside the provider).
+- Reuse before creating: `ProductGrid` has `showFilters` (catalog vs. home variants);
+  `FaqAccordion` takes `entries`. Prefer a prop on an existing component over a fork.
 
 ## Testing conventions
 
-- TDD per the plan: failing test → minimal implementation → pass → commit. Tests live next to source (`src/**/*.test.{ts,tsx}` — the Vitest include pattern); Playwright specs live in `e2e/` (excluded from Vitest).
-- Mock at the module boundary: components mock `@/lib/wp/cocart` with `vi.mock`; lib clients stub global `fetch` with `vi.stubGlobal`. Don't mock React contexts directly — render inside the real providers (cookie-driven) unless the component test specifically stubs the hooks (see `add-to-cart.test.tsx`).
-- Cookie-dependent tests must clear cookies in `beforeEach`/`afterEach` (jsdom persists them across tests in a file).
-- The WP-side gate has its own regression check (curl, plan Task 2 Step 3): unauthenticated Store API responses must contain `"prices":null`. Re-run it after any mu-plugin change.
+Vitest workspace-wide (no Jest). Nest DI under Vitest is **proven working** by
+`apps/api/src/nest-di.test.ts` — `unplugin-swc` supplies the decorator metadata that
+esbuild drops. Keep that test; it is an architecture gate, not a feature test.
+
+- Unit tests sit beside source: `apps/*/src/**/*.test.{ts,tsx}`, `libs/*/src/**/*.test.ts`.
+- Integration suites are `apps/api-e2e/src/**/*.spec.ts`.
+- Environments: `jsdom` for the Next apps, `node` for api/worker. There is **no**
+  workspace-global setup file — `apps/storefront/vitest.setup.ts` must never be inherited
+  by the API, which has no business knowing a WordPress URL.
+- `server.deps.inline: ['next-intl']` is preserved verbatim in both Next apps' vitest
+  configs. Dropping it reintroduces a "Cannot find module" resolution failure.
+- The storefront `test` target deliberately omits `--passWithNoTests` (the shells have it):
+  a glob that silently matches zero files must fail rather than look green.
+- Mock at the module boundary: components mock `@/lib/wp/cocart` with `vi.mock`; lib clients
+  stub global `fetch` with `vi.stubGlobal`. Cookie-dependent tests must clear cookies in
+  `beforeEach`/`afterEach` (jsdom persists them across tests in a file).
 
 ## Design tokens
 
-"Specimen label" lab aesthetic, defined once in `src/app/globals.css` `@theme`: `--color-base`, `--color-surface`, `--color-line`, `--color-accent` (electric teal) → use as Tailwind classes (`bg-base`, `bg-surface`, `border-line`, `text-accent`). Fonts: Archivo (`font-sans`) + IBM Plex Mono (`font-mono` — reserved for the wordmark, prices, purity figures, and REF/batch metadata). Atmosphere (graph-paper grid, grain overlay) and the `.reveal` stagger animation live in `globals.css` — reuse them, don't re-implement per page. Accent is for data highlights, not decoration. Don't introduce raw hex values in components.
+"Specimen label" lab aesthetic, defined once in `apps/storefront/src/app/globals.css`
+`@theme`. **Light / royal-blue theme:**
+
+- `--color-base: #ffffff`, `--color-surface: #f3f4f8`, `--color-line: rgba(13,15,21,.11)`
+- `--color-accent: #2b2fd9` (indigo), `--color-accent-bright: #5256ff`,
+  `--color-accent-ink: #2326c0`
+- Use as Tailwind classes: `bg-base`, `bg-surface`, `border-line`, `text-accent`.
+
+Fonts (loaded in `apps/storefront/src/app/[locale]/layout.tsx`): **Schibsted Grotesk**
+(sans), **Instrument Serif** (display), **JetBrains Mono** (mono — reserved for the
+wordmark, prices, purity figures and REF/batch metadata).
+
+Atmosphere (graph-paper grid, grain overlay) and the `.reveal` stagger animation live in
+`globals.css` — reuse them, don't re-implement per page. Accent is for data highlights, not
+decoration. Never introduce raw hex values in components.
+
+Tailwind v4 roots content detection at the app package, so each Next app's `globals.css`
+declares an explicit `@source` for `libs/ui`. Without it, lib utility classes are silently
+never generated — no error, just unstyled UI.

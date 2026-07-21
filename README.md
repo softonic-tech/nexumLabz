@@ -1,40 +1,66 @@
-# Nexum Labs Storefront
+# Nexum Labs
 
-Bilingual (Spanish default / English) headless storefront for sports supplements.
-Next.js 15 frontend + WordPress/WooCommerce backend (`https://nexumlabs.eu`).
+Nx monorepo for a bilingual (Spanish default / English) sports-supplements
+e-commerce platform.
 
-- Spec: `docs/superpowers/specs/2026-06-11-nexumlabs-design.md` (read the **Revision v2** section first)
-- Plan: `docs/superpowers/plans/2026-06-11-nexumlabs-storefront.md` (**Addendum A** = supplement pivot)
-- Conventions: `CLAUDE.md`
+A NestJS API + PostgreSQL + Stripe is being built as the new source of truth.
+The migration is **additive**: `apps/storefront` keeps rendering off
+WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later pass.
 
-## Architecture
+- Conventions and architecture rules: `CLAUDE.md`
+- `docs/superpowers/**` describes the **superseded** Woo-backed design (historical only)
+
+## Workspace
+
+| Project | Status | Purpose |
+|---|---|---|
+| `apps/storefront` | **live** | Next 15 public storefront, Woo-backed |
+| `apps/dashboard` | shell | Customer + admin dashboard |
+| `apps/api` | shell | NestJS 11 HTTP API |
+| `apps/worker` | shell | pg-boss consumers + cron |
+| `libs/*` | shells | contracts, db, money, config, i18n, ui, email-templates, testing, observability |
+
+## Storefront architecture (current)
 
 - **Products** — WooCommerce Store API, ISR (60s revalidate + on-demand webhook). Prices are **public**, rendered server-side.
-- **i18n** — next-intl. Spanish at `/` (no prefix), English at `/en`. UI strings live in `messages/{es,en}.json`. Components import `Link`/`useRouter`/`usePathname` from `src/i18n/navigation`.
+- **i18n** — next-intl. Spanish at `/` (no prefix), English at `/en`. UI strings live in `apps/storefront/messages/{es,en}.json`. Components import `Link`/`useRouter`/`usePathname` from `@/i18n/navigation`.
 - **Cart** — CoCart session; cart key in the `nexum_cart_key` cookie.
-- **Checkout** — redirect to `{WP}/checkout/?cocart-load-cart={key}`; payment stays on WooCommerce. No payment UI in Next.js.
-- **Accounts** — handled on the WP `my-account` page (the header links out). There is no auth in the Next.js app.
+- **Checkout** — today, a redirect to `{WP}/checkout/?cocart-load-cart={key}`. This is **scheduled to be replaced** by Stripe hosted Checkout against the new API — see the payments section of `CLAUDE.md`.
+- **Accounts** — currently the WP `my-account` page (the header links out). `apps/dashboard` replaces this.
 
 ## Local development
 
+**pnpm only — never `npm install`.**
+
 ```bash
-cp .env.local.example .env.local   # then set NEXT_PUBLIC_WP_URL etc.
-npm install
-npm run dev                        # http://localhost:3000
+pnpm install
+cp .env.example apps/storefront/.env.local   # then set NEXT_PUBLIC_WP_URL etc.
+pnpm dev                                     # http://localhost:3000
 ```
+
+Next resolves env files from the **app root**, so storefront values belong in
+`apps/storefront/.env.local`, not at the workspace root.
 
 ## Scripts
 
+All scripts delegate to Nx and run across every project.
+
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Dev server |
-| `npm test` | Unit/integration tests (Vitest) |
-| `npm run typecheck` | TypeScript check |
-| `npm run lint` | ESLint (incl. the `next/link` import guard) |
-| `npm run e2e` | Playwright E2E (starts the dev server; needs network to the WP backend) |
-| `npm run build` | Production build (performs ISR fetches — needs `NEXT_PUBLIC_WP_URL`) |
+| `pnpm dev` | Storefront dev server (`pnpm dev:dashboard` for the dashboard) |
+| `pnpm test` | Unit/integration tests (Vitest) |
+| `pnpm typecheck` | TypeScript check |
+| `pnpm lint` | ESLint (incl. the `next/link` guard and Nx module boundaries) |
+| `pnpm e2e` | Playwright E2E (starts the dev server; needs network to the WP backend) |
+| `pnpm build` | Production builds (storefront performs ISR fetches — needs `NEXT_PUBLIC_WP_URL`) |
+| `pnpm affected` | typecheck + lint + test + build, scoped to affected projects |
+
+Single project: `pnpm nx run storefront:test`. Bypass the cache with `--skip-nx-cache`.
 
 ## Environment variables
+
+`.env.example` at the workspace root enumerates every key across all apps with
+placeholder values. The storefront needs:
 
 ```
 NEXT_PUBLIC_WP_URL=https://nexumlabs.eu          # WP/Woo base URL (no trailing slash)
@@ -72,11 +98,11 @@ curl -s -X POST "$WP/wp-json/nexum/v1/contact" -H "Content-Type: application/jso
 
 ## Hardening follow-ups (before high-traffic launch)
 
-- **Sanitize WP HTML** — the PDP renders `product.short_description`/`description` via `dangerouslySetInnerHTML`. WooCommerce sanitizes on write (`wp_kses_post`), so the risk requires a compromised WP admin or a plugin writing raw to the DB. For defense-in-depth, sanitize at read time in `src/lib/wp/store-api.ts` (e.g. `isomorphic-dompurify`, runs once per ISR window).
+- **Sanitize WP HTML** — the PDP renders `product.short_description`/`description` via `dangerouslySetInnerHTML`. WooCommerce sanitizes on write (`wp_kses_post`), so the risk requires a compromised WP admin or a plugin writing raw to the DB. For defense-in-depth, sanitize at read time in `apps/storefront/src/lib/wp/store-api.ts` (e.g. `isomorphic-dompurify`, runs once per ISR window).
 - **Rate-limit the contact endpoint** — `/api/contact` → `nexum/v1/contact` is unauthenticated. Add IP rate limiting (Vercel edge middleware or a limiter) and/or a honeypot field to prevent inbox flooding.
 
 ## Testing notes
 
-- Unit/integration: Vitest + Testing Library (`src/**/*.test.{ts,tsx}`).
-- E2E: Playwright (`e2e/`). The cart→checkout test skips automatically until CoCart is installed on the WP backend.
-- One error-path behavior (AddToCart showing an alert when `add()` rejects) is covered in E2E rather than a unit test — see the note in `src/components/add-to-cart.test.tsx`.
+- Unit/integration: Vitest + Testing Library (`apps/storefront/src/**/*.test.{ts,tsx}`).
+- E2E: Playwright (`apps/storefront-e2e/`). The cart→checkout test skips automatically until CoCart is installed on the WP backend.
+- One error-path behavior (AddToCart showing an alert when `add()` rejects) is covered in E2E rather than a unit test — see the note in `apps/storefront/src/components/add-to-cart.test.tsx`.
