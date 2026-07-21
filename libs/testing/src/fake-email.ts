@@ -34,7 +34,7 @@ export class FakeEmailPort implements EmailPort {
   /**
    * Count sends for one order+template pair.
    *
-   * This is the assertion that proves email idempotency: a Stripe webhook
+   * This is the assertion that proves email idempotency: a provider webhook
    * retry must NOT produce a second order confirmation, and this is how a test
    * says so.
    */

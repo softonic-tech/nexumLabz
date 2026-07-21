@@ -2,10 +2,10 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { FakeEmailPort } from "./fake-email";
 import {
-  TEST_STRIPE_WEBHOOK_SECRET,
-  buildForgedStripeEvent,
-  buildSignedStripeEvent,
-} from "./stripe-webhook";
+  TEST_TAGADA_WEBHOOK_SECRET,
+  buildForgedTagadaEvent,
+  buildSignedTagadaEvent,
+} from "./tagada-webhook";
 import { buildOrder, buildPrice } from "./builders";
 
 describe("FakeEmailPort", () => {
@@ -47,75 +47,86 @@ describe("FakeEmailPort", () => {
   });
 });
 
-describe("Stripe webhook signing", () => {
-  /** Independent verifier, mirroring what the real SDK does. */
+describe("TagadaPay webhook signing", () => {
+  /**
+   * An INDEPENDENT reimplementation of the CRM verification algorithm.
+   *
+   * Deliberately not the builder's own helper: a test that verifies with the
+   * same function it signs with proves only that the function is deterministic.
+   * This mirrors what the API's `verifyTagadaSignature` does — require the
+   * `sha256=` scheme, HMAC-SHA256 the RAW BODY ALONE, compare hex.
+   */
   function verify(payload: string, signature: string, secret: string): boolean {
-    const parts = new Map(
-      signature.split(",").map((part) => {
-        const [key, value] = part.split("=");
-        return [key ?? "", value ?? ""] as const;
-      }),
-    );
-    const timestamp = parts.get("t");
-    const provided = parts.get("v1");
-    if (timestamp === undefined || provided === undefined) return false;
-
+    if (!signature.startsWith("sha256=")) return false;
+    const provided = signature.slice("sha256=".length);
     const expected = createHmac("sha256", secret)
-      .update(`${timestamp}.${payload}`)
+      .update(Buffer.from(payload, "utf8"))
       .digest("hex");
     return expected === provided;
   }
 
   it("produces a signature the real verification algorithm accepts", () => {
-    const { payload, signature } = buildSignedStripeEvent({
-      type: "checkout.session.completed",
-      data: { id: "cs_test_1" },
-      secret: TEST_STRIPE_WEBHOOK_SECRET,
+    const { payload, signature } = buildSignedTagadaEvent({
+      type: "payment/succeeded",
+      paymentId: "tgd_pay_1",
     });
 
-    expect(verify(payload, signature, TEST_STRIPE_WEBHOOK_SECRET)).toBe(true);
+    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(true);
+  });
+
+  it("uses the sha256= scheme the CRM plane requires", () => {
+    const { signature } = buildSignedTagadaEvent({ type: "order/paid" });
+
+    expect(signature.startsWith("sha256=")).toBe(true);
+    // Hex, lowercase, and a full SHA-256 digest — 64 characters.
+    expect(signature.slice("sha256=".length)).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("produces a REJECTABLE signature for the forged case", () => {
-    const { payload, signature } = buildForgedStripeEvent({
-      type: "payment_intent.succeeded",
-      data: { id: "pi_test_1" },
+    const { payload, signature } = buildForgedTagadaEvent({
+      type: "payment/succeeded",
+      paymentId: "tgd_pay_1",
     });
 
-    // An endpoint accepting this would let anyone mark any order PAID.
-    expect(verify(payload, signature, TEST_STRIPE_WEBHOOK_SECRET)).toBe(false);
+    // An endpoint accepting this would let anyone mark any order PAID. On this
+    // plane the signature is the entire security boundary.
+    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(false);
   });
 
-  it("signs the EXACT bytes — re-serialising breaks verification", () => {
-    const { payload, signature } = buildSignedStripeEvent({
-      type: "charge.refunded",
-      data: { id: "ch_1" },
-      secret: TEST_STRIPE_WEBHOOK_SECRET,
+  it("signs the EXACT bytes — a JSON round trip must not be assumed to verify", () => {
+    const { payload, signature } = buildSignedTagadaEvent({
+      type: "payment/refunded",
+      // Ordered so a re-serialisation has something to reorder, and carrying a
+      // non-ASCII value so unicode escaping differences can show up too.
+      zeta: 1,
+      alpha: "café",
+      refundedAmount: 4999,
     });
 
-    // This is the classic Stripe integration bug: the body is parsed and
-    // re-stringified before verification, and every webhook then 400s.
+    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(true);
+
     const reSerialised = JSON.stringify(JSON.parse(payload) as unknown);
-    const roundTripped = reSerialised === payload;
-    expect(verify(payload, signature, TEST_STRIPE_WEBHOOK_SECRET)).toBe(true);
-    // Documented either way: if the round trip differs, verification must fail.
-    if (!roundTripped) {
-      expect(verify(reSerialised, signature, TEST_STRIPE_WEBHOOK_SECRET)).toBe(false);
+    if (reSerialised !== payload) {
+      expect(verify(reSerialised, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(false);
     }
   });
 
-  it("carries a distinct event id per call, for dedupe tests", () => {
-    const first = buildSignedStripeEvent({
-      type: "payment_intent.succeeded",
-      data: {},
-      secret: TEST_STRIPE_WEBHOOK_SECRET,
-    });
-    const second = buildSignedStripeEvent({
-      type: "payment_intent.succeeded",
-      data: {},
-      secret: TEST_STRIPE_WEBHOOK_SECRET,
-    });
-    expect(first.payload).not.toBe(second.payload);
+  it("exposes rawBody as the same bytes it signed", () => {
+    const { payload, rawBody } = buildSignedTagadaEvent({ type: "order/paid" });
+
+    // The controller reads `request.rawBody`; if these ever differ, every suite
+    // would be verifying a different byte sequence than it POSTed.
+    expect(rawBody.toString("utf8")).toBe(payload);
+  });
+
+  it("binds NO timestamp into the signed material", () => {
+    // Not an omission — the CRM HMAC covers the body alone, so a fake that
+    // invented a timestamp would imply a replay defence the transport does not
+    // provide. The ProviderEvent dedupe table is that defence instead.
+    const { payload } = buildSignedTagadaEvent({ type: "payment/succeeded" });
+    const parsed: unknown = JSON.parse(payload);
+
+    expect(parsed).toEqual({ type: "payment/succeeded" });
   });
 });
 
