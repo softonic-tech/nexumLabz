@@ -244,6 +244,43 @@
     "decrease": "Decrease quantity",
     "secureNote": "Checkout is completed securely on our payment portal."
   },
+  "checkout": {
+    "processing": {
+      "reference": "Order",
+      "waiting": {
+        "title": "Confirming your payment",
+        "body": "Your payment is being verified with our provider. This usually takes a few seconds. We will update this page automatically as soon as it is confirmed.",
+        "doNotClose": "Please do not close or reload this window."
+      },
+      "paid": {
+        "title": "Payment confirmed",
+        "body": "We have received your payment and your order is being prepared. You will get an email with the confirmation and tracking details."
+      },
+      "mismatch": {
+        "title": "Your payment needs a manual review",
+        "body": "The amount reported by the payment gateway does not match your order total, so we have held it rather than accepting it. Nothing will ship until a person has reviewed it. If you were charged, email us with your order number and we will resolve it, refunding you in full if that is the right outcome."
+      },
+      "failed": {
+        "title": "Payment was not completed",
+        "body": "We could not confirm payment for this order. You have not been charged. You can try again from your cart, or contact us if you think this is a mistake."
+      },
+      "timedOut": {
+        "title": "Still processing your payment",
+        "body": "Confirmation is taking longer than usual. Your order is safe: as soon as the payment is confirmed we will email you. Please do not pay again — contact us if you have any doubts."
+      },
+      "notFound": {
+        "title": "We could not find that order",
+        "body": "No order matches that reference. Check the link you followed, or contact us and we will track it down for you."
+      },
+      "missing": {
+        "title": "Order reference missing",
+        "body": "This link does not carry an order number, so we cannot look up its status.",
+        "action": "Go to my cart"
+      },
+      "continueShopping": "Continue shopping",
+      "contactSupport": "Contact support"
+    }
+  },
   "bundles": {
     "title": "Bundles",
     "heading": "Curated bundles",

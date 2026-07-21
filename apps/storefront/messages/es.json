@@ -244,6 +244,43 @@
     "decrease": "Reducir cantidad",
     "secureNote": "El pago se completa de forma segura en nuestro portal."
   },
+  "checkout": {
+    "processing": {
+      "reference": "Pedido",
+      "waiting": {
+        "title": "Estamos confirmando tu pago",
+        "body": "Tu pago se está verificando con nuestro proveedor. Esto suele tardar unos segundos. Actualizaremos esta página automáticamente en cuanto tengamos la confirmación.",
+        "doNotClose": "No cierres ni recargues esta ventana."
+      },
+      "paid": {
+        "title": "Pago confirmado",
+        "body": "Hemos recibido tu pago y tu pedido está en preparación. Te enviaremos un correo con la confirmación y el seguimiento del envío."
+      },
+      "mismatch": {
+        "title": "Tu pago necesita revisión manual",
+        "body": "El importe que nos ha comunicado la pasarela de pago no coincide con el total de tu pedido, así que lo hemos retenido en lugar de darlo por bueno. Nadie tramitará el envío hasta que una persona lo revise. Si se te ha cobrado, escríbenos con tu número de pedido y lo resolveremos, con reembolso íntegro si procede."
+      },
+      "failed": {
+        "title": "El pago no se ha completado",
+        "body": "No hemos podido confirmar el pago de este pedido. No se te ha cobrado nada. Puedes volver a intentarlo desde tu carrito o escribirnos si crees que se trata de un error."
+      },
+      "timedOut": {
+        "title": "Seguimos procesando tu pago",
+        "body": "La confirmación está tardando más de lo habitual. Tu pedido sigue registrado: en cuanto se confirme el pago te enviaremos un correo. No vuelvas a pagar; escríbenos si tienes dudas."
+      },
+      "notFound": {
+        "title": "No encontramos ese pedido",
+        "body": "No hay ningún pedido con esa referencia. Comprueba el enlace que has seguido o escríbenos y lo localizamos por ti."
+      },
+      "missing": {
+        "title": "Falta la referencia del pedido",
+        "body": "Este enlace no incluye ningún número de pedido, así que no podemos consultar su estado.",
+        "action": "Ver mi carrito"
+      },
+      "continueShopping": "Seguir comprando",
+      "contactSupport": "Contactar con soporte"
+    }
+  },
   "bundles": {
     "title": "Packs",
     "heading": "Packs combinados",

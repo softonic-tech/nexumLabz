@@ -1,7 +1,20 @@
 import { defineRouting } from "next-intl/routing";
+import {
+  DEFAULT_STOREFRONT_LOCALE,
+  STOREFRONT_LOCALES,
+  STOREFRONT_LOCALE_PREFIX,
+} from "@nexum/i18n";
 
+/**
+ * The values come from `@nexum/i18n` rather than being written inline, because
+ * the API builds storefront URLs too — the TagadaPay `returnUrl` a paying
+ * customer lands on is minted server-side. While this file was the only
+ * declaration of the prefix rule the API guessed at it and shipped an
+ * unlocalised return URL. Feeding both sides from one constant removes the
+ * possibility instead of documenting it.
+ */
 export const routing = defineRouting({
-  locales: ["es", "en"],
-  defaultLocale: "es",
-  localePrefix: "as-needed",
+  locales: STOREFRONT_LOCALES,
+  defaultLocale: DEFAULT_STOREFRONT_LOCALE,
+  localePrefix: STOREFRONT_LOCALE_PREFIX,
 });
