@@ -1,21 +1,21 @@
 {
-  "compilerOptions": {
-    "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
-    "allowJs": true,
-    "skipLibCheck": true,
-    "strict": true,
-    "noEmit": true,
-    "esModuleInterop": true,
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "jsx": "preserve",
-    "incremental": true,
-    "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
-  },
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "//": "Solution-style root config. Compiles nothing itself; exists so editors and `tsc -b` can see every project.",
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "include": [],
+  "references": [
+    { "path": "./apps/storefront" },
+    { "path": "./apps/dashboard" },
+    { "path": "./apps/api" },
+    { "path": "./apps/worker" },
+    { "path": "./libs/contracts" },
+    { "path": "./libs/db" },
+    { "path": "./libs/money" },
+    { "path": "./libs/config" },
+    { "path": "./libs/i18n" },
+    { "path": "./libs/ui" },
+    { "path": "./libs/email-templates" },
+    { "path": "./libs/testing" },
+    { "path": "./libs/observability" }
+  ]
 }

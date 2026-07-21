@@ -1,0 +1,29 @@
+{
+  "//": "Workspace type-safety contract + CROSS-PROJECT module aliases only. Deliberately has no `include`/`files`: every project supplies its own, so adding a NestJS file anywhere can never be swallowed into the Next.js program (the failure mode of the pre-migration root tsconfig). Module/target/lib/jsx are per-project — Next needs esnext+bundler+preserve, Nest needs commonjs+node. App-LOCAL aliases such as `@/*` are deliberately NOT here: a single shared `@/*` can only point at one app, so a dashboard import would silently resolve into storefront source. Each app declares its own.",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "baseUrl": ".",
+    "paths": {
+      "@nexum/contracts": ["libs/contracts/src/index.ts"],
+      "@nexum/db": ["libs/db/src/index.ts"],
+      "@nexum/money": ["libs/money/src/index.ts"],
+      "@nexum/config": ["libs/config/src/index.ts"],
+      "@nexum/i18n": ["libs/i18n/src/index.ts"],
+      "@nexum/ui": ["libs/ui/src/index.ts"],
+      "@nexum/email-templates": ["libs/email-templates/src/index.ts"],
+      "@nexum/testing": ["libs/testing/src/index.ts"],
+      "@nexum/observability": ["libs/observability/src/index.ts"]
+    }
+  }
+}
