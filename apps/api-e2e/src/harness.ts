@@ -20,6 +20,19 @@ import { PrismaClient } from "@nexum/db";
 const WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
 const SCHEMA_PATH = path.join(WORKSPACE_ROOT, "libs/db/prisma/schema.prisma");
 
+/**
+ * The Prisma CLI's own entrypoint, resolved from the installed package.
+ *
+ * `require.resolve` on the package.json rather than on `prisma` itself: the
+ * package exposes a `bin`, not a require-able main, so resolving the manifest
+ * and walking to its `bin` is the only way to get an absolute path without
+ * hardcoding a node_modules layout that pnpm does not use.
+ */
+const PRISMA_CLI = path.join(
+  path.dirname(require.resolve("prisma/package.json")),
+  "build/index.js",
+);
+
 export interface TestDatabase {
   readonly prisma: PrismaClient;
   readonly databaseUrl: string;
@@ -50,20 +63,26 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   // here would test a schema that no environment actually applies, and would
   // silently skip the companion migration carrying the CHECK constraints,
   // sequences and append-only triggers.
-  execFileSync(
-    process.platform === "win32" ? "npx.cmd" : "npx",
-    ["prisma", "migrate", "deploy", "--schema", SCHEMA_PATH],
-    {
-      cwd: WORKSPACE_ROOT,
-      env: {
-        ...process.env,
-        DATABASE_URL: databaseUrl,
-        DIRECT_DATABASE_URL: databaseUrl,
-        CHECKPOINT_DISABLE: "1",
-      },
-      stdio: "inherit",
+  //
+  // Invoked as `node <prisma>/build/index.js` rather than through `npx`. Two
+  // reasons, and the first is not a preference: since the fix for CVE-2024-27980
+  // Node refuses to `execFileSync` a `.cmd`/`.bat` without `shell: true`, so
+  // `npx.cmd` fails outright on Windows with a bare EINVAL. Re-adding
+  // `shell: true` would fix that by handing the argument list to cmd.exe, which
+  // then re-splits it — and `WORKSPACE_ROOT` is a path we do not control and may
+  // contain spaces. Resolving the CLI's own entrypoint sidesteps both, and it
+  // pins the prisma the workspace installed rather than whatever `npx` decides
+  // to fetch.
+  execFileSync(process.execPath, [PRISMA_CLI, "migrate", "deploy", "--schema", SCHEMA_PATH], {
+    cwd: WORKSPACE_ROOT,
+    env: {
+      ...process.env,
+      DATABASE_URL: databaseUrl,
+      DIRECT_DATABASE_URL: databaseUrl,
+      CHECKPOINT_DISABLE: "1",
     },
-  );
+    stdio: "inherit",
+  });
 
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   await prisma.$connect();

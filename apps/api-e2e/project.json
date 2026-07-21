@@ -7,8 +7,9 @@
   "implicitDependencies": ["api"],
   "targets": {
     "e2e": {
+      "//": "No --passWithNoTests here, unlike the shell projects: this suite owns the only test that proves the provider_event transaction boundary (contract 12.1), so a vitest include glob that silently matches zero files must fail rather than look green.",
       "executor": "nx:run-commands",
-      "options": { "command": "vitest run --passWithNoTests", "cwd": "apps/api-e2e" }
+      "options": { "command": "vitest run", "cwd": "apps/api-e2e" }
     },
     "typecheck": {
       "executor": "nx:run-commands",
