@@ -1,0 +1,805 @@
+import "reflect-metadata";
+import { ConflictException, ForbiddenException } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { RecordNotFoundError } from "@nexum/db";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrismaService } from "../prisma/prisma.service";
+import { ProductInventoryService } from "../catalog/product-inventory.service";
+import { DiscountsService } from "../discounts/discounts.service";
+import { DESTINATION_TAX_RESOLVER } from "../tax/destination-tax.resolver";
+import { StatusNotAdminAssignableError } from "./order-status.machine";
+import { OrdersService } from "./orders.service";
+import type { Principal } from "../auth/security/principal";
+
+/**
+ * These tests stub Prisma at the client boundary rather than running a database.
+ * The invariants under test are about WHICH query is issued — does the where
+ * clause carry the customer id, is the invoice number allocated twice, does a
+ * concurrent write get rejected — and those are precisely the things a real
+ * database would answer identically for a correct and an incorrect
+ * implementation. Full round-trips against Postgres live in apps/api-e2e.
+ */
+
+const STAFF: Principal = {
+  customerId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  sessionId: "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
+  role: "STAFF",
+  twoFactorAssertedAt: null,
+};
+
+const OWNER_ID = "eeeeeeee-0000-4000-8000-000000000001";
+const OTHER_ID = "eeeeeeee-0000-4000-8000-00000000000f";
+const ORDER_ID = "bbbbbbbb-0000-4000-8000-000000000001";
+const ORDER_NUMBER = "NX-2026-000123";
+
+interface OrderRowOverrides {
+  readonly status?: string;
+  readonly version?: number;
+  readonly grandTotal?: number;
+  readonly refundedTotal?: number;
+}
+
+/** Minimal order row — only the columns the method under test reads. */
+function orderRow(overrides: OrderRowOverrides = {}): Record<string, unknown> {
+  return {
+    id: ORDER_ID,
+    orderNumber: ORDER_NUMBER,
+    customerId: OWNER_ID,
+    email: "cliente@example.com",
+    status: overrides.status ?? "PAID",
+    locale: "es",
+    currency: "EUR",
+    subtotal: 8263,
+    discountTotal: 0,
+    shippingTotal: 0,
+    taxTotal: 1735,
+    grandTotal: overrides.grandTotal ?? 9998,
+    refundedTotal: overrides.refundedTotal ?? 0,
+    shipFirstName: "Ana",
+    shipLastName: "García",
+    shipCompany: null,
+    shipLine1: "Calle Mayor 1",
+    shipLine2: null,
+    shipCity: "Madrid",
+    shipRegion: null,
+    shipPostalCode: "28013",
+    shipCountryCode: "ES",
+    shipPhone: null,
+    billFirstName: "Ana",
+    billLastName: "García",
+    billCompany: null,
+    billLine1: "Calle Mayor 1",
+    billLine2: null,
+    billCity: "Madrid",
+    billRegion: null,
+    billPostalCode: "28013",
+    billCountryCode: "ES",
+    billPhone: null,
+    invoiceNumber: null,
+    vatNumber: null,
+    reverseCharge: false,
+    shippingMethodName: "Estándar",
+    acceptedTermsVersion: "2026-01",
+    stripeCheckoutSessionId: null,
+    placedAt: new Date("2026-07-01T10:00:00.000Z"),
+    paidAt: null,
+    cancelledAt: null,
+    updatedAt: new Date("2026-07-01T10:00:00.000Z"),
+    version: overrides.version ?? 0,
+    items: [],
+    events: [],
+    payments: [],
+    refunds: [],
+    shipments: [],
+  };
+}
+
+function detailRow(overrides: OrderRowOverrides = {}): Record<string, unknown> {
+  return {
+    ...orderRow(overrides),
+    items: [
+      {
+        id: "aaaaaaaa-0000-4000-8000-000000000001",
+        orderId: ORDER_ID,
+        variantId: "cccccccc-0000-4000-8000-000000000001",
+        productName: "Creatine Monohydrate",
+        variantName: "500 g",
+        sku: "NX-CRE-500",
+        imageUrl: null,
+        quantity: 2,
+        unitPriceNet: 4131,
+        unitPriceGross: 4999,
+        lineDiscount: 0,
+        taxRateBps: 2100,
+        taxAmount: 1735,
+        lineTotalNet: 8263,
+        lineTotalGross: 9998,
+        batchLotCode: null,
+      },
+    ],
+    events: [],
+  };
+}
+
+/**
+ * Named fields rather than a `Record<string, Mock>`: under
+ * noUncheckedIndexedAccess an index signature makes every lookup `Mock |
+ * undefined`, and the fix people reach for is a `!`. Declaring the shape means
+ * a typo in a mock name is a compile error instead.
+ */
+type Mock = ReturnType<typeof vi.fn>;
+
+interface PrismaHarness {
+  readonly fake: Record<string, unknown>;
+  readonly order: {
+    readonly findFirst: Mock;
+    readonly findUnique: Mock;
+    readonly findMany: Mock;
+    readonly updateMany: Mock;
+    readonly update: Mock;
+    readonly create: Mock;
+  };
+  readonly orderEvent: { readonly create: Mock };
+  readonly refund: {
+    readonly findUnique: Mock;
+    readonly create: Mock;
+    readonly update: Mock;
+  };
+  readonly queryRaw: Mock;
+}
+
+function createPrismaFake(): PrismaHarness {
+  const order = {
+    findFirst: vi.fn(),
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    updateMany: vi.fn(async () => ({ count: 1 })),
+    update: vi.fn(),
+    create: vi.fn(),
+  };
+  const orderEvent = { create: vi.fn(async () => ({})) };
+  const refund = { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() };
+  const shipment = { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() };
+  const cart = { findUnique: vi.fn() };
+  const queryRaw = vi.fn(async () => [{ value: "INV-2026-000045" }]);
+
+  const fake: Record<string, unknown> = {
+    order,
+    orderEvent,
+    refund,
+    shipment,
+    cart,
+    $queryRaw: queryRaw,
+  };
+  // The transaction callback receives the same fake, so a method under test
+  // exercises exactly the calls it would inside a real transaction.
+  fake["$transaction"] = vi.fn(
+    async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> => run(fake),
+  );
+
+  return { fake, order, orderEvent, refund, queryRaw };
+}
+
+/**
+ * A fake inventory service. OrdersService.markPaid commits the stock reserved at
+ * checkout once an order transitions to PAID; the unit tests stub that collaborator
+ * so the money-state assertions stay about the order, and a dedicated test below
+ * asserts the commit fires exactly on the real transition.
+ */
+function createInventoryFake(): { commitReservationsForOrder: Mock } {
+  return { commitReservationsForOrder: vi.fn(async () => 0) };
+}
+
+async function buildService(
+  prisma: Record<string, unknown>,
+  inventory: { commitReservationsForOrder: Mock } = createInventoryFake(),
+): Promise<OrdersService> {
+  const moduleRef = await Test.createTestingModule({
+    providers: [
+      OrdersService,
+      { provide: PrismaService, useValue: prisma },
+      // Destination VAT is resolved per line at order creation; a fixed rate is
+      // enough for the transition/refund/ownership suites, which never assert on tax.
+      {
+        provide: DESTINATION_TAX_RESOLVER,
+        useValue: { resolveBps: vi.fn(async () => 2100) },
+      },
+      { provide: ProductInventoryService, useValue: inventory },
+      // No cart in these suites carries a discount code, so validate is never hit;
+      // the provider only has to exist for DI to construct the service.
+      { provide: DiscountsService, useValue: { validate: vi.fn() } },
+    ],
+  }).compile();
+
+  return moduleRef.get(OrdersService);
+}
+
+describe("OrdersService — customer ownership", () => {
+  let harness: ReturnType<typeof createPrismaFake>;
+  let service: OrdersService;
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    service = await buildService(harness.fake);
+  });
+
+  /**
+   * THE IDOR test.
+   *
+   * The vulnerability is not exotic: it is `findUnique({ where: { id } })` on a
+   * customer-owned table, and it returns someone else's invoice, full name and
+   * home address. Asserting on the WHERE CLAUSE rather than on the response is
+   * deliberate — a test that only checks the returned value passes just as
+   * happily against an unscoped query whose fixture happens to belong to the
+   * right customer.
+   */
+  it("scopes a detail read by (orderNumber AND customerId)", async () => {
+    harness.order.findFirst.mockResolvedValue(detailRow());
+
+    await service.getForCustomer(OWNER_ID, ORDER_NUMBER);
+
+    const call: unknown = harness.order.findFirst.mock.calls[0]?.[0];
+    expect(call).toMatchObject({
+      where: { orderNumber: ORDER_NUMBER, customerId: OWNER_ID },
+    });
+  });
+
+  it("returns 404 — not 403 — for another customer's order", async () => {
+    // The scoped query finds nothing for a non-owner. Surfacing 403 would
+    // confirm the order exists, and order numbers are sequential: an attacker
+    // could walk NX-2026-000001 upward and map the store's entire order volume.
+    harness.order.findFirst.mockResolvedValue(null);
+
+    await expect(service.getForCustomer(OTHER_ID, ORDER_NUMBER)).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
+  });
+
+  it("scopes the history list and the status poll by customer id too", async () => {
+    harness.order.findMany.mockResolvedValue([]);
+    await service.listForCustomer(OWNER_ID, { limit: 24 });
+    expect(harness.order.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { customerId: OWNER_ID },
+    });
+
+    harness.order.findFirst.mockResolvedValue({ orderNumber: ORDER_NUMBER, status: "PAID" });
+    await service.getStatusForCustomer(OWNER_ID, ORDER_NUMBER);
+    expect(harness.order.findFirst.mock.calls[0]?.[0]).toMatchObject({
+      where: { orderNumber: ORDER_NUMBER, customerId: OWNER_ID },
+    });
+  });
+
+  it("reports paid-ness and terminality on the polled status", async () => {
+    harness.order.findFirst.mockResolvedValue({
+      orderNumber: ORDER_NUMBER,
+      status: "REFUNDED",
+    });
+
+    const status = await service.getStatusForCustomer(OWNER_ID, ORDER_NUMBER);
+    expect(status).toEqual({
+      orderNumber: ORDER_NUMBER,
+      status: "REFUNDED",
+      isPaid: true,
+      isTerminal: true,
+    });
+  });
+
+  it("paginates by cursor and reports hasMore without leaking the extra row", async () => {
+    // The service fetches limit + 1 to detect a next page; the caller must
+    // never see that probe row.
+    const rows = Array.from({ length: 3 }, (_unused, index) => ({
+      ...orderRow(),
+      id: `bbbbbbbb-0000-4000-8000-00000000000${index}`,
+      items: [{ quantity: 1 }],
+    }));
+    harness.order.findMany.mockResolvedValue(rows);
+
+    const page = await service.listForCustomer(OWNER_ID, { limit: 2 });
+
+    expect(harness.order.findMany.mock.calls[0]?.[0]).toMatchObject({ take: 3 });
+    expect(page.items).toHaveLength(2);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe("bbbbbbbb-0000-4000-8000-000000000001");
+  });
+});
+
+describe("OrdersService — operator transitions", () => {
+  let harness: ReturnType<typeof createPrismaFake>;
+  let service: OrdersService;
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    service = await buildService(harness.fake);
+  });
+
+  /**
+   * An operator marking an order PAID by hand would mean anyone with a staff
+   * session can ship free product. The check runs BEFORE the order is even
+   * loaded, which is asserted here: a rejection that happens after a read is a
+   * rejection that a later refactor can accidentally move to after the write.
+   */
+  it("refuses a hand-set PAID before touching the database", async () => {
+    await expect(
+      service.transitionByAdmin(ORDER_NUMBER, { status: "PAID" }, STAFF),
+    ).rejects.toBeInstanceOf(StatusNotAdminAssignableError);
+
+    await expect(
+      service.transitionByAdmin(ORDER_NUMBER, { status: "PAID" }, STAFF),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(harness.order.findUnique).not.toHaveBeenCalled();
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses hand-set refund statuses", async () => {
+    for (const status of ["REFUNDED", "PARTIALLY_REFUNDED"] as const) {
+      await expect(
+        service.transitionByAdmin(ORDER_NUMBER, { status }, STAFF),
+      ).rejects.toBeInstanceOf(StatusNotAdminAssignableError);
+    }
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses a transition the state machine does not permit", async () => {
+    // DELIVERED is operator-assignable, but not reachable from PAID.
+    harness.order.findUnique.mockResolvedValue(orderRow({ status: "PAID" }));
+
+    await expect(
+      service.transitionByAdmin(ORDER_NUMBER, { status: "DELIVERED" }, STAFF),
+    ).rejects.toThrow(/PAID -> DELIVERED/);
+
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("applies a legal transition under an optimistic-concurrency guard", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID", version: 7 }))
+      .mockResolvedValueOnce(detailRow({ status: "FULFILLING", version: 8 }));
+
+    await service.transitionByAdmin(
+      ORDER_NUMBER,
+      { status: "FULFILLING", note: "picked" },
+      STAFF,
+    );
+
+    // Expected status AND version in the WHERE clause: read-then-write would
+    // let two out-of-order updates both read PAID and the loser silently
+    // overwrite the winner.
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: ORDER_ID, status: "PAID", version: 7 },
+      data: { status: "FULFILLING", version: { increment: 1 } },
+    });
+  });
+
+  it("409s when the order changed underneath the update", async () => {
+    harness.order.findUnique.mockResolvedValue(orderRow({ status: "PAID", version: 7 }));
+    harness.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.transitionByAdmin(ORDER_NUMBER, { status: "FULFILLING" }, STAFF),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("records the operator's status change as an INTERNAL event", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID", version: 0 }))
+      .mockResolvedValueOnce(detailRow({ status: "CANCELLED" }));
+
+    await service.transitionByAdmin(
+      ORDER_NUMBER,
+      { status: "CANCELLED", note: "suspected reseller" },
+      STAFF,
+    );
+
+    // "Status changed by operator #4b2f: suspected reseller" is not something a
+    // customer should read on their order timeline.
+    expect(harness.orderEvent.create.mock.calls[0]?.[0]).toMatchObject({
+      data: { isInternal: true, actorId: STAFF.customerId },
+    });
+  });
+
+  it("stamps cancelledAt when cancelling", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID", version: 0 }))
+      .mockResolvedValueOnce(detailRow({ status: "CANCELLED" }));
+
+    await service.transitionByAdmin(ORDER_NUMBER, { status: "CANCELLED" }, STAFF);
+
+    const call: unknown = harness.order.updateMany.mock.calls[0]?.[0];
+    expect(call).toMatchObject({ data: { status: "CANCELLED" } });
+    const data =
+      typeof call === "object" && call !== null && "data" in call
+        ? (call as { data: Record<string, unknown> }).data
+        : {};
+    expect(data["cancelledAt"]).toBeInstanceOf(Date);
+  });
+});
+
+describe("OrdersService — markPaid", () => {
+  let harness: ReturnType<typeof createPrismaFake>;
+  let service: OrdersService;
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    service = await buildService(harness.fake);
+  });
+
+  /**
+   * Stripe retries webhooks aggressively and delivers them out of order. A
+   * second `checkout.session.completed` for an already-PAID order must be a
+   * no-op, not a 409 (which makes Stripe retry forever) and above all not a
+   * second invoice number — invoice numbering is legally required to be
+   * gap-free, and burning one per retry destroys that.
+   */
+  it("is idempotent for an order that is already paid", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID" }))
+      .mockResolvedValueOnce(detailRow({ status: "PAID" }));
+
+    const result = await service.markPaid({ orderId: ORDER_ID });
+
+    expect(result.status).toBe("PAID");
+    expect(harness.queryRaw).not.toHaveBeenCalled();
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("treats a later status as already-paid rather than moving backwards", async () => {
+    // The webhook can be re-delivered after the order has already shipped.
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "SHIPPED" }))
+      .mockResolvedValueOnce(detailRow({ status: "SHIPPED" }));
+
+    const result = await service.markPaid({ orderId: ORDER_ID });
+
+    expect(result.status).toBe("SHIPPED");
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("allocates exactly one invoice number on the PAID transition", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "AWAITING_PAYMENT", version: 3 }))
+      .mockResolvedValueOnce(detailRow({ status: "PAID" }));
+
+    await service.markPaid({ orderId: ORDER_ID });
+
+    expect(harness.queryRaw).toHaveBeenCalledTimes(1);
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: ORDER_ID, status: "AWAITING_PAYMENT", version: 3 },
+      data: { status: "PAID", invoiceNumber: "INV-2026-000045" },
+    });
+  });
+
+  /**
+   * A webhook can land while the order is still PENDING — the customer paid
+   * before our checkout-session bookkeeping committed. PENDING -> PAID is not
+   * an edge in the table, so the service WALKS through AWAITING_PAYMENT rather
+   * than jumping. No rule is bent and the timeline stays truthful.
+   */
+  it("walks PENDING -> AWAITING_PAYMENT -> PAID rather than skipping a state", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PENDING", version: 0 }))
+      .mockResolvedValueOnce(detailRow({ status: "PAID" }));
+
+    await service.markPaid({ orderId: ORDER_ID });
+
+    expect(harness.order.updateMany).toHaveBeenCalledTimes(2);
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { status: "PENDING", version: 0 },
+      data: { status: "AWAITING_PAYMENT" },
+    });
+    // The second hop uses the INCREMENTED version, or it would 409 against its
+    // own first write.
+    expect(harness.order.updateMany.mock.calls[1]?.[0]).toMatchObject({
+      where: { status: "AWAITING_PAYMENT", version: 1 },
+      data: { status: "PAID" },
+    });
+  });
+
+  it("refuses to resurrect a cancelled order", async () => {
+    harness.order.findUnique.mockResolvedValue(orderRow({ status: "CANCELLED" }));
+
+    await expect(service.markPaid({ orderId: ORDER_ID })).rejects.toThrow(
+      /CANCELLED -> PAID/,
+    );
+    expect(harness.queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("OrdersService — markPaid commits reserved stock", () => {
+  /**
+   * The reserve/commit inventory primitives existed but no order path called them
+   * (issue SEV2). markPaid is where a held reservation becomes a real SALE:
+   * on-hand decremented, SALE ledger written. These tests pin that the commit
+   * fires exactly on the transition to PAID and never on the idempotent
+   * re-delivery of an already-paid order — a second commit would double-decrement.
+   */
+  let harness: ReturnType<typeof createPrismaFake>;
+  let inventory: { commitReservationsForOrder: Mock };
+  let service: OrdersService;
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    inventory = createInventoryFake();
+    service = await buildService(harness.fake, inventory);
+  });
+
+  it("commits the order's reservations once it reaches PAID", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "AWAITING_PAYMENT", version: 3 }))
+      .mockResolvedValueOnce(detailRow({ status: "PAID" }));
+
+    await service.markPaid({ orderId: ORDER_ID });
+
+    expect(inventory.commitReservationsForOrder).toHaveBeenCalledTimes(1);
+    expect(inventory.commitReservationsForOrder).toHaveBeenCalledWith(ORDER_ID);
+  });
+
+  it("does NOT re-commit stock for an order that was already paid", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID" }))
+      .mockResolvedValueOnce(detailRow({ status: "PAID" }));
+
+    await service.markPaid({ orderId: ORDER_ID });
+
+    // A redelivered webhook must not decrement stock a second time.
+    expect(inventory.commitReservationsForOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("OrdersService — refunds", () => {
+  let harness: ReturnType<typeof createPrismaFake>;
+  let service: OrdersService;
+
+  const payment = { id: "ffffffff-0000-4000-8000-000000000001", status: "SUCCEEDED" };
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    service = await buildService(harness.fake);
+  });
+
+  it("refuses to refund more than the order's remaining balance", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "PAID", grandTotal: 10_000, refundedTotal: 0 }),
+      payments: [payment],
+      refunds: [],
+    });
+
+    await expect(
+      service.requestRefund(
+        ORDER_NUMBER,
+        { amount: 10_001, reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(harness.refund.create).not.toHaveBeenCalled();
+  });
+
+  /** The double-spend guard: two operators refunding the same order at once. */
+  it("counts an in-flight PENDING refund against the balance", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "PAID", grandTotal: 10_000, refundedTotal: 0 }),
+      payments: [payment],
+      refunds: [{ amount: 6000, status: "PENDING" }],
+    });
+
+    await expect(
+      service.requestRefund(
+        ORDER_NUMBER,
+        { amount: 5000, reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("defaults an omitted amount to the remaining refundable balance", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "PAID", grandTotal: 10_000, refundedTotal: 2500 }),
+      payments: [payment],
+      refunds: [],
+    });
+    harness.refund.create.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000aa",
+      paymentId: payment.id,
+      orderId: ORDER_ID,
+      status: "PENDING",
+      reason: "REQUESTED_BY_CUSTOMER",
+      amount: 7500,
+      currency: "EUR",
+      stripeRefundId: null,
+      note: null,
+      createdAt: new Date("2026-07-02T00:00:00.000Z"),
+      completedAt: null,
+    });
+
+    await service.requestRefund(
+      ORDER_NUMBER,
+      { reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+      STAFF,
+    );
+
+    expect(harness.refund.create.mock.calls[0]?.[0]).toMatchObject({
+      data: { amount: 7500, status: "PENDING" },
+    });
+  });
+
+  /**
+   * The request records INTENT. If it also moved refundedTotal or set the order
+   * to REFUNDED, the customer would be told their money was returned before it
+   * left our account — and they act on that: they leave, they chargeback, they
+   * post about it.
+   */
+  it("does not move money or status when a refund is merely requested", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "PAID", grandTotal: 10_000 }),
+      payments: [payment],
+      refunds: [],
+    });
+    harness.refund.create.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000aa",
+      paymentId: payment.id,
+      orderId: ORDER_ID,
+      status: "PENDING",
+      reason: "DAMAGED",
+      amount: 1000,
+      currency: "EUR",
+      stripeRefundId: null,
+      note: null,
+      createdAt: new Date("2026-07-02T00:00:00.000Z"),
+      completedAt: null,
+    });
+
+    const refund = await service.requestRefund(
+      ORDER_NUMBER,
+      { amount: 1000, reason: "DAMAGED", restockVariantIds: [] },
+      STAFF,
+    );
+
+    expect(refund.status).toBe("PENDING");
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+    expect(harness.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a refund on an order that was never paid", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "AWAITING_PAYMENT" }),
+      payments: [],
+      refunds: [],
+    });
+
+    await expect(
+      service.requestRefund(
+        ORDER_NUMBER,
+        { reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("refuses a refund with no settled payment behind it", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "PAID" }),
+      payments: [],
+      refunds: [],
+    });
+
+    await expect(
+      service.requestRefund(
+        ORDER_NUMBER,
+        { reason: "REQUESTED_BY_CUSTOMER", restockVariantIds: [] },
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("moves the order to REFUNDED only when the refund settles in full", async () => {
+    harness.refund.findUnique.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000aa",
+      orderId: ORDER_ID,
+      paymentId: payment.id,
+      status: "PENDING",
+      amount: 10_000,
+      currency: "EUR",
+    });
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID", grandTotal: 10_000, version: 4 }))
+      .mockResolvedValue(detailRow({ status: "REFUNDED" }));
+    harness.refund.update.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000aa",
+      paymentId: payment.id,
+      orderId: ORDER_ID,
+      status: "SUCCEEDED",
+      reason: "REQUESTED_BY_CUSTOMER",
+      amount: 10_000,
+      currency: "EUR",
+      stripeRefundId: "re_123",
+      note: null,
+      createdAt: new Date("2026-07-02T00:00:00.000Z"),
+      completedAt: new Date("2026-07-03T00:00:00.000Z"),
+    });
+
+    await service.settleRefund({
+      refundId: "ffffffff-0000-4000-8000-0000000000aa",
+      stripeRefundId: "re_123",
+    });
+
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: ORDER_ID, status: "PAID", version: 4 },
+      data: { status: "REFUNDED", refundedTotal: 10_000 },
+    });
+  });
+
+  it("lands on PARTIALLY_REFUNDED for a partial settlement", async () => {
+    harness.refund.findUnique.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000ab",
+      orderId: ORDER_ID,
+      paymentId: payment.id,
+      status: "PENDING",
+      amount: 2500,
+      currency: "EUR",
+    });
+    harness.order.findUnique
+      .mockResolvedValueOnce(orderRow({ status: "PAID", grandTotal: 10_000, version: 1 }))
+      .mockResolvedValue(detailRow({ status: "PARTIALLY_REFUNDED" }));
+    harness.refund.update.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000ab",
+      paymentId: payment.id,
+      orderId: ORDER_ID,
+      status: "SUCCEEDED",
+      reason: "DAMAGED",
+      amount: 2500,
+      currency: "EUR",
+      stripeRefundId: null,
+      note: null,
+      createdAt: new Date("2026-07-02T00:00:00.000Z"),
+      completedAt: new Date("2026-07-03T00:00:00.000Z"),
+    });
+
+    await service.settleRefund({ refundId: "ffffffff-0000-4000-8000-0000000000ab" });
+
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      data: { status: "PARTIALLY_REFUNDED", refundedTotal: 2500 },
+    });
+  });
+
+  it("is idempotent for a refund that already settled", async () => {
+    harness.refund.findUnique.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000aa",
+      paymentId: payment.id,
+      orderId: ORDER_ID,
+      status: "SUCCEEDED",
+      reason: "DAMAGED",
+      amount: 2500,
+      currency: "EUR",
+      stripeRefundId: "re_123",
+      note: null,
+      createdAt: new Date("2026-07-02T00:00:00.000Z"),
+      completedAt: new Date("2026-07-03T00:00:00.000Z"),
+    });
+
+    await service.settleRefund({ refundId: "ffffffff-0000-4000-8000-0000000000aa" });
+
+    // The provider re-delivers this event; refundedTotal must not double.
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+    expect(harness.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses to settle a refund that would exceed the order total", async () => {
+    harness.refund.findUnique.mockResolvedValue({
+      id: "ffffffff-0000-4000-8000-0000000000ac",
+      orderId: ORDER_ID,
+      paymentId: payment.id,
+      status: "PENDING",
+      amount: 9000,
+      currency: "EUR",
+    });
+    harness.order.findUnique.mockResolvedValue(
+      orderRow({ status: "PARTIALLY_REFUNDED", grandTotal: 10_000, refundedTotal: 5000 }),
+    );
+
+    await expect(
+      service.settleRefund({ refundId: "ffffffff-0000-4000-8000-0000000000ac" }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});

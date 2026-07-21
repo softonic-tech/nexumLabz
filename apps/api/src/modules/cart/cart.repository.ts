@@ -1,0 +1,158 @@
+import type { Minor } from "@nexum/contracts";
+
+/**
+ * The cart persistence PORT.
+ *
+ * CartService depends on this interface, not on PrismaService. Two reasons, and
+ * neither is architectural purity:
+ *
+ *  1. The money and ownership logic in CartService is the part most worth
+ *     testing exhaustively, and binding it to Prisma would make every one of
+ *     those tests need a live Postgres. Behind a port they are plain unit tests
+ *     against an in-memory double, so the security cases (IDOR, token reuse
+ *     after claim, expiry) are cheap enough to enumerate properly.
+ *  2. The Prisma adapter stays a thin, obvious translation layer with no
+ *     branching worth hiding a bug in; it is covered by the integration suite
+ *     in apps/api-e2e against a real database.
+ *
+ * Rows cross this boundary as plain readonly records, NOT as Prisma model
+ * types. That keeps the service free of ORM shapes and means a schema column
+ * rename cannot silently change a money field's meaning without a compile error
+ * here first.
+ */
+
+export interface CartRecord {
+  readonly id: string;
+  /** Null while anonymous. Set by the merge/claim path on login. */
+  readonly customerId: string | null;
+  readonly currency: string;
+  readonly discountCode: string | null;
+  readonly expiresAt: Date;
+  readonly updatedAt: Date;
+  readonly items: readonly CartItemRecord[];
+}
+
+export interface CartItemRecord {
+  readonly id: string;
+  readonly variantId: string;
+  readonly quantity: number;
+  /**
+   * Price snapshotted when the line was added — DISPLAY ONLY.
+   *
+   * The cart re-prices from the live variant on every read (spec §13). This
+   * value exists solely so a price movement can be DETECTED and surfaced to the
+   * customer; it is never what gets charged.
+   */
+  readonly unitPriceGross: number;
+  readonly currency: string;
+}
+
+/**
+ * Everything CartService needs to know about a sellable variant, flattened from
+ * variant + product + inventory in one query.
+ *
+ * Flattened deliberately: assembling this in the adapter means the service can
+ * never accidentally read a stale `availableQuantity` from a lazily-loaded
+ * relation, and there is exactly one place where "is this purchasable?" is
+ * decided.
+ */
+export interface VariantSnapshot {
+  readonly variantId: string;
+  readonly productId: string;
+  readonly productSlug: string;
+  readonly name: string;
+  readonly variantName: string | null;
+  readonly sku: string;
+  readonly imageUrl: string | null;
+  readonly currency: string;
+  /** LIVE gross price in integer minor units. */
+  readonly priceGross: number;
+  readonly taxRateBps: number;
+  /** Active variant, active product, neither soft-deleted. */
+  readonly isPurchasable: boolean;
+  /**
+   * `onHand - reserved`, never stored.
+   *
+   * The adapter reports 0 when no inventory row exists. That FAIL-CLOSED
+   * default is deliberate: a variant with no stock record is an unfinished
+   * product setup, and treating unknown stock as unlimited is how an oversell
+   * happens on the first day a new SKU is published.
+   */
+  readonly availableQuantity: number;
+  readonly allowBackorder: boolean;
+  readonly restrictedCountries: readonly string[];
+}
+
+export interface CreateCartInput {
+  readonly tokenHash: string;
+  readonly customerId: string | null;
+  readonly currency: string;
+  readonly expiresAt: Date;
+}
+
+export interface SetItemQuantityInput {
+  readonly cartId: string;
+  readonly variantId: string;
+  readonly quantity: number;
+  /** Re-snapshotted to the LIVE price on every write. */
+  readonly unitPriceGross: Minor;
+  readonly currency: string;
+}
+
+export interface CartRepository {
+  /** Anonymous lookup. The hash is the stored form; the raw token never is. */
+  findByTokenHash(tokenHash: string): Promise<CartRecord | null>;
+
+  findByCustomerId(customerId: string): Promise<CartRecord | null>;
+
+  /**
+   * Lookup by primary key.
+   *
+   * Used ONLY to re-read a cart the caller has already proven ownership of in
+   * the same request (after a mutation). It is deliberately not reachable from a
+   * client-supplied id — no cart endpoint takes a cart id — because resolving a
+   * cart by bare id is exactly the IDOR shape that `ownedBy()` exists to prevent.
+   */
+  findById(cartId: string): Promise<CartRecord | null>;
+
+  create(input: CreateCartInput): Promise<CartRecord>;
+
+  /** Upsert by (cartId, variantId) — a second add increments, never duplicates. */
+  setItemQuantity(input: SetItemQuantityInput): Promise<void>;
+
+  removeItem(cartId: string, itemId: string): Promise<void>;
+
+  removeAllItems(cartId: string): Promise<void>;
+
+  /** Pushes `expiresAt` forward. Called on every mutation. */
+  touch(cartId: string, expiresAt: Date): Promise<void>;
+
+  /**
+   * Set (or clear, with null) the applied discount code. The code itself is not
+   * validated here — that is CartService's job, before it calls this — so the
+   * adapter stays a dumb write.
+   */
+  setDiscountCode(cartId: string, code: string | null): Promise<void>;
+
+  /** Claims an anonymous cart for a customer. */
+  assignCustomer(cartId: string, customerId: string): Promise<void>;
+
+  deleteCart(cartId: string): Promise<void>;
+
+  /** Reaps carts past `expiresAt`. Returns how many were removed. */
+  deleteExpired(now: Date): Promise<number>;
+
+  /**
+   * Live variant data for the given ids. Missing ids are simply absent from the
+   * map — the service treats absence as "unavailable", which is the correct
+   * response to a variant that was hard-deleted under a live cart.
+   */
+  loadVariants(variantIds: readonly string[]): Promise<ReadonlyMap<string, VariantSnapshot>>;
+}
+
+/**
+ * DI token. An interface has no runtime value to inject against, so the token is
+ * a symbol rather than a string — a string token typo resolves to `undefined` at
+ * runtime, while a symbol import that does not exist fails at compile time.
+ */
+export const CART_REPOSITORY = Symbol("CART_REPOSITORY");

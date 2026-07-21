@@ -1,0 +1,68 @@
+import { Injectable } from "@nestjs/common";
+
+import { PrismaService } from "../prisma/prisma.service";
+import type { ShippingRateRow } from "./shipping-rate.selector";
+
+/**
+ * The shipping module's read seam.
+ *
+ * A port, not a direct Prisma call, so ShippingService's selection and tax logic
+ * is testable against an in-memory double with no Postgres — the same pattern
+ * CartModule uses for CART_REPOSITORY.
+ */
+export interface ShippingZoneWithRates {
+  readonly zoneId: string;
+  readonly zoneName: string;
+  readonly rates: readonly ShippingRateRow[];
+}
+
+export interface ShippingRepository {
+  /**
+   * The active zone serving a destination, with its active rates — or null when
+   * no zone covers the country. Null is the country-restriction signal: it is
+   * the ABSENCE of a zone, not a flag on one, that means "we don't ship here".
+   */
+  findZoneForCountry(countryCode: string): Promise<ShippingZoneWithRates | null>;
+}
+
+export const SHIPPING_REPOSITORY = Symbol("SHIPPING_REPOSITORY");
+
+@Injectable()
+export class PrismaShippingRepository implements ShippingRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findZoneForCountry(countryCode: string): Promise<ShippingZoneWithRates | null> {
+    // Lowest sortOrder wins when zones overlap — the operator's declared
+    // precedence, deterministic rather than "whichever the planner returned".
+    const zone = await this.prisma.shippingZone.findFirst({
+      where: { deletedAt: null, countryCodes: { has: countryCode } },
+      orderBy: { sortOrder: "asc" },
+      include: {
+        rates: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: { priceGross: "asc" },
+        },
+      },
+    });
+
+    if (zone === null) {
+      return null;
+    }
+
+    return {
+      zoneId: zone.id,
+      zoneName: zone.name,
+      rates: zone.rates.map((row) => ({
+        id: row.id,
+        name: row.name,
+        strategy: row.strategy,
+        priceGross: row.priceGross,
+        currency: row.currency,
+        minValue: row.minValue,
+        maxValue: row.maxValue,
+        freeOverSubtotal: row.freeOverSubtotal,
+        isActive: row.isActive,
+      })),
+    };
+  }
+}

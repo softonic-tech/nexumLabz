@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import type { CurrencyCode, Minor } from "@nexum/contracts";
+import { toMinor } from "@nexum/money";
+
+import {
+  type ShippingRateRow,
+  type ShippingSelectionContext,
+  selectShippingOptions,
+} from "./shipping-rate.selector";
+
+const EUR = "EUR" as CurrencyCode;
+
+function rate(overrides: Partial<ShippingRateRow> = {}): ShippingRateRow {
+  return {
+    id: "rate-flat",
+    name: "Standard",
+    strategy: "FLAT",
+    priceGross: 495,
+    currency: "EUR",
+    minValue: null,
+    maxValue: null,
+    freeOverSubtotal: null,
+    isActive: true,
+    ...overrides,
+  };
+}
+
+function context(overrides: Partial<ShippingSelectionContext> = {}): ShippingSelectionContext {
+  return {
+    currency: EUR,
+    subtotalGross: toMinor(3000),
+    weightGrams: 250,
+    ...overrides,
+  };
+}
+
+describe("selectShippingOptions", () => {
+  it("always offers a FLAT rate regardless of weight or subtotal", () => {
+    const options = selectShippingOptions([rate()], context({ weightGrams: 99_999 }));
+
+    expect(options).toHaveLength(1);
+    expect(options[0]?.priceGross).toBe(495);
+    expect(options[0]?.isFree).toBe(false);
+  });
+
+  it("excludes an inactive rate", () => {
+    expect(selectShippingOptions([rate({ isActive: false })], context())).toHaveLength(0);
+  });
+
+  it("excludes a rate priced in a different currency", () => {
+    const usd = rate({ id: "usd", currency: "USD" });
+    expect(selectShippingOptions([usd], context({ currency: EUR }))).toHaveLength(0);
+  });
+
+  it("excludes a rate with an unrecognised strategy rather than guessing", () => {
+    // A mis-seeded strategy must fail CLOSED — never offered, never charged
+    // under a guessed rule.
+    expect(selectShippingOptions([rate({ strategy: "SURFACE_MAIL" })], context())).toHaveLength(
+      0,
+    );
+  });
+
+  describe("WEIGHT brackets", () => {
+    const light = rate({ id: "w-light", strategy: "WEIGHT", minValue: 0, maxValue: 1000, priceGross: 495 });
+    const heavy = rate({ id: "w-heavy", strategy: "WEIGHT", minValue: 1000, maxValue: 5000, priceGross: 895 });
+
+    it("offers only the bracket the weight falls into", () => {
+      const options = selectShippingOptions([light, heavy], context({ weightGrams: 250 }));
+      expect(options.map((o) => o.rateId)).toEqual(["w-light"]);
+    });
+
+    it("treats the upper bound as exclusive so brackets tile without overlap", () => {
+      // 1000g belongs to the heavy bracket [1000,5000), NOT to light [0,1000).
+      const options = selectShippingOptions([light, heavy], context({ weightGrams: 1000 }));
+      expect(options.map((o) => o.rateId)).toEqual(["w-heavy"]);
+    });
+
+    it("offers nothing when the weight exceeds every bracket", () => {
+      expect(selectShippingOptions([light, heavy], context({ weightGrams: 6000 }))).toHaveLength(
+        0,
+      );
+    });
+
+    it("treats a null upper bound as unbounded", () => {
+      const openEnded = rate({ id: "w-open", strategy: "WEIGHT", minValue: 1000, maxValue: null });
+      const options = selectShippingOptions([openEnded], context({ weightGrams: 500_000 }));
+      expect(options.map((o) => o.rateId)).toEqual(["w-open"]);
+    });
+  });
+
+  describe("PRICE brackets", () => {
+    const small = rate({ id: "p-small", strategy: "PRICE", minValue: 0, maxValue: 5000 });
+    const large = rate({ id: "p-large", strategy: "PRICE", minValue: 5000, maxValue: null });
+
+    it("selects the bracket the gross subtotal falls into", () => {
+      const options = selectShippingOptions([small, large], context({ subtotalGross: toMinor(4999) }));
+      expect(options.map((o) => o.rateId)).toEqual(["p-small"]);
+    });
+
+    it("uses the exclusive upper bound on the price too", () => {
+      const options = selectShippingOptions([small, large], context({ subtotalGross: toMinor(5000) }));
+      expect(options.map((o) => o.rateId)).toEqual(["p-large"]);
+    });
+  });
+
+  describe("free-over-threshold", () => {
+    it("drops the price to zero at or above the threshold but still offers the method", () => {
+      const freeOver = rate({ freeOverSubtotal: 5000, priceGross: 495 });
+      const options = selectShippingOptions([freeOver], context({ subtotalGross: toMinor(5000) }));
+
+      expect(options).toHaveLength(1);
+      expect(options[0]?.priceGross).toBe(0);
+      expect(options[0]?.isFree).toBe(true);
+    });
+
+    it("charges normally just below the threshold", () => {
+      const freeOver = rate({ freeOverSubtotal: 5000, priceGross: 495 });
+      const options = selectShippingOptions([freeOver], context({ subtotalGross: toMinor(4999) }));
+
+      expect(options[0]?.priceGross).toBe(495);
+      expect(options[0]?.isFree).toBe(false);
+    });
+  });
+
+  it("returns options cheapest first, tie-broken by rate id", () => {
+    const a = rate({ id: "b-id", priceGross: 495 });
+    const b = rate({ id: "a-id", priceGross: 495 });
+    const c = rate({ id: "cheapest", priceGross: 100 });
+
+    const options = selectShippingOptions([a, b, c], context());
+    expect(options.map((o) => o.rateId)).toEqual(["cheapest", "a-id", "b-id"]);
+  });
+
+  it("brands the returned price as Minor", () => {
+    const [option] = selectShippingOptions([rate()], context());
+    // Compile-time proof the price is a branded Minor, not a bare number.
+    const price: Minor | undefined = option?.priceGross;
+    expect(price).toBe(495);
+  });
+});

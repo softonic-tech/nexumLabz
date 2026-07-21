@@ -1,0 +1,1217 @@
+import "reflect-metadata";
+import { randomUUID } from "node:crypto";
+import { ConflictException, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { beforeEach, describe, expect, it } from "vitest";
+import { cartSchema } from "@nexum/contracts";
+import { ZERO, toMinor } from "@nexum/money";
+
+import type { CartActor } from "./cart-actor";
+import type { CartClock } from "./cart-clock";
+import type { CartDiscountPort } from "./cart-discount.port";
+import { CartTokenService } from "./cart-token.service";
+import { CART_TTL_MS, MAX_LINE_QUANTITY } from "./cart.constants";
+import type {
+  CartRecord,
+  CartRepository,
+  CreateCartInput,
+  SetItemQuantityInput,
+  VariantSnapshot,
+} from "./cart.repository";
+import { CartService } from "./cart.service";
+
+// ---------------------------------------------------------------------------
+// Test doubles
+// ---------------------------------------------------------------------------
+
+interface StoredItem {
+  id: string;
+  variantId: string;
+  quantity: number;
+  unitPriceGross: number;
+  currency: string;
+}
+
+interface StoredCart {
+  id: string;
+  customerId: string | null;
+  tokenHash: string;
+  currency: string;
+  discountCode: string | null;
+  expiresAt: Date;
+  updatedAt: Date;
+  items: StoredItem[];
+}
+
+/**
+ * In-memory CartRepository.
+ *
+ * Exists so the ownership, expiry, merge and re-pricing rules — the parts worth
+ * testing exhaustively — can be asserted without a Postgres. It mirrors the two
+ * behaviours of the real adapter that the service actually depends on: lines are
+ * unique per (cartId, variantId), and lookups return copies rather than live
+ * references (so a test cannot accidentally mutate the "database" through a
+ * returned record and prove nothing).
+ */
+class InMemoryCartRepository implements CartRepository {
+  readonly carts = new Map<string, StoredCart>();
+  readonly variants = new Map<string, VariantSnapshot>();
+
+  private toRecord(cart: StoredCart): CartRecord {
+    return {
+      id: cart.id,
+      customerId: cart.customerId,
+      currency: cart.currency,
+      discountCode: cart.discountCode,
+      expiresAt: new Date(cart.expiresAt),
+      updatedAt: new Date(cart.updatedAt),
+      items: cart.items.map((item) => ({ ...item })),
+    };
+  }
+
+  private require(cartId: string): StoredCart {
+    const cart = this.carts.get(cartId);
+    if (cart === undefined) {
+      throw new Error(`test double: unknown cart ${cartId}`);
+    }
+    return cart;
+  }
+
+  async findByTokenHash(tokenHash: string): Promise<CartRecord | null> {
+    for (const cart of this.carts.values()) {
+      if (cart.tokenHash === tokenHash) {
+        return this.toRecord(cart);
+      }
+    }
+    return null;
+  }
+
+  async findByCustomerId(customerId: string): Promise<CartRecord | null> {
+    for (const cart of this.carts.values()) {
+      if (cart.customerId === customerId) {
+        return this.toRecord(cart);
+      }
+    }
+    return null;
+  }
+
+  async findById(cartId: string): Promise<CartRecord | null> {
+    const cart = this.carts.get(cartId);
+    return cart === undefined ? null : this.toRecord(cart);
+  }
+
+  async create(input: CreateCartInput): Promise<CartRecord> {
+    const cart: StoredCart = {
+      id: randomUUID(),
+      customerId: input.customerId,
+      tokenHash: input.tokenHash,
+      currency: input.currency,
+      discountCode: null,
+      expiresAt: input.expiresAt,
+      updatedAt: new Date(),
+      items: [],
+    };
+    this.carts.set(cart.id, cart);
+    return this.toRecord(cart);
+  }
+
+  async setItemQuantity(input: SetItemQuantityInput): Promise<void> {
+    const cart = this.require(input.cartId);
+    const existing = cart.items.find((item) => item.variantId === input.variantId);
+
+    if (existing === undefined) {
+      cart.items.push({
+        id: randomUUID(),
+        variantId: input.variantId,
+        quantity: input.quantity,
+        unitPriceGross: input.unitPriceGross,
+        currency: input.currency,
+      });
+      return;
+    }
+
+    existing.quantity = input.quantity;
+    existing.unitPriceGross = input.unitPriceGross;
+    existing.currency = input.currency;
+  }
+
+  async removeItem(cartId: string, itemId: string): Promise<void> {
+    const cart = this.require(cartId);
+    cart.items = cart.items.filter((item) => item.id !== itemId);
+  }
+
+  async removeAllItems(cartId: string): Promise<void> {
+    this.require(cartId).items = [];
+  }
+
+  async touch(cartId: string, expiresAt: Date): Promise<void> {
+    const cart = this.require(cartId);
+    cart.expiresAt = expiresAt;
+    cart.updatedAt = new Date();
+  }
+
+  async setDiscountCode(cartId: string, code: string | null): Promise<void> {
+    this.require(cartId).discountCode = code;
+  }
+
+  async assignCustomer(cartId: string, customerId: string): Promise<void> {
+    this.require(cartId).customerId = customerId;
+  }
+
+  async deleteCart(cartId: string): Promise<void> {
+    this.carts.delete(cartId);
+  }
+
+  async deleteExpired(now: Date): Promise<number> {
+    let removed = 0;
+    for (const [id, cart] of this.carts) {
+      if (cart.expiresAt.getTime() <= now.getTime()) {
+        this.carts.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  async loadVariants(
+    variantIds: readonly string[],
+  ): Promise<ReadonlyMap<string, VariantSnapshot>> {
+    const found = new Map<string, VariantSnapshot>();
+    for (const id of variantIds) {
+      const variant = this.variants.get(id);
+      if (variant !== undefined) {
+        found.set(id, variant);
+      }
+    }
+    return found;
+  }
+}
+
+class MutableClock implements CartClock {
+  constructor(private current: Date) {}
+  now(): Date {
+    return new Date(this.current);
+  }
+  advanceMs(milliseconds: number): void {
+    this.current = new Date(this.current.getTime() + milliseconds);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const CUSTOMER_A = "11111111-1111-4111-8111-111111111111";
+const CUSTOMER_B = "22222222-2222-4222-8222-222222222222";
+
+function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
+  return {
+    variantId: randomUUID(),
+    productId: randomUUID(),
+    productSlug: "bpc-157-10mg",
+    name: "BPC-157",
+    variantName: "10 mg",
+    sku: "NX-BPC-10",
+    imageUrl: "https://cdn.nexumlabs.eu/bpc-157.png",
+    currency: "EUR",
+    priceGross: 4999,
+    taxRateBps: 2100,
+    isPurchasable: true,
+    availableQuantity: 25,
+    allowBackorder: false,
+    restrictedCountries: [],
+    ...overrides,
+  };
+}
+
+const anonymous = (cartToken: string | null = null): CartActor => ({
+  customerId: null,
+  cartToken,
+});
+
+const signedIn = (
+  customerId: string,
+  cartToken: string | null = null,
+): CartActor => ({ customerId, cartToken });
+
+describe("CartService", () => {
+  let repository: InMemoryCartRepository;
+  let clock: MutableClock;
+  let service: CartService;
+  let discountAmount: number;
+
+  beforeEach(() => {
+    repository = new InMemoryCartRepository();
+    clock = new MutableClock(new Date("2026-07-20T10:00:00.000Z"));
+    discountAmount = 0;
+
+    const discounts: CartDiscountPort = {
+      resolveDiscount: async () => toMinor(discountAmount),
+      // Echoes the applied code and yields the suite's current discountAmount, so
+      // the apply-coupon tests can assert both the stored code and the total.
+      validate: async (context) => ({
+        code: context.discountCode ?? "",
+        amount: toMinor(discountAmount),
+      }),
+    };
+
+    service = new CartService(repository, discounts, clock, new CartTokenService());
+  });
+
+  /** Convenience: register a variant and return it. */
+  function registerVariant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
+    const snapshot = variant(overrides);
+    repository.variants.set(snapshot.variantId, snapshot);
+    return snapshot;
+  }
+
+  // -------------------------------------------------------------------------
+  // Creation and shape
+  // -------------------------------------------------------------------------
+
+  describe("getOrCreateCart", () => {
+    it("creates an empty cart and issues a token exactly once", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+
+      expect(created.issuedToken).not.toBeNull();
+      expect(created.cart.items).toEqual([]);
+      expect(created.cart.totals.grandTotal).toBe(0);
+
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(refetched.cart.id).toBe(created.cart.id);
+      // A token is a bearer credential; re-issuing it on every read would put it
+      // in far more logs and caches than it needs to be in.
+      expect(refetched.issuedToken).toBeNull();
+    });
+
+    it("emits a cart that satisfies the shared contract schema", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      const parsed = cartSchema.safeParse(created.cart);
+      expect(parsed.success).toBe(true);
+    });
+
+    it("returns the signed-in customer's own cart", async () => {
+      const first = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+      const second = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+
+      expect(second.cart.id).toBe(first.cart.id);
+      expect(second.cart.customerId).toBe(CUSTOMER_A);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // SECURITY: ownership
+  // -------------------------------------------------------------------------
+
+  describe("access control", () => {
+    it("lets the holder of an anonymous token reach that cart", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+      const fetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+      expect(fetched.cart.id).toBe(created.cart.id);
+    });
+
+    /**
+     * THE session-fixation defence.
+     *
+     * An attacker seeds a cart token into a victim's browser, the victim signs
+     * in (claiming that cart) and fills it with their address and basket. If the
+     * token kept working, the attacker would keep read/write access to a
+     * logged-in customer's cart forever.
+     */
+    it("stops honouring a token once the cart has been claimed by a customer", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+      const token = created.issuedToken;
+      expect(token).not.toBeNull();
+
+      await service.mergeGuestCart(signedIn(CUSTOMER_A), { cartToken: token ?? "" });
+
+      // Same token, now presented anonymously: must resolve to a BRAND NEW cart.
+      const replayed = await service.getOrCreateCart(anonymous(token));
+
+      expect(replayed.cart.id).not.toBe(created.cart.id);
+      expect(replayed.cart.customerId).toBeNull();
+      expect(replayed.issuedToken).not.toBeNull();
+    });
+
+    it("refuses another customer's claimed cart even with its original token", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+      const token = created.issuedToken ?? "";
+      await service.mergeGuestCart(signedIn(CUSTOMER_A), { cartToken: token });
+
+      const asOtherCustomer = await service.getOrCreateCart(signedIn(CUSTOMER_B, token));
+
+      expect(asOtherCustomer.cart.id).not.toBe(created.cart.id);
+      expect(asOtherCustomer.cart.customerId).toBe(CUSTOMER_B);
+    });
+
+    /**
+     * Ordering matters: the signed-in customer's own cart is looked up FIRST.
+     * On a shared or public browser a stale guest token must never leak a
+     * previous visitor's basket into an authenticated session.
+     */
+    it("prefers the signed-in customer's cart over a presented guest token", async () => {
+      const guestItem = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: guestItem.variantId,
+        quantity: 3,
+      });
+
+      const ownCart = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+
+      const fetched = await service.getOrCreateCart(
+        signedIn(CUSTOMER_A, guest.issuedToken),
+      );
+
+      expect(fetched.cart.id).toBe(ownCart.cart.id);
+      expect(fetched.cart.items).toEqual([]);
+    });
+
+    it("treats a malformed token as no token rather than probing the database", async () => {
+      const fetched = await service.getOrCreateCart(anonymous("' OR 1=1 --"));
+      expect(fetched.issuedToken).not.toBeNull();
+      expect(fetched.cart.items).toEqual([]);
+    });
+
+    it("treats an unknown well-formed token as no token", async () => {
+      const fetched = await service.getOrCreateCart(anonymous("z".repeat(43)));
+      expect(fetched.issuedToken).not.toBeNull();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // SECURITY: IDOR on item ids
+  // -------------------------------------------------------------------------
+
+  describe("line ownership", () => {
+    it("will not mutate a line belonging to somebody else's cart", async () => {
+      const item = registerVariant();
+
+      const victim = await service.addItem(signedIn(CUSTOMER_A), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const victimLineId = victim.cart.items[0]?.id ?? "";
+      expect(victimLineId).not.toBe("");
+
+      await service.getOrCreateCart(signedIn(CUSTOMER_B));
+
+      // 404, not 403: a 403 would confirm the id exists and let an attacker
+      // enumerate other customers' cart lines.
+      await expect(
+        service.updateItemQuantity(signedIn(CUSTOMER_B), victimLineId, { quantity: 99 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      await expect(
+        service.removeItem(signedIn(CUSTOMER_B), victimLineId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const untouched = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+      expect(untouched.cart.items[0]?.quantity).toBe(2);
+    });
+
+    it("404s on an unknown line id", async () => {
+      await service.getOrCreateCart(signedIn(CUSTOMER_A));
+      await expect(
+        service.removeItem(signedIn(CUSTOMER_A), randomUUID()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("404s when the caller has no cart at all", async () => {
+      await expect(
+        service.removeItem(anonymous(), randomUUID()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // SECURITY / correctness: expiry
+  // -------------------------------------------------------------------------
+
+  describe("expiry", () => {
+    it("stops honouring a token the moment the cart lapses", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+      const token = created.issuedToken;
+
+      clock.advanceMs(CART_TTL_MS + 1);
+
+      const afterExpiry = await service.getOrCreateCart(anonymous(token));
+
+      expect(afterExpiry.cart.id).not.toBe(created.cart.id);
+      expect(afterExpiry.issuedToken).not.toBeNull();
+    });
+
+    it("does not depend on the reaper job having run", async () => {
+      const created = await service.getOrCreateCart(anonymous());
+      clock.advanceMs(CART_TTL_MS + 1);
+
+      // The row is still present; read-time expiry is what protects it.
+      expect(repository.carts.has(created.cart.id)).toBe(true);
+
+      const fetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+      expect(fetched.cart.id).not.toBe(created.cart.id);
+    });
+
+    it("slides the TTL forward on every mutation", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      clock.advanceMs(CART_TTL_MS - 1000);
+
+      await service.addItem(anonymous(created.issuedToken), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      clock.advanceMs(CART_TTL_MS - 1000);
+
+      const stillAlive = await service.getOrCreateCart(anonymous(created.issuedToken));
+      expect(stillAlive.cart.id).toBe(created.cart.id);
+    });
+
+    it("reaps lapsed carts and leaves live ones alone", async () => {
+      await service.getOrCreateCart(anonymous());
+      clock.advanceMs(CART_TTL_MS + 1);
+      const live = await service.getOrCreateCart(anonymous());
+
+      const removed = await service.expireStaleCarts();
+
+      expect(removed).toBe(1);
+      expect(repository.carts.has(live.cart.id)).toBe(true);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // MONEY: server-side recomputation
+  // -------------------------------------------------------------------------
+
+  describe("totals", () => {
+    it("computes totals from the live variant, never the stored snapshot", async () => {
+      const item = registerVariant({ priceGross: 1000, taxRateBps: 2100 });
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      expect(created.cart.totals.subtotal).toBe(2000);
+
+      // The catalog raises the price behind the customer's back.
+      repository.variants.set(item.variantId, { ...item, priceGross: 1500 });
+
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(refetched.cart.totals.subtotal).toBe(3000);
+      expect(refetched.cart.items[0]?.unitPriceGross).toBe(1500);
+      expect(refetched.cart.items[0]?.lineTotalGross).toBe(3000);
+    });
+
+    /**
+     * Spec §13: the cart "re-prices from live variants and surfaces any change
+     * instead of silently charging the new figure". Both halves matter — the
+     * live price is used AND the customer is told.
+     */
+    it("flags a price change without blocking the line", async () => {
+      const item = registerVariant({ priceGross: 1000 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      repository.variants.set(item.variantId, { ...item, priceGross: 1500 });
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(refetched.cart.items[0]?.priceChanged).toBe(true);
+      expect(
+        refetched.cart.problems.some((problem) => problem.code === "PRICE_CHANGED"),
+      ).toBe(true);
+      // Still chargeable — a blocked line would leave the customer stuck.
+      expect(refetched.cart.totals.grandTotal).toBe(1500);
+    });
+
+    it("keeps tax inside the VAT-inclusive grand total", async () => {
+      const item = registerVariant({ priceGross: 12_100, taxRateBps: 2100 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      expect(created.cart.totals.grandTotal).toBe(12_100);
+      expect(created.cart.totals.taxTotal).toBe(2100);
+      expect(created.cart.totals.grandTotal).not.toBe(
+        created.cart.totals.subtotal + created.cart.totals.taxTotal,
+      );
+    });
+
+    it("applies the discount resolved by the discounts port", async () => {
+      const item = registerVariant({ priceGross: 10_000, taxRateBps: 2100 });
+      discountAmount = 2500;
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      expect(created.cart.totals.discountTotal).toBe(2500);
+      expect(created.cart.totals.grandTotal).toBe(7500);
+    });
+
+    it("defaults to no discount when the port is unbound", async () => {
+      const item = registerVariant({ priceGross: 10_000 });
+      const plain = new CartService(
+        repository,
+        {
+          resolveDiscount: async () => ZERO,
+          validate: async () => ({ code: "TEST", amount: ZERO }),
+        },
+        clock,
+        new CartTokenService(),
+      );
+
+      const created = await plain.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      expect(created.cart.totals.discountTotal).toBe(0);
+      expect(created.cart.totals.grandTotal).toBe(10_000);
+    });
+
+    it("reports no shipping at the cart stage", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      expect(created.cart.totals.shippingTotal).toBe(0);
+    });
+
+    it("keeps every total an integer", async () => {
+      const item = registerVariant({ priceGross: 3333, taxRateBps: 2100 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 7,
+      });
+
+      for (const amount of Object.values(created.cart.totals)) {
+        if (typeof amount === "number") {
+          expect(Number.isInteger(amount)).toBe(true);
+        }
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Line mutations and stock
+  // -------------------------------------------------------------------------
+
+  describe("addItem", () => {
+    it("increments an existing line rather than duplicating it", async () => {
+      const item = registerVariant();
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const updated = await service.addItem(anonymous(created.issuedToken), {
+        variantId: item.variantId,
+        quantity: 3,
+      });
+
+      expect(updated.cart.items).toHaveLength(1);
+      expect(updated.cart.items[0]?.quantity).toBe(5);
+      expect(updated.cart.itemCount).toBe(5);
+    });
+
+    /**
+     * The stock check runs against the RESULTING quantity, not the delta.
+     * Otherwise ten adds of one unit each would each pass a "1 <= available"
+     * check and collectively oversell.
+     */
+    it("checks stock against the resulting quantity, not the delta", async () => {
+      const item = registerVariant({ availableQuantity: 3 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 3,
+      });
+
+      await expect(
+        service.addItem(anonymous(created.issuedToken), {
+          variantId: item.variantId,
+          quantity: 1,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("rejects a quantity beyond available stock", async () => {
+      const item = registerVariant({ availableQuantity: 2 });
+      await expect(
+        service.addItem(anonymous(), { variantId: item.variantId, quantity: 5 }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("rejects an out-of-stock variant", async () => {
+      const item = registerVariant({ availableQuantity: 0 });
+      await expect(
+        service.addItem(anonymous(), { variantId: item.variantId, quantity: 1 }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("allows exceeding stock when the variant is backorderable", async () => {
+      const item = registerVariant({ availableQuantity: 0, allowBackorder: true });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 10,
+      });
+      expect(created.cart.items[0]?.quantity).toBe(10);
+      expect(created.cart.problems).toEqual([]);
+    });
+
+    it("refuses to exceed the per-line maximum", async () => {
+      const item = registerVariant({ allowBackorder: true });
+      await expect(
+        service.addItem(anonymous(), {
+          variantId: item.variantId,
+          quantity: MAX_LINE_QUANTITY + 1,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("404s on an unknown variant", async () => {
+      await expect(
+        service.addItem(anonymous(), { variantId: randomUUID(), quantity: 1 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    /**
+     * A draft or archived product must 404 exactly like a missing one, or the
+     * endpoint becomes a way to enumerate unreleased SKUs.
+     */
+    it("404s on a variant that exists but is not purchasable", async () => {
+      const item = registerVariant({ isPurchasable: false });
+      await expect(
+        service.addItem(anonymous(), { variantId: item.variantId, quantity: 1 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("refuses to mix currencies in one cart", async () => {
+      const item = registerVariant({ currency: "USD" });
+      await expect(
+        service.addItem(anonymous(), { variantId: item.variantId, quantity: 1 }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("creates a cart on the very first add", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      expect(created.issuedToken).not.toBeNull();
+      expect(created.cart.items).toHaveLength(1);
+    });
+  });
+
+  describe("updateItemQuantity", () => {
+    it("sets an absolute quantity", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const lineId = created.cart.items[0]?.id ?? "";
+
+      const updated = await service.updateItemQuantity(
+        anonymous(created.issuedToken),
+        lineId,
+        { quantity: 5 },
+      );
+
+      expect(updated.cart.items[0]?.quantity).toBe(5);
+    });
+
+    it("removes the line when quantity is zero", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const lineId = created.cart.items[0]?.id ?? "";
+
+      const updated = await service.updateItemQuantity(
+        anonymous(created.issuedToken),
+        lineId,
+        { quantity: 0 },
+      );
+
+      expect(updated.cart.items).toEqual([]);
+    });
+
+    /**
+     * A line whose product was withdrawn must still be removable, or the
+     * customer's cart is permanently stuck and un-checkoutable.
+     */
+    it("can still remove a line whose product became unavailable", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const lineId = created.cart.items[0]?.id ?? "";
+
+      repository.variants.set(item.variantId, { ...item, isPurchasable: false });
+
+      const cleared = await service.updateItemQuantity(
+        anonymous(created.issuedToken),
+        lineId,
+        { quantity: 0 },
+      );
+      expect(cleared.cart.items).toEqual([]);
+    });
+
+    it("rejects a raise beyond available stock", async () => {
+      const item = registerVariant({ availableQuantity: 4 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const lineId = created.cart.items[0]?.id ?? "";
+
+      await expect(
+        service.updateItemQuantity(anonymous(created.issuedToken), lineId, {
+          quantity: 9,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe("clearCart", () => {
+    it("empties the cart but keeps it usable", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      const cleared = await service.clearCart(anonymous(created.issuedToken));
+
+      expect(cleared.cart.id).toBe(created.cart.id);
+      expect(cleared.cart.items).toEqual([]);
+      expect(cleared.cart.totals.grandTotal).toBe(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Read-time validation problems
+  // -------------------------------------------------------------------------
+
+  describe("cart problems", () => {
+    it("reports a line whose stock fell below its quantity", async () => {
+      const item = registerVariant({ availableQuantity: 10 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 8,
+      });
+
+      repository.variants.set(item.variantId, { ...item, availableQuantity: 3 });
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      const problem = refetched.cart.problems.find(
+        (entry) => entry.code === "INSUFFICIENT_STOCK",
+      );
+      expect(problem?.availableQuantity).toBe(3);
+      // Excluded from the money until the customer resolves it.
+      expect(refetched.cart.totals.grandTotal).toBe(0);
+    });
+
+    it("reports a line that went out of stock entirely", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      repository.variants.set(item.variantId, { ...item, availableQuantity: 0 });
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(
+        refetched.cart.problems.some((problem) => problem.code === "OUT_OF_STOCK"),
+      ).toBe(true);
+    });
+
+    it("reports a product that was withdrawn, keeping the line visible", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      repository.variants.set(item.variantId, { ...item, isPurchasable: false });
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(refetched.cart.items).toHaveLength(1);
+      expect(
+        refetched.cart.problems.some((problem) => problem.code === "PRODUCT_UNAVAILABLE"),
+      ).toBe(true);
+      expect(refetched.cart.totals.grandTotal).toBe(0);
+    });
+
+    /**
+     * The variant row is gone entirely, so there is no name, sku or price to
+     * render. The line is dropped rather than emitted half-populated — and the
+     * cart must still parse against the contract schema.
+     */
+    it("drops an unrenderable line when the variant row vanished", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      repository.variants.delete(item.variantId);
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      expect(refetched.cart.items).toEqual([]);
+      expect(
+        refetched.cart.problems.some((problem) => problem.code === "PRODUCT_UNAVAILABLE"),
+      ).toBe(true);
+      expect(cartSchema.safeParse(refetched.cart).success).toBe(true);
+    });
+
+    it("reports nothing for a healthy cart", async () => {
+      const item = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      expect(created.cart.problems).toEqual([]);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Merge on login
+  // -------------------------------------------------------------------------
+
+  describe("mergeGuestCart", () => {
+    it("requires authentication", async () => {
+      const guest = await service.getOrCreateCart(anonymous());
+
+      await expect(
+        service.mergeGuestCart(anonymous(), { cartToken: guest.issuedToken ?? "" }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it("claims the guest cart when the customer has none", async () => {
+      const item = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.id).toBe(guest.cart.id);
+      expect(merged.cart.customerId).toBe(CUSTOMER_A);
+      expect(merged.cart.items[0]?.quantity).toBe(2);
+    });
+
+    /** The decided policy (spec §13), pinned so it cannot drift. */
+    it("SUMS quantities for a variant present in both carts", async () => {
+      const item = registerVariant({ availableQuantity: 50 });
+
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 3,
+      });
+      await service.addItem(signedIn(CUSTOMER_A), {
+        variantId: item.variantId,
+        quantity: 4,
+      });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.items).toHaveLength(1);
+      expect(merged.cart.items[0]?.quantity).toBe(7);
+    });
+
+    it("caps the summed quantity at the per-line maximum", async () => {
+      const item = registerVariant({ allowBackorder: true });
+
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 80,
+      });
+      await service.addItem(signedIn(CUSTOMER_A), {
+        variantId: item.variantId,
+        quantity: 80,
+      });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.items[0]?.quantity).toBe(MAX_LINE_QUANTITY);
+    });
+
+    it("carries over variants the customer did not already have", async () => {
+      const shared = registerVariant();
+      const guestOnly = registerVariant();
+
+      const guest = await service.addItem(anonymous(), {
+        variantId: guestOnly.variantId,
+        quantity: 1,
+      });
+      await service.addItem(signedIn(CUSTOMER_A), {
+        variantId: shared.variantId,
+        quantity: 1,
+      });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.items).toHaveLength(2);
+    });
+
+    /** Destroying the guest cart is what kills its token. */
+    it("destroys the guest cart so its token cannot be replayed", async () => {
+      const item = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      await service.addItem(signedIn(CUSTOMER_A), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(repository.carts.has(guest.cart.id)).toBe(false);
+
+      const replayed = await service.getOrCreateCart(anonymous(guest.issuedToken));
+      expect(replayed.cart.id).not.toBe(guest.cart.id);
+    });
+
+    it("re-prices merged lines from the live variant", async () => {
+      const item = registerVariant({ priceGross: 1000 });
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      await service.getOrCreateCart(signedIn(CUSTOMER_A));
+
+      repository.variants.set(item.variantId, { ...item, priceGross: 2000 });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.totals.subtotal).toBe(2000);
+    });
+
+    it("drops guest lines whose product was withdrawn", async () => {
+      const gone = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: gone.variantId,
+        quantity: 1,
+      });
+      await service.getOrCreateCart(signedIn(CUSTOMER_A));
+
+      repository.variants.set(gone.variantId, { ...gone, isPurchasable: false });
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.items).toEqual([]);
+    });
+
+    /**
+     * The merge endpoint must not become an oracle for probing which cart
+     * tokens exist. Every non-actionable token produces the caller's own cart
+     * unchanged, indistinguishably.
+     */
+    it("silently ignores an unknown token", async () => {
+      const own = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: "z".repeat(43),
+      });
+
+      expect(merged.cart.id).toBe(own.cart.id);
+    });
+
+    it("silently ignores a token for another customer's claimed cart", async () => {
+      const item = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 4,
+      });
+      const token = guest.issuedToken ?? "";
+
+      // CUSTOMER_B claims it first.
+      await service.mergeGuestCart(signedIn(CUSTOMER_B), { cartToken: token });
+
+      const ownCart = await service.getOrCreateCart(signedIn(CUSTOMER_A));
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: token,
+      });
+
+      expect(merged.cart.id).toBe(ownCart.cart.id);
+      expect(merged.cart.items).toEqual([]);
+
+      const victim = await service.getOrCreateCart(signedIn(CUSTOMER_B));
+      expect(victim.cart.items[0]?.quantity).toBe(4);
+    });
+
+    it("silently ignores an expired guest cart", async () => {
+      const item = registerVariant();
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      clock.advanceMs(CART_TTL_MS + 1);
+
+      const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: guest.issuedToken ?? "",
+      });
+
+      expect(merged.cart.items).toEqual([]);
+    });
+
+    it("cannot merge a cart into itself", async () => {
+      const item = registerVariant({ availableQuantity: 50 });
+      const guest = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 3,
+      });
+      const token = guest.issuedToken ?? "";
+
+      const first = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: token,
+      });
+      const second = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+        cartToken: token,
+      });
+
+      // Replaying the merge must not double the line.
+      expect(first.cart.items[0]?.quantity).toBe(3);
+      expect(second.cart.items[0]?.quantity).toBe(3);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Checkout validation + discount code (issue SEV4)
+  // -------------------------------------------------------------------------
+
+  describe("validateCart — destination restrictions", () => {
+    it("flags a line the destination may not receive as COUNTRY_RESTRICTED", async () => {
+      const item = registerVariant({ restrictedCountries: ["DE"] });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const token = created.issuedToken ?? "";
+
+      const toGermany = await service.validateCart(anonymous(token), "DE");
+      expect(toGermany.problems.some((problem) => problem.code === "COUNTRY_RESTRICTED")).toBe(
+        true,
+      );
+
+      // The same basket ships fine to an unrestricted country.
+      const toFrance = await service.validateCart(anonymous(token), "FR");
+      expect(toFrance.problems.some((problem) => problem.code === "COUNTRY_RESTRICTED")).toBe(
+        false,
+      );
+    });
+
+    it("adds no country problem when no destination is supplied", async () => {
+      const item = registerVariant({ restrictedCountries: ["DE"] });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const token = created.issuedToken ?? "";
+
+      const validated = await service.validateCart(anonymous(token), null);
+      expect(
+        validated.problems.some((problem) => problem.code === "COUNTRY_RESTRICTED"),
+      ).toBe(false);
+    });
+  });
+
+  describe("applyDiscountCode", () => {
+    /**
+     * A code-aware service: its discount port returns the discount ONLY when a
+     * code is present, matching the real adapter (the shared suite fake ignores
+     * the code so the pricing tests can exercise a fixed amount). Shares the same
+     * repository, so a cart created here is visible to it.
+     */
+    function codeAwareService(): CartService {
+      return new CartService(
+        repository,
+        {
+          resolveDiscount: async (context) =>
+            context.discountCode === null ? ZERO : toMinor(discountAmount),
+          validate: async (context) => ({
+            code: context.discountCode ?? "",
+            amount: toMinor(discountAmount),
+          }),
+        },
+        clock,
+        new CartTokenService(),
+      );
+    }
+
+    it("stores a validated code and reflects the discount in the totals", async () => {
+      discountAmount = 1500;
+      const coupons = codeAwareService();
+      const item = registerVariant({ priceGross: 10_000, taxRateBps: 2100 });
+      const created = await coupons.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const token = created.issuedToken ?? "";
+
+      const applied = await coupons.applyDiscountCode(anonymous(token), "SAVE15");
+
+      expect(applied.discountCode).toBe("SAVE15");
+      expect(applied.totals.discountTotal).toBe(1500);
+      // Gross subtotal 10000, less a 1500 discount, no shipping at the cart stage.
+      expect(applied.totals.grandTotal).toBe(8500);
+    });
+
+    it("clears the code and the discount on removal", async () => {
+      discountAmount = 1500;
+      const coupons = codeAwareService();
+      const item = registerVariant({ priceGross: 10_000 });
+      const created = await coupons.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const token = created.issuedToken ?? "";
+      await coupons.applyDiscountCode(anonymous(token), "SAVE15");
+
+      const removed = await coupons.removeDiscountCode(anonymous(token));
+
+      expect(removed.discountCode).toBeNull();
+      expect(removed.totals.discountTotal).toBe(0);
+      expect(removed.totals.grandTotal).toBe(10_000);
+    });
+  });
+});

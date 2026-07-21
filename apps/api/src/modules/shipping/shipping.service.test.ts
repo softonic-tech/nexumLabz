@@ -1,0 +1,184 @@
+import "reflect-metadata";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { CurrencyCode, Minor } from "@nexum/contracts";
+import { toMinor } from "@nexum/money";
+
+import type { ShippingRateRow } from "./shipping-rate.selector";
+import type {
+  ShippingRepository,
+  ShippingZoneWithRates,
+} from "./shipping.repository";
+import type { ShippingTaxResolverPort } from "./shipping-tax.resolver";
+import { ShippingError } from "./shipping.errors";
+import { ShippingService } from "./shipping.service";
+
+const EUR = "EUR" as CurrencyCode;
+
+class FakeShippingRepository implements ShippingRepository {
+  readonly zones = new Map<string, ShippingZoneWithRates>();
+
+  findZoneForCountry(countryCode: string): Promise<ShippingZoneWithRates | null> {
+    return Promise.resolve(this.zones.get(countryCode) ?? null);
+  }
+}
+
+/** Records every country asked about, so we can assert tax is resolved lazily. */
+class FakeTaxResolver implements ShippingTaxResolverPort {
+  readonly asked: string[] = [];
+  constructor(private readonly bps: number | null = 2100) {}
+
+  resolveBps(countryCode: string): Promise<number> {
+    this.asked.push(countryCode);
+    if (this.bps === null) {
+      throw ShippingError.taxUnconfigured(countryCode);
+    }
+    return Promise.resolve(this.bps);
+  }
+}
+
+function flatRate(overrides: Partial<ShippingRateRow> = {}): ShippingRateRow {
+  return {
+    id: "standard",
+    name: "Standard",
+    strategy: "FLAT",
+    priceGross: 605,
+    currency: "EUR",
+    minValue: null,
+    maxValue: null,
+    freeOverSubtotal: null,
+    isActive: true,
+    ...overrides,
+  };
+}
+
+function harness(bps: number | null = 2100): {
+  service: ShippingService;
+  repo: FakeShippingRepository;
+  tax: FakeTaxResolver;
+} {
+  const repo = new FakeShippingRepository();
+  const tax = new FakeTaxResolver(bps);
+  return { service: new ShippingService(repo, tax), repo, tax };
+}
+
+const baseInput = {
+  countryCode: "ES",
+  currency: EUR,
+  subtotalGross: toMinor(3000),
+  weightGrams: 250,
+} as const;
+
+describe("ShippingService", () => {
+  let h: ReturnType<typeof harness>;
+
+  beforeEach(() => {
+    h = harness();
+    h.repo.zones.set("ES", {
+      zoneId: "zone-es",
+      zoneName: "Spain",
+      rates: [flatRate()],
+    });
+  });
+
+  describe("country restriction", () => {
+    it("reports a served country as shippable", async () => {
+      await expect(h.service.isShippableTo("ES")).resolves.toBe(true);
+    });
+
+    it("reports an unserved country as not shippable", async () => {
+      await expect(h.service.isShippableTo("US")).resolves.toBe(false);
+    });
+
+    it("refuses to quote a destination with no zone", async () => {
+      // The peptide country-ship restriction: absence of a zone IS the block.
+      await expect(
+        h.service.resolveCharge({ ...baseInput, countryCode: "US", shippingMethodId: "x" }),
+      ).rejects.toBeInstanceOf(ShippingError);
+    });
+
+    it("refuses to list options for a destination with no zone", async () => {
+      await expect(
+        h.service.listOptions({ ...baseInput, countryCode: "US" }),
+      ).rejects.toBeInstanceOf(ShippingError);
+    });
+  });
+
+  describe("resolveCharge", () => {
+    it("resolves the chosen method into a net + taxBps charge", async () => {
+      const resolved = await h.service.resolveCharge({
+        ...baseInput,
+        shippingMethodId: "standard",
+      });
+
+      // 605 gross at 21% → net 500, tax 105.
+      expect(resolved.priceGross).toBe(605);
+      expect(resolved.taxRateBps).toBe(2100);
+      expect(resolved.net).toBe(500);
+      expect(resolved.charge).toEqual({ net: 500, taxRateBps: 2100 });
+      expect(resolved.methodName).toBe("Standard");
+    });
+
+    it("never trusts a method id that is not offered for the destination", async () => {
+      await expect(
+        h.service.resolveCharge({ ...baseInput, shippingMethodId: "premium-air" }),
+      ).rejects.toBeInstanceOf(ShippingError);
+    });
+
+    it("rejects when the parcel fits no bracket in the zone", async () => {
+      h.repo.zones.set("ES", {
+        zoneId: "zone-es",
+        zoneName: "Spain",
+        rates: [flatRate({ strategy: "WEIGHT", minValue: 0, maxValue: 100 })],
+      });
+
+      await expect(
+        h.service.resolveCharge({ ...baseInput, weightGrams: 5000, shippingMethodId: "standard" }),
+      ).rejects.toBeInstanceOf(ShippingError);
+    });
+
+    it("charges zero net and tax for a free-over-threshold method", async () => {
+      h.repo.zones.set("ES", {
+        zoneId: "zone-es",
+        zoneName: "Spain",
+        rates: [flatRate({ freeOverSubtotal: 3000 })],
+      });
+
+      const resolved = await h.service.resolveCharge({
+        ...baseInput,
+        subtotalGross: toMinor(3000),
+        shippingMethodId: "standard",
+      });
+
+      expect(resolved.priceGross).toBe(0);
+      expect(resolved.net).toBe(0);
+      expect(resolved.charge).toEqual({ net: 0, taxRateBps: 2100 });
+    });
+
+    it("surfaces a missing tax configuration as an error, not a 0% charge", async () => {
+      const unconfigured = harness(null);
+      unconfigured.repo.zones.set("ES", {
+        zoneId: "zone-es",
+        zoneName: "Spain",
+        rates: [flatRate()],
+      });
+
+      await expect(
+        unconfigured.service.resolveCharge({ ...baseInput, shippingMethodId: "standard" }),
+      ).rejects.toBeInstanceOf(ShippingError);
+    });
+  });
+
+  describe("listOptions", () => {
+    it("returns priced options for a served destination", async () => {
+      const options = await h.service.listOptions(baseInput);
+      expect(options.map((o) => o.rateId)).toEqual(["standard"]);
+      expect(options[0]?.priceGross).toBe(605);
+    });
+
+    it("returns the branded price on each option", async () => {
+      const [option] = await h.service.listOptions(baseInput);
+      const price: Minor | undefined = option?.priceGross;
+      expect(price).toBe(605);
+    });
+  });
+});
