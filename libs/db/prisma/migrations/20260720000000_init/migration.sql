@@ -20,10 +20,10 @@ CREATE TYPE "ProductStatus" AS ENUM ('DRAFT', 'ACTIVE', 'ARCHIVED');
 CREATE TYPE "TaxClass" AS ENUM ('STANDARD', 'REDUCED', 'ZERO_RATED');
 
 -- CreateEnum
-CREATE TYPE "OrderStatus" AS ENUM ('PENDING', 'AWAITING_PAYMENT', 'PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'FAILED');
+CREATE TYPE "OrderStatus" AS ENUM ('PENDING', 'AWAITING_PAYMENT', 'PAID', 'PAYMENT_MISMATCH', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'FAILED');
 
 -- CreateEnum
-CREATE TYPE "PaymentProvider" AS ENUM ('STRIPE');
+CREATE TYPE "PaymentProvider" AS ENUM ('TAGADA');
 
 -- CreateEnum
 CREATE TYPE "PaymentStatus" AS ENUM ('REQUIRES_PAYMENT_METHOD', 'REQUIRES_ACTION', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'CANCELLED');
@@ -161,7 +161,7 @@ CREATE TABLE "product" (
     "taxClass" "TaxClass" NOT NULL DEFAULT 'STANDARD',
     "restrictedCountries" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "hygieneExempt" BOOLEAN NOT NULL DEFAULT false,
-    "stripeProductId" TEXT,
+    "providerProductId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -211,7 +211,7 @@ CREATE TABLE "product_variant" (
     "widthMm" INTEGER,
     "heightMm" INTEGER,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
-    "stripePriceId" TEXT,
+    "providerVariantId" TEXT,
     "version" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -229,7 +229,7 @@ CREATE TABLE "price_history" (
     "priceTax" INTEGER NOT NULL,
     "priceGross" INTEGER NOT NULL,
     "taxRateBps" INTEGER NOT NULL,
-    "stripePriceId" TEXT,
+    "providerVariantId" TEXT,
     "validFrom" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "validTo" TIMESTAMP(3),
     "changedBy" UUID,
@@ -474,7 +474,8 @@ CREATE TABLE "order" (
     "reverseCharge" BOOLEAN NOT NULL DEFAULT false,
     "shippingMethodName" VARCHAR(120),
     "acceptedTermsVersion" VARCHAR(32),
-    "stripeCheckoutSessionId" TEXT,
+    "providerCheckoutToken" TEXT,
+    "providerOrderId" TEXT,
     "placedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "paidAt" TIMESTAMP(3),
     "cancelledAt" TIMESTAMP(3),
@@ -523,12 +524,12 @@ CREATE TABLE "order_event" (
 CREATE TABLE "payment" (
     "id" UUID NOT NULL,
     "orderId" UUID NOT NULL,
-    "provider" "PaymentProvider" NOT NULL DEFAULT 'STRIPE',
+    "provider" "PaymentProvider" NOT NULL DEFAULT 'TAGADA',
     "status" "PaymentStatus" NOT NULL DEFAULT 'REQUIRES_PAYMENT_METHOD',
     "amount" INTEGER NOT NULL,
     "currency" CHAR(3) NOT NULL,
-    "stripePaymentIntentId" TEXT,
-    "stripeChargeId" TEXT,
+    "providerPaymentId" TEXT,
+    "providerTransactionId" TEXT,
     "cardBrand" VARCHAR(32),
     "cardLast4" CHAR(4),
     "failureCode" VARCHAR(64),
@@ -549,7 +550,7 @@ CREATE TABLE "refund" (
     "reason" "RefundReason" NOT NULL,
     "amount" INTEGER NOT NULL,
     "currency" CHAR(3) NOT NULL,
-    "stripeRefundId" TEXT,
+    "providerRefundId" TEXT,
     "note" VARCHAR(1000),
     "actorId" UUID,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -562,7 +563,7 @@ CREATE TABLE "refund" (
 CREATE TABLE "dispute" (
     "id" UUID NOT NULL,
     "orderId" UUID NOT NULL,
-    "stripeDisputeId" TEXT NOT NULL,
+    "providerDisputeId" TEXT NOT NULL,
     "status" VARCHAR(32) NOT NULL,
     "reason" VARCHAR(64) NOT NULL,
     "amount" INTEGER NOT NULL,
@@ -670,12 +671,13 @@ CREATE TABLE "idempotency_record" (
 );
 
 -- CreateTable
-CREATE TABLE "stripe_event" (
-    "id" VARCHAR(64) NOT NULL,
+CREATE TABLE "provider_event" (
+    "id" VARCHAR(128) NOT NULL,
     "type" VARCHAR(64) NOT NULL,
+    "derived" BOOLEAN NOT NULL DEFAULT false,
     "processedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "stripe_event_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "provider_event_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -758,7 +760,7 @@ CREATE INDEX "address_customerId_type_idx" ON "address"("customerId", "type");
 CREATE UNIQUE INDEX "product_slug_key" ON "product"("slug");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "product_stripeProductId_key" ON "product"("stripeProductId");
+CREATE UNIQUE INDEX "product_providerProductId_key" ON "product"("providerProductId");
 
 -- CreateIndex
 CREATE INDEX "product_status_deletedAt_idx" ON "product"("status", "deletedAt");
@@ -776,7 +778,7 @@ CREATE UNIQUE INDEX "product_slug_history_slug_key" ON "product_slug_history"("s
 CREATE UNIQUE INDEX "product_variant_sku_key" ON "product_variant"("sku");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "product_variant_stripePriceId_key" ON "product_variant"("stripePriceId");
+CREATE UNIQUE INDEX "product_variant_providerVariantId_key" ON "product_variant"("providerVariantId");
 
 -- CreateIndex
 CREATE INDEX "product_variant_productId_idx" ON "product_variant"("productId");
@@ -857,7 +859,10 @@ CREATE UNIQUE INDEX "order_orderNumber_key" ON "order"("orderNumber");
 CREATE UNIQUE INDEX "order_invoiceNumber_key" ON "order"("invoiceNumber");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "order_stripeCheckoutSessionId_key" ON "order"("stripeCheckoutSessionId");
+CREATE UNIQUE INDEX "order_providerCheckoutToken_key" ON "order"("providerCheckoutToken");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "order_providerOrderId_key" ON "order"("providerOrderId");
 
 -- CreateIndex
 CREATE INDEX "order_customerId_placedAt_idx" ON "order"("customerId", "placedAt");
@@ -881,10 +886,10 @@ CREATE INDEX "order_item_sku_idx" ON "order_item"("sku");
 CREATE INDEX "order_event_orderId_createdAt_idx" ON "order_event"("orderId", "createdAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "payment_stripePaymentIntentId_key" ON "payment"("stripePaymentIntentId");
+CREATE UNIQUE INDEX "payment_providerPaymentId_key" ON "payment"("providerPaymentId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "payment_stripeChargeId_key" ON "payment"("stripeChargeId");
+CREATE UNIQUE INDEX "payment_providerTransactionId_key" ON "payment"("providerTransactionId");
 
 -- CreateIndex
 CREATE INDEX "payment_orderId_idx" ON "payment"("orderId");
@@ -893,7 +898,7 @@ CREATE INDEX "payment_orderId_idx" ON "payment"("orderId");
 CREATE INDEX "payment_status_idx" ON "payment"("status");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "refund_stripeRefundId_key" ON "refund"("stripeRefundId");
+CREATE UNIQUE INDEX "refund_providerRefundId_key" ON "refund"("providerRefundId");
 
 -- CreateIndex
 CREATE INDEX "refund_orderId_idx" ON "refund"("orderId");
@@ -902,7 +907,7 @@ CREATE INDEX "refund_orderId_idx" ON "refund"("orderId");
 CREATE INDEX "refund_paymentId_idx" ON "refund"("paymentId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "dispute_stripeDisputeId_key" ON "dispute"("stripeDisputeId");
+CREATE UNIQUE INDEX "dispute_providerDisputeId_key" ON "dispute"("providerDisputeId");
 
 -- CreateIndex
 CREATE INDEX "dispute_orderId_idx" ON "dispute"("orderId");
@@ -941,7 +946,10 @@ CREATE INDEX "outbox_message_topic_idx" ON "outbox_message"("topic");
 CREATE INDEX "idempotency_record_expiresAt_idx" ON "idempotency_record"("expiresAt");
 
 -- CreateIndex
-CREATE INDEX "stripe_event_type_idx" ON "stripe_event"("type");
+CREATE INDEX "provider_event_type_idx" ON "provider_event"("type");
+
+-- CreateIndex
+CREATE INDEX "provider_event_derived_idx" ON "provider_event"("derived");
 
 -- CreateIndex
 CREATE INDEX "audit_log_entityType_entityId_idx" ON "audit_log"("entityType", "entityId");

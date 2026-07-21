@@ -184,9 +184,11 @@ BEGIN
     EXECUTE 'REVOKE UPDATE, DELETE ON "audit_log" FROM nexum_app';
     EXECUTE 'REVOKE UPDATE, DELETE ON "inventory_ledger" FROM nexum_app';
 
-    -- Stripe event dedupe is insert-only too: deleting a processed event id
-    -- would let a replayed webhook re-apply a state change.
-    EXECUTE 'REVOKE UPDATE, DELETE ON "stripe_event" FROM nexum_app';
+    -- Provider webhook dedupe is insert-only too: deleting a processed event id
+    -- would let a replayed webhook re-apply a state change. TagadaPay's CRM
+    -- plane signs no timestamp, so this table is the ONLY unconditional replay
+    -- defence — the revoke below is what makes it one-way.
+    EXECUTE 'REVOKE UPDATE, DELETE ON "provider_event" FROM nexum_app';
   ELSE
     RAISE NOTICE
       'Role nexum_app not found; skipping runtime grants. Production MUST provision it — the append-only guarantee depends on the app not owning these tables.';

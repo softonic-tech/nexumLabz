@@ -61,6 +61,12 @@ enum OrderStatus {
   PENDING
   AWAITING_PAYMENT
   PAID
+  /// The provider says a payment settled, but for an amount or currency that
+  /// does NOT match our own recomputed grand total. Non-terminal and
+  /// OPERATOR-RESOLVED: a webhook may enter this state, only a human may leave
+  /// it. Absence of an amount on the event is never agreement — an event that
+  /// does not say what was charged cannot prove the right amount was charged.
+  PAYMENT_MISMATCH
   FULFILLING
   SHIPPED
   DELIVERED
@@ -71,7 +77,12 @@ enum OrderStatus {
 }
 
 enum PaymentProvider {
-  STRIPE
+  /// ONE MEMBER, ON PURPOSE. The Stripe adapter is deleted, so `STRIPE` is
+  /// removed rather than deprecated: a value no code can produce is a value
+  /// that only ever appears in a query someone forgot to update. The migration
+  /// has never been applied and there is no production data, so this is edited
+  /// in place rather than added as an ALTER TYPE.
+  TAGADA
 }
 
 enum PaymentStatus {
@@ -166,8 +177,8 @@ model Customer {
   preferredLocale Locale @default(es)
 
   /// TOTP secret, encrypted at rest by the application. Mandatory for ADMIN.
-  totpSecret     String?
-  totpEnabledAt  DateTime?
+  totpSecret      String?
+  totpEnabledAt   DateTime?
   /// The highest TOTP counter (time step) this account has already spent.
   ///
   /// REPLAY DEFENCE. A TOTP code is valid for its whole step plus the accepted
@@ -179,7 +190,7 @@ model Customer {
   /// rejects any counter less than or equal to this value and then advances it.
   lastTotpCounter BigInt?
   /// Hashed single-use recovery codes.
-  recoveryCodes  RecoveryCode[]
+  recoveryCodes   RecoveryCode[]
 
   marketingConsentAt      DateTime?
   /// The VERSION of the text consented to. "They ticked a box once" is not a
@@ -298,16 +309,16 @@ model Address {
   customerId String      @db.Uuid
   type       AddressType
 
-  firstName  String  @db.VarChar(80)
-  lastName   String  @db.VarChar(80)
-  company    String? @db.VarChar(120)
-  line1      String  @db.VarChar(200)
-  line2      String? @db.VarChar(200)
-  city       String  @db.VarChar(120)
-  region     String? @db.VarChar(120)
-  postalCode String  @db.VarChar(20)
-  countryCode String @db.Char(2)
-  phone      String? @db.VarChar(32)
+  firstName   String  @db.VarChar(80)
+  lastName    String  @db.VarChar(80)
+  company     String? @db.VarChar(120)
+  line1       String  @db.VarChar(200)
+  line2       String? @db.VarChar(200)
+  city        String  @db.VarChar(120)
+  region      String? @db.VarChar(120)
+  postalCode  String  @db.VarChar(20)
+  countryCode String  @db.Char(2)
+  phone       String? @db.VarChar(32)
 
   isDefault Boolean   @default(false)
   deletedAt DateTime?
@@ -351,7 +362,8 @@ model Product {
   /// the 14-day withdrawal right. Per-SKU, never a blanket store policy.
   hygieneExempt Boolean @default(false)
 
-  stripeProductId String? @unique
+  /// The mirrored product in the payment provider's catalog.
+  providerProductId String? @unique
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -404,14 +416,14 @@ model ProductVariant {
 
   /// Per-locale display name, e.g. {"es":"10 mg","en":"10 mg"}. Null on
   /// single-variant products.
-  name Json?
+  name    Json?
   /// Option values, e.g. {"size":"10mg"}. The combination is unique per product
   /// (enforced by a partial index in the migration).
-  options Json @default("{}")
+  options Json  @default("{}")
 
   /// MONEY: integer minor units. `net + tax === gross` is guaranteed by
   /// @nexum/money's splitGross, not by re-deriving tax at read time.
-  currency       String  @db.Char(3)
+  currency       String @db.Char(3)
   priceNet       Int
   priceTax       Int
   priceGross     Int
@@ -430,7 +442,10 @@ model ProductVariant {
 
   isActive Boolean @default(true)
 
-  stripePriceId String? @unique
+  /// The mirrored variant in the payment provider's catalog. LOAD-BEARING: a
+  /// hosted checkout session can only reference variants, never an amount, so a
+  /// NULL here means this variant cannot be sold. `startCheckout` refuses.
+  providerVariantId String? @unique
 
   /// Optimistic concurrency. A stale write is rejected, never merged.
   version Int @default(0)
@@ -463,9 +478,10 @@ model PriceHistory {
   priceGross Int
   taxRateBps Int
 
-  /// Stripe Prices are IMMUTABLE: a change creates a new Price and archives the
-  /// old. This column records which Stripe Price this row corresponds to.
-  stripePriceId String?
+  /// The provider-side variant this historical price corresponds to. Note the
+  /// TagadaPay SDK exposes no variant- or price-level mutation, so a price
+  /// change has no in-place update path — see the integration contract, S4.
+  providerVariantId String?
 
   validFrom DateTime  @default(now())
   validTo   DateTime?
@@ -525,8 +541,8 @@ model InventoryLedgerEntry {
 /// Stock held during an in-flight checkout, with a TTL. A cron job releases
 /// expired rows; without this, an abandoned checkout holds stock forever.
 model StockReservation {
-  id        String @id @default(uuid()) @db.Uuid
-  variantId String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  variantId String  @db.Uuid
   cartId    String? @db.Uuid
   orderId   String? @db.Uuid
 
@@ -555,7 +571,7 @@ model Batch {
   testMethod    String   @db.VarChar(64)
 
   /// S3 key. Served via an expiring signed URL, never a public bucket path.
-  coaObjectKey String?  @db.VarChar(512)
+  coaObjectKey String?   @db.VarChar(512)
   expiresAt    DateTime?
 
   createdAt DateTime @default(now())
@@ -622,7 +638,7 @@ model ProductCategory {
 // =============================================================================
 
 model Cart {
-  id String @id @default(uuid()) @db.Uuid
+  id         String  @id @default(uuid()) @db.Uuid
   /// Null for an anonymous cart. Set on login via the quantity-sum merge policy.
   customerId String? @db.Uuid
   /// Opaque bearer token for anonymous carts. Hashed: it grants cart access.
@@ -705,9 +721,9 @@ model Discount {
 }
 
 model DiscountRedemption {
-  id         String @id @default(uuid()) @db.Uuid
-  discountId String @db.Uuid
-  orderId    String @db.Uuid
+  id         String  @id @default(uuid()) @db.Uuid
+  discountId String  @db.Uuid
+  orderId    String  @db.Uuid
   customerId String? @db.Uuid
 
   amountApplied Int
@@ -727,8 +743,8 @@ model DiscountRedemption {
 /// constant: supplements are reduced-rate in some member states, standard in
 /// others, and rates change on announced dates.
 model TaxRate {
-  id          String   @id @default(uuid()) @db.Uuid
-  countryCode String   @db.Char(2)
+  id          String    @id @default(uuid()) @db.Uuid
+  countryCode String    @db.Char(2)
   taxClass    TaxClass
   rateBps     Int
   validFrom   DateTime
@@ -742,10 +758,10 @@ model TaxRate {
 }
 
 model ShippingZone {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String   @db.VarChar(120)
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(120)
   countryCodes String[]
-  sortOrder   Int      @default(0)
+  sortOrder    Int      @default(0)
 
   createdAt DateTime  @default(now())
   deletedAt DateTime?
@@ -767,8 +783,8 @@ model ShippingRate {
   currency   String @db.Char(3)
 
   /// Bounds for WEIGHT (grams) and PRICE (minor units) strategies.
-  minValue Int?
-  maxValue Int?
+  minValue         Int?
+  maxValue         Int?
   /// Free over this subtotal. Null disables the threshold.
   freeOverSubtotal Int?
 
@@ -805,12 +821,12 @@ model Order {
 
   /// MONEY: separate integer columns, not derived at read time. An invariant
   /// test asserts lines + adjustments === grandTotal for every order.
-  subtotal       Int
-  discountTotal  Int @default(0)
-  shippingTotal  Int @default(0)
-  taxTotal       Int @default(0)
-  grandTotal     Int
-  refundedTotal  Int @default(0)
+  subtotal      Int
+  discountTotal Int @default(0)
+  shippingTotal Int @default(0)
+  taxTotal      Int @default(0)
+  grandTotal    Int
+  refundedTotal Int @default(0)
 
   /// SNAPSHOTTED addresses — deliberately columns, not FKs to the address book.
   shipFirstName   String  @db.VarChar(80)
@@ -843,17 +859,25 @@ model Order {
   /// True when the order was zero-rated under reverse charge.
   reverseCharge Boolean @default(false)
 
-  shippingMethodName String? @db.VarChar(120)
+  shippingMethodName   String? @db.VarChar(120)
   acceptedTermsVersion String? @db.VarChar(32)
 
-  stripeCheckoutSessionId String? @unique
+  /// Correlation rank 1: the token returned when the checkout session is
+  /// created. NOT NULL by the time a customer sees a payment page — the
+  /// checkout path refuses to proceed without it, because an order sent to a
+  /// payment page with no correlation handle can never be reconciled.
+  providerCheckoutToken String? @unique
+  /// Correlation rank 3: the provider's own order id, BACKFILLED on the first
+  /// correlated webhook and NEVER overwritten. It is the only identifier
+  /// guaranteed to appear on later payment-scoped events (refunds, disputes).
+  providerOrderId       String? @unique
 
   placedAt    DateTime  @default(now())
   paidAt      DateTime?
   cancelledAt DateTime?
   updatedAt   DateTime  @updatedAt
 
-  /// Optimistic concurrency: out-of-order Stripe webhooks race each other.
+  /// Optimistic concurrency: out-of-order provider webhooks race each other.
   version Int @default(0)
 
   customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -933,14 +957,16 @@ model Payment {
   id      String @id @default(uuid()) @db.Uuid
   orderId String @db.Uuid
 
-  provider PaymentProvider @default(STRIPE)
+  provider PaymentProvider @default(TAGADA)
   status   PaymentStatus   @default(REQUIRES_PAYMENT_METHOD)
 
   amount   Int
   currency String @db.Char(3)
 
-  stripePaymentIntentId String? @unique
-  stripeChargeId        String? @unique
+  /// The provider's payment id — the handle a refund is issued against.
+  providerPaymentId     String? @unique
+  /// The provider's underlying transaction/charge id, where one is exposed.
+  providerTransactionId String? @unique
 
   /// Display-only card metadata. Never a PAN, never anything replayable.
   cardBrand String? @db.VarChar(32)
@@ -972,9 +998,9 @@ model Refund {
   amount   Int
   currency String @db.Char(3)
 
-  stripeRefundId String? @unique
-  note           String? @db.VarChar(1000)
-  actorId        String? @db.Uuid
+  providerRefundId String? @unique
+  note             String? @db.VarChar(1000)
+  actorId          String? @db.Uuid
 
   createdAt   DateTime  @default(now())
   completedAt DateTime?
@@ -993,9 +1019,9 @@ model Dispute {
   id      String @id @default(uuid()) @db.Uuid
   orderId String @db.Uuid
 
-  stripeDisputeId String @unique
-  status          String @db.VarChar(32)
-  reason          String @db.VarChar(64)
+  providerDisputeId String @unique
+  status            String @db.VarChar(32)
+  reason            String @db.VarChar(64)
 
   amount   Int
   currency String @db.Char(3)
@@ -1054,8 +1080,8 @@ model ReturnRequest {
   customerId String?      @db.Uuid
   status     ReturnStatus @default(REQUESTED)
 
-  reason        String  @db.VarChar(500)
-  adminNote     String? @db.VarChar(1000)
+  reason         String  @db.VarChar(500)
+  adminNote      String? @db.VarChar(1000)
   returnLabelUrl String? @db.VarChar(1024)
 
   requestedAt DateTime  @default(now())
@@ -1089,7 +1115,7 @@ model EmailEvent {
   createdAt DateTime  @default(now())
 
   /// THE idempotency guarantee: one send per (order, template). This unique
-  /// constraint is what stops a Stripe webhook retry mailing three order
+  /// constraint is what stops a provider webhook retry mailing three order
   /// confirmations. Enforced in the DB because application-level checks race.
   @@unique([orderId, templateKey])
   @@index([recipient])
@@ -1153,16 +1179,43 @@ model IdempotencyRecord {
   @@map("idempotency_record")
 }
 
-/// Stripe event dedupe. The INSERT happens INSIDE the same transaction as the
-/// state change, so a unique violation aborts the duplicate atomically —
-/// strictly stronger than a check-then-write, which races against a retry.
-model StripeEvent {
-  id          String   @id @db.VarChar(64)
-  type        String   @db.VarChar(64)
+/// Provider webhook dedupe. The INSERT happens INSIDE the same transaction as
+/// the state change, so a unique violation aborts the duplicate atomically —
+/// strictly stronger than a check-then-write, which races against the vendor's
+/// own retries.
+///
+/// TagadaPay's CRM plane binds NO timestamp into the webhook signature, so a
+/// captured delivery is replayable forever and this table is the ONLY
+/// unconditional replay defence in the system. It may not be relaxed to an
+/// advisory check.
+model ProviderEvent {
+  /// A vendor-supplied event id, or a `derived:<sha256>` composite. 128 chars,
+  /// not 64: no CRM event type ships in the SDK, so no vendor id length is
+  /// knowable, and silent truncation of a dedupe key is a duplicate payment.
+  id   String @id @db.VarChar(128)
+  type String @db.VarChar(64)
+
+  /// FALSE when the provider supplied the id; TRUE when we synthesised a
+  /// composite. This answers, from production, whether the weaker fallback is
+  /// live at all:
+  ///
+  ///   SELECT derived, count(*) FROM provider_event
+  ///   WHERE type <> 'webhook/unparsable'
+  ///   GROUP BY derived;
+  ///
+  /// THE FILTER IS NOT OPTIONAL. The webhook route also dedupes its
+  /// signature-verified-but-unparsable alert through this table, keyed on the
+  /// SHA-256 of the raw body, so those rows are `derived = true` by
+  /// construction. Counting them would read as evidence that the synthesised-id
+  /// fallback is live on real events when it may not be — the exact question
+  /// this column exists to answer.
+  derived Boolean @default(false)
+
   processedAt DateTime @default(now())
 
   @@index([type])
-  @@map("stripe_event")
+  @@index([derived])
+  @@map("provider_event")
 }
 
 /// APPEND-ONLY. Runtime role holds INSERT + SELECT only (see migration).
@@ -1199,8 +1252,8 @@ model ConsentRecord {
   customerId String? @db.Uuid
   email      String? @db.Citext
 
-  kind    String @db.VarChar(32)
-  version String @db.VarChar(32)
+  kind    String  @db.VarChar(32)
+  version String  @db.VarChar(32)
   granted Boolean
 
   ipAddress String?  @db.VarChar(45)
