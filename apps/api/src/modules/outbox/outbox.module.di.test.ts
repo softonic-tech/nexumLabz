@@ -10,7 +10,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { LOGGER } from "../observability/logger.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
-import { STRIPE_SYNC_TOPICS } from "../payments/stripe-sync.outbox-handler";
+import { CATALOG_SYNC_TOPICS } from "../payments/catalog-sync.outbox-handler";
 import { OutboxDispatcher } from "./outbox.dispatcher";
 import { OutboxModule } from "./outbox.module";
 import { OutboxRunner } from "./outbox.runner";
@@ -23,7 +23,7 @@ import { OUTBOX_HANDLERS, type OutboxHandler } from "./outbox.types";
  * token mismatch or a missing provider is a RUNTIME failure the type-checker
  * cannot see. This proves the whole OutboxModule → EmailModule → PaymentsModule
  * graph — the dispatcher, the runner, the `OUTBOX_HANDLERS` factory, the email
- * consumer and the Stripe catalog-sync consumers — actually constructs, without
+ * consumer and the catalog-sync consumers — actually constructs, without
  * needing a live database (the fakes are only ever stored, never called, during
  * `compile()`).
  */
@@ -34,9 +34,10 @@ const FAKE_CONFIG = {
   STOREFRONT_URL: "https://shop.nexum.test",
   LOG_LEVEL: "info",
   NODE_ENV: "test",
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_x",
-  STRIPE_API_VERSION: "2024-06-20",
+  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+  TAGADA_STORE_ID: "store_test_1",
+  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
+  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
 } as unknown as ServerEnv;
 
 const FAKE_LOGGER = {
@@ -81,7 +82,7 @@ describe("OutboxModule — dependency injection", () => {
     await moduleRef.close();
   });
 
-  it("registers a handler for every catalog topic that mirrors to Stripe", async () => {
+  it("registers a handler for every catalog topic that mirrors to TagadaPay", async () => {
     const moduleRef = await testingModule().compile();
 
     const handlers = moduleRef.get<readonly OutboxHandler[]>(OUTBOX_HANDLERS);
@@ -90,8 +91,10 @@ describe("OutboxModule — dependency injection", () => {
     // The email consumer is still there...
     expect(topics.has("email")).toBe(true);
     // ...and now so is a consumer for each catalog sync topic, so a product
-    // create/update actually reaches Stripe instead of dead-lettering.
-    for (const topic of STRIPE_SYNC_TOPICS) {
+    // create/update actually reaches TagadaPay instead of dead-lettering. The
+    // mirror is load-bearing: checkout can only name a variant id, so a variant
+    // that never synced is a variant that cannot be sold.
+    for (const topic of CATALOG_SYNC_TOPICS) {
       expect(topics.has(topic)).toBe(true);
     }
 

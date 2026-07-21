@@ -18,7 +18,7 @@ const ACTOR_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  * Prisma is mocked at the CLIENT boundary rather than by stubbing the service's
  * own methods, so the assertions below are about the writes the service
  * actually issues — including the ones it issues to the OUTBOX, which is the
- * whole Stripe-sync contract and is invisible from the return value.
+ * whole catalog-sync contract and is invisible from the return value.
  */
 interface Recorded {
   outbox: { topic: string; payload: unknown }[];
@@ -255,9 +255,9 @@ describe("ProductsService.create", () => {
   });
 
   /**
-   * The Stripe-sync contract (spec §9): the outbox row and the product write
+   * The catalog-sync contract (spec §9): the outbox row and the product write
    * commit together. A missing event means a product that silently never
-   * reaches Stripe.
+   * reaches the payment gateway.
    */
   it("emits product.created and variant.created to the outbox", async () => {
     await harness.service.create(createInput(), ACTOR_ID);
@@ -547,8 +547,9 @@ describe("ProductsService.updateVariant", () => {
       (message) => message.topic === CATALOG_TOPICS.variantPriceChanged,
     );
 
-    // Stripe Prices are immutable, so the consumer needs to know a NEW price
-    // exists — and the previous value makes an out-of-order replay detectable.
+    // A mirrored variant's price cannot be mutated through the gateway, so the
+    // consumer needs to know a NEW price exists — and the previous value makes
+    // an out-of-order replay detectable.
     expect(event?.payload).toMatchObject({
       previousPriceGross: 4999,
       priceGross: 5999,

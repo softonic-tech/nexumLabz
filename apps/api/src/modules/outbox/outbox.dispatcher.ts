@@ -38,7 +38,7 @@ function describeError(error: unknown): string {
  *
  * Producers commit `outbox_message` rows inside the transaction that justifies
  * them; before this class existed, nothing ever read them back, so every
- * enqueued side effect — order confirmations, Stripe product sync, invoice
+ * enqueued side effect — order confirmations, provider catalog sync, invoice
  * allocation, fulfilment prep — was written to a table and silently abandoned.
  *
  * The dispatcher claims a batch through the repository (which increments
@@ -54,7 +54,7 @@ function describeError(error: unknown): string {
  *
  * It is deliberately NOT started here. The API imports OutboxModule so the
  * concern is composed and reviewable, but only the worker registers handlers
- * and ticks `dispatchDue` — the API must stay free to ACK a Stripe webhook in
+ * and ticks `dispatchDue` — the API must stay free to ACK a TagadaPay webhook in
  * under a second (spec §3/§9) instead of doing the heavy work inline.
  */
 @Injectable()

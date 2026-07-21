@@ -117,12 +117,12 @@ describe("OutboxDispatcher — routing", () => {
 
   it("dispatches each message to the handler for its own topic", async () => {
     const email = recordingHandler("email");
-    const sync = recordingHandler("stripe-sync");
+    const sync = recordingHandler("provider-sync");
     const dispatcher = buildDispatcher(repository);
     dispatcher.registerAll([email, sync]);
     repository.seed([
       message({ id: "m1", topic: "email" }),
-      message({ id: "m2", topic: "stripe-sync" }),
+      message({ id: "m2", topic: "provider-sync" }),
     ]);
 
     await dispatcher.dispatchDue(NOW);
@@ -194,10 +194,10 @@ describe("OutboxDispatcher — retry and dead-lettering", () => {
     const dispatcher = buildDispatcher(repository);
     dispatcher.register(good);
     dispatcher.register(
-      recordingHandler("stripe-sync", () => Promise.reject(new Error("boom"))),
+      recordingHandler("provider-sync", () => Promise.reject(new Error("boom"))),
     );
     repository.seed([
-      message({ id: "bad", topic: "stripe-sync" }),
+      message({ id: "bad", topic: "provider-sync" }),
       message({ id: "ok", topic: "email" }),
     ]);
 
@@ -227,6 +227,6 @@ describe("OutboxDispatcher — registration", () => {
     const dispatcher = buildDispatcher(new FakeOutboxRepository());
     dispatcher.register(recordingHandler("email"));
     expect(dispatcher.hasHandler("email")).toBe(true);
-    expect(dispatcher.hasHandler("stripe-sync")).toBe(false);
+    expect(dispatcher.hasHandler("provider-sync")).toBe(false);
   });
 });

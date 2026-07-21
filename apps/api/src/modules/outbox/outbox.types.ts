@@ -6,7 +6,7 @@ import { z } from "zod";
  * The WRITE side of this pattern already existed before this module did —
  * CatalogModule and PaymentsModule both create `outbox_message` rows inside the
  * same Prisma transaction as the state change they describe, which is what
- * makes "the product changed AND Stripe will be told" atomic. What was missing
+ * makes "the product changed AND the gateway will be told" atomic. What was missing
  * was the READ side: nothing ever claimed those rows, so every domain event the
  * platform emitted was written to a table and then ignored.
  *

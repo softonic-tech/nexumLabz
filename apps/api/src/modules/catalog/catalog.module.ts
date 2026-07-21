@@ -13,9 +13,10 @@ import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
  * single-variant product still gets exactly one variant row.
  *
  * DOES NOT OWN, AND DELIBERATELY DOES NOT TOUCH:
- *  - Stripe. Every mutation writes an outbox row in the same transaction and
- *    the stripe-sync worker acts on it (spec §9). There is no Stripe import in
- *    this directory, which is the check worth running on any future change here.
+ *  - The payment gateway. Every mutation writes an outbox row in the same
+ *    transaction and the catalog-sync worker acts on it (spec §9). There is no
+ *    `@tagadapay/node-sdk` import in this directory, which is the check worth
+ *    running on any future change here.
  *  - Tax RATES. `TaxRateResolver` reads the `tax_rate` table directly as an
  *    interim measure; TaxModule should provide it. See followUps.
  *  - Auth. The controllers carry `@Roles` from AuthModule and rely on the

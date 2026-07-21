@@ -38,7 +38,7 @@ const idRowsSchema = z.array(z.object({ id: z.string().uuid() }));
 /**
  * Products and variants: reads, writes, lifecycle.
  *
- * STRIPE IS NEVER CALLED FROM HERE. Every mutation that a downstream replica
+ * THE PAYMENT GATEWAY IS NEVER CALLED FROM HERE. Every mutation that a downstream replica
  * needs to know about writes an outbox row inside the SAME transaction as the
  * change (spec §9). See catalog.events.ts for why that is not merely tidier.
  */
@@ -843,8 +843,9 @@ export class ProductsService {
   /**
    * Close the open price row and open a new one.
    *
-   * Stripe Prices are immutable (spec §9), so the sync consumer needs to know a
-   * NEW price exists rather than that a field changed. This table is also what
+   * A mirrored variant's price cannot be mutated through the gateway at all
+   * (contract §12 S4), so the sync consumer needs to know a NEW price exists
+   * rather than that a field changed. This table is also what
    * answers "what did this cost in March?" when finance or support asks — a
    * question that has no answer at all if prices are only ever overwritten.
    */

@@ -19,7 +19,7 @@ import { toMinor } from "@nexum/money";
  * This file exists because those two shapes are NOT the same and must not be
  * allowed to become the same by accident. Returning Prisma rows straight from a
  * controller is the single most common way a schema-internal field ends up
- * public — here that would be `stripeProductId`, `stripePriceId`, the raw
+ * public — here that would be `providerProductId`, `providerVariantId`, the raw
  * `onHand` count and the S3 `objectKey`. Every one of them is dropped below,
  * and `product.mapper.test.ts` asserts their absence rather than trusting this
  * comment.
@@ -187,7 +187,7 @@ export function mapVariant(variant: HydratedVariant): ProductVariant {
     batch: mapBatch(variant),
     isActive: variant.isActive,
     version: variant.version,
-    // stripePriceId is deliberately NOT mapped.
+    // providerVariantId is deliberately NOT mapped.
   };
 }
 
@@ -253,7 +253,7 @@ export function mapProduct(
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),
-    // stripeProductId and hygieneExempt are deliberately NOT mapped:
+    // providerProductId and hygieneExempt are deliberately NOT mapped:
     // the first is an internal sync detail, the second is consumed by the
     // returns module server-side and is not a storefront concern.
   };

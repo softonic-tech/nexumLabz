@@ -497,7 +497,7 @@ export class ProductInventoryService {
 
   /**
    * Inventory changes go to the outbox in the same transaction, never to a
-   * direct call. A low-stock alert or a Stripe inventory push that fires from a
+   * direct call. A low-stock alert or a gateway inventory push that fires from a
    * request handler is lost whenever the downstream is degraded.
    */
   private async emitInventoryEvent(

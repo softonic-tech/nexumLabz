@@ -4,7 +4,7 @@ import { EmailModule } from "../email/email.module";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
 import { PaymentsModule } from "../payments/payments.module";
 import { ProductSyncService } from "../payments/product-sync.service";
-import { createStripeSyncHandlers } from "../payments/stripe-sync.outbox-handler";
+import { createCatalogSyncHandlers } from "../payments/catalog-sync.outbox-handler";
 import { OutboxDispatcher } from "./outbox.dispatcher";
 import {
   OUTBOX_REPOSITORY,
@@ -30,10 +30,12 @@ import {
  * handler registered for each topic, and the `OutboxRunner` poll loop.
  *
  * HANDLER REGISTRATION. `OUTBOX_HANDLERS` is the list the runner registers on
- * start. It binds the `email` consumer and the Stripe catalog-sync consumers
- * (one per `catalog.product.*` / `catalog.variant.*` topic — see
- * `createStripeSyncHandlers`), so a catalog write actually reaches Stripe
- * instead of dead-lettering. As the invoice-pdf, order-fulfilment and
+ * start. It binds the `email` consumer and the catalog-mirror consumers (one
+ * per `catalog.product.*` / `catalog.variant.*` topic — see
+ * `createCatalogSyncHandlers`), so a catalog write actually reaches TagadaPay
+ * instead of dead-lettering. That mirror is load-bearing rather than a nicety:
+ * TagadaPay checkout accepts a `variantId` and no amount, so an unmirrored
+ * variant is one that cannot be sold. As the invoice-pdf, order-fulfilment and
  * notifications consumers are built they are appended here the same way (and
  * until then, rows for those topics fail routing and surface in the DLQ at
  * /admin/jobs rather than being silently marked done).
@@ -56,7 +58,7 @@ import {
       useFactory: (
         email: EmailOutboxHandler,
         productSync: ProductSyncService,
-      ): readonly OutboxHandler[] => [email, ...createStripeSyncHandlers(productSync)],
+      ): readonly OutboxHandler[] => [email, ...createCatalogSyncHandlers(productSync)],
     },
     OutboxDispatcher,
     OutboxRunner,

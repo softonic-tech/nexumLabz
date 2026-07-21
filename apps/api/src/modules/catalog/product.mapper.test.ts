@@ -30,7 +30,7 @@ function variantFixture(overrides: Partial<HydratedVariant> = {}): HydratedVaria
     widthMm: null,
     heightMm: null,
     isActive: true,
-    stripePriceId: "price_live_SECRET",
+    providerVariantId: "price_live_SECRET",
     version: 3,
     createdAt: CREATED,
     updatedAt: CREATED,
@@ -70,7 +70,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     taxClass: "STANDARD",
     restrictedCountries: ["US"],
     hygieneExempt: true,
-    stripeProductId: "prod_live_SECRET",
+    providerProductId: "prod_live_SECRET",
     createdAt: CREATED,
     updatedAt: CREATED,
     deletedAt: null,
@@ -137,7 +137,7 @@ describe("mapProduct", () => {
    * keys catches a value nested anywhere in the tree, including a field added
    * to a relation later.
    */
-  it("never serialises Stripe ids or S3 object keys", () => {
+  it("never serialises payment-provider ids or S3 object keys", () => {
     const serialised = JSON.stringify(
       mapProduct(productFixture(), { activeVariantsOnly: false }),
     );
@@ -146,7 +146,7 @@ describe("mapProduct", () => {
     expect(serialised).not.toContain("price_live_SECRET");
     expect(serialised).not.toContain("products/secret-key.jpg");
     expect(serialised).not.toContain("coa/secret-bucket-path.pdf");
-    expect(serialised).not.toContain("stripeProductId");
+    expect(serialised).not.toContain("providerProductId");
     expect(serialised).not.toContain("objectKey");
   });
 
