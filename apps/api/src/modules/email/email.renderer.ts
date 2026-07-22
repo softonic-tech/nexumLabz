@@ -750,6 +750,69 @@ const renderContactAutoreply: TemplateRenderer<"contact-autoreply"> = (
 };
 
 /**
+ * The staff copy of a contact submission.
+ *
+ * Rendered in the SUBMITTER's locale rather than a fixed staff language, so the
+ * subject line already tells whoever picks it up which language to reply in.
+ *
+ * The message body goes through the same `paragraph` block as every other piece
+ * of copy, which is HTML-escaped by `wrapHtml` — a contact form is untrusted
+ * input arriving from an anonymous stranger, and rendering it raw into a mail an
+ * employee opens is a stored-XSS delivery mechanism with a human on the other
+ * end.
+ */
+const renderContactReceived: TemplateRenderer<"contact-received"> = (
+  payload,
+  locale,
+) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Nuevo mensaje de contacto (${payload.referenceId})`,
+        preheader: `De ${payload.name} <${payload.replyTo}>`,
+        reference: "Referencia",
+        from: "De",
+        email: "Email",
+        topic: "Asunto",
+        received: "Recibido",
+        note: "Responde directamente a la dirección indicada arriba.",
+      },
+      en: {
+        subject: `New contact message (${payload.referenceId})`,
+        preheader: `From ${payload.name} <${payload.replyTo}>`,
+        reference: "Reference",
+        from: "From",
+        email: "Email",
+        topic: "Subject",
+        received: "Received",
+        note: "Reply directly to the address above.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.reference, value: payload.referenceId },
+          { label: copy.from, value: payload.name },
+          { label: copy.email, value: payload.replyTo },
+          { label: copy.topic, value: payload.subject },
+          { label: copy.received, value: formatDate(payload.submittedAt, locale) },
+        ],
+      },
+      { kind: "paragraph", text: payload.message },
+      { kind: "note", text: copy.note },
+    ],
+  };
+};
+
+/**
  * The renderer table. A MAPPED type over `EmailTemplateKey`, so it is total by
  * construction: a new template key is a compile error here, never a runtime
  * "no renderer for X" that surfaces as an order confirmation nobody received.
@@ -766,6 +829,7 @@ const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
   "order-cancelled": renderOrderCancelled,
   "admin-new-order": renderAdminNewOrder,
   "contact-autoreply": renderContactAutoreply,
+  "contact-received": renderContactReceived,
 };
 
 /**

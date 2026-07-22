@@ -37,23 +37,43 @@ FROM node:20.19-alpine AS build
 WORKDIR /app
 RUN corepack enable
 
-ARG NEXT_PUBLIC_WP_URL
+# Reuse the pnpm that the deps stage already downloaded.
+#
+# `corepack enable` only shims the binaries; the pnpm tarball itself is fetched
+# on FIRST USE, and each build stage starts with an empty corepack cache. So a
+# plain `corepack enable` here re-downloads pnpm from registry.npmjs.org — one
+# extra network round trip per stage, and the point where this build actually
+# failed (ETIMEDOUT on IPv4, ENETUNREACH on IPv6) even though the deps stage had
+# just installed 1700 packages successfully. Copying the cache makes the later
+# stages need no network at all.
+COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
+
+# NEXT_PUBLIC_* only. Next INLINES these into the client bundle at build time, so
+# they are baked into the image and cannot be changed by a runtime
+# `environment:`. Everything server-side — REVALIDATE_SIGNING_SECRET,
+# API_INTERNAL_URL, TURNSTILE_SECRET_KEY — is read at runtime and must NOT appear
+# here: a value in a build arg is readable from `docker history`.
 ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_MEDIA_URL
+ARG NEXT_PUBLIC_ACCOUNT_URL
 ARG NEXT_PUBLIC_AFFILIATE_SIGNUP_URL
-ARG WP_IMAGE_HOST
-ENV NEXT_PUBLIC_WP_URL=$NEXT_PUBLIC_WP_URL \
-    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+    NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL \
+    NEXT_PUBLIC_ACCOUNT_URL=$NEXT_PUBLIC_ACCOUNT_URL \
     NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=$NEXT_PUBLIC_AFFILIATE_SIGNUP_URL \
-    WP_IMAGE_HOST=$WP_IMAGE_HOST \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# `next build` performs the ISR fetches for statically-generated pages, so
-# NEXT_PUBLIC_WP_URL must resolve from inside the build container. A build that
-# cannot reach WordPress produces a site with empty product listings rather than
-# a failure — which is why this is called out rather than left to be discovered.
+# `next build` performs the ISR fetches for statically-generated pages —
+# `generateStaticParams` pages the whole catalog and `sitemap.ts` reads it again —
+# so the API must resolve from inside the build container. A build that cannot
+# reach it pre-renders no product pages and emits a sitemap with no products,
+# rather than failing; which is why this is called out here rather than left to
+# be discovered in production.
 RUN pnpm nx run storefront:build
 
 

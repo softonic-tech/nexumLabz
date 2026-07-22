@@ -1,0 +1,564 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import type { ErrorCode, Locale, ShippingOptionDto } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
+import { formatMoney, type Minor } from "@nexum/money";
+import { Link } from "@/i18n/navigation";
+import { useCart } from "@/components/cart-provider";
+import { pickLocaleText } from "@/lib/catalog/view";
+import {
+  fetchShippingQuote,
+  isApiError,
+  newIdempotencyKey,
+  startCheckout,
+} from "@/lib/api";
+import { countryOptions } from "@/lib/countries";
+import { TERMS_VERSION } from "@/lib/legal";
+
+/**
+ * Checkout: the last page we own before the customer is on the payment
+ * provider's domain.
+ *
+ * WHAT THIS FORM CANNOT DO, and it is the important half:
+ *
+ *  * IT CANNOT NAME A PRICE. Not a subtotal, not a shipping cost, not a total.
+ *    `createCheckoutSessionSchema` has no amount field, so the grand total is
+ *    recomputed server-side from live variants, tax rules and the chosen rate.
+ *    The figures rendered below come from the cart the server computed; they are
+ *    displayed, never submitted.
+ *  * IT CANNOT INVENT A SHIPPING METHOD. `shippingMethodId` is a `shipping_rate`
+ *    row id, obtainable only from `POST /v1/shipping/quote`. That is why the
+ *    method list is empty until a country is chosen, and why a quote is
+ *    re-requested whenever the destination changes: a rate priced for Spain must
+ *    not survive a switch to Germany.
+ *  * IT CANNOT CONFIRM A PAYMENT. `startCheckout` returns a hosted `checkoutUrl`
+ *    and this page hands the browser to it. An order becomes PAID only via a
+ *    signature-verified webhook; the return screen polls.
+ *
+ * ADDRESS NULLS ARE EXPLICIT. `addressFieldsSchema` declares `company`, `line2`,
+ * `region` and `phone` as `.nullable()`, not `.nullish()`, so those keys are
+ * REQUIRED and an omitted one is a validation failure. Empty inputs are
+ * therefore converted to `null` on submit rather than sent as `""`.
+ */
+
+/** Debounce on the destination fields before spending a shipping quote. */
+const QUOTE_DEBOUNCE_MS = 400;
+
+/** API error codes, mapped to a key under `checkout.form.errors`. */
+const CHECKOUT_ERROR_KEY = {
+  VALIDATION_FAILED: "validation",
+  OUT_OF_STOCK: "outOfStock",
+  PRICE_CHANGED: "priceChanged",
+  RATE_LIMITED: "rateLimited",
+  PAYMENT_FAILED: "payment",
+  CONFLICT: "conflict",
+  ILLEGAL_STATE_TRANSITION: "conflict",
+  IDEMPOTENCY_KEY_REUSED: "conflict",
+  NOT_FOUND: "generic",
+  FORBIDDEN: "generic",
+  UNAUTHENTICATED: "generic",
+  INTERNAL_ERROR: "generic",
+} as const satisfies Record<ErrorCode, string>;
+
+type QuoteState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "loading" }
+  | { readonly kind: "unserved" }
+  | { readonly kind: "options"; readonly options: readonly ShippingOptionDto[] }
+  | { readonly kind: "failed" };
+
+export function CheckoutForm() {
+  const t = useTranslations("checkout.form");
+  const activeLocale = useLocale();
+  const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
+  const { cart } = useCart();
+
+  const countries = useMemo(() => countryOptions(locale), [locale]);
+
+  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [company, setCompany] = useState("");
+  const [line1, setLine1] = useState("");
+  const [line2, setLine2] = useState("");
+  const [city, setCity] = useState("");
+  const [region, setRegion] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [countryCode, setCountryCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [vatNumber, setVatNumber] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  const [quote, setQuote] = useState<QuoteState>({ kind: "idle" });
+  const [shippingMethodId, setShippingMethodId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  /**
+   * ONE key for the whole attempt.
+   *
+   * A ref, not state, and generated once: the entire purpose is that a
+   * double-clicked button, a proxy timeout and a mobile browser replaying on
+   * reconnect all send the SAME key so the API replays one order instead of
+   * creating three. A key regenerated on re-render would defeat exactly the
+   * behaviour idempotency exists to provide.
+   */
+  const idempotencyKey = useRef<string | null>(null);
+  if (idempotencyKey.current === null) idempotencyKey.current = newIdempotencyKey();
+
+  // Re-quote whenever the destination changes. Debounced because `postalCode` is
+  // typed a character at a time and each keystroke would otherwise be a
+  // rate-limited round trip.
+  useEffect(() => {
+    if (countryCode === "") {
+      setQuote({ kind: "idle" });
+      setShippingMethodId(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setQuote({ kind: "loading" });
+      void fetchShippingQuote(
+        {
+          countryCode,
+          // `null`, not `""`: the contract's postal code is
+          // `.min(1).nullable()`, so an empty string is a validation failure
+          // while an explicit null is "I have not told you yet".
+          postalCode: postalCode.trim() === "" ? null : postalCode.trim(),
+        },
+        { signal: controller.signal },
+      )
+        .then((response) => {
+          if (controller.signal.aborted) return;
+          setQuote(
+            response.destinationServed
+              ? { kind: "options", options: response.options }
+              : { kind: "unserved" },
+          );
+          // The previously chosen rate belonged to the previous destination and
+          // is not valid here. Dropping it is what stops a Spanish rate being
+          // submitted for a German address.
+          setShippingMethodId(null);
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setQuote({ kind: "failed" });
+          setShippingMethodId(null);
+        });
+    }, QUOTE_DEBOUNCE_MS);
+
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [countryCode, postalCode]);
+
+  if (cart === null || cart.items.length === 0) {
+    return (
+      <div className="mt-10 rounded-lg border border-line bg-surface p-10 text-center">
+        <h2 className="text-lg font-medium text-ink">{t("emptyHeading")}</h2>
+        <p className="mt-2 text-muted">{t("emptyBody")}</p>
+        <Link
+          href="/cart"
+          className="mt-6 inline-block rounded border border-line px-6 py-3 text-sm font-medium text-ink hover:border-accent"
+        >
+          {t("backToCart")}
+        </Link>
+      </div>
+    );
+  }
+
+  // `Minor` is a BRANDED integer, not a `number`: a plain number cannot reach
+  // this function, which is what stops a major-unit float being formatted as if
+  // it were minor units.
+  const money = (amount: Minor): string => formatMoney(amount, cart.totals.currency, locale);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (cart === null) return;
+
+    if (!acceptedTerms) {
+      setErrorKey("terms");
+      return;
+    }
+    if (shippingMethodId === null) {
+      setErrorKey("shippingMethod");
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorKey(null);
+
+    try {
+      const session = await startCheckout(
+        {
+          cartId: cart.id,
+          email,
+          shippingAddress: {
+            firstName,
+            lastName,
+            company: blankToNull(company),
+            line1,
+            line2: blankToNull(line2),
+            city,
+            region: blankToNull(region),
+            postalCode,
+            countryCode,
+            phone: blankToNull(phone),
+          },
+          // Null means "same as shipping"; the API copies it. Sending a second
+          // identical object would let the two drift apart in the order record.
+          billingAddress: null,
+          shippingMethodId,
+          vatNumber: blankToNull(vatNumber),
+          locale,
+          acceptedTermsVersion: TERMS_VERSION,
+        },
+        // A conditional SPREAD, not `?? undefined`: under
+        // `exactOptionalPropertyTypes` a key present with the value `undefined`
+        // is not the same as an absent key, and the header would be built from
+        // one either way.
+        idempotencyKey.current === null ? {} : { idempotencyKey: idempotencyKey.current },
+      );
+
+      // A full navigation, not a router push: the destination is the payment
+      // provider's own domain and Next's client router cannot route to it.
+      window.location.assign(session.checkoutUrl);
+    } catch (error: unknown) {
+      setSubmitting(false);
+      setErrorKey(
+        isApiError(error) && error.code !== null ? CHECKOUT_ERROR_KEY[error.code] : "generic",
+      );
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_360px]">
+      <div className="space-y-10">
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("contactHeading")}
+          </h2>
+          <Field id="email" label={t("email")}>
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+        </section>
+
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("addressHeading")}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="firstName" label={t("firstName")}>
+              <input
+                id="firstName"
+                required
+                autoComplete="given-name"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field id="lastName" label={t("lastName")}>
+              <input
+                id="lastName"
+                required
+                autoComplete="family-name"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+          </div>
+          <Field id="company" label={`${t("company")} (${t("optional")})`}>
+            <input
+              id="company"
+              autoComplete="organization"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+          <Field id="line1" label={t("line1")}>
+            <input
+              id="line1"
+              required
+              autoComplete="address-line1"
+              value={line1}
+              onChange={(e) => setLine1(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+          <Field id="line2" label={`${t("line2")} (${t("optional")})`}>
+            <input
+              id="line2"
+              autoComplete="address-line2"
+              value={line2}
+              onChange={(e) => setLine2(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="city" label={t("city")}>
+              <input
+                id="city"
+                required
+                autoComplete="address-level2"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field id="region" label={`${t("region")} (${t("optional")})`}>
+              <input
+                id="region"
+                autoComplete="address-level1"
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field id="postalCode" label={t("postalCode")}>
+              <input
+                id="postalCode"
+                required
+                autoComplete="postal-code"
+                value={postalCode}
+                onChange={(e) => setPostalCode(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field id="countryCode" label={t("country")}>
+              <select
+                id="countryCode"
+                required
+                autoComplete="country"
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">{t("countryPlaceholder")}</option>
+                {countries.map((country) => (
+                  <option key={country.code} value={country.code}>
+                    {country.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field id="phone" label={`${t("phone")} (${t("optional")})`}>
+            <input
+              id="phone"
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+          <Field id="vatNumber" label={`${t("vatNumber")} (${t("optional")})`}>
+            <input
+              id="vatNumber"
+              value={vatNumber}
+              onChange={(e) => setVatNumber(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
+        </section>
+
+        <section>
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("shippingHeading")}
+          </h2>
+          <div className="mt-3" data-testid="shipping-options" data-state={quote.kind}>
+            {quote.kind === "idle" && <p className="text-sm text-muted">{t("shippingPrompt")}</p>}
+            {quote.kind === "loading" && (
+              <p className="text-sm text-muted">{t("shippingLoading")}</p>
+            )}
+            {quote.kind === "unserved" && (
+              <p className="text-sm text-red-600">{t("shippingUnserved")}</p>
+            )}
+            {quote.kind === "failed" && (
+              <p className="text-sm text-red-600">{t("errors.generic")}</p>
+            )}
+            {quote.kind === "options" && quote.options.length === 0 && (
+              <p className="text-sm text-red-600">{t("shippingNone")}</p>
+            )}
+            {quote.kind === "options" && quote.options.length > 0 && (
+              <ul className="space-y-2">
+                {quote.options.map((option) => (
+                  <li key={option.rateId}>
+                    <label className="flex cursor-pointer items-center gap-3 rounded border border-line p-3 text-sm text-ink hover:border-accent">
+                      <input
+                        type="radio"
+                        name="shippingMethodId"
+                        value={option.rateId}
+                        checked={shippingMethodId === option.rateId}
+                        onChange={() => setShippingMethodId(option.rateId)}
+                      />
+                      {/* RESOLVED, not rendered verbatim. `name` is a
+                          locale-keyed record like every other user-facing name
+                          the API sends; printing one member of it was how a
+                          Spanish shopper came to choose "Standard (2-3 days)"
+                          on the last page before payment. */}
+                      <span className="flex-1">
+                        {shippingMethodLabel(option, locale, t("shippingUnnamed"))}
+                      </span>
+                      {/* `isFree` is carried by the API rather than inferred
+                          from a zero price: "Free shipping" and a genuinely
+                          zero-priced rate read very differently. */}
+                      <span className="font-mono">
+                        {option.isFree ? t("shippingFree") : money(option.priceGross)}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <aside className="h-fit rounded-lg border border-line bg-surface p-6">
+        <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+          {t("summaryHeading")}
+        </h2>
+        <ul className="mt-4 space-y-2 text-sm">
+          {cart.items.map((item) => (
+            <li key={item.id} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate text-muted">
+                {item.name} × {item.quantity}
+              </span>
+              <span className="font-mono text-ink">{money(item.lineTotalGross)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-4 space-y-1 border-t border-line pt-4 text-sm">
+          <Row label={t("subtotal")} value={money(cart.totals.subtotal)} />
+          {cart.totals.discountTotal > 0 && (
+            <Row label={t("discount")} value={`−${money(cart.totals.discountTotal)}`} />
+          )}
+          <Row label={t("shipping")} value={money(cart.totals.shippingTotal)} />
+        </dl>
+        <div className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
+          <span className="text-sm text-muted">{t("total")}</span>
+          <span className="font-mono text-2xl text-ink">{money(cart.totals.grandTotal)}</span>
+        </div>
+        {/* Informational only. `taxTotal` is the VAT ALREADY INSIDE
+            `grandTotal` — EU prices are shown VAT-inclusive — so it must never
+            be added to anything on screen. */}
+        <p className="mt-1 text-xs text-muted2">{t("taxNote")}</p>
+
+        <label className="mt-6 flex items-start gap-3 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            className="mt-1"
+          />
+          <span>
+            {t("termsLabel")}{" "}
+            <Link href="/terms" className="text-accent underline">
+              {t("termsLink")}
+            </Link>
+          </span>
+        </label>
+
+        {errorKey !== null && (
+          <p role="alert" className="mt-4 text-sm text-red-600">
+            {t(`errors.${errorKey}`)}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="mt-6 w-full rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          {submitting ? t("submitting") : t("submit")}
+        </button>
+        <Link
+          href="/cart"
+          className="mt-3 block text-center text-sm text-muted2 hover:text-ink"
+        >
+          {t("backToCart")}
+        </Link>
+      </aside>
+    </form>
+  );
+}
+
+const INPUT_CLASS =
+  "w-full rounded border border-line bg-paper px-4 py-3 text-ink focus:border-accent focus:outline-none";
+
+function Field({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-4">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium text-muted">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between">
+      <dt className="text-muted">{label}</dt>
+      <dd className="font-mono text-ink">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * A shipping method's name in the active locale.
+ *
+ * `pickLocaleText` is the storefront's one resolver for a locale-keyed record
+ * (active locale → Spanish → nothing) and is reused here rather than re-derived,
+ * so a delivery method falls back exactly the way a category or a variant name
+ * does. The extra step past it is deliberate: a category with no usable name
+ * falls back to its SLUG and a variant to its SKU, but a shipping method has
+ * neither — so any locale we do have beats a placeholder, and two methods never
+ * collapse into the same label. `fallback` is reached only for a rate named in
+ * no locale at all, which the API's selector already refuses to offer.
+ */
+function shippingMethodLabel(
+  option: ShippingOptionDto,
+  locale: Locale,
+  fallback: string,
+): string {
+  return pickLocaleText(option.name, locale) ?? Object.values(option.name).at(0) ?? fallback;
+}
+
+/**
+ * `""` → `null`.
+ *
+ * The address schema's optional members are `.nullable()`, not `.nullish()`, so
+ * an empty text input submitted as `""` is a `min(1)` failure on `line1`-style
+ * fields and a meaningless empty string everywhere else. `null` is the shape
+ * that says "not provided".
+ */
+function blankToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}

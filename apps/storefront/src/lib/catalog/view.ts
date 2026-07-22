@@ -1,0 +1,177 @@
+import type {
+  Category,
+  Locale,
+  MediaAsset,
+  ProductTranslation,
+  PublicProduct,
+  PublicProductVariant,
+} from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
+import { formatMoney } from "@nexum/money";
+
+/**
+ * Turning a `PublicProduct` into things a component can render.
+ *
+ * WHY THIS FILE EXISTS. The platform API models copy the way a bilingual store
+ * has to: `translations` is an ARRAY of per-locale rows, and `media[].alt`,
+ * `category.name` and `variant.name` are per-locale RECORDS. Nothing in the
+ * payload is "the name" — resolving one is a decision, and it is the same
+ * decision on the home page, the catalog index, the bundles page, the product
+ * card, the vial rail and the detail page. Three different pages had already
+ * grown three byte-similar copies of `pickTranslation` before this file existed;
+ * a fourth would have been the one that quietly fell back differently.
+ *
+ * THE FALLBACK CHAIN IS THE POINT: active locale → Spanish (the default) → the
+ * first row that exists. A product with copy in only one language must still
+ * render. A missing English translation is a content gap for an editor to fill,
+ * not a 404 and not an empty `<h1>`.
+ *
+ * EVERY FUNCTION HERE IS PURE and takes the locale as an argument. None of them
+ * read a provider, a cookie or `useLocale`, so they are callable from a server
+ * component, a client component and a test with no setup — and a card that
+ * renders the wrong language is a wrong argument at one call site rather than
+ * ambient state.
+ */
+
+/**
+ * Resolve a per-locale record (`{ es: "Creatina", en: "Creatine" }`).
+ *
+ * Returns `null` rather than `""` when nothing matches: an empty string renders
+ * as a silently blank label, whereas `null` forces the caller to name its own
+ * fallback (a slug, an SKU) at the point where it knows what a sensible one is.
+ */
+export function pickLocaleText(
+  values: Readonly<Partial<Record<Locale, string>>>,
+  locale: Locale,
+): string | null {
+  return values[locale] ?? values[DEFAULT_STOREFRONT_LOCALE] ?? null;
+}
+
+/** The product's copy row for the active locale, under the fallback chain above. */
+export function pickTranslation(
+  product: PublicProduct,
+  locale: Locale,
+): ProductTranslation | undefined {
+  return (
+    product.translations.find((entry) => entry.locale === locale) ??
+    product.translations.find((entry) => entry.locale === DEFAULT_STOREFRONT_LOCALE) ??
+    product.translations.at(0)
+  );
+}
+
+/**
+ * A product's display name, falling back to its slug.
+ *
+ * The slug is a deliberate last resort: it is always present, always unique and
+ * always recognisable to whoever has to fix the missing translation. An empty
+ * heading is not.
+ */
+export function productName(product: PublicProduct, locale: Locale): string {
+  return pickTranslation(product, locale)?.name ?? product.slug;
+}
+
+/**
+ * The image to lead with.
+ *
+ * Sorted by `sortOrder` rather than trusting array position, so a gallery an
+ * admin reordered does not depend on how the API happened to serialise it.
+ * `toSorted` is avoided — the storefront targets ES2017 — hence the copy.
+ */
+export function primaryMedia(product: PublicProduct): MediaAsset | undefined {
+  return [...product.media].sort((a, b) => a.sortOrder - b.sortOrder).at(0);
+}
+
+/** Alt text for a media asset in the active locale; `fallback` when it has none. */
+export function mediaAlt(
+  media: MediaAsset | undefined,
+  locale: Locale,
+  fallback: string,
+): string {
+  if (media === undefined) return fallback;
+  const alt = pickLocaleText(media.alt, locale);
+  return alt !== null && alt.length > 0 ? alt : fallback;
+}
+
+/** A category's name in the active locale, falling back to its slug. */
+export function categoryName(category: Category, locale: Locale): string {
+  return pickLocaleText(category.name, locale) ?? category.slug;
+}
+
+/**
+ * Can this variant actually be bought right now?
+ *
+ * `allowBackorder` is the difference between "sold out" and "ships in two
+ * weeks", and only the API knows which. Reading `available > 0` alone would hide
+ * every backorderable variant from the buy button.
+ */
+export function isPurchasable(variant: PublicProductVariant): boolean {
+  return variant.isActive && (variant.inventory.available > 0 || variant.inventory.allowBackorder);
+}
+
+/**
+ * Variants a shopper may be offered, in a STABLE order.
+ *
+ * Inactive variants are dropped: they are discontinued SKUs kept for order
+ * history, not choices. Sorted by price so a size picker reads cheapest-first
+ * instead of in insertion order, and by SKU as a tiebreak so two equally priced
+ * variants do not swap places between renders (which would make a selected
+ * option jump under the cursor).
+ */
+export function purchasableVariants(
+  product: PublicProduct,
+): readonly PublicProductVariant[] {
+  return [...product.variants]
+    .filter((variant) => variant.isActive)
+    .sort((a, b) => a.price.gross - b.price.gross || a.sku.localeCompare(b.sku));
+}
+
+/**
+ * The variant a product-level surface (card, rail, "from" price) speaks for.
+ *
+ * Prefers something actually buyable, then any active variant — so a sold-out
+ * product still shows its price rather than a dash — then the first row at all.
+ * `undefined` is reachable only if the contract's `variants.min(1)` were
+ * violated; callers render without a price rather than assert.
+ */
+export function primaryVariant(product: PublicProduct): PublicProductVariant | undefined {
+  const active = purchasableVariants(product);
+  return active.find(isPurchasable) ?? active.at(0) ?? product.variants.at(0);
+}
+
+/**
+ * The headline price: the primary variant's VAT-INCLUSIVE gross.
+ *
+ * `gross` and not `net`, because EU consumer prices are displayed VAT-inclusive
+ * (Price Indication Directive), and through `@nexum/money` because the amount is
+ * integer minor units — dividing by 100 at a call site is how a JPY or KWD price
+ * silently renders wrong by two orders of magnitude.
+ */
+export function productPrice(product: PublicProduct, locale: Locale): string | null {
+  const variant = primaryVariant(product);
+  if (!variant) return null;
+  return formatMoney(variant.price.gross, variant.price.currency, locale);
+}
+
+/**
+ * A variant's option label ("10 mg"), or `null` for a single-variant product.
+ *
+ * Null is the contract's own signal that the product has nothing to choose
+ * between, so a picker can decide not to render at all rather than showing one
+ * button labelled with the product's own name.
+ */
+export function variantLabel(variant: PublicProductVariant, locale: Locale): string | null {
+  if (variant.name === null) return null;
+  return pickLocaleText(variant.name, locale) ?? variant.sku;
+}
+
+/**
+ * The catalogue reference shown on a specimen-label card.
+ *
+ * The SKU, not the id. Ids are UUIDs now — the Woo-era card rendered
+ * `REF 0047` from a numeric product id, which has no successor and would have
+ * become `REF 3f2b8c1a-…` truncated to noise. The SKU is the number the lab, the
+ * invoice and the support inbox already use.
+ */
+export function productRef(product: PublicProduct): string | null {
+  return primaryVariant(product)?.sku ?? null;
+}

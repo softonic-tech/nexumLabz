@@ -1,6 +1,6 @@
 // =============================================================================
 // Nexum Labs — Postgres schema. Source of truth for products, customers, carts,
-// orders, payments and email. WooCommerce is legacy.
+// orders, payments and email.
 //
 // STANDING RULES ENCODED HERE (do not "simplify" any of them away):
 //
@@ -775,7 +775,16 @@ model ShippingRate {
   id     String @id @default(uuid()) @db.Uuid
   zoneId String @db.Uuid
 
-  name     String @db.VarChar(120)
+  /// Per-locale method name, e.g.
+  /// {"es":"Estándar (2-3 días)","en":"Standard (2-3 days)"}.
+  ///
+  /// A Json record and NOT a VARCHAR, for the same reason `Category.name` and
+  /// `ProductVariant.name` are: this string is rendered on the last page before
+  /// payment. A single monolingual column meant a Spanish shopper picked their
+  /// delivery method in English, and — because the chosen name is stamped onto
+  /// `order.shippingMethodName` — inherited that English into the confirmation
+  /// email and the invoice too.
+  name     Json
   /// "FLAT" | "WEIGHT" | "PRICE"
   strategy String @db.VarChar(16)
 

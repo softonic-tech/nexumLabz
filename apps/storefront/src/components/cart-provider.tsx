@@ -8,60 +8,152 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import * as cocart from "@/lib/wp/cocart";
-import type { Cart } from "@/lib/types";
+import { useLocale } from "next-intl";
+import type { Cart } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
-interface CartContextValue {
-  cart: Cart | null;
-  itemCount: number;
-  add: (productId: number, quantity?: number) => Promise<void>;
-  update: (itemKey: string, quantity: number) => Promise<void>;
-  remove: (itemKey: string) => Promise<void>;
-  refresh: () => Promise<void>;
+import {
+  addCartItem,
+  clearStoredCartToken,
+  fetchCart,
+  readStoredCartToken,
+  removeCartItem,
+  updateCartItemQuantity,
+} from "@/lib/api";
+
+/**
+ * The cart, held once for the whole app.
+ *
+ * It speaks to the platform cart API through `@/lib/api`. Four properties of
+ * that model are load-bearing for everything below:
+ *
+ *  1. THE SELLABLE UNIT IS THE VARIANT. `add` takes a variant UUID, not a
+ *     numeric product id — a product with two sizes has no single price, so
+ *     there is nothing sensible for a product-level "add" to charge.
+ *  2. THE RESPONSE IS THE STATE. Every mutation returns the WHOLE cart with
+ *     server-computed totals, so nothing here merges a partial update or
+ *     recomputes a number. `setCart` takes what the API said, or the state does
+ *     not move at all.
+ *  3. THE SESSION IS AN OPAQUE HEADER TOKEN, not a query parameter. The client
+ *     owns reading, sending and persisting it; this file only has to know
+ *     whether one EXISTS, for the reason in `refresh` below.
+ *  4. LINE NAMES ARE LOCALE-DEPENDENT. The cart API returns display names in the
+ *     requested language, so the active locale is part of every call and a
+ *     locale switch re-reads the cart rather than leaving a Spanish basket on an
+ *     English page.
+ *
+ * The `useCart` contract is otherwise preserved on purpose — same names, same
+ * throw-outside-the-provider behaviour — so the header badge keeps rendering
+ * `itemCount` with no knowledge of any of the above.
+ */
+export interface CartContextValue {
+  readonly cart: Cart | null;
+  readonly itemCount: number;
+  /** `variantId` is a UUID: the variant is what has a price and a stock level. */
+  readonly add: (variantId: string, quantity?: number) => Promise<void>;
+  readonly update: (itemId: string, quantity: number) => Promise<void>;
+  readonly remove: (itemId: string) => Promise<void>;
+  readonly refresh: () => Promise<void>;
+  /**
+   * Forget this browser's cart entirely: drop the stored token and empty local
+   * state.
+   *
+   * CALLED WHEN AN ORDER IS CONFIRMED PAID, and nowhere else. Checkout CONVERTS
+   * a cart into an order server-side, so the token in the cookie afterwards
+   * points at a cart that can never be added to again. Leaving it there means
+   * the next `GET /v1/cart` answers for a converted cart and the header badge
+   * keeps showing items the customer already bought — the classic "my basket
+   * still has my last order in it" bug.
+   *
+   * NOT called at redirect time. A customer who abandons the hosted payment page
+   * and comes back must still have their basket.
+   */
+  readonly reset: () => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
+/**
+ * The API's hard ceiling per line (`addCartItemSchema`/`updateCartItemSchema`).
+ * Exported so a quantity control can stop AT the limit rather than discover it
+ * as a 400 the shopper experiences as a dead button.
+ */
+export const MAX_LINE_QUANTITY = 99;
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<Cart | null>(null);
 
+  // `useLocale` is typed `string` because next-intl cannot know our vocabulary.
+  // Narrow it rather than assert it: an unexpected segment falls back to the
+  // default locale instead of reaching the API as an unparseable query value.
+  const activeLocale = useLocale();
+  const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
+
   const refresh = useCallback(async () => {
-    if (!cocart.getStoredCartKey()) return;
+    // The guard is load-bearing, not an optimisation. `GET /v1/cart` CREATES a
+    // cart when the caller has none, so an unconditional read on mount would
+    // mint a row and a token for every visitor and every crawler that ever
+    // loaded a page. No stored token means no cart has ever existed for this
+    // browser, and the correct local state for that is `null`.
+    if (readStoredCartToken() === null) return;
     try {
-      setCart(await cocart.getCart());
+      const { cart: next } = await fetchCart({ locale });
+      setCart(next);
     } catch {
-      // Keep the last known cart on transient failures.
+      // Keep the last known cart on transient failures — an empty basket shown
+      // to someone who has one is worse than a slightly stale one.
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  const add = useCallback(async (productId: number, quantity = 1) => {
-    setCart(await cocart.addItem(productId, quantity));
+  const add = useCallback(
+    async (variantId: string, quantity = 1) => {
+      // Deliberately NOT caught: the add button is the one place a shopper is
+      // waiting on a specific answer ("is this in stock?"), so the failure has
+      // to reach the component that can say so.
+      const { cart: next } = await addCartItem({ variantId, quantity }, { locale });
+      setCart(next);
+    },
+    [locale],
+  );
+
+  const update = useCallback(
+    async (itemId: string, quantity: number) => {
+      try {
+        const { cart: next } = await updateCartItemQuantity(itemId, quantity, { locale });
+        setCart(next);
+      } catch {
+        // Re-read rather than guess: a rejected quantity change means our idea
+        // of the cart and the server's have diverged.
+        void refresh();
+      }
+    },
+    [locale, refresh],
+  );
+
+  const remove = useCallback(
+    async (itemId: string) => {
+      try {
+        const { cart: next } = await removeCartItem(itemId, { locale });
+        setCart(next);
+      } catch {
+        void refresh();
+      }
+    },
+    [locale, refresh],
+  );
+
+  const reset = useCallback(() => {
+    clearStoredCartToken();
+    setCart(null);
   }, []);
-
-  const update = useCallback(async (itemKey: string, quantity: number) => {
-    try {
-      setCart(await cocart.updateItem(itemKey, quantity));
-    } catch {
-      // CoCart unavailable: keep the last known cart, then re-sync from server.
-      void refresh();
-    }
-  }, [refresh]);
-
-  const remove = useCallback(async (itemKey: string) => {
-    try {
-      setCart(await cocart.removeItem(itemKey));
-    } catch {
-      void refresh();
-    }
-  }, [refresh]);
 
   return (
     <CartContext.Provider
-      value={{ cart, itemCount: cart?.item_count ?? 0, add, update, remove, refresh }}
+      value={{ cart, itemCount: cart?.itemCount ?? 0, add, update, remove, refresh, reset }}
     >
       {children}
     </CartContext.Provider>

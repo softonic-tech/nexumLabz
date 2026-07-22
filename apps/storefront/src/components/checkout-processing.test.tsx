@@ -25,6 +25,25 @@ vi.mock("@/lib/api/order-status", async () => {
   return { ...actual, fetchOrderPaymentStatus: vi.fn() };
 });
 
+/**
+ * The screen now reaches for `reset()` — the cart token must be dropped once
+ * payment is confirmed, or a returning shopper's header badge keeps counting
+ * items they have already bought. Mocking the provider rather than wrapping one
+ * keeps the assertion direct: `reset` is called exactly when `isPaid`.
+ */
+const resetCart = vi.hoisted(() => vi.fn());
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({
+    cart: null,
+    itemCount: 0,
+    add: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    refresh: vi.fn(),
+    reset: resetCart,
+  }),
+}));
+
 import { CheckoutProcessing } from "@/components/checkout-processing";
 import {
   OrderNotFoundError,
@@ -57,6 +76,7 @@ function renderScreen(locale: "es" | "en" = "es") {
 
 beforeEach(() => {
   vi.mocked(fetchOrderPaymentStatus).mockReset();
+  resetCart.mockReset();
 });
 
 afterEach(() => {
@@ -116,6 +136,35 @@ describe("CheckoutProcessing", () => {
     // A settled order cannot change back; continuing to poll would be a
     // self-inflicted load test on the public endpoint.
     expect(fetchOrderPaymentStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets the guest cart token ONCE payment is confirmed", async () => {
+    // Checkout converted that cart into an order server-side, so the token in
+    // the cookie now names something nothing can be added to. Leaving it there
+    // is why the header badge would keep counting an order the customer has
+    // already paid for.
+    vi.mocked(fetchOrderPaymentStatus).mockResolvedValue(
+      status({ status: "PAID", isPaid: true }),
+    );
+
+    renderScreen();
+
+    await screen.findByText("Pago confirmado");
+    await waitFor(() => expect(resetCart).toHaveBeenCalledTimes(1));
+  });
+
+  it("KEEPS the cart when the payment did not settle", async () => {
+    // A customer who abandons the hosted payment page and comes back must still
+    // have their basket, which is why this lives on the confirmed-paid signal
+    // and not on the redirect.
+    vi.mocked(fetchOrderPaymentStatus).mockResolvedValue(
+      status({ status: "FAILED", isPaid: false, isTerminal: true }),
+    );
+
+    renderScreen();
+
+    await screen.findByText("El pago no se ha completado");
+    expect(resetCart).not.toHaveBeenCalled();
   });
 
   it("gives PAYMENT_MISMATCH its own alarming copy, distinct from a plain failure", async () => {

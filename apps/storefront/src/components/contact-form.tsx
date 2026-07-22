@@ -1,14 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
+import { sendContactMessage } from "@/lib/api";
 import { TurnstileWidget } from "./turnstile-widget";
 
 type FormState = "idle" | "sending" | "sent" | "error";
 
 export function ContactForm() {
   const t = useTranslations("contact");
+
+  // The locale drives the language of the ACKNOWLEDGEMENT EMAIL, not the
+  // routing. The previous version never sent it, so an English visitor's
+  // auto-reply arrived in Spanish — the server's schema default.
+  const activeLocale = useLocale();
+  const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
+
   const [state, setState] = useState<FormState>("idle");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,19 +30,20 @@ export function ContactForm() {
     // `cf-turnstile-response` input into this form; read it here. Absent (no
     // site key configured) → the server skips verification.
     const token = new FormData(e.currentTarget).get("cf-turnstile-response");
-    const turnstileToken = typeof token === "string" && token.length > 0 ? token : undefined;
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          message,
-          ...(turnstileToken === undefined ? {} : { turnstileToken }),
-        }),
+      // Straight to the API, NOT through a Next route handler — see the note in
+      // `@/lib/api/contact`: proxying would collapse the API's per-IP contact
+      // throttle into one site-wide bucket.
+      await sendContactMessage({
+        name,
+        email,
+        message,
+        locale,
+        // An explicit null, never an omitted key: the contract models "I have no
+        // captcha token" as a value the server can act on.
+        turnstileToken: typeof token === "string" && token.length > 0 ? token : null,
       });
-      setState(res.ok ? "sent" : "error");
+      setState("sent");
     } catch {
       setState("error");
     }

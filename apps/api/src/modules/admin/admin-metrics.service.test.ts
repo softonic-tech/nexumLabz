@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import {
   AdminMetricsService,
   REVENUE_STATUSES,
@@ -14,11 +14,29 @@ const WINDOW = {
   currency: "EUR",
 };
 
+/**
+ * The shape of a Prisma tagged-template query, reduced to the two members these
+ * tests read.
+ *
+ * `$queryRaw` receives a `Prisma.Sql`: `strings` is the literal SQL either side
+ * of each interpolation and `values` is what was interpolated. Asserting on
+ * `strings` is how this suite proves the `::bigint` casts are in the SQL, and on
+ * `values` that a caller-supplied limit was clamped BEFORE it reached the
+ * database. Both were being read off an `any`, which is the one thing that would
+ * let those assertions keep passing against SQL that no longer contains them.
+ */
+interface SqlQuery {
+  readonly strings: readonly string[];
+  readonly values: readonly unknown[];
+}
+
+type QueryRawFn = (query: SqlQuery, ...values: readonly unknown[]) => Promise<unknown>;
+
 function buildService(queryRawResult: unknown): {
   service: AdminMetricsService;
-  queryRaw: ReturnType<typeof vi.fn>;
+  queryRaw: Mock<QueryRawFn>;
 } {
-  const queryRaw = vi.fn(async () => queryRawResult);
+  const queryRaw = vi.fn<QueryRawFn>(async () => queryRawResult);
   const prisma = { $queryRaw: queryRaw } as unknown as PrismaService;
   return { service: new AdminMetricsService(prisma), queryRaw };
 }
@@ -87,7 +105,7 @@ describe("AdminMetricsService — revenue", () => {
 
     await service.revenue(WINDOW);
 
-    const sql = String(queryRaw.mock.calls[0]?.[0]?.strings?.join("?") ?? "");
+    const sql = String(queryRaw.mock.calls[0]?.[0].strings.join("?") ?? "");
 
     // Spec §4. Without the cast, Postgres sums integer columns into an integer
     // accumulator and RAISES on overflow at ~€21.5M cumulative gross — in
@@ -137,7 +155,7 @@ describe("AdminMetricsService — top products and low stock", () => {
 
     // The limit reaches SQL. An unclamped one is a trivially available way to
     // make the database do maximal work on an authenticated endpoint.
-    const values = queryRaw.mock.calls[0]?.[0]?.values ?? [];
+    const values = queryRaw.mock.calls[0]?.[0].values ?? [];
     expect(values).toContain(100);
   });
 
@@ -145,7 +163,7 @@ describe("AdminMetricsService — top products and low stock", () => {
     const { service, queryRaw } = buildService([]);
 
     await service.lowStock(20);
-    const sql = String(queryRaw.mock.calls[0]?.[0]?.strings?.join("?") ?? "");
+    const sql = String(queryRaw.mock.calls[0]?.[0].strings.join("?") ?? "");
 
     // Stock inside someone's in-flight checkout is already spoken for; measuring
     // against onHand is how you oversell.

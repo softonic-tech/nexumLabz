@@ -5,6 +5,8 @@ import { EmailOutboxHandler } from "../email/email-outbox.handler";
 import { PaymentsModule } from "../payments/payments.module";
 import { ProductSyncService } from "../payments/product-sync.service";
 import { createCatalogSyncHandlers } from "../payments/catalog-sync.outbox-handler";
+import { RevalidationModule } from "../revalidation/revalidation.module";
+import { RevalidationOutboxHandler } from "../revalidation/revalidation.outbox-handler";
 import { OutboxDispatcher } from "./outbox.dispatcher";
 import {
   OUTBOX_REPOSITORY,
@@ -46,7 +48,7 @@ import {
  * the server is listening.
  */
 @Module({
-  imports: [EmailModule, PaymentsModule],
+  imports: [EmailModule, PaymentsModule, RevalidationModule],
   providers: [
     PrismaOutboxRepository,
     { provide: OUTBOX_REPOSITORY, useExisting: PrismaOutboxRepository },
@@ -54,11 +56,20 @@ import {
     { provide: OUTBOX_POLL_INTERVAL_MS, useValue: DEFAULT_OUTBOX_POLL_INTERVAL_MS },
     {
       provide: OUTBOX_HANDLERS,
-      inject: [EmailOutboxHandler, ProductSyncService],
+      inject: [EmailOutboxHandler, ProductSyncService, RevalidationOutboxHandler],
       useFactory: (
         email: EmailOutboxHandler,
         productSync: ProductSyncService,
-      ): readonly OutboxHandler[] => [email, ...createCatalogSyncHandlers(productSync)],
+        revalidation: RevalidationOutboxHandler,
+      ): readonly OutboxHandler[] => [
+        email,
+        ...createCatalogSyncHandlers(productSync),
+        // Its own topic, not a second handler on the catalog topics: the
+        // dispatcher refuses two handlers per topic, and separate rows give the
+        // storefront purge its own retry budget so a storefront mid-deploy
+        // cannot delay the TagadaPay mirror.
+        revalidation,
+      ],
     },
     OutboxDispatcher,
     OutboxRunner,

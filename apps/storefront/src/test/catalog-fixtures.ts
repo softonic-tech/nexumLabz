@@ -1,0 +1,177 @@
+import {
+  publicProductSchema,
+  type Category,
+  type MediaAsset,
+  type PublicProduct,
+  type PublicProductVariant,
+} from "@nexum/contracts";
+
+/**
+ * Catalog fixtures for the storefront's own suites.
+ *
+ * WHY A BUILDER RATHER THAN A LITERAL PER TEST. `publicProductSchema` is
+ * `.strict()` and every key is required, so a hand-written product literal is
+ * roughly forty lines — five component suites each carrying their own copy is
+ * five places to edit when the contract gains a field, and four of them will be
+ * missed. It is also five chances to write a product that the API could never
+ * actually return.
+ *
+ * WHY IT PARSES. `buildProduct` returns `publicProductSchema.parse(...)`, not a
+ * cast. A fixture that has drifted from the contract fails HERE, in the test
+ * that uses it, rather than passing a test against a shape the server does not
+ * send — which is the exact failure mode that made a fixture worth centralising.
+ *
+ * This module lives under `src/test/` and is imported only by `*.test.tsx`. It
+ * is never referenced by app code and so never reaches a bundle.
+ */
+
+/** Deterministic UUIDs, so a snapshot or a `getByText` never depends on a random. */
+const IDS = [
+  "3f1a5f4e-1c2b-4f6a-9d3e-2b7c8a9d0e11",
+  "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+  "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+  "d3e4f5a6-b7c8-4d9e-8f0a-2b3c4d5e6f70",
+  "e4f5a6b7-c8d9-4e0f-9a1b-3c4d5e6f7081",
+] as const;
+
+/** A stable UUID for slot `n`, wrapping rather than throwing on a long list. */
+export function fixtureId(n: number): string {
+  return IDS[n % IDS.length] ?? IDS[0];
+}
+
+export interface VariantOverrides {
+  readonly id?: string;
+  readonly productId?: string;
+  readonly sku?: string;
+  readonly name?: Record<string, string> | null;
+  readonly priceGross?: number;
+  /** Pre-discount reference price. Null (the default) means "not on sale". */
+  readonly compareAtGross?: number | null;
+  readonly currency?: string;
+  readonly available?: number;
+  readonly allowBackorder?: boolean;
+  readonly isActive?: boolean;
+}
+
+/**
+ * One variant. `priceGross` is INTEGER MINOR UNITS (3450 = €34.50); net and tax
+ * are derived at 21 % so the three figures are mutually consistent, because a
+ * fixture whose `net + tax !== gross` teaches a test to accept an impossible
+ * price.
+ */
+export function buildVariant(overrides: VariantOverrides = {}): unknown {
+  const id = overrides.id ?? fixtureId(1);
+  const gross = overrides.priceGross ?? 3450;
+  const net = Math.round(gross / 1.21);
+  return {
+    id,
+    productId: overrides.productId ?? fixtureId(0),
+    sku: overrides.sku ?? "NX-CRE-300",
+    name: overrides.name === undefined ? null : overrides.name,
+    options: {},
+    price: {
+      currency: overrides.currency ?? "EUR",
+      net,
+      tax: gross - net,
+      gross,
+      compareAtGross: overrides.compareAtGross ?? null,
+      taxRateBps: 2100,
+    },
+    weightGrams: 300,
+    inventory: {
+      variantId: id,
+      available: overrides.available ?? 6,
+      allowBackorder: overrides.allowBackorder ?? false,
+    },
+    batch: null,
+    isActive: overrides.isActive ?? true,
+    version: 0,
+  };
+}
+
+export interface CategoryFixture {
+  readonly id?: string;
+  readonly slug: string;
+  readonly name: Record<string, string>;
+  readonly sortOrder?: number;
+}
+
+export function buildCategory(fixture: CategoryFixture): Category {
+  return {
+    id: fixture.id ?? fixtureId(2),
+    slug: fixture.slug,
+    name: fixture.name,
+    sortOrder: fixture.sortOrder ?? 0,
+  };
+}
+
+export interface MediaFixture {
+  readonly id?: string;
+  readonly url?: string;
+  readonly alt?: Record<string, string>;
+  readonly sortOrder?: number;
+}
+
+export function buildMedia(fixture: MediaFixture = {}): MediaAsset {
+  return {
+    id: fixture.id ?? fixtureId(3),
+    url: fixture.url ?? "https://media.test/nexum-media/products/a.jpg",
+    alt: fixture.alt ?? { es: "Bote de creatina", en: "Creatine tub" },
+    width: 1200,
+    height: 1200,
+    sortOrder: fixture.sortOrder ?? 0,
+  };
+}
+
+export interface ProductOverrides {
+  readonly id?: string;
+  readonly slug?: string;
+  readonly translations?: ReadonlyArray<{
+    locale: "es" | "en";
+    name: string;
+    shortDescription?: string;
+    description?: string;
+  }>;
+  readonly variants?: readonly unknown[];
+  readonly media?: readonly MediaAsset[];
+  readonly categories?: readonly Category[];
+}
+
+/** A complete, contract-valid public product. Parsed, never cast. */
+export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
+  const id = overrides.id ?? fixtureId(0);
+  return publicProductSchema.parse({
+    id,
+    slug: overrides.slug ?? "creatine-monohydrate",
+    status: "ACTIVE",
+    taxClass: "STANDARD",
+    translations: (
+      overrides.translations ?? [
+        { locale: "es", name: "Creatina Monohidrato" },
+        { locale: "en", name: "Creatine Monohydrate" },
+      ]
+    ).map((entry) => ({
+      locale: entry.locale,
+      name: entry.name,
+      shortDescription: entry.shortDescription ?? "",
+      description: entry.description ?? "",
+    })),
+    variants: overrides.variants ?? [buildVariant({ productId: id })],
+    media: overrides.media ?? [],
+    categories: overrides.categories ?? [],
+    restrictedCountries: [],
+    createdAt: "2026-07-20T10:00:00.000Z",
+    updatedAt: "2026-07-20T10:00:00.000Z",
+    deletedAt: null,
+  });
+}
+
+/** The first variant of a built product, for tests that need its id or SKU. */
+export function firstVariant(product: PublicProduct): PublicProductVariant {
+  const variant = product.variants.at(0);
+  if (variant === undefined) {
+    throw new Error("fixture product has no variants — publicProductSchema requires at least one");
+  }
+  return variant;
+}

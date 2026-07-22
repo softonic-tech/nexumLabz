@@ -39,14 +39,24 @@ FROM node:20.19-alpine AS build
 WORKDIR /app
 RUN corepack enable
 
-ARG NEXT_PUBLIC_WP_URL
+# Reuse the pnpm that the deps stage already downloaded.
+#
+# `corepack enable` only shims the binaries; the pnpm tarball itself is fetched
+# on FIRST USE, and each build stage starts with an empty corepack cache. So a
+# plain `corepack enable` here re-downloads pnpm from registry.npmjs.org — one
+# extra network round trip per stage, and the point where this build actually
+# failed (ETIMEDOUT on IPv4, ENETUNREACH on IPv6) even though the deps stage had
+# just installed 1700 packages successfully. Copying the cache makes the later
+# stages need no network at all.
+COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
+
+# Only the build args the dashboard actually reads. NEXT_PUBLIC_* values are
+# inlined into the client bundle at build time, so anything declared here and
+# left unread ships a stale constant into the image rather than failing.
 ARG NEXT_PUBLIC_API_URL
-ARG NEXT_PUBLIC_AFFILIATE_SIGNUP_URL
-ARG WP_IMAGE_HOST
-ENV NEXT_PUBLIC_WP_URL=$NEXT_PUBLIC_WP_URL \
-    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=$NEXT_PUBLIC_AFFILIATE_SIGNUP_URL \
-    WP_IMAGE_HOST=$WP_IMAGE_HOST \
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -55,7 +65,14 @@ COPY . .
 # SESSION_SECRET is deliberately NOT a build arg. It is read at runtime only,
 # and baking a secret into an image layer makes it readable by anyone who can
 # pull the image — `docker history` is not a secret store.
-RUN pnpm nx run storefront:build
+#
+# `dashboard:build`, NOT `storefront:build`. This file was copied from the
+# storefront's Dockerfile and the target came with it, so the image built the
+# WRONG APP: the storefront's output went to apps/storefront/.next while every
+# COPY below reads from apps/dashboard/.next, and the build died on
+# "/app/apps/dashboard/.next/standalone: not found" — a missing-file error that
+# names the destination and says nothing about the wrong build target.
+RUN pnpm nx run dashboard:build
 
 
 FROM node:20.19-alpine AS runtime

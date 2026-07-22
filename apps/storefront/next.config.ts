@@ -2,14 +2,73 @@ import createNextIntlPlugin from "next-intl/plugin";
 import path from "node:path";
 import type { NextConfig } from "next";
 
-// Prefer WP_IMAGE_HOST; otherwise derive the hostname from NEXT_PUBLIC_WP_URL
-// (always set in any working deployment) so product images never silently 404
-// on a "localhost" fallback.
-const wpImageHost =
-  process.env.WP_IMAGE_HOST ??
-  (process.env.NEXT_PUBLIC_WP_URL
-    ? new URL(process.env.NEXT_PUBLIC_WP_URL).hostname
-    : "localhost");
+/**
+ * Where `next/image` is allowed to load product media from.
+ *
+ * Product imagery comes from our own object store. The API builds a media URL as
+ * `${S3_ENDPOINT}/${S3_BUCKET}/${key}`
+ * (`apps/api/src/modules/media/media.service.ts`), which in development is MinIO
+ * on `http://localhost:9002` and in production is a CDN in front of the same
+ * bucket.
+ *
+ * DO NOT hardcode `protocol: "https"` here. An http dev origin cannot match an
+ * https-only pattern, and next/image's failure mode is a 400 from the optimiser
+ * rather than a broken-image icon — so the mismatch reads as a server bug.
+ *
+ * COMMA-SEPARATED, because a real deployment has at least two: the CDN that
+ * serves customers and the bucket origin that serves a preview environment.
+ * PROTOCOL FROM THE URL, so `http://localhost:9002` in dev and `https://…` in
+ * production are both expressed rather than one being assumed.
+ *
+ * An unparseable entry is DROPPED rather than crashing the build: this runs at
+ * build time in CI, and a stray trailing comma in an env var should not fail a
+ * deploy of everything else.
+ */
+function mediaRemotePatterns(): { protocol: "http" | "https"; hostname: string; port?: string }[] {
+  const configured = process.env.NEXT_PUBLIC_MEDIA_URL ?? "http://localhost:9002";
+
+  return configured
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .flatMap((entry) => {
+      try {
+        const url = new URL(entry);
+        const protocol = url.protocol === "http:" ? "http" : "https";
+
+        // ON LOOPBACK THE PORT IS DELIBERATELY NOT PINNED. The same bucket is
+        // reachable on different ports depending on how the stack is running —
+        // MinIO publishes 9002 on the host and 9000 inside the compose network,
+        // and a tunnel or a proxy in front of it adds another — so pinning one
+        // makes next/image answer 400 for the rest. `localhost` is not routable
+        // from anywhere else, so widening it costs nothing.
+        //
+        // It is NOT a licence for media to live on an app's own port. Media
+        // comes from the object store, full stop: `pnpm db:seed` uploads its
+        // fixtures there rather than pointing at the storefront's `public/`
+        // directory, which used to make images load only when the storefront
+        // itself happened to be on 3100 — and fail as a silent ECONNREFUSED,
+        // never a 400, precisely because this pattern still matched.
+        //
+        // Next's matcher (`matchRemotePattern`) skips the port check only when
+        // `port` is UNDEFINED; `port: ""` means "the default port", which is the
+        // opposite. Hence the omission rather than an empty string — and hence
+        // the explicit `port: url.port` on the non-loopback branch, so a real
+        // CDN origin is pinned exactly rather than matching any port by accident.
+        const isLoopback = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+
+        return [
+          {
+            protocol,
+            hostname: url.hostname,
+            ...(isLoopback ? {} : { port: url.port }),
+          } as const,
+        ];
+      } catch {
+        return [];
+      }
+    });
+}
 
 // Standalone output makes Next copy/symlink the traced node_modules into
 // `.next/standalone`. On Windows that copy uses symlinks, which fail with
@@ -40,7 +99,7 @@ const nextConfig: NextConfig = {
     "*.loca.lt",
   ],
   images: {
-    remotePatterns: [{ protocol: "https", hostname: wpImageHost }],
+    remotePatterns: mediaRemotePatterns(),
   },
   // Baseline security headers on every response. A full nonce-based CSP is a
   // followUp: Next injects inline hydration scripts, so a strict CSP needs

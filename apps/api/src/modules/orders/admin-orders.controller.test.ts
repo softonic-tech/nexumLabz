@@ -4,6 +4,7 @@ import type { INestApplication } from "@nestjs/common";
 import { RequestMethod } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { createLogger } from "@nexum/observability";
+import { httpServerOf } from "@nexum/testing";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -165,7 +166,7 @@ describe("AdminOrdersController — privileged surface", () => {
   it.each(ROUTES)(
     "refuses a CUSTOMER on $verb $url ($handlerName)",
     async ({ verb, url }) => {
-      const response = await request(app.getHttpServer())[verb](url).send({});
+      const response = await request(httpServerOf(app))[verb](url).send({});
 
       expect(response.status).toBe(403);
     },
@@ -175,7 +176,7 @@ describe("AdminOrdersController — privileged surface", () => {
     // A 403 produced AFTER the handler ran would still have read (or written)
     // another customer's order. The guard must short-circuit before delegation.
     for (const route of ROUTES) {
-      await request(app.getHttpServer())[route.verb](route.url).send({});
+      await request(httpServerOf(app))[route.verb](route.url).send({});
     }
 
     for (const [name, stub] of Object.entries(ordersStub)) {
@@ -202,14 +203,14 @@ describe("AdminOrdersController — privileged surface", () => {
     currentUser = null;
 
     for (const route of ROUTES) {
-      const response = await request(app.getHttpServer())[route.verb](route.url).send({});
+      const response = await request(httpServerOf(app))[route.verb](route.url).send({});
       expect(response.status, `${route.verb} ${route.url}`).toBe(401);
     }
   });
 
   it("refuses a forged privileged role supplied in the body or query", async () => {
     // The principal stays CUSTOMER; the attacker-controlled fields claim ADMIN.
-    const response = await request(app.getHttpServer())
+    const response = await request(httpServerOf(app))
       .get("/admin/orders?role=ADMIN")
       .send({ role: "ADMIN" });
 
@@ -225,18 +226,18 @@ describe("AdminOrdersController — privileged surface", () => {
   it("admits STAFF to the same routes", async () => {
     currentUser = STAFF;
 
-    const list = await request(app.getHttpServer()).get("/admin/orders");
+    const list = await request(httpServerOf(app)).get("/admin/orders");
     expect(list.status).toBe(200);
     expect(ordersStub["listForAdmin"]).toHaveBeenCalledTimes(1);
 
-    const detail = await request(app.getHttpServer()).get("/admin/orders/NX-2026-000123");
+    const detail = await request(httpServerOf(app)).get("/admin/orders/NX-2026-000123");
     expect(detail.status).toBe(200);
   });
 
   it("validates the order number before it reaches the service", async () => {
     currentUser = STAFF;
 
-    const response = await request(app.getHttpServer()).get("/admin/orders/not-an-order");
+    const response = await request(httpServerOf(app)).get("/admin/orders/not-an-order");
 
     expect(response.status).toBe(400);
     expect(ordersStub["getForAdmin"]).not.toHaveBeenCalled();
@@ -248,7 +249,7 @@ describe("AdminOrdersController — privileged surface", () => {
     // `.strict()` is forbidNonWhitelisted: a stripped-but-accepted field can be
     // re-introduced by a future `data: { ...body }` spread; a rejected one
     // never reaches one.
-    const response = await request(app.getHttpServer())
+    const response = await request(httpServerOf(app))
       .patch("/admin/orders/NX-2026-000123/status")
       .send({ status: "FULFILLING", refundedTotal: 0 });
 

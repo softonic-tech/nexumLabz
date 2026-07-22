@@ -14,6 +14,7 @@ import {
   splitGross,
   subtract,
   sum,
+  toDecimalString,
   toMinor,
   tryParseMinorUnitString,
 } from "./index";
@@ -121,7 +122,7 @@ describe("allocate — the no-lost-cent guarantee", () => {
   });
 });
 
-describe("parseMinorUnitString — the Woo boundary", () => {
+describe("parseMinorUnitString — the external-string boundary", () => {
   it("parses a well-formed minor-unit string", () => {
     expect(parseMinorUnitString("4999")).toBe(4999);
     expect(parseMinorUnitString("0")).toBe(0);
@@ -182,5 +183,35 @@ describe("formatting", () => {
     expect(minorUnitExponent("KWD")).toBe(3);
     // 5000 JPY minor units is ¥5000, not ¥50.
     expect(normalise(formatMoney(toMinor(5000), "JPY", "en"))).toContain("5,000");
+  });
+});
+
+describe("toDecimalString", () => {
+  it("emits a machine-readable decimal, never a localized one", () => {
+    // The point of the function: `formatMoney(…, "es")` gives "1.234,56 €",
+    // which a schema.org consumer would read as 1234 with a stray comma.
+    expect(toDecimalString(toMinor(123_456), "EUR")).toBe("1234.56");
+  });
+
+  it("keeps a leading zero for sub-unit amounts", () => {
+    // ".05" is not a valid decimal for structured data.
+    expect(toDecimalString(toMinor(5), "EUR")).toBe("0.05");
+    expect(toDecimalString(toMinor(0), "EUR")).toBe("0.00");
+  });
+
+  it("uses the currency's own precision, not a hardcoded two", () => {
+    expect(toDecimalString(toMinor(5000), "JPY")).toBe("5000");
+    expect(toDecimalString(toMinor(5000), "KWD")).toBe("5.000");
+  });
+
+  it("works at the top of the representable range, where float division frays", () => {
+    // MINOR_MAX is 2_000_000_000 minor units. This is one cent below it, and the
+    // point is that no division happens at all: the digits are sliced, so there
+    // is no magnitude at which the last two characters can drift.
+    expect(toDecimalString(toMinor(1_999_999_999), "EUR")).toBe("19999999.99");
+  });
+
+  it("carries a sign for negative amounts (refund lines)", () => {
+    expect(toDecimalString(toMinor(-3450), "EUR")).toBe("-34.50");
   });
 });

@@ -1,72 +1,186 @@
+import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toMinor } from "@nexum/money";
+import type { Cart } from "@nexum/contracts";
 import { CartProvider, useCart } from "@/components/cart-provider";
-import type { Cart } from "@/lib/types";
 
-vi.mock("@/lib/wp/cocart", () => ({
-  getStoredCartKey: vi.fn(() => null),
-  addItem: vi.fn(),
-  getCart: vi.fn(),
-  updateItem: vi.fn(),
-  removeItem: vi.fn(),
+/**
+ * The cart provider's contract with its callers: does it stay quiet with no
+ * cart, does it hydrate an existing one, does `add` take the response as state.
+ * Plus the two error branches the UI actually depends on — that `add` REJECTS to
+ * its caller (the add-to-cart button's error state is driven by it) and that a
+ * failed mutation RE-READS rather than leaving a lie on screen.
+ */
+vi.mock("@/lib/api", () => ({
+  readStoredCartToken: vi.fn((): string | null => null),
+  clearStoredCartToken: vi.fn(),
+  fetchCart: vi.fn(),
+  addCartItem: vi.fn(),
+  updateCartItemQuantity: vi.fn(),
+  removeCartItem: vi.fn(),
 }));
 
-import * as cocart from "@/lib/wp/cocart";
+import * as api from "@/lib/api";
 
-const cartWith = (count: number): Cart => ({
+const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
+const VARIANT_ID = "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
+const ITEM_ID = "5d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
+
+/** A typed `Cart`; the money fields are branded, so they are minted, not literal. */
+const cartWith = (itemCount: number): Cart => ({
+  id: "a0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+  customerId: null,
   items: [],
-  item_count: count,
-  totals: { total: "0", currency_code: "USD", currency_minor_unit: 2 },
+  itemCount,
+  totals: {
+    currency: "EUR",
+    subtotal: toMinor(0),
+    discountTotal: toMinor(0),
+    shippingTotal: toMinor(0),
+    taxTotal: toMinor(0),
+    grandTotal: toMinor(0),
+  },
+  discountCode: null,
+  problems: [],
+  expiresAt: "2026-08-19T10:00:00.000Z",
+  updatedAt: "2026-07-20T10:00:00.000Z",
 });
 
+const result = (cart: Cart) => ({ cart, issuedToken: null });
+
 function CartProbe() {
-  const { itemCount, add } = useCart();
+  const { itemCount, add, update, remove } = useCart();
+  const [error, setError] = useState<string | null>(null);
+  const capture = (e: unknown) => setError(e instanceof Error ? e.message : "unknown");
+
   return (
     <div>
       <span data-testid="count">{itemCount}</span>
-      <button onClick={() => add(5)}>add</button>
+      <span data-testid="error">{error ?? ""}</span>
+      <button onClick={() => void add(VARIANT_ID, 2).catch(capture)}>add</button>
+      <button onClick={() => void update(ITEM_ID, 3)}>update</button>
+      <button onClick={() => void remove(ITEM_ID)}>remove</button>
     </div>
+  );
+}
+
+function renderProvider(locale: "es" | "en" = "es") {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={{}}>
+      <CartProvider>
+        <CartProbe />
+      </CartProvider>
+    </NextIntlClientProvider>,
   );
 }
 
 describe("CartProvider", () => {
   beforeEach(() => {
-    vi.mocked(cocart.getStoredCartKey).mockReturnValue(null);
-    vi.mocked(cocart.addItem).mockReset();
-    vi.mocked(cocart.getCart).mockReset();
+    vi.mocked(api.readStoredCartToken).mockReset().mockReturnValue(null);
+    vi.mocked(api.fetchCart).mockReset();
+    vi.mocked(api.addCartItem).mockReset();
+    vi.mocked(api.updateCartItemQuantity).mockReset();
+    vi.mocked(api.removeCartItem).mockReset();
   });
 
-  it("starts at zero and does not fetch when no cart key exists", () => {
-    render(
-      <CartProvider>
-        <CartProbe />
-      </CartProvider>,
-    );
+  it("starts at zero and does not read the cart when no token is stored", () => {
+    renderProvider();
     expect(screen.getByTestId("count")).toHaveTextContent("0");
-    expect(cocart.getCart).not.toHaveBeenCalled();
+    // GET /v1/cart CREATES a cart, so an unguarded read would mint one per visit.
+    expect(api.fetchCart).not.toHaveBeenCalled();
   });
 
-  it("loads the existing cart when a key is stored", async () => {
-    vi.mocked(cocart.getStoredCartKey).mockReturnValue("k");
-    vi.mocked(cocart.getCart).mockResolvedValue(cartWith(3));
-    render(
-      <CartProvider>
-        <CartProbe />
-      </CartProvider>,
-    );
+  it("loads the existing cart when a token is stored", async () => {
+    vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(3)));
+
+    renderProvider();
+
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("3"));
   });
 
-  it("add() updates the cart state from the CoCart response", async () => {
-    vi.mocked(cocart.addItem).mockResolvedValue(cartWith(1));
-    render(
-      <CartProvider>
-        <CartProbe />
-      </CartProvider>,
-    );
+  it("keeps the last known cart when the read fails", async () => {
+    vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockRejectedValue(new Error("network down"));
+
+    renderProvider();
+
+    await waitFor(() => expect(api.fetchCart).toHaveBeenCalled());
+    expect(screen.getByTestId("count")).toHaveTextContent("0");
+  });
+
+  it("add() sends the variant id and quantity, and adopts the returned cart", async () => {
+    vi.mocked(api.addCartItem).mockResolvedValue(result(cartWith(1)));
+
+    renderProvider();
     await userEvent.click(screen.getByRole("button", { name: "add" }));
+
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("1"));
-    expect(cocart.addItem).toHaveBeenCalledWith(5, 1);
+    expect(api.addCartItem).toHaveBeenCalledWith(
+      { variantId: VARIANT_ID, quantity: 2 },
+      { locale: "es" },
+    );
+  });
+
+  it("add() rejects to the caller instead of swallowing the failure", async () => {
+    vi.mocked(api.addCartItem).mockRejectedValue(new Error("OUT_OF_STOCK"));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "add" }));
+
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("OUT_OF_STOCK"));
+    expect(screen.getByTestId("count")).toHaveTextContent("0");
+  });
+
+  it("update() adopts the returned cart", async () => {
+    vi.mocked(api.updateCartItemQuantity).mockResolvedValue(result(cartWith(3)));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "update" }));
+
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("3"));
+    expect(api.updateCartItemQuantity).toHaveBeenCalledWith(ITEM_ID, 3, { locale: "es" });
+  });
+
+  it("re-reads from the server when a mutation fails", async () => {
+    vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2)));
+    vi.mocked(api.removeCartItem).mockRejectedValue(new Error("conflict"));
+
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
+
+    await userEvent.click(screen.getByRole("button", { name: "remove" }));
+
+    // Once on mount, once more to resync after the rejected removal.
+    await waitFor(() => expect(vi.mocked(api.fetchCart).mock.calls.length).toBe(2));
+    expect(screen.getByTestId("count")).toHaveTextContent("2");
+  });
+
+  it("asks the API for line names in the active locale", async () => {
+    vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(1)));
+
+    renderProvider("en");
+
+    await waitFor(() => expect(api.fetchCart).toHaveBeenCalledWith({ locale: "en" }));
+  });
+
+  it("useCart throws outside the provider", () => {
+    const silence = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(() =>
+        render(
+          <NextIntlClientProvider locale="es" messages={{}}>
+            <CartProbe />
+          </NextIntlClientProvider>,
+        ),
+      ).toThrow(/useCart must be used inside CartProvider/);
+    } finally {
+      silence.mockRestore();
+    }
   });
 });

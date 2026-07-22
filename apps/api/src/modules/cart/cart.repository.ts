@@ -68,6 +68,16 @@ export interface VariantSnapshot {
   /** LIVE gross price in integer minor units. */
   readonly priceGross: number;
   readonly taxRateBps: number;
+  /**
+   * Grams, per unit. Null on a variant with no recorded weight.
+   *
+   * Read ONLY to compute a parcel weight for a shipping quote. A null weight is
+   * treated as zero grams by the summing caller, which is the conservative
+   * direction for the CUSTOMER (it can only select a cheaper bracket, never an
+   * unshippable one) and is visible to operations as an under-quoted parcel
+   * rather than as a checkout the shopper cannot complete.
+   */
+  readonly weightGrams: number | null;
   /** Active variant, active product, neither soft-deleted. */
   readonly isPurchasable: boolean;
   /**
@@ -147,7 +157,20 @@ export interface CartRepository {
    * map — the service treats absence as "unavailable", which is the correct
    * response to a variant that was hard-deleted under a live cart.
    */
-  loadVariants(variantIds: readonly string[]): Promise<ReadonlyMap<string, VariantSnapshot>>;
+  loadVariants(
+    variantIds: readonly string[],
+    /**
+     * Locale for the DISPLAY strings (`name`, `variantName`).
+     *
+     * Optional so existing in-memory doubles remain valid implementations, and
+     * because the correct fallback ("any translation") is the adapter's job, not
+     * every caller's. Before this parameter existed the adapter pinned Spanish,
+     * so an English-speaking customer's basket said "Creatina Monohidrato" with
+     * no way for any client to ask otherwise — a translation rule violated in
+     * the API, not fixable in the storefront.
+     */
+    locale?: string,
+  ): Promise<ReadonlyMap<string, VariantSnapshot>>;
 }
 
 /**

@@ -7,7 +7,7 @@
  * vitest.config.ts files, so there is no second source of truth.
  *
  * There is deliberately no workspace-level `setupFiles` here: the storefront's
- * jest-dom import and NEXT_PUBLIC_WP_URL stub live in
+ * jest-dom import and NEXT_PUBLIC_API_URL stub live in
  * apps/storefront/vitest.setup.ts and must never be inherited by the API, which
  * runs in a `node` environment and has no business knowing a WordPress URL.
  */

@@ -5,6 +5,7 @@ import { Test } from "@nestjs/testing";
 import { resetServerConfigCache } from "@nexum/config";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { AppModule } from "./app.module";
 import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "./common/api-paths";
@@ -108,6 +109,21 @@ async function buildApp(order: MountOrder): Promise<NestExpressApplication> {
   return app;
 }
 
+/**
+ * The machine-readable code off an error response, PARSED.
+ *
+ * `supertest` types `response.body` as `any`, so `response.body.code` was an
+ * unchecked member access on the one value these two tests distinguish each
+ * other by. If the error envelope ever stops carrying a top-level `code`, this
+ * throws at the boundary instead of comparing `undefined` and reporting a
+ * confusing "expected undefined to be INVALID_SIGNATURE".
+ */
+const errorCodeSchema = z.object({ code: z.string() });
+
+function errorCode(response: { readonly body: unknown }): string {
+  return errorCodeSchema.parse(response.body).code;
+}
+
 describe("raw-body middleware mount order", () => {
   it("exposes the raw body when mounted BEFORE init: a forged signature reaches the signature check", async () => {
     const app = await buildApp("before-init");
@@ -120,7 +136,7 @@ describe("raw-body middleware mount order", () => {
         .send({ type: "payment/succeeded" });
 
       expect(response.status).toBe(400);
-      expect(response.body.code).toBe("INVALID_SIGNATURE");
+      expect(errorCode(response)).toBe("INVALID_SIGNATURE");
     } finally {
       await app.close();
     }
@@ -137,7 +153,7 @@ describe("raw-body middleware mount order", () => {
         .send({ type: "payment/succeeded" });
 
       expect(response.status).toBe(400);
-      expect(response.body.code).toBe("RAW_BODY_UNAVAILABLE");
+      expect(errorCode(response)).toBe("RAW_BODY_UNAVAILABLE");
     } finally {
       await app.close();
     }

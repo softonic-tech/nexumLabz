@@ -111,6 +111,140 @@ services:
       echo 'bucket nexum-media ready'
       "
 
+  # ===========================================================================
+  # The applications.
+  #
+  # These four run the SAME images that deploy, which is the point: a bug that
+  # only appears in the container is found here rather than in staging.
+  #
+  # `docker compose up -d` builds them on first run. That is slow — a full pnpm
+  # install plus four builds — and it is a one-off; later runs reuse the layer
+  # cache unless the lockfile changes.
+  #
+  # FOR DAY-TO-DAY WORK, PREFER THE HOST. `pnpm start:all` gives hot reload;
+  # these containers must be rebuilt to pick up a source edit:
+  #   docker compose up -d --build api
+  #
+  # NODE_ENV IS OVERRIDDEN TO development ON PURPOSE. Every image sets
+  # NODE_ENV=production, and libs/config's production guards then (correctly)
+  # refuse a TagadaPay test key, EMAIL_TRANSPORT=smtp, a plaintext CORS origin
+  # and TAGADA_BOOT_CHECK=false — i.e. exactly the local placeholder setup. The
+  # override is what lets the production image run against a development
+  # configuration; it does not weaken the deployed one.
+  # ===========================================================================
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: nexum-api
+    restart: unless-stopped
+    # Everything from the root .env, then the values that MUST differ inside the
+    # compose network: `localhost` in a container is the container itself, so the
+    # host-published ports (5434, 9002, 1025) are wrong here — service names and
+    # their INTERNAL ports are correct.
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://nexum:nexum@postgres:5432/nexum
+      DIRECT_DATABASE_URL: postgresql://nexum:nexum@postgres:5432/nexum
+      SMTP_URL: smtp://mailpit:1025
+      S3_ENDPOINT: http://minio:9000
+      # Browser-facing origins, so these stay as the host sees them.
+      CORS_ALLOWED_ORIGINS: http://localhost:3100,http://localhost:3101
+      STOREFRONT_URL: http://localhost:3100
+      DASHBOARD_URL: http://localhost:3101
+    ports:
+      - "3333:3333"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    container_name: nexum-worker
+    # NOT `unless-stopped`. The worker has no consumers and no /health listener
+    # yet, so it initialises and exits — and a restart policy would turn that
+    # documented shell state into an endless restart loop that looks like a
+    # crashing service.
+    restart: "no"
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://nexum:nexum@postgres:5432/nexum
+      DIRECT_DATABASE_URL: postgresql://nexum:nexum@postgres:5432/nexum
+      SMTP_URL: smtp://mailpit:1025
+      S3_ENDPOINT: http://minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  storefront:
+    build:
+      context: .
+      dockerfile: apps/storefront/Dockerfile
+      args:
+        # BAKED IN AT BUILD TIME — Next inlines NEXT_PUBLIC_* into the client
+        # bundle, so these cannot be changed by `environment:` below. Every URL
+        # here is one the BROWSER uses, so they are published host ports, never
+        # http://api:3333 or http://minio:9000, which only resolve inside the
+        # compose network.
+        NEXT_PUBLIC_API_URL: http://localhost:3333
+        NEXT_PUBLIC_SITE_URL: http://localhost:3100
+        # Product media: ${S3_ENDPOINT}/${S3_BUCKET}/${key}, and S3_ENDPOINT is
+        # published on 9002. Without this next/image rejects every product image.
+        NEXT_PUBLIC_MEDIA_URL: http://localhost:9002
+        # The customer dashboard, for the header/footer account links. Unset
+        # would hide them; it is set here because the stack runs one.
+        NEXT_PUBLIC_ACCOUNT_URL: http://localhost:3101
+    container_name: nexum-storefront
+    restart: unless-stopped
+    # The storefront needs REVALIDATE_SIGNING_SECRET (the API calls
+    # /api/revalidate with an HMAC of the body; without the secret the route 503s
+    # on every catalog write) and TURNSTILE_SECRET_KEY. Both are server-side, so
+    # unlike the NEXT_PUBLIC_* args above they can come from the env file.
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      # Server components reach the API inside the compose network, so this one
+      # IS the service name — a render must not round-trip out to the host and
+      # back through the published port.
+      API_INTERNAL_URL: http://api:3333
+    ports:
+      # Host 3100 -> container 3000, matching the host-mode port so a bookmark
+      # works whichever way the stack is running.
+      - "3100:3000"
+    depends_on:
+      api:
+        condition: service_started
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+      args:
+        # Only what the dashboard build actually reads — see its Dockerfile.
+        NEXT_PUBLIC_API_URL: http://localhost:3333
+    container_name: nexum-dashboard
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      # Server-side calls from the dashboard's BFF routes stay on the compose
+      # network, so this one IS the service name.
+      API_INTERNAL_URL: http://api:3333
+    ports:
+      - "3101:3001"
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
   postgres-data:
   minio-data:

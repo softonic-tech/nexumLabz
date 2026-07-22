@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import { AdminAuditService, REDACTED, type AuditSnapshot } from "./admin-audit.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { AdminActor } from "./admin.types";
@@ -17,11 +17,21 @@ interface CreateCall {
   readonly data: Record<string, unknown>;
 }
 
+/**
+ * The audit-log `create`, typed on its ARGUMENT.
+ *
+ * `ReturnType<typeof vi.fn>` is `Mock<(...args: any[]) => any>`, so
+ * `create.mock.calls[0]?.[0]` was an `any` — and this suite exists to assert
+ * exactly what lands in that argument. Pinning the parameter means the row this
+ * service writes is checked, not asserted.
+ */
+type AuditCreateFn = (args: CreateCall) => Promise<unknown>;
+
 function buildService(): {
   service: AdminAuditService;
-  create: ReturnType<typeof vi.fn>;
+  create: Mock<AuditCreateFn>;
 } {
-  const create = vi.fn(async () => ({}));
+  const create = vi.fn<AuditCreateFn>(async () => ({}));
   const prisma = { auditLogEntry: { create } } as unknown as PrismaService;
   return { service: new AdminAuditService(prisma), create };
 }
@@ -144,7 +154,7 @@ describe("AdminAuditService — writing", () => {
     });
 
     expect(create).toHaveBeenCalledTimes(1);
-    const call: CreateCall | undefined = create.mock.calls[0]?.[0];
+    const call = create.mock.calls[0]?.[0];
     const data = call?.data ?? {};
 
     expect(data["actorId"]).toBe(ACTOR.customerId);

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/components/product-card";
-import type { Product } from "@/lib/types";
+import { buildCategory, buildMedia, buildProduct, buildVariant } from "@/test/catalog-fixtures";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string | { pathname: string }; children: React.ReactNode }) => (
@@ -9,24 +9,16 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const product: Product = {
-  id: 47,
-  name: "Nexum Pre",
+const product = buildProduct({
   slug: "nexum-pre",
-  short_description: "",
-  description: "",
-  on_sale: false,
-  prices: {
-    price: "4999",
-    regular_price: "4999",
-    sale_price: "4999",
-    currency_code: "EUR",
-    currency_symbol: "€",
-    currency_minor_unit: 2,
-  },
-  images: [{ id: 1, src: "https://wp.test/img.jpg", alt: "Nexum Pre" }],
-  categories: [{ id: 3, name: "Pre-entreno", slug: "pre-entreno" }],
-};
+  translations: [
+    { locale: "es", name: "Nexum Pre" },
+    { locale: "en", name: "Nexum Pre Workout" },
+  ],
+  variants: [buildVariant({ sku: "NX-PRE-500", priceGross: 4999 })],
+  categories: [buildCategory({ slug: "pre-entreno", name: { es: "Pre-entreno", en: "Pre-workout" } })],
+  media: [buildMedia({ alt: { es: "Bote Nexum Pre", en: "Nexum Pre tub" } })],
+});
 
 describe("ProductCard", () => {
   it("renders the price formatted for the active locale", () => {
@@ -41,14 +33,39 @@ describe("ProductCard", () => {
     expect(screen.getByRole("link")).toHaveAttribute("href", "/products/nexum-pre");
   });
 
-  it("shows the category and a zero-padded REF number", () => {
+  it("shows the category name and the variant SKU as the REF", () => {
+    // The REF is the SKU now, not a zero-padded numeric id: ids became UUIDs
+    // with the platform API and "REF 3f1a5f4e-…" is noise on a specimen label.
     render(<ProductCard product={product} locale="es" />);
     expect(screen.getByText("Pre-entreno")).toBeInTheDocument();
-    expect(screen.getByText("REF 0047")).toBeInTheDocument();
+    expect(screen.getByText("REF NX-PRE-500")).toBeInTheDocument();
   });
 
-  it("renders the product name", () => {
-    render(<ProductCard product={product} locale="es" />);
-    expect(screen.getByText("Nexum Pre")).toBeInTheDocument();
+  it("resolves every user-facing string against the ACTIVE locale", () => {
+    render(<ProductCard product={product} locale="en" />);
+    expect(screen.getByText("Nexum Pre Workout")).toBeInTheDocument();
+    expect(screen.getByText("Pre-workout")).toBeInTheDocument();
+    expect(screen.getByAltText("Nexum Pre tub")).toBeInTheDocument();
+  });
+
+  it("falls back to the default locale when a translation is missing", () => {
+    // A product with Spanish-only copy must still render in English — a missing
+    // translation is a content gap for an editor, not a blank heading.
+    const spanishOnly = buildProduct({
+      slug: "solo-es",
+      translations: [{ locale: "es", name: "Solo en español" }],
+    });
+    render(<ProductCard product={spanishOnly} locale="en" />);
+    expect(screen.getByText("Solo en español")).toBeInTheDocument();
+  });
+
+  it("falls back to the product name when the image has no alt for this locale", () => {
+    const noAlt = buildProduct({
+      slug: "sin-alt",
+      translations: [{ locale: "es", name: "Sin alt" }],
+      media: [buildMedia({ alt: {} })],
+    });
+    render(<ProductCard product={noAlt} locale="es" />);
+    expect(screen.getByAltText("Sin alt")).toBeInTheDocument();
   });
 });

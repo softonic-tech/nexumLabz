@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import { ProductGrid } from "@/components/product-grid";
 import esMessages from "../../messages/es.json";
-import type { Product } from "@/lib/types";
+import {
+  buildCategory,
+  buildProduct,
+  buildVariant,
+  fixtureId,
+} from "@/test/catalog-fixtures";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string | { pathname: string }; children: React.ReactNode }) => (
@@ -12,33 +17,44 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const make = (id: number, slug: string, catSlug: string, catName: string): Product => ({
-  id,
-  name: slug.toUpperCase(),
-  slug,
-  short_description: "",
-  description: "",
-  on_sale: false,
-  prices: {
-    price: "1000",
-    regular_price: "1000",
-    sale_price: "1000",
-    currency_code: "EUR",
-    currency_symbol: "€",
-    currency_minor_unit: 2,
-  },
-  images: [],
-  categories: [{ id, name: catName, slug: catSlug }],
-});
-
 const products = [
-  make(1, "bpc", "repair", "Recuperación"),
-  make(2, "sema", "glp", "Quemadores"),
+  buildProduct({
+    id: fixtureId(0),
+    slug: "bpc",
+    translations: [
+      { locale: "es", name: "BPC" },
+      { locale: "en", name: "BPC" },
+    ],
+    variants: [buildVariant({ productId: fixtureId(0), sku: "NX-BPC-1", priceGross: 1000 })],
+    categories: [
+      buildCategory({
+        id: fixtureId(2),
+        slug: "repair",
+        name: { es: "Recuperación", en: "Recovery" },
+      }),
+    ],
+  }),
+  buildProduct({
+    id: fixtureId(4),
+    slug: "sema",
+    translations: [
+      { locale: "es", name: "SEMA" },
+      { locale: "en", name: "SEMA" },
+    ],
+    variants: [buildVariant({ productId: fixtureId(4), sku: "NX-SEM-1", priceGross: 1000 })],
+    categories: [
+      buildCategory({
+        id: fixtureId(3),
+        slug: "glp",
+        name: { es: "Quemadores", en: "Fat burners" },
+      }),
+    ],
+  }),
 ];
 
-function renderGrid(props: { showFilters?: boolean } = {}) {
+function renderGrid(props: { showFilters?: boolean } = {}, locale: "es" | "en" = "es") {
   return render(
-    <NextIntlClientProvider locale="es" messages={esMessages}>
+    <NextIntlClientProvider locale={locale} messages={esMessages}>
       <ProductGrid products={products} {...props} />
     </NextIntlClientProvider>,
   );
@@ -58,6 +74,15 @@ describe("ProductGrid", () => {
     expect(screen.getByText("SEMA")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Todos" }));
     expect(screen.getByText("BPC")).toBeInTheDocument();
+  });
+
+  it("labels the filter pills in the ACTIVE locale, keyed by slug", () => {
+    // Categories are a per-locale record on the product payload; the pill label
+    // is resolved, and the filter itself keys on the slug so a translation gap
+    // cannot merge two categories into one pill.
+    renderGrid({}, "en");
+    expect(screen.getByRole("button", { name: "Recovery" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fat burners" })).toBeInTheDocument();
   });
 
   it("hides filters when showFilters is false", () => {

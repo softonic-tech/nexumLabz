@@ -3,7 +3,7 @@ import { ConflictException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
-import { AdminIdempotencyService } from "./admin-idempotency.service";
+import { IdempotencyService } from "./idempotency.service";
 import type { PrismaService } from "../prisma/prisma.service";
 
 /**
@@ -101,10 +101,10 @@ function execution(
   };
 }
 
-describe("AdminIdempotencyService", () => {
+describe("IdempotencyService", () => {
   it("runs the handler once and replays the stored result on retry", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
     const handler = vi.fn(async () => ({ created: 1, slug: "bpc-157" }));
 
     const first = await service.execute(execution({ handler }));
@@ -119,7 +119,7 @@ describe("AdminIdempotencyService", () => {
 
   it("rejects the same key used with a DIFFERENT body", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
 
     await service.execute(execution({ request: { products: ["a"] } }));
 
@@ -132,7 +132,7 @@ describe("AdminIdempotencyService", () => {
 
   it("treats key order in the body as irrelevant", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
     const handler = vi.fn(async () => ({ created: 1, slug: "bpc-157" }));
 
     await service.execute(execution({ request: { a: 1, b: 2 }, handler }));
@@ -147,7 +147,7 @@ describe("AdminIdempotencyService", () => {
 
   it("scopes keys per actor, so two admins may reuse the same key value", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
     const handler = vi.fn(async () => ({ created: 1, slug: "bpc-157" }));
 
     await service.execute(execution({ userId: "admin-1", handler }));
@@ -160,7 +160,7 @@ describe("AdminIdempotencyService", () => {
 
   it("releases the reservation when the handler throws, so a retry can proceed", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
 
     const failing = vi.fn(async () => {
       throw new Error("database unavailable");
@@ -180,7 +180,7 @@ describe("AdminIdempotencyService", () => {
 
   it("409s a concurrent retry while the first request is still running", async () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
 
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
@@ -205,7 +205,7 @@ describe("AdminIdempotencyService", () => {
 
   it("validates a replayed snapshot instead of trusting stored JSON", async () => {
     const { prisma, rows } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
 
     await service.execute(execution());
 
@@ -222,7 +222,7 @@ describe("AdminIdempotencyService", () => {
 
   it("produces a stable hash for equal requests and a different one otherwise", () => {
     const { prisma } = buildFakePrisma();
-    const service = new AdminIdempotencyService(prisma);
+    const service = new IdempotencyService(prisma);
 
     expect(service.hashRequest({ a: 1 })).toBe(service.hashRequest({ a: 1 }));
     expect(service.hashRequest({ a: 1 })).not.toBe(service.hashRequest({ a: 2 }));

@@ -4,7 +4,9 @@ import { CartModule } from "../cart/cart.module";
 import { CatalogModule } from "../catalog/catalog.module";
 import { OrdersModule } from "../orders/orders.module";
 import { PaymentsModule } from "../payments/payments.module";
+import { IdempotencyModule } from "../idempotency/idempotency.module";
 import { PrismaModule } from "../prisma/prisma.module";
+import { ThrottlerModule } from "../throttler/throttler.module";
 import { ShippingModule } from "../shipping/shipping.module";
 import {
   CHECKOUT_CATALOG_PORT,
@@ -44,6 +46,10 @@ import { CheckoutService } from "./checkout.service";
     CatalogModule,
     OrdersModule,
     PaymentsModule,
+    // Replay protection for the one money-creating POST, and a rate limit on it.
+    // Both were absent while every other unsafe surface had at least one.
+    IdempotencyModule,
+    ThrottlerModule,
   ],
   controllers: [CheckoutController],
   providers: [

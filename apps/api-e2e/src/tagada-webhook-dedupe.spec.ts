@@ -11,6 +11,7 @@ import {
 } from "@nexum/testing";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { AppModule } from "../../api/src/app.module";
 import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "../../api/src/common/api-paths";
@@ -41,6 +42,42 @@ import { isDockerAvailable, startTestDatabase, type TestDatabase } from "./harne
  */
 
 const SECRET = TEST_TAGADA_WEBHOOK_SECRET;
+
+/**
+ * The webhook acknowledgement, EARNED rather than asserted.
+ *
+ * `supertest` types `response.body` as `any`, so every `first.body.outcome` in
+ * this file was an unchecked member access — and `outcome` is the assertion that
+ * carries the whole suite: it is how a duplicate delivery is distinguished from
+ * an applied one. Reading it off an `any` means a controller that stopped
+ * returning the field would make these tests pass by comparing `undefined` to
+ * `undefined` in some future refactor, not fail.
+ *
+ * The union is spelled out to match `WebhookOutcome["status"]` in
+ * `tagada-webhook.service.ts`, so a new outcome added there without updating
+ * this suite fails loudly here.
+ */
+const webhookAckSchema = z
+  .object({
+    received: z.literal(true),
+    outcome: z.enum([
+      "applied",
+      "duplicate",
+      "ignored",
+      "unmatched",
+      "unparsable",
+      "conflicted",
+      "stale",
+    ]),
+  })
+  .strict();
+
+type WebhookAckBody = z.infer<typeof webhookAckSchema>;
+
+/** Parse a supertest response body as a webhook ack. Throws if it is not one. */
+function ack(response: { readonly body: unknown }): WebhookAckBody {
+  return webhookAckSchema.parse(response.body);
+}
 
 const TEST_ENV: NodeJS.ProcessEnv = {
   NODE_ENV: "test",
@@ -232,7 +269,7 @@ describe.skipIf(!isDockerAvailable())("TagadaPay webhook — dedupe under concur
 
     // One applied, one recognised as a duplicate — in either order, because the
     // winner of the race is genuinely nondeterministic.
-    const outcomes = [first.body.outcome, second.body.outcome].sort();
+    const outcomes = [ack(first).outcome, ack(second).outcome].sort();
     expect(outcomes).toEqual(["applied", "duplicate"]);
 
     // 1. Exactly one provider_event row.
@@ -396,8 +433,8 @@ describe.skipIf(!isDockerAvailable())("TagadaPay webhook — dedupe under concur
     ]);
 
     expect([first.status, second.status]).toEqual([200, 200]);
-    expect(first.body.received).toBe(true);
-    expect(second.body.received).toBe(true);
+    expect(ack(first).received).toBe(true);
+    expect(ack(second).received).toBe(true);
 
     // One payment row, not two, and not a crash.
     const payments = await db.prisma.payment.findMany({ where: { orderId: ORDER_ID } });
@@ -415,12 +452,12 @@ describe.skipIf(!isDockerAvailable())("TagadaPay webhook — dedupe under concur
     const signed = buildSignedTagadaEvent(settlementEvent(), SECRET);
 
     const first = await post(signed);
-    expect(first.body.outcome).toBe("applied");
+    expect(ack(first).outcome).toBe("applied");
 
     // Sequential redelivery — what a vendor retry actually looks like.
     const second = await post(signed);
     expect(second.status).toBe(200);
-    expect(second.body.outcome).toBe("duplicate");
+    expect(ack(second).outcome).toBe("duplicate");
 
     expect(await db.prisma.providerEvent.count()).toBe(1);
     const inventory = await db.prisma.inventoryItem.findUniqueOrThrow({
@@ -502,7 +539,7 @@ describe.skipIf(!isDockerAvailable())("TagadaPay webhook — dedupe under concur
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const response = await post(signed);
       expect(response.status).toBe(200);
-      expect(response.body.outcome).toBe("unparsable");
+      expect(ack(response).outcome).toBe("unparsable");
     }
 
     const alerts = await db.prisma.outboxMessage.findMany({ where: { topic: "notifications" } });

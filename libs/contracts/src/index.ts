@@ -11,7 +11,10 @@
  * them. Never hand-write an interface that duplicates a schema in this lib.
  *
  * ts-rest routers are added on top of these schemas in a later pass (spec §6);
- * the entity and DTO vocabulary they will reference is complete here.
+ * the entity and DTO vocabulary they will reference is complete here. Until
+ * then the API validates against these schemas through `ZodValidationPipe` and
+ * the clients hand-write fetch wrappers around them — one source of truth
+ * either way, which is the property that matters.
  */
 
 export * from "./lib/money";
@@ -20,4 +23,6 @@ export * from "./lib/enums";
 export * from "./lib/identity";
 export * from "./lib/catalog";
 export * from "./lib/commerce";
+export * from "./lib/shipping";
+export * from "./lib/support";
 export * from "./lib/ops";

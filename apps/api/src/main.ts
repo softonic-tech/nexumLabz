@@ -11,6 +11,7 @@ import { AppModule } from "./app.module";
 import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "./common/api-paths";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "./common/middleware/raw-body";
+import { CART_TOKEN_HEADER } from "./modules/cart/cart.constants";
 import { OutboxRunner } from "./modules/outbox/outbox.runner";
 import { ScheduledJobsRunner } from "./modules/queue/scheduled-jobs.runner";
 import { createSecurityHeadersMiddleware } from "./common/middleware/security-headers";
@@ -114,8 +115,22 @@ async function bootstrap(): Promise<void> {
       "X-CSRF-Token",
       "X-Request-Id",
       "Idempotency-Key",
+      // THE GUEST CART CREDENTIAL. Its absence from this list was a silent,
+      // total break of the anonymous cart from any browser: the preflight
+      // refused the header, so `POST /v1/cart/items` from the storefront could
+      // never present a token and every request minted a fresh empty cart.
+      // Both lists are required and for different reasons — this one lets the
+      // browser SEND the token it holds, `exposedHeaders` below lets it READ
+      // the one the API mints. One without the other is still broken.
+      CART_TOKEN_HEADER,
     ],
-    exposedHeaders: ["X-Request-Id"],
+    exposedHeaders: [
+      "X-Request-Id",
+      // Without this the `x-cart-token` the API sets on cart creation is
+      // stripped from the fetch Response by the browser — present on the wire,
+      // invisible to JS — so a guest could never persist their basket.
+      CART_TOKEN_HEADER,
+    ],
     maxAge: 86_400,
   });
 

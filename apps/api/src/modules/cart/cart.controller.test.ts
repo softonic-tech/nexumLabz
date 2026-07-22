@@ -6,6 +6,8 @@ import type { Cart } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 
 import { IS_PUBLIC_KEY } from "../../common/decorators/public.decorator";
+import { PUBLIC_RATE_LIMITER } from "../throttler/rate-limiter.port";
+import { ThrottleGuard } from "../throttler/throttle.guard";
 import type { CartActor } from "./cart-actor";
 import { CART_TOKEN_HEADER } from "./cart.constants";
 import { CartController } from "./cart.controller";
@@ -72,20 +74,54 @@ describe("CartController", () => {
       validateCart: vi.fn(async () => EMPTY_CART),
       applyDiscountCode: vi.fn(async () => EMPTY_CART),
       removeDiscountCode: vi.fn(async () => EMPTY_CART),
+      // Added with the public shipping quote: ShippingController derives the
+      // rate inputs from the cart rather than from the request body.
+      getShippingBasis: vi.fn(async () => ({
+        cartId: EMPTY_CART.id,
+        currency: "EUR",
+        subtotalGross: toMinor(0),
+        weightGrams: 0,
+      })),
     };
 
     // Resolved through the Nest container rather than by direct construction,
     // so this doubles as a check that decorator metadata survives the SWC
     // transform and the controller's dependency actually injects.
+    // ThrottleGuard is named by `@UseGuards` on the write verbs, so Nest must be
+    // able to construct it even in a unit test that never exercises a limit. Its
+    // limiter is stubbed to always allow: this file is about routing, tokens and
+    // delegation, and throttle.guard.test.ts owns the limiting behaviour.
     const moduleRef = await Test.createTestingModule({
       controllers: [CartController],
-      providers: [{ provide: CartService, useValue: service }],
+      providers: [
+        { provide: CartService, useValue: service },
+        ThrottleGuard,
+        {
+          provide: PUBLIC_RATE_LIMITER,
+          useValue: {
+            consume: () =>
+              Promise.resolve({
+                allowed: true,
+                remaining: 1,
+                retryAfterSeconds: 0,
+              }),
+          },
+        },
+      ],
     }).compile();
 
     controller = moduleRef.get(CartController);
   });
 
   const actor: CartActor = { customerId: null, cartToken: null };
+
+  /**
+   * The parsed `?locale=` query every cart route now takes.
+   *
+   * Spanish is the schema default (next-intl serves `es` at `/`), so this is
+   * what an unlabelled storefront request produces after validation.
+   */
+  const query = { locale: "es" } as const;
 
   // -------------------------------------------------------------------------
   // Guard behaviour
@@ -140,7 +176,7 @@ describe("CartController", () => {
       service.getOrCreateCart.mockResolvedValue(view("t".repeat(43)));
       const { response, headers } = responseDouble();
 
-      const body = await controller.getCart(actor, response);
+      const body = await controller.getCart(actor, query, response);
 
       expect(headers.get(CART_TOKEN_HEADER)).toBe("t".repeat(43));
       expect(JSON.stringify(body)).not.toContain("t".repeat(43));
@@ -150,7 +186,7 @@ describe("CartController", () => {
       service.getOrCreateCart.mockResolvedValue(view(null));
       const { response, headers } = responseDouble();
 
-      await controller.getCart(actor, response);
+      await controller.getCart(actor, query, response);
 
       expect(headers.has(CART_TOKEN_HEADER)).toBe(false);
     });
@@ -168,9 +204,9 @@ describe("CartController", () => {
       };
       const { response } = responseDouble();
 
-      await controller.getCart(signedIn, response);
+      await controller.getCart(signedIn, query, response);
 
-      expect(service.getOrCreateCart).toHaveBeenCalledWith(signedIn);
+      expect(service.getOrCreateCart).toHaveBeenCalledWith(signedIn, "es");
     });
 
     it("forwards the add-item body verbatim", async () => {
@@ -180,20 +216,42 @@ describe("CartController", () => {
         quantity: 2,
       };
 
-      await controller.addItem(actor, body, response);
+      await controller.addItem(actor, query, body, response);
 
-      expect(service.addItem).toHaveBeenCalledWith(actor, body);
+      expect(service.addItem).toHaveBeenCalledWith(actor, body, "es");
     });
 
     it("forwards the item id and quantity on update", async () => {
       const { response } = responseDouble();
       const itemId = "3f2504e0-4f89-11d3-9a0c-0305e82c3302";
 
-      await controller.updateItem(actor, itemId, { quantity: 0 }, response);
+      await controller.updateItem(actor, itemId, query, { quantity: 0 }, response);
 
-      expect(service.updateItemQuantity).toHaveBeenCalledWith(actor, itemId, {
-        quantity: 0,
-      });
+      expect(service.updateItemQuantity).toHaveBeenCalledWith(
+        actor,
+        itemId,
+        { quantity: 0 },
+        "es",
+      );
+    });
+
+    /**
+     * The locale reaches the SERVICE, not just the response.
+     *
+     * Display names are resolved in the repository from the product's
+     * translations, so a locale that stopped at the controller would leave the
+     * cart labelled in Spanish for an English shopper — which is exactly the
+     * defect the parameter was added to fix, and it would be invisible to a test
+     * that only checked the route accepted the query.
+     */
+    it("threads the requested locale down to the service", async () => {
+      const { response } = responseDouble();
+
+      await controller.getCart(actor, { locale: "en" }, response);
+      await controller.clear(actor, { locale: "en" }, response);
+
+      expect(service.getOrCreateCart).toHaveBeenCalledWith(actor, "en");
+      expect(service.clearCart).toHaveBeenCalledWith(actor, "en");
     });
 
     it("forwards the guest token on merge", async () => {

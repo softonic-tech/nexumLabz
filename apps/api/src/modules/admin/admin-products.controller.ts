@@ -16,7 +16,7 @@ import {
   type BulkImportRequest,
 } from "./admin.dto";
 import { AdminProductsService, type BulkImportReport } from "./admin-products.service";
-import { AdminIdempotencyService } from "./admin-idempotency.service";
+import { IdempotencyService } from "../idempotency/idempotency.service";
 import type { AdminActor, ExportedProductRow } from "./admin.types";
 
 const IMPORT_ROUTE = "POST /admin/products/bulk/import";
@@ -55,7 +55,7 @@ const IMPORT_ROUTE = "POST /admin/products/bulk/import";
 export class AdminProductsController {
   constructor(
     private readonly products: AdminProductsService,
-    private readonly idempotency: AdminIdempotencyService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   @Get("export")

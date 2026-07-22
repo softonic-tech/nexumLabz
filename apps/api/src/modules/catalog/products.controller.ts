@@ -1,6 +1,8 @@
-import { Controller, Get, Param, Query } from "@nestjs/common";
-import { slugSchema, type Paginated, type Product } from "@nexum/contracts";
+import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
+import { slugSchema, type Paginated, type PublicProduct } from "@nexum/contracts";
 import { Public } from "../../common/decorators/public.decorator";
+import { THROTTLE_RULES, Throttle } from "../throttler/throttle.decorator";
+import { ThrottleGuard } from "../throttler/throttle.guard";
 import { ProductsService } from "./products.service";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import {
@@ -15,6 +17,12 @@ import {
  * SEPARATE controller behind a role guard rather than as guarded methods mixed
  * in here — so "is this endpoint public?" is answered by which file it is in,
  * not by scanning each method for a decorator that might be missing.
+ *
+ * It serves `PublicProduct`, NOT `Product`. The difference is the inventory
+ * record: the wide shape publishes `onHand`, `reserved` and `lowStockThreshold`,
+ * and this controller served it to anyone who asked until the narrowing landed.
+ * The narrowing is enforced by the return type, so a handler that reaches for
+ * `listAdmin` here does not compile.
  */
 @Controller("products")
 export class ProductsController {
@@ -27,11 +35,13 @@ export class ProductsController {
    * absent from the schema, not because a runtime check remembers to reject them.
    */
   @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
   @Get()
   async list(
     @Query(new ZodValidationPipe(publicProductListQuerySchema))
     query: PublicProductListQuery,
-  ): Promise<Paginated<Product>> {
+  ): Promise<Paginated<PublicProduct>> {
     return this.products.listPublic(query, query.locale);
   }
 
@@ -40,10 +50,12 @@ export class ProductsController {
    * not 404 every inbound link that predates the rename.
    */
   @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
   @Get(":slug")
   async detail(
     @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
-  ): Promise<Product> {
+  ): Promise<PublicProduct> {
     return this.products.getBySlugPublic(slug);
   }
 }

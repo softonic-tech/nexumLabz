@@ -212,6 +212,26 @@ export const contactAutoreplyPayloadSchema = z
   .strict();
 
 /**
+ * The STAFF copy of a contact submission.
+ *
+ * `message` is capped at the same 5000 characters the request schema enforces,
+ * so a submission that passed validation can always be rendered — a template
+ * with a tighter bound than its producer is a mail that silently fails to send
+ * for exactly the long messages someone took the trouble to write.
+ */
+export const contactReceivedPayloadSchema = z
+  .object({
+    referenceId: z.string().min(1).max(64),
+    name: z.string().min(1).max(200),
+    /** The submitter's address. Staff reply to it; it is never the `to:`. */
+    replyTo: z.string().email().max(254),
+    subject: z.string().min(1).max(300),
+    message: z.string().min(1).max(5_000),
+    submittedAt: z.string().min(1).max(40),
+  })
+  .strict();
+
+/**
  * THE registry. `satisfies` (not an annotation) so each entry keeps its precise
  * schema type for `z.infer` below, while the totality check still runs.
  */
@@ -227,6 +247,7 @@ export const EMAIL_TEMPLATE_PAYLOADS = {
   "order-cancelled": orderCancelledPayloadSchema,
   "admin-new-order": adminNewOrderPayloadSchema,
   "contact-autoreply": contactAutoreplyPayloadSchema,
+  "contact-received": contactReceivedPayloadSchema,
 } as const satisfies Record<EmailTemplateKey, z.ZodTypeAny>;
 
 export type EmailTemplateRegistry = typeof EMAIL_TEMPLATE_PAYLOADS;
@@ -245,7 +266,7 @@ export type EmailPayloadFor<K extends EmailTemplateKey> = z.infer<
  */
 export const INTERNAL_TEMPLATE_KEYS: ReadonlySet<EmailTemplateKey> = new Set<
   EmailTemplateKey
->(["admin-new-order"]);
+>(["admin-new-order", "contact-received"]);
 
 /**
  * Templates that must reach the recipient even if the address previously
@@ -283,6 +304,7 @@ const PAYLOAD_PARSERS: { [K in EmailTemplateKey]: PayloadParser<K> } = {
   "order-cancelled": (input) => orderCancelledPayloadSchema.parse(input),
   "admin-new-order": (input) => adminNewOrderPayloadSchema.parse(input),
   "contact-autoreply": (input) => contactAutoreplyPayloadSchema.parse(input),
+  "contact-received": (input) => contactReceivedPayloadSchema.parse(input),
 };
 
 /** Parse an untrusted payload against its template's schema. Throws ZodError. */

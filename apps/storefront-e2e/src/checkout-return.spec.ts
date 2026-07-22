@@ -14,10 +14,16 @@ import { expect, test } from "@playwright/test";
  * The API's own suite asserts the URL it generates (`payments.service.test.ts`).
  * This asserts the other half: that the URL resolves here, in both locales.
  *
- * NOTE: no API is running under this suite, so the poll fails and the page stays
- * in its waiting state. That is exactly what should be asserted — the screen
- * must never claim success on its own, least of all when it cannot reach the one
- * service allowed to confirm it.
+ * THIS SUITE RUNS AGAINST A LIVE API. `NX-2026-000123` is an order number
+ * nothing minted, so it comes back as a real 404 and the page reports
+ * `notFound`. Do not "fix" this to assert a `polling` spinner instead: a
+ * spinner here is a symptom of the API being down, not a property worth
+ * protecting, and asserting it would make the suite pass with no API at all.
+ *
+ * The property is: THE SCREEN NEVER CLAIMS SUCCESS ON ITS OWN. It holds whether
+ * the API answers 404, answers "still processing", or cannot be reached at all,
+ * and the assertion below is written so that all three pass and only a forged
+ * "paid" fails.
  */
 test.describe("the hosted-checkout return URL resolves", () => {
   test("GET /checkout/processing serves the Spanish waiting state", async ({ page }) => {
@@ -43,10 +49,12 @@ test.describe("the hosted-checkout return URL resolves", () => {
     await page.goto("/checkout/processing?order=NX-2026-000123");
 
     // The return URL is forgeable; only a verified webhook makes an order PAID.
-    await expect(page.getByTestId("checkout-processing")).toHaveAttribute(
-      "data-outcome",
-      "polling",
-    );
+    // `polling` (no API, or the order genuinely still settling) and `notFound`
+    // (a live API that has never heard of this number) are both acceptable —
+    // `settled` for an order nothing created is not.
+    const screen = page.getByTestId("checkout-processing");
+    await expect(screen).toBeVisible();
+    await expect(screen).toHaveAttribute("data-outcome", /^(polling|notFound)$/);
     await expect(page.getByText("Pago confirmado")).toHaveCount(0);
   });
 

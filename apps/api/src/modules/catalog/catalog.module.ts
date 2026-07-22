@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../prisma/prisma.module";
+import { ThrottlerModule } from "../throttler/throttler.module";
 import { ProductsService } from "./products.service";
 import { ProductInventoryService } from "./product-inventory.service";
 import { ProductsController } from "./products.controller";
@@ -30,7 +31,11 @@ import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
  * reimplemented per caller.
  */
 @Module({
-  imports: [PrismaModule],
+  // ThrottlerModule imported EXPLICITLY, not relied upon as global: the
+  // public catalog routes carry @UseGuards(ThrottleGuard), and a guard whose
+  // provider is only present when some other module happened to pull it in
+  // is a rate limit that silently disappears under a different composition.
+  imports: [PrismaModule, ThrottlerModule],
   controllers: [ProductsController, AdminProductsController],
   providers: [
     ProductsService,

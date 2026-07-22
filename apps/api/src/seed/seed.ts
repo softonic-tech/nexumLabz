@@ -23,8 +23,21 @@
  */
 
 import { PrismaClient, Locale, ProductStatus, Role, TaxClass } from "@prisma/client";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import { ScryptPasswordHasher } from "../modules/auth/crypto/scrypt-password-hasher";
+import {
+  isSeedObjectKey,
+  parseSeedMediaEnv,
+  seedContentType,
+  seedMediaBaseUrl,
+  seedObjectKey,
+  seedPublicUrl,
+  uploadSeedObject,
+  type SeedFetch,
+  type SeedMediaTarget,
+} from "./seed-media";
 
 const prisma = new PrismaClient();
 
@@ -39,6 +52,38 @@ const CUSTOMER_PASSWORD = "dev-customer-password-change-me";
 
 /** Spain's standard VAT rate, in basis points. 21% -> 2100. */
 const ES_STANDARD_VAT_BPS = 2100;
+
+/**
+ * Where the fixture images live on disk.
+ *
+ * IN THIS APP, not in `apps/storefront/public/`. The seed used to reference the
+ * storefront's own static assets and record their URL — which made the API's
+ * catalogue depend on the FRONTEND being up on one specific port, re-creating
+ * exactly the backend→frontend coupling the WordPress removal existed to
+ * eliminate. These files are seed fixtures; they belong to the seed. They are
+ * excluded from the production image along with the rest of `src/seed/**`.
+ */
+const ASSET_DIR = path.join(__dirname, "assets");
+
+/**
+ * The standard VAT rate of every country a seeded shipping zone serves.
+ *
+ * REQUIRED, not decorative: `PrismaShippingTaxResolver` THROWS when a served
+ * destination has no STANDARD rate — deliberately, since defaulting shipping to
+ * 0% is an invisible under-remittance. A seeded zone without a matching rate row
+ * would therefore make checkout fail with a configuration error rather than a
+ * shipping one, which is a confusing way to discover a seed gap.
+ */
+const ZONE_VAT_BPS: Readonly<Record<string, number>> = {
+  ES: ES_STANDARD_VAT_BPS,
+  PT: 2300,
+  FR: 2000,
+  DE: 1900,
+  IT: 2200,
+  NL: 2100,
+  BE: 2100,
+  IE: 2300,
+};
 
 /**
  * Split a VAT-INCLUSIVE gross price into net and tax components.
@@ -74,7 +119,35 @@ interface SeedProduct {
   readonly es: { name: string; short: string; long: string };
   readonly en: { name: string; short: string; long: string };
   readonly variants: readonly SeedVariant[];
+  /** Category slugs this product belongs to. Must exist in CATEGORIES. */
+  readonly categories: readonly string[];
+  /** File names under `ASSET_DIR`. First is the card/hero image. */
+  readonly images: readonly string[];
 }
+
+interface SeedCategory {
+  readonly slug: string;
+  readonly es: string;
+  readonly en: string;
+  readonly sortOrder: number;
+}
+
+/**
+ * The navigation taxonomy.
+ *
+ * `bundles` is here for a specific, checkable reason: the storefront renders a
+ * `/bundles` page that filters on `categories.some(c => c.slug === "bundles")`,
+ * and `GET /v1/products?category=bundles` has always worked. What was missing
+ * was any product carrying the category — the page asserted a concept the data
+ * did not have, so it rendered empty with no error. This is a seeded CATEGORY,
+ * not a new product type: true multi-SKU kits would be a schema-level feature.
+ */
+const CATEGORIES: readonly SeedCategory[] = [
+  { slug: "recovery", es: "Recuperación", en: "Recovery", sortOrder: 0 },
+  { slug: "performance", es: "Rendimiento", en: "Performance", sortOrder: 1 },
+  { slug: "essentials", es: "Esenciales", en: "Essentials", sortOrder: 2 },
+  { slug: "bundles", es: "Packs", en: "Bundles", sortOrder: 3 },
+];
 
 /**
  * A small but REPRESENTATIVE catalogue: one single-variant product and two
@@ -115,6 +188,8 @@ const PRODUCTS: readonly SeedProduct[] = [
         weightGrams: 330,
       },
     ],
+    categories: ["recovery", "essentials"],
+    images: ["magnesium-bisglycinate-1.png", "magnesium-bisglycinate-2.png"],
   },
   {
     slug: "creatine-monohydrate",
@@ -146,6 +221,8 @@ const PRODUCTS: readonly SeedProduct[] = [
         weightGrams: 1080,
       },
     ],
+    categories: ["performance", "bundles"],
+    images: ["creatine-monohydrate-1.png", "creatine-monohydrate-2.png"],
   },
   {
     slug: "omega-3-triglyceride",
@@ -165,12 +242,226 @@ const PRODUCTS: readonly SeedProduct[] = [
         nameEs: "90 cápsulas blandas",
         nameEn: "90 softgels",
         grossCents: 3450,
-        stock: 0, // Deliberately out of stock: exercises the sold-out UI path.
+        // Low, not zero. It used to be zero "to exercise the sold-out UI path",
+        // and the cost of that outweighed the benefit once the storefront began
+        // reading this API: `POST /v1/cart/items` returned OUT_OF_STOCK for the
+        // product, so add-to-cart could not be demonstrated or integration-tested
+        // against a third of the catalog. Six units still exercises the
+        // low-stock path, which is the more interesting UI state anyway, and an
+        // admin can set it to zero in one call.
+        stock: 6,
         weightGrams: 220,
       },
     ],
+    categories: ["essentials"],
+    images: ["omega-3-triglyceride-1.png"],
   },
 ];
+
+/**
+ * Standard/reduced/zero rates for every country a seeded zone serves.
+ *
+ * Seeded ALONGSIDE the zones rather than as an afterthought, because
+ * `PrismaShippingTaxResolver` throws on a served destination with no STANDARD
+ * rate. A zone without its rate turns a shipping quote into a configuration
+ * error, which is a confusing way to discover a seed gap.
+ */
+async function seedShipping(): Promise<void> {
+  const validFrom = new Date("2020-01-01T00:00:00.000Z");
+
+  for (const [countryCode, rateBps] of Object.entries(ZONE_VAT_BPS)) {
+    await prisma.taxRate.upsert({
+      where: {
+        countryCode_taxClass_validFrom: {
+          countryCode,
+          taxClass: TaxClass.STANDARD,
+          validFrom,
+        },
+      },
+      update: { rateBps },
+      create: { countryCode, taxClass: TaxClass.STANDARD, rateBps, validFrom },
+    });
+  }
+
+  // Zones are upserted by NAME because `shipping_zone` has no natural unique
+  // key. Re-running the seed must not accumulate duplicate zones — two zones
+  // covering ES would make rate selection depend on `sortOrder` alone, which is
+  // exactly the ambiguity `findZoneForCountry`'s ordering exists to resolve
+  // rather than to rely on.
+  await upsertZone({
+    name: "Spain (mainland)",
+    countryCodes: ["ES"],
+    sortOrder: 0,
+    rates: [
+      {
+        // Rate names are PER-LOCALE. This string is rendered in the method
+        // picker on the last page before payment and is then stamped onto the
+        // order, so a monolingual seed put English in front of every Spanish
+        // shopper and in every Spanish confirmation email.
+        name: { es: "Estándar (2-3 días)", en: "Standard (2-3 days)" },
+        strategy: "FLAT",
+        priceGross: 495,
+        // Free over EUR 50, gross. Applied AFTER selection, so the method is
+        // still offered at price zero rather than disappearing — "free standard
+        // shipping" is a method, not the absence of one.
+        freeOverSubtotal: 5000,
+        minValue: null,
+        maxValue: null,
+      },
+      {
+        name: { es: "Exprés (24 h)", en: "Express (next day)" },
+        strategy: "FLAT",
+        priceGross: 995,
+        freeOverSubtotal: null,
+        minValue: null,
+        maxValue: null,
+      },
+      {
+        // A WEIGHT bracket, so the selector's non-FLAT path is exercised by the
+        // seed rather than only by unit tests. Half-open [0, 2000) grams.
+        name: { es: "Buzón (hasta 2 kg)", en: "Letterbox (up to 2 kg)" },
+        strategy: "WEIGHT",
+        priceGross: 295,
+        freeOverSubtotal: null,
+        minValue: 0,
+        maxValue: 2000,
+      },
+    ],
+  });
+
+  await upsertZone({
+    name: "European Union",
+    countryCodes: ["PT", "FR", "DE", "IT", "NL", "BE", "IE"],
+    sortOrder: 1,
+    rates: [
+      {
+        name: { es: "Estándar (3-6 días)", en: "Standard (3-6 days)" },
+        strategy: "FLAT",
+        priceGross: 1195,
+        freeOverSubtotal: 9000,
+        minValue: null,
+        maxValue: null,
+      },
+    ],
+  });
+}
+
+interface SeedRate {
+  /**
+   * Per-locale name. BOTH locales are seeded deliberately: the storefront falls
+   * back to Spanish, so an English-only rate would silently look correct in the
+   * default locale while being wrong for the language it was written for.
+   */
+  readonly name: Record<Locale, string>;
+  readonly strategy: string;
+  readonly priceGross: number;
+  readonly freeOverSubtotal: number | null;
+  readonly minValue: number | null;
+  readonly maxValue: number | null;
+}
+
+async function upsertZone(zone: {
+  readonly name: string;
+  readonly countryCodes: readonly string[];
+  readonly sortOrder: number;
+  readonly rates: readonly SeedRate[];
+}): Promise<void> {
+  const existing = await prisma.shippingZone.findFirst({
+    where: { name: zone.name },
+  });
+
+  const row =
+    existing ??
+    (await prisma.shippingZone.create({
+      data: {
+        name: zone.name,
+        countryCodes: [...zone.countryCodes],
+        sortOrder: zone.sortOrder,
+      },
+    }));
+
+  if (existing !== null) {
+    await prisma.shippingZone.update({
+      where: { id: row.id },
+      data: {
+        countryCodes: [...zone.countryCodes],
+        sortOrder: zone.sortOrder,
+        deletedAt: null,
+      },
+    });
+  }
+
+  // Matched in memory rather than with a Json path filter. A zone has a handful
+  // of rates, and the alternative — `where: { name: { path: ["en"], equals } }`
+  // — pushes the seed's idempotency key into a database-specific Json operator
+  // for no gain. `en` is the match key because it is the stable authoring name;
+  // it is a seed-local convention and nothing at runtime depends on it.
+  const existingRates = await prisma.shippingRate.findMany({ where: { zoneId: row.id } });
+
+  for (const rate of zone.rates) {
+    const existingRate =
+      existingRates.find((candidate) => seededRateKey(candidate.name) === rate.name.en) ?? null;
+
+    const data = {
+      name: rate.name,
+      strategy: rate.strategy,
+      priceGross: rate.priceGross,
+      currency: "EUR",
+      minValue: rate.minValue,
+      maxValue: rate.maxValue,
+      freeOverSubtotal: rate.freeOverSubtotal,
+      isActive: true,
+      deletedAt: null,
+    };
+
+    if (existingRate === null) {
+      await prisma.shippingRate.create({ data: { ...data, zoneId: row.id } });
+    } else {
+      await prisma.shippingRate.update({ where: { id: existingRate.id }, data });
+    }
+  }
+}
+
+/**
+ * The English name of a persisted rate, or null if the column holds anything
+ * else.
+ *
+ * NARROWED, not cast: Prisma types a Json column as a union that includes null,
+ * arrays and nested objects, and a row written before the locale migration (or
+ * by hand) is external data like any other. A row this cannot read simply does
+ * not match, so the seed creates a fresh rate rather than crashing.
+ */
+function seededRateKey(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const en: unknown = Reflect.get(value, "en");
+  return typeof en === "string" ? en : null;
+}
+
+/**
+ * The navigation taxonomy.
+ *
+ * Upserted on `slug`, which IS a unique column, so re-running is a no-op rather
+ * than a second tree.
+ */
+async function seedCategories(): Promise<void> {
+  for (const category of CATEGORIES) {
+    await prisma.category.upsert({
+      where: { slug: category.slug },
+      update: {
+        name: { es: category.es, en: category.en },
+        sortOrder: category.sortOrder,
+        deletedAt: null,
+      },
+      create: {
+        slug: category.slug,
+        name: { es: category.es, en: category.en },
+        sortOrder: category.sortOrder,
+      },
+    });
+  }
+}
 
 async function seedTaxRates(): Promise<void> {
   // validFrom is part of the natural key, so it is pinned to a constant rather
@@ -235,7 +526,7 @@ async function seedAccounts(): Promise<void> {
   });
 }
 
-async function seedCatalog(): Promise<void> {
+async function seedCatalog(publisher: MediaPublisher): Promise<void> {
   for (const product of PRODUCTS) {
     const row = await prisma.product.upsert({
       where: { slug: product.slug },
@@ -293,20 +584,197 @@ async function seedCatalog(): Promise<void> {
         },
       });
 
-      // `onHand` is set on CREATE only. Overwriting it on re-run would silently
+      // `onHand` is not blindly overwritten on re-run: doing so would silently
       // undo any stock movement made since the last seed, which is the kind of
       // helpfulness that loses a real adjustment during testing.
-      await prisma.inventoryItem.upsert({
+      //
+      // THE ONE EXCEPTION is a row sitting at zero with nothing reserved. That
+      // is not an adjustment worth preserving, it is a dead SKU — and it is
+      // exactly the state a previous seed left `NX-OM3-90` in, which made
+      // `POST /v1/cart/items` return OUT_OF_STOCK for a third of the catalog on
+      // every existing developer database no matter what this file said. A
+      // restock is the only write that can turn an unusable seed back into a
+      // usable one without a manual truncate.
+      const existingStock = await prisma.inventoryItem.findUnique({
         where: { variantId: variantRow.id },
-        update: {},
-        create: {
-          variantId: variantRow.id,
-          onHand: variant.stock,
-          reserved: 0,
-          lowStockThreshold: 10,
-        },
       });
+
+      if (existingStock === null) {
+        await prisma.inventoryItem.create({
+          data: {
+            variantId: variantRow.id,
+            onHand: variant.stock,
+            reserved: 0,
+            lowStockThreshold: 10,
+          },
+        });
+      } else if (existingStock.onHand === 0 && existingStock.reserved === 0) {
+        await prisma.inventoryItem.update({
+          where: { variantId: variantRow.id },
+          data: { onHand: variant.stock },
+        });
+      }
     }
+
+    await linkCategories(row.id, product);
+    await linkMedia(row.id, product, publisher);
+  }
+}
+
+/**
+ * Attach the product to its categories.
+ *
+ * Without this the catalog returned `categories: []` for every product, so the
+ * storefront's category chips and filter pills — which derive their options from
+ * the products they are filtering — rendered empty, and `/bundles` showed
+ * nothing. `GET /v1/products?category=…` worked the whole time; there was simply
+ * nothing in any category.
+ */
+async function linkCategories(productId: string, product: SeedProduct): Promise<void> {
+  for (const [index, slug] of product.categories.entries()) {
+    const category = await prisma.category.findUnique({ where: { slug } });
+    if (category === null) {
+      // A typo in PRODUCTS should fail the seed loudly rather than quietly
+      // producing a product that belongs to nothing.
+      throw new Error(
+        `Product "${product.slug}" references unknown category "${slug}".`,
+      );
+    }
+
+    await prisma.productCategory.upsert({
+      where: { productId_categoryId: { productId, categoryId: category.id } },
+      update: { sortOrder: index },
+      create: { productId, categoryId: category.id, sortOrder: index },
+    });
+  }
+}
+
+/**
+ * Everything the seed needs to put an object in the bucket.
+ *
+ * The `fetch` is a field rather than a global reference so the upload path is
+ * substitutable, and so this file states its one and only network dependency
+ * instead of hiding it inside a helper.
+ */
+interface MediaPublisher {
+  readonly target: SeedMediaTarget;
+  readonly fetchImpl: SeedFetch;
+}
+
+/**
+ * Upload one fixture and return the URL it is readable at.
+ *
+ * THE UPLOAD HAPPENS FIRST, AND A FAILURE STOPS THE SEED. The alternative —
+ * recording the URL and hoping — is what produced media rows pointing at an
+ * origin nothing served: `next/image` requests them, the fetch is refused, and
+ * because `remotePatterns` matches on hostname the only trace is an
+ * `ECONNREFUSED` in the dev-server log while the page renders "successfully"
+ * with no images. A seed that cannot publish must say so, at the point of
+ * failure, naming the endpoint it tried.
+ */
+async function publishAsset(
+  publisher: MediaPublisher,
+  fileName: string,
+  objectKey: string,
+): Promise<string> {
+  const body = await readFile(path.join(ASSET_DIR, fileName));
+
+  try {
+    await uploadSeedObject({
+      target: publisher.target,
+      objectKey,
+      body,
+      contentType: seedContentType(fileName),
+      now: new Date(),
+      fetchImpl: publisher.fetchImpl,
+    });
+  } catch (error: unknown) {
+    throw new Error(
+      `Could not publish seed image "${fileName}" to the object store at ` +
+        `${publisher.target.endpoint} (bucket "${publisher.target.bucket}"). ` +
+        `Is the local stack up? \`pnpm docker:up\` starts MinIO and creates the ` +
+        `bucket. Cause: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+
+  return seedPublicUrl(publisher.target, objectKey);
+}
+
+/**
+ * Publish the product's imagery and attach it.
+ *
+ * Upserted on the derived `objectKey`, which is what makes a re-run idempotent —
+ * `media_asset` has no unique constraint to key on, so the seed looks the row up
+ * by product + key and updates in place instead of appending a duplicate image
+ * on every run. The key is deterministic for the same reason.
+ *
+ * Dimensions are recorded because `mediaAssetSchema` requires positive integers
+ * and `next/image` needs them to reserve layout space. They are the nominal size
+ * of the seeded files, not measured — a seed is not the place to decode PNGs.
+ */
+async function linkMedia(
+  productId: string,
+  product: SeedProduct,
+  publisher: MediaPublisher,
+): Promise<void> {
+  const currentKeys: string[] = [];
+
+  for (const [index, fileName] of product.images.entries()) {
+    const objectKey = seedObjectKey(product.slug, fileName);
+    const url = await publishAsset(publisher, fileName, objectKey);
+    currentKeys.push(objectKey);
+
+    const existing = await prisma.mediaAsset.findFirst({
+      where: { productId, objectKey },
+    });
+
+    const data = {
+      url,
+      alt: { es: product.es.name, en: product.en.name },
+      width: 1200,
+      height: 1200,
+      sortOrder: index,
+    };
+
+    if (existing === null) {
+      await prisma.mediaAsset.create({ data: { ...data, productId, objectKey } });
+    } else {
+      await prisma.mediaAsset.update({ where: { id: existing.id }, data });
+    }
+  }
+
+  await pruneStaleSeedMedia(productId, currentKeys);
+}
+
+/**
+ * Delete media rows this seed used to write and no longer does.
+ *
+ * NOT housekeeping. The previous seed keyed its rows on `seed/carousel/…` and
+ * pointed their URL at the storefront's own dev server; without this, a re-run
+ * would leave those rows in place and every developer database would show two
+ * images per product, one of which never loads. Upserting cannot remove a row it
+ * no longer knows about — only an explicit prune can.
+ *
+ * SCOPED TO THE SEED'S OWN NAMESPACE (`isSeedObjectKey`). An asset uploaded
+ * through `POST /v1/admin/media/upload-url` lives under `products/…` and is
+ * never touched: re-seeding a staging database must not delete real imagery.
+ */
+async function pruneStaleSeedMedia(
+  productId: string,
+  currentKeys: readonly string[],
+): Promise<void> {
+  const rows = await prisma.mediaAsset.findMany({
+    where: { productId },
+    select: { id: true, objectKey: true },
+  });
+
+  const staleIds = rows
+    .filter((row) => isSeedObjectKey(row.objectKey) && !currentKeys.includes(row.objectKey))
+    .map((row) => row.id);
+
+  if (staleIds.length > 0) {
+    await prisma.mediaAsset.deleteMany({ where: { id: { in: staleIds } } });
   }
 }
 
@@ -318,19 +786,41 @@ async function main(): Promise<void> {
     );
   }
 
+  // BEFORE any write. The object-store configuration is validated up front so a
+  // misconfigured seed fails in the first millisecond rather than half way
+  // through the catalogue, with tax rates and accounts already committed and
+  // products missing their imagery.
+  const publisher: MediaPublisher = {
+    target: parseSeedMediaEnv(process.env),
+    fetchImpl: (url, init) => fetch(url, init),
+  };
+
   await seedTaxRates();
+  // Zones BEFORE the catalog only for readability; they are independent. What is
+  // NOT optional is that they exist at all: without a zone covering ES, a fully
+  // valid checkout for a Madrid address fails with "We do not ship to ES", and
+  // the funnel is unusable end to end regardless of any storefront work.
+  await seedShipping();
+  await seedCategories();
   await seedAccounts();
-  await seedCatalog();
+  await seedCatalog(publisher);
 
   const products = await prisma.product.count();
   const variants = await prisma.productVariant.count();
+  const categories = await prisma.category.count();
+  const zones = await prisma.shippingZone.count();
+  const rates = await prisma.shippingRate.count();
+  const media = await prisma.mediaAsset.count();
 
   process.stdout.write(
     [
       "",
       "Seed complete.",
-      `  products : ${String(products)}`,
-      `  variants : ${String(variants)}`,
+      `  products   : ${String(products)}`,
+      `  variants   : ${String(variants)}`,
+      `  categories : ${String(categories)}`,
+      `  media      : ${String(media)} (published to ${seedMediaBaseUrl(publisher.target)})`,
+      `  ship zones : ${String(zones)} (${String(rates)} rates)`,
       "",
       "  Admin    : " + ADMIN_EMAIL + " / " + ADMIN_PASSWORD,
       "  Customer : " + CUSTOMER_EMAIL + " / " + CUSTOMER_PASSWORD,

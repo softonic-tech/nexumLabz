@@ -10,6 +10,7 @@ import {
   type Product,
   type ProductTranslation,
   type ProductVariant,
+  type PublicProduct,
 } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 
@@ -232,6 +233,42 @@ function mapCategory(row: HydratedProduct["categories"][number]): Category {
  * puts an authorisation decision inside a formatting function, which is where
  * such decisions go to be forgotten.
  */
+/**
+ * Narrow a mapped product to the PUBLIC projection.
+ *
+ * `inventoryItemSchema` states in its own comment that `available` is "the ONLY
+ * number a customer-facing surface should read", and the public catalog route
+ * then serialised the whole record — publishing `onHand`, `reserved` and
+ * `lowStockThreshold` to anyone who curled it. That is a free daily read of our
+ * sell-through rate and our reorder points, and it discloses how many units sit
+ * inside other people's in-flight checkouts.
+ *
+ * This runs on top of `mapProduct` rather than being a second mapper. One
+ * hydration shape, one place where a Prisma row becomes a wire shape, and a
+ * projection applied afterwards — the alternative (a `public: boolean` flag
+ * threaded into `mapProduct`) puts an authorisation decision inside a formatting
+ * function, which is where such decisions go to be forgotten.
+ *
+ * The narrowing is real, not a type assertion: a fresh inventory object is built
+ * with three fields, so the private numbers are absent from the JSON as well as
+ * from the type.
+ */
+export function toPublicProduct(product: Product): PublicProduct {
+  return {
+    ...product,
+    variants: product.variants.map((variant) => ({
+      ...variant,
+      inventory: {
+        variantId: variant.inventory.variantId,
+        available: variant.inventory.available,
+        // Genuinely customer-facing: the difference between "sold out" and
+        // "ships in two weeks".
+        allowBackorder: variant.inventory.allowBackorder,
+      },
+    })),
+  };
+}
+
 export function mapProduct(
   product: HydratedProduct,
   options: { readonly activeVariantsOnly: boolean },

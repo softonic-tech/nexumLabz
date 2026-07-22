@@ -22,7 +22,7 @@ export default defineConfig({
   test: {
     globals: true,
     // `node`, never jsdom — and note there is deliberately NO workspace-global
-    // setup file, so the storefront's jest-dom + NEXT_PUBLIC_WP_URL stub can
+    // setup file, so the storefront's jest-dom + NEXT_PUBLIC_API_URL stub can
     // never leak into the API's environment.
     environment: "node",
     include: ["src/**/*.test.ts"],

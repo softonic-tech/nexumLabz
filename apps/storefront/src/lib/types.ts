@@ -1,92 +1,78 @@
-import { z } from "zod";
-
 /**
- * WooCommerce Store API + CoCart shapes.
+ * The storefront's type vocabulary.
  *
- * These are declared as zod SCHEMAS, not bare interfaces, because everything in
- * this file describes bytes that arrive from an external server. The exported
- * `type` is derived from the schema (`z.infer`) so there is exactly one source
- * of truth: the schema validates the response at runtime and produces the static
- * type at compile time. `apps/storefront/src/lib/wp/*` parses every response
- * through these — the `Product[]` a caller receives is therefore a fact about
- * what WordPress actually returned, not an unchecked cast of `res.json()`.
+ * THIS MODULE DECLARES NOTHING. Every name below is re-exported from
+ * `@nexum/contracts`, which owns the platform's shapes as zod schemas and
+ * derives the static types from them (`z.infer`). One declaration therefore
+ * yields the validator, the type and the OpenAPI fragment, and they cannot
+ * drift, because there is only one of them.
  *
- * The object schemas intentionally STRIP unknown keys (zod's default) rather
- * than `.strict()`: the real Store API returns many more fields than the
- * storefront reads (sku, permalink, variations, …), and rejecting them would
- * make every response fail to parse. Only the subset the UI consumes is
- * declared and validated.
+ * DO NOT reintroduce a storefront-local `Product` or `Cart`. That would be a
+ * second definition of a noun `@nexum/contracts` already owns, and two
+ * definitions of the same noun in one app is exactly how a display component
+ * ends up reading a field the server stopped sending.
+ *
+ * WHY THE FILE SURVIVES AT ALL rather than every component importing
+ * `@nexum/contracts` directly: this is a CURATED list. `@nexum/contracts` also
+ * exports the admin write shapes and, critically, a `Product` type that is the
+ * WIDE projection — it carries `inventory.onHand`, `reserved` and
+ * `lowStockThreshold`, our sell-through rate and reorder points. The public
+ * catalog routes serve `PublicProduct`, and the storefront must never render
+ * anything else. Naming the customer-safe subset here means a component that
+ * reaches for the wide shape has to import it from somewhere this file
+ * deliberately is not, and that import is visible in review.
+ *
+ * NOTHING HERE IS A VALUE. These are `export type` re-exports only, so this
+ * module contributes zero bytes to a client bundle and cannot become a second
+ * place where parsing happens. Parsing belongs to `@/lib/api`, which validates
+ * every response against the same contracts schemas these types come from.
  */
 
-/** WooCommerce Store API price block (amounts are strings in minor units). */
-export const productPricesSchema = z.object({
-  price: z.string(),
-  regular_price: z.string(),
-  sale_price: z.string(),
-  currency_code: z.string(),
-  currency_symbol: z.string(),
-  currency_minor_unit: z.number(),
-});
-export type ProductPrices = z.infer<typeof productPricesSchema>;
+export type {
+  // --- Catalog ---------------------------------------------------------------
+  /** THE product shape served by `GET /v1/products` and `/v1/products/:slug`. */
+  PublicProduct,
+  /** A sellable unit. The variant carries the SKU, the price and the stock. */
+  PublicProductVariant,
+  /** Stock as a shopper may see it: `available` + `allowBackorder`, nothing more. */
+  PublicInventory,
+  /** Per-locale product copy. Resolve against the active locale, never index [0]. */
+  ProductTranslation,
+  /** Product imagery. `alt` is per-locale copy like any other user-facing string. */
+  MediaAsset,
+  /** A category as embedded in a product payload. */
+  Category,
+  /** A category as returned by `GET /v1/categories`, with its visible product count. */
+  CategoryListItem,
+  /** VAT-inclusive `gross` is the headline figure; `net`/`tax` are for breakdowns. */
+  Price,
 
-export const productImageSchema = z.object({
-  id: z.number(),
-  src: z.string(),
-  alt: z.string(),
-});
-export type ProductImage = z.infer<typeof productImageSchema>;
+  // --- Cart ------------------------------------------------------------------
+  Cart,
+  CartItem,
+  CartTotals,
+  /**
+   * A blocking condition on a cart line. Switch on `code` (a closed enum) and
+   * render a translated string — `message` is server-worded and untranslated.
+   */
+  CartProblem,
 
-export const productCategorySchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  slug: z.string(),
-});
-export type ProductCategory = z.infer<typeof productCategorySchema>;
+  // --- Shipping --------------------------------------------------------------
+  /** One selectable shipping method. Its `id` is the `shippingMethodId` checkout requires. */
+  ShippingOptionDto,
+  ShippingQuoteResponse,
 
-/**
- * Store API product. Prices are public (no gating in this storefront) and, since
- * mu-plugin v2.0.0, unconditionally present — so `prices` is required, not
- * nullable. A product that arrives without a price block is a genuine backend
- * fault and the parse throws rather than rendering an unpriced card.
- */
-export const productSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  slug: z.string(),
-  short_description: z.string(),
-  description: z.string(),
-  on_sale: z.boolean(),
-  prices: productPricesSchema,
-  images: z.array(productImageSchema),
-  categories: z.array(productCategorySchema),
-});
-export type Product = z.infer<typeof productSchema>;
-
-/** The Store API products endpoint always returns an array (even for a slug filter). */
-export const productListSchema = z.array(productSchema);
-
-/** CoCart v2 cart item (subset). */
-export const cartItemSchema = z.object({
-  item_key: z.string(),
-  id: z.number(),
-  name: z.string(),
-  quantity: z.object({ value: z.number() }),
-  totals: z.object({ total: z.string() }),
-  featured_image: z.string(),
-});
-export type CartItem = z.infer<typeof cartItemSchema>;
-
-/** CoCart v2 cart (subset). */
-export const cartSchema = z.object({
-  items: z.array(cartItemSchema),
-  item_count: z.number(),
-  totals: z.object({
-    total: z.string(),
-    currency_code: z.string(),
-    currency_minor_unit: z.number(),
-  }),
-});
-export type Cart = z.infer<typeof cartSchema>;
-
-/** CoCart / WP REST error envelope, used only to surface a message on a non-2xx. */
-export const wpErrorSchema = z.object({ message: z.string() });
+  // --- Primitives ------------------------------------------------------------
+  /** Integer MINOR units. Format only through `@nexum/money`. */
+  Minor,
+  Money,
+  CurrencyCode,
+  CountryCode,
+  Locale,
+  /** Cursor-paginated envelope: `{ items, nextCursor, hasMore }`. */
+  Paginated,
+  /** The uniform non-2xx body. Branch on `error.code`, never on the message. */
+  ErrorEnvelope,
+  ErrorCode,
+  FieldError,
+} from "@nexum/contracts";

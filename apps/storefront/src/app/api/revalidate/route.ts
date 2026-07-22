@@ -1,35 +1,47 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
+import {
+  REVALIDATE_SIGNATURE_HEADER,
+  revalidateRequestSchema,
+} from "@nexum/contracts";
 
 /**
- * Cache revalidation, authenticated by a SIGNED HEADER — never a query string.
+ * On-demand cache invalidation, called by the platform API.
  *
- * The previous `?secret=` design leaked the shared secret into three places that
- * routinely persist plaintext URLs: web-server access logs, upstream proxy logs,
- * and the `Referer` header of any request the page subsequently makes. A secret
- * that shows up in a log is a secret that has to be rotated. Moving it into a
- * header keeps it out of all three, and using an HMAC over the request body
- * (rather than the raw secret) means the secret itself is never transmitted at
- * all — only proof of possession, bound to this exact payload.
+ * WHO CALLS THIS. Exactly one caller: `RevalidationOutboxHandler` in
+ * `apps/api/src/modules/revalidation`, which enqueues a `storefront.revalidate`
+ * outbox row on every catalog mutation and delivers it through
+ * `HttpRevalidationClient`.
  *
- * The comparison is CONSTANT-TIME (`crypto.timingSafeEqual`). A plain `!==`
- * short-circuits on the first differing byte, and the timing of that
+ * THE MECHANISM is an HMAC-SHA256 over the RAW BODY, carried in a header — never
+ * a `?secret=` query parameter. A secret in a URL lands in access logs, in
+ * `Referer`, and in every proxy's request line, so it has to be rotated the
+ * moment it is used. An HMAC transmits proof of possession bound to this exact
+ * payload, and never the secret itself.
+ *
+ * THREE PLACES THE TWO SIDES COULD SILENTLY DISAGREE, and how each is closed:
+ *
+ *  1. THE HEADER NAME and THE BODY SCHEMA now come from `@nexum/contracts`
+ *     (`REVALIDATE_SIGNATURE_HEADER`, `revalidateRequestSchema`) instead of
+ *     being re-declared here. The signer and the verifier of a signature must
+ *     agree byte for byte; two hand-written copies of the same shape is exactly
+ *     how a signature ends up covering bytes that no longer parse.
+ *  2. THE SECRET is read from `REVALIDATE_SIGNING_SECRET` — ONE name, the one
+ *     `libs/config` validates (min 32 chars, fail-fast on boot) and the one the
+ *     API's `RevalidationModule` signs with. Do not introduce a second name for
+ *     it: a shared secret with two names is a shared secret that will eventually
+ *     be set in only one place.
+ *  3. A BODY IS REQUIRED. `HttpRevalidationClient` always sends `{"tags":[…]}`,
+ *     so there is no caller for a defaulted tag — and an endpoint that purges a
+ *     cache when asked nothing at all is one truncated request away from doing
+ *     it by accident.
+ *
+ * The signature comparison is CONSTANT-TIME (`crypto.timingSafeEqual`). A plain
+ * `!==` short-circuits on the first differing byte, and the timing of that
  * short-circuit is a side channel an attacker can use to recover the expected
  * value one byte at a time.
  */
-
-/** Hex HMAC-SHA256 of the raw request body, keyed by the shared secret. */
-const SIGNATURE_HEADER = "x-nexum-revalidate-signature";
-
-/** Tags the caller may ask to revalidate. Bounded so one call cannot fan out unboundedly. */
-const bodySchema = z
-  .object({ tags: z.array(z.string().min(1).max(128)).min(1).max(50) })
-  .strict();
-
-/** Backwards-compatible default: an empty body revalidates the product catalog. */
-const DEFAULT_TAGS: readonly string[] = ["products"];
 
 /**
  * Constant-time string comparison. Length is compared first — that alone is not
@@ -46,13 +58,13 @@ function signaturesMatch(provided: string, expected: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
-  const secret = process.env.REVALIDATE_SECRET;
+  const secret = process.env.REVALIDATE_SIGNING_SECRET;
   if (!secret) {
     // Fail closed rather than treating an unconfigured secret as "no auth needed".
     return NextResponse.json({ error: "Revalidation is not configured." }, { status: 503 });
   }
 
-  const provided = request.headers.get(SIGNATURE_HEADER);
+  const provided = request.headers.get(REVALIDATE_SIGNATURE_HEADER);
   if (!provided) {
     return NextResponse.json({ error: "Missing signature." }, { status: 401 });
   }
@@ -67,20 +79,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature." }, { status: 401 });
   }
 
-  let tags: readonly string[] = DEFAULT_TAGS;
-  if (raw.length > 0) {
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch {
-      return NextResponse.json({ error: "Malformed request body." }, { status: 400 });
-    }
-    const parsed = bodySchema.safeParse(json);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid tags." }, { status: 400 });
-    }
-    tags = parsed.data.tags;
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Malformed request body." }, { status: 400 });
   }
+
+  // `.strict()` in the contract, so a caller that invents a key is rejected
+  // rather than having it dropped: an unrecognised field in a signed payload
+  // means the two sides disagree about the message, and that is worth a 400.
+  const parsed = revalidateRequestSchema.safeParse(json);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid tags." }, { status: 400 });
+  }
+  const { tags } = parsed.data;
 
   for (const tag of tags) {
     revalidateTag(tag);

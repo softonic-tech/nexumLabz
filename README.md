@@ -3,9 +3,14 @@
 Nx monorepo for a bilingual (Spanish default / English) sports-supplements
 e-commerce platform.
 
-A NestJS API + PostgreSQL + TagadaPay is being built as the new source of truth.
-The migration is **additive**: `apps/storefront` keeps rendering off
-WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later pass.
+A NestJS API + PostgreSQL + TagadaPay is the source of truth for products,
+customers, carts, orders, payments and email.
+
+**WordPress and WooCommerce are gone.** The storefront renders entirely off this
+workspace's own API — no `wp-json`, no CoCart, no mu-plugin, and no WP environment
+variable anywhere in the repo. If you are carrying an `.env` from before the cutover,
+delete `NEXT_PUBLIC_WP_URL`, `WP_IMAGE_HOST` and `REVALIDATE_SECRET`; nothing reads
+them, and the storefront's media host is now `NEXT_PUBLIC_MEDIA_URL`.
 
 - Conventions and architecture rules: `CLAUDE.md`
 - `docs/superpowers/**` is **historical only by default** — it describes the superseded
@@ -17,7 +22,7 @@ WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later p
 
 | Project | Status | Purpose |
 |---|---|---|
-| `apps/storefront` | **live** | Next 15 public storefront, Woo-backed |
+| `apps/storefront` | **live** | Next 15 public storefront, served by `apps/api` |
 | `apps/dashboard` | shell | Customer + admin dashboard |
 | `apps/api` | shell | NestJS 11 HTTP API |
 | `apps/worker` | shell | pg-boss consumers + cron |
@@ -25,11 +30,41 @@ WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later p
 
 ## Storefront architecture (current)
 
-- **Products** — WooCommerce Store API, ISR (60s revalidate + on-demand webhook). Prices are **public**, rendered server-side.
+Everything below goes through the typed client in `apps/storefront/src/lib/api/`,
+which parses every response against a `@nexum/contracts` zod schema. No page
+declares a response shape of its own.
+
+- **Products** — `GET /v1/products` and `/v1/products/:slug`, ISR (60s revalidate plus
+  on-demand revalidation signed by the API). Parsed against `publicProductSchema`, the
+  projection that omits `onHand` / `reserved` / `lowStockThreshold`: the wide shape is
+  rejected rather than shipped into a browser bundle. Prices are public, are integer
+  **minor units**, and are formatted only through `@nexum/money`. The catalog index is
+  cursor-paginated with a "load more" control rather than silently truncating at 100.
+- **Copy is per-locale in the payload** — `translations[]`, `media[].alt`,
+  `category.name` and `variant.name` are locale-keyed records. Resolution lives in one
+  place, `apps/storefront/src/lib/catalog/view.ts`; never inline a fallback chain.
 - **i18n** — next-intl. Spanish at `/` (no prefix), English at `/en`. UI strings live in `apps/storefront/messages/{es,en}.json`. Components import `Link`/`useRouter`/`usePathname` from `@/i18n/navigation`.
-- **Cart** — CoCart session; cart key in the `nexum_cart_key` cookie.
-- **Checkout** — today, a redirect to `{WP}/checkout/?cocart-load-cart={key}`. This is **scheduled to be replaced** by TagadaPay hosted checkout against the new API — see the payments section of `CLAUDE.md`.
-- **Accounts** — currently the WP `my-account` page (the header links out). `apps/dashboard` replaces this.
+- **The sellable unit is the VARIANT.** The PDP renders a variant picker and the cart
+  takes a variant UUID; there is no product-level "add".
+- **Cart** — our own `/v1/cart`. The session is an opaque token in the
+  `nexum_cart_token` cookie, sent as the `x-cart-token` header. The browser talks to the
+  API directly (the API lists that header in CORS `exposedHeaders`), so the cookie
+  cannot be HttpOnly — an acknowledged XSS exposure, documented and scoped in
+  `lib/api/cart-token.ts`. The cart page renders `cart.problems` and BLOCKS checkout on
+  every code except `PRICE_CHANGED`.
+- **Checkout** — `/checkout` collects email, address, VAT number and a shipping method
+  priced by `POST /v1/shipping/quote`, then `POST /v1/checkout` returns a hosted
+  TagadaPay URL. The request carries **no amount**; the total is recomputed
+  server-side. The return screen polls order status — an order becomes `PAID` only via
+  a verified webhook — and clears the cart token once it does.
+- **Contact** — posts straight to `POST /v1/contact`. Deliberately NOT proxied through a
+  Next route handler: the API derives its throttle key from the socket address and does
+  not trust `X-Forwarded-For`, so a proxy would collapse the per-IP limit into one
+  site-wide bucket.
+- **SEO** — `sitemap.ts`, `robots.ts`, hreflang alternates, Open Graph images and
+  product JSON-LD are all served by the storefront itself.
+- **Accounts** — `apps/dashboard`, linked from the header and footer only when
+  `NEXT_PUBLIC_ACCOUNT_URL` is set. Unset hides the links rather than guessing a host.
 
 ## Local development
 
@@ -78,7 +113,7 @@ runs a native PostgreSQL on 5432 and another project on 3000/3001/9000.
 | Service | URL | Note |
 | --- | --- | --- |
 | API | 3333 | `/docs` for OpenAPI |
-| Storefront | 3100 | Woo-backed today |
+| Storefront | 3100 | needs the API on 3333 |
 | Dashboard | 3101 | `/en` redirects to sign-in when anonymous |
 | Postgres | **5434** → 5432 | host port shifted |
 | Mailpit | 8025 | every local email lands here, never a real inbox |
@@ -98,9 +133,9 @@ Two levels, and the split is load-bearing:
 
 Do not duplicate an app variable into the root file. Nx injects the root `.env`
 into Vitest too, so a value there silently overrides test fixtures — setting
-`NODE_ENV` or `WP_IMAGE_HOST` at the root makes the storefront's product-card
-tests fail with a `next/image` "hostname not configured" error that looks like a
-`next.config` bug and is not.
+`NODE_ENV` or `NEXT_PUBLIC_MEDIA_URL` at the root makes the storefront's
+product-card tests fail with a `next/image` "hostname not configured" error that
+looks like a `next.config` bug and is not.
 
 ### Running without a TagadaPay account
 
@@ -150,6 +185,21 @@ The admin has no TOTP enrolled, and `/admin/*` refuses it until enrolment is
 completed through the dashboard. That is the 2FA requirement working, not a
 broken seed.
 
+### Seeded product media needs MinIO
+
+`pnpm db:seed` UPLOADS its fixture images (`apps/api/src/seed/assets/`) to the
+object store and then records `${S3_ENDPOINT}/${S3_BUCKET}/seed/products/…` —
+the same URL shape `POST /v1/admin/media/upload-url` produces, and the same one
+`NEXT_PUBLIC_MEDIA_URL` tells `next/image` to allow. So `pnpm docker:up` must
+have run first; a seed that cannot reach the bucket fails loudly rather than
+writing rows that point at nothing.
+
+It used to point them at `http://localhost:3100/carousel/…` — the storefront
+serving its own `public/` directory. That made the API's catalogue depend on the
+frontend being up on one specific port: run the storefront anywhere else (the
+Playwright dev server binds 3002) and every image request was refused, silently,
+because `remotePatterns` matches on hostname and never sees the port.
+
 ## Scripts
 
 All scripts delegate to Nx and run across every project.
@@ -160,8 +210,8 @@ All scripts delegate to Nx and run across every project.
 | `pnpm test` | Unit/integration tests (Vitest) |
 | `pnpm typecheck` | TypeScript check |
 | `pnpm lint` | ESLint (incl. the `next/link` guard and Nx module boundaries) |
-| `pnpm e2e` | Playwright E2E (starts the dev server; needs network to the WP backend) |
-| `pnpm build` | Production builds (storefront performs ISR fetches — needs `NEXT_PUBLIC_WP_URL`) |
+| `pnpm e2e` | Playwright E2E (starts the dev server; needs the API and its database up) |
+| `pnpm build` | Production builds (the storefront pages the whole catalog for `generateStaticParams` and `sitemap.ts`, so the API must be reachable) |
 | `pnpm affected` | typecheck + lint + test + build, scoped to affected projects |
 | `pnpm tagada:register-webhook` | **One-off, per environment.** Registers the TagadaPay CRM webhook endpoint and prints `TAGADA_WEBHOOK_SECRET` |
 
@@ -189,56 +239,66 @@ CRM HMAC covers the raw body alone with no timestamp bound into it.
 ## Environment variables
 
 `.env.example` at the workspace root enumerates every key across all apps with
-placeholder values. The storefront needs:
+placeholder values. The storefront reads its own `apps/storefront/.env.local`:
 
 ```
-NEXT_PUBLIC_WP_URL=https://nexumlabs.eu          # WP/Woo base URL (no trailing slash)
-WP_IMAGE_HOST=nexumlabs.eu                        # hostname for next/image
-REVALIDATE_SECRET=...                             # shared secret for the revalidate webhook
-NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=https://nexumlabs.eu/affiliate-registration/
-NEXT_PUBLIC_API_URL=http://localhost:3333          # platform API (no trailing slash)
+NEXT_PUBLIC_API_URL=http://localhost:3333    # platform API, as the BROWSER reaches it
+API_INTERNAL_URL=http://localhost:3333       # same API from inside our network (optional)
+NEXT_PUBLIC_SITE_URL=http://localhost:3100   # this storefront's own public origin
+NEXT_PUBLIC_MEDIA_URL=http://localhost:9002  # media origin for next/image remotePatterns
+REVALIDATE_SIGNING_SECRET=...                # MUST match the API's value
+# NEXT_PUBLIC_ACCOUNT_URL=http://localhost:3101      # optional; unset hides account links
+# NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=https://…         # optional; unset routes to /contact
 ```
 
-`NEXT_PUBLIC_API_URL` is read in the browser by the post-checkout processing screen
-(`/checkout/processing?order=…`, the TagadaPay return URL), which polls
-`GET /v1/payments/orders/:number/status` until the payment settles. An order becomes
-`PAID` only via a verified webhook, so that page asks the API instead of trusting the
-redirect it arrived on.
+`NEXT_PUBLIC_API_URL` is public by necessity, not by accident: the browser talks to the
+API directly for the cart (`x-cart-token`), the contact form, the shipping quote, and
+the post-checkout processing screen (`/checkout/processing?order=…`, the TagadaPay
+return URL), which polls `GET /v1/payments/orders/:number/status` until the payment
+settles. An order becomes `PAID` only via a verified webhook, so that page asks the API
+instead of trusting the redirect it arrived on.
 
-## WordPress requirements (one-time, in wp-admin)
+`API_INTERNAL_URL` wins on the server and is invisible in the browser, so a server
+render does not round-trip out to the public edge and back. It falls back to
+`NEXT_PUBLIC_API_URL`.
 
-1. **Plugins** — install + activate:
-   - **CoCart** (free) — headless cart API (required for cart + checkout handoff)
-   - **WPC Product Bundles** (free) — bundle products (assign them to a `bundles` product category)
-   - **SliceWP** (free) — affiliate program; note the registration page URL it creates and set `NEXT_PUBLIC_AFFILIATE_SIGNUP_URL`
-2. **mu-plugin** — upload `wp/mu-plugins/nexum-headless.php` to `wp-content/mu-plugins/` (create the folder if absent; no activation needed). Provides the contact endpoint + CORS. Add the production domain to `NEXUM_ALLOWED_ORIGINS` before launch.
-3. **Permalinks** — Settings → Permalinks → Post name (REST routes require non-Plain permalinks).
-4. **Bundles category** — create a product category with slug `bundles`; assign bundle products to it.
-5. **Webhooks** — WooCommerce → Settings → Advanced → Webhooks → add two (topics *Product created* and *Product updated*), delivery URL `https://<frontend-domain>/api/revalidate?secret=<REVALIDATE_SECRET>`, status Active.
-6. **Payment gateway** — configure a WooCommerce payment gateway on the WP side (checkout happens there).
+`REVALIDATE_SIGNING_SECRET` is the name `libs/config` validates and
+`apps/api/src/modules/revalidation` signs with. The retired `REVALIDATE_SECRET` was a
+second name for the same thing and is no longer read — `/api/revalidate` returns 503 if
+only the old name is set.
 
-Verify the backend endpoints:
-
-```bash
-curl -s "$WP/wp-json/wc/store/v1/products?per_page=1" | head -c 200   # products + prices
-curl -s "$WP/wp-json/cocart/v2/cart" | head -c 100                     # CoCart cart (not 404)
-curl -s -X POST "$WP/wp-json/nexum/v1/contact" -H "Content-Type: application/json" \
-  -d '{"name":"T","email":"t@example.com","message":"hi"}'             # {"sent":true}
-```
+`NEXT_PUBLIC_MEDIA_URL` feeds `images.remotePatterns`, and the protocol is read FROM the
+URL. Getting it wrong is not a broken-image icon: next/image answers 400 from the
+optimiser.
 
 ## Deploy (Vercel)
 
 1. Import the repo; set the env vars above.
-2. Deploy, then add the production domain to the mu-plugin `NEXUM_ALLOWED_ORIGINS` and to the Woo webhook delivery URLs.
-3. Style the WP checkout / my-account pages with the brand (logo + colors) so the redirect feels seamless.
+2. Add the production storefront origin to the API's `CORS_ALLOWED_ORIGINS`. The browser
+   calls `/v1/cart`, `/v1/contact` and `/v1/shipping/quote` directly, and the cart
+   depends on `x-cart-token` appearing in both `allowedHeaders` and `exposedHeaders`.
+3. Point `NEXT_PUBLIC_SITE_URL` at the real domain and `NEXT_PUBLIC_MEDIA_URL` at the
+   CDN in front of the media bucket — the sitemap, canonical tags, Open Graph images and
+   JSON-LD all publish absolute URLs built from the first, and next/image rejects any
+   host missing from the second.
 
 ## Hardening follow-ups (before high-traffic launch)
 
-- **Sanitize WP HTML** — the PDP renders `product.short_description`/`description` via `dangerouslySetInnerHTML`. WooCommerce sanitizes on write (`wp_kses_post`), so the risk requires a compromised WP admin or a plugin writing raw to the DB. For defense-in-depth, sanitize at read time in `apps/storefront/src/lib/wp/store-api.ts` (e.g. `isomorphic-dompurify`, runs once per ISR window).
-- **Rate-limit the contact endpoint** — `/api/contact` → `nexum/v1/contact` is unauthenticated. Add IP rate limiting (Vercel edge middleware or a limiter) and/or a honeypot field to prevent inbox flooding.
+- **Sanitize product copy if it ever becomes HTML** — the PDP renders
+  `translations[].description` as PLAIN TEXT today. The moment the admin gains a
+  rich-text editor, add a sanitizer; do not reach for an unguarded
+  `dangerouslySetInnerHTML`.
+- **Nonce-based CSP** — `apps/storefront/next.config.ts` ships baseline security headers
+  but no CSP; Next's inline hydration scripts need per-request nonce middleware.
 
 ## Testing notes
 
 - Unit/integration: Vitest + Testing Library (`apps/storefront/src/**/*.test.{ts,tsx}`).
-- E2E: Playwright (`apps/storefront-e2e/`). The cart→checkout test skips automatically until CoCart is installed on the WP backend.
-- One error-path behavior (AddToCart showing an alert when `add()` rejects) is covered in E2E rather than a unit test — see the note in `apps/storefront/src/components/add-to-cart.test.tsx`.
+- E2E: Playwright (`apps/storefront-e2e/`). The add-to-cart → cart → checkout path runs
+  against the real API and no longer skips itself. `locale-smoke.spec.ts` is a migration
+  guard — do not delete it (see `CLAUDE.md`).
+- `beforeEach(() => someMock.mockReset())` **without braces** returns the mock, and
+  Vitest treats a function returned from a hook as a teardown callback — so the mock is
+  called once more after every test with nobody awaiting it. On a rejecting mock that
+  surfaces as a spurious unhandled rejection blamed on the test that just passed. Brace
+  the body.

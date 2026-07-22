@@ -1,17 +1,30 @@
 import Image from "next/image";
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import type { CategoryListItem, PublicProduct } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
-import { getProducts } from "@/lib/wp/store-api";
-import { formatPrice } from "@/lib/pricing";
+import { fetchCategories, fetchProducts } from "@/lib/api";
+import { categoryName, pickLocaleText, productName, productPrice } from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
 import { Vial } from "@/components/home/vial";
 import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
 import { VialRail } from "@/components/home/vial-rail";
 import { HomeFaq } from "@/components/home/home-faq";
-import type { Product } from "@/lib/types";
 
 export const revalidate = 60;
+
+/** The API's `limit` ceiling. The home page derives every section from one read. */
+const CATALOG_PAGE_SIZE = 100;
+
+/** How many products the "best sellers" rail shows. */
+const BEST_SELLERS_COUNT = 8;
+
+/** How many cards the vial rail shows before it is doubled for the CSS loop. */
+const VIAL_RAIL_COUNT = 16;
+
+/** The category slug that marks a product as a stack/bundle. */
+const BUNDLES_CATEGORY_SLUG = "bundles";
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
@@ -122,34 +135,43 @@ export default async function HomePage({ params }: HomePageProps) {
   const t = await getTranslations({ locale, namespace: "home" });
   const tf = await getTranslations({ locale, namespace: "faq" });
 
-  let newArrivals: Product[] = [];
-  let bestSellers: Product[] = [];
-  let all: Product[] = [];
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
 
-  try {
-    [newArrivals, bestSellers, all] = await Promise.all([
-      getProducts({ orderby: "date", perPage: 4 }),
-      getProducts({ orderby: "popularity", perPage: 8 }),
-      getProducts({ perPage: 100 }),
-    ]);
-  } catch {
-    // graceful degradation — sections render conditionally on non-empty arrays
-  }
+  // `allSettled`, not `all`: the previous version wrapped one `Promise.all` in a
+  // single try/catch, so a category outage also emptied the product rails. These
+  // two reads fail independently and are allowed to.
+  // `best_selling` is a REAL ranking: the API aggregates units sold over PAID
+  // order lines (`apps/api/src/modules/catalog/product-query.ts`), so a section
+  // headed "Best sellers" is a claim the store can substantiate — which EU
+  // consumer law expects of a ranking claim. A store with no orders yet gets a
+  // deterministic zero-unit ordering rather than an error.
+  const [catalogResult, categoriesResult] = await Promise.allSettled([
+    fetchProducts({ sort: "best_selling", limit: CATALOG_PAGE_SIZE, locale: activeLocale }),
+    fetchCategories({ locale: activeLocale }),
+  ]);
 
-  // Derive unique categories from all products
-  const categoryMap = new Map<string, string>();
-  all.forEach((p) =>
-    p.categories.forEach((c) => {
-      if (!categoryMap.has(c.slug)) categoryMap.set(c.slug, c.name);
-    })
-  );
-  const categories = Array.from(categoryMap.entries()).map(([slug, name]) => ({ slug, name }));
+  // Copied out of the `readonly` page envelope: the rails below are React props,
+  // and requiring mutability of a caller is not a constraint a list renderer earns.
+  const catalog: PublicProduct[] =
+    catalogResult.status === "fulfilled" ? [...catalogResult.value.items] : [];
+
+  // Categories come from `GET /v1/categories` now rather than being scraped out
+  // of the product payload, so a category with no products in the first page no
+  // longer disappears from the nav. Empty ones are still hidden — the contract
+  // returns them deliberately and leaves the choice here.
+  const categories: CategoryListItem[] = (
+    categoriesResult.status === "fulfilled" ? categoriesResult.value : []
+  ).filter((category) => category.productCount > 0);
+
+  const bestSellers = catalog.slice(0, BEST_SELLERS_COUNT);
 
   // Bundles = products tagged with the "bundles" category
-  const bundles = all.filter((p) => p.categories.some((c) => c.slug === "bundles"));
+  const bundles = catalog.filter((product) =>
+    product.categories.some((category) => category.slug === BUNDLES_CATEGORY_SLUG),
+  );
 
   // Vial rail — up to 16 products, doubled for seamless CSS loop
-  const railProducts = (all.length > 0 ? all : newArrivals).slice(0, 16);
+  const railProducts = catalog.slice(0, VIAL_RAIL_COUNT);
 
   // i18n arrays — each element is validated against its schema at runtime.
   const faqItems = asArray(
@@ -242,7 +264,7 @@ export default async function HomePage({ params }: HomePageProps) {
           <div className="cats reveal">
             {categories.map((cat) => (
               <Link key={cat.slug} href={`/products?category=${cat.slug}`} className="chip">
-                {cat.name}
+                {categoryName(cat, activeLocale)}
               </Link>
             ))}
           </div>
@@ -259,7 +281,7 @@ export default async function HomePage({ params }: HomePageProps) {
             {t("allProductsLink")}
           </Link>
         </div>
-        <VialRail products={railProducts} />
+        <VialRail products={railProducts} locale={activeLocale} />
       </section>
 
       {/* ── STATS ─────────────────────────────────────────────────────────────── */}
@@ -303,7 +325,9 @@ export default async function HomePage({ params }: HomePageProps) {
               products={bestSellers}
               badgeLabel={t("verified")}
               viewDetailsLabel={t("viewDetails")}
-              locale={locale}
+              previousLabel={t("carouselPrevious")}
+              nextLabel={t("carouselNext")}
+              locale={activeLocale}
             />
           </div>
           <div className="reveal" style={{ marginTop: "36px" }}>
@@ -425,13 +449,16 @@ export default async function HomePage({ params }: HomePageProps) {
             </div>
             <div className="stacks reveal">
               {bundles.map((bundle, bi) => {
-                const price = formatPrice(bundle.prices, locale);
+                const bundleName = productName(bundle, activeLocale);
+                const price = productPrice(bundle, activeLocale);
                 // Code chips from non-bundles categories + name fallback
                 const chips = bundle.categories
-                  .filter((c) => c.slug !== "bundles")
+                  .filter((c) => c.slug !== BUNDLES_CATEGORY_SLUG)
                   .slice(0, 2)
-                  .map((c) => c.name.toUpperCase().slice(0, 8));
-                if (chips.length < 3) chips.push(bundle.name.slice(0, 6).toUpperCase());
+                  .map((c) =>
+                    (pickLocaleText(c.name, activeLocale) ?? c.slug).toUpperCase().slice(0, 8),
+                  );
+                if (chips.length < 3) chips.push(bundleName.slice(0, 6).toUpperCase());
                 return (
                   <article key={bundle.id} className="stack">
                     <div className="stack__top">
@@ -442,11 +469,11 @@ export default async function HomePage({ params }: HomePageProps) {
                         ))}
                       </span>
                     </div>
-                    <h3>{bundle.name}</h3>
+                    <h3>{bundleName}</h3>
                     <div className="stack__items">
                       {([0, 1, 2] as const).map((j) => (
                         <div key={j} className="stack__vial">
-                          <Vial tone={TONES[(bi + j) % 3]} />
+                          <Vial tone={TONES[(bi + j) % 3] ?? "clear"} />
                         </div>
                       ))}
                     </div>

@@ -19,6 +19,7 @@ import { CartTokenService } from "./cart-token.service";
 import {
   CART_TTL_MS,
   DEFAULT_CART_CURRENCY,
+  DEFAULT_CART_LOCALE,
   MAX_LINE_QUANTITY,
 } from "./cart.constants";
 import type { AddCartItemDto, MergeCartDto, UpdateCartItemDto } from "./cart.dto";
@@ -42,6 +43,24 @@ import {
 export interface CartView {
   readonly cart: Cart;
   readonly issuedToken: string | null;
+}
+
+/**
+ * The server-derived inputs to a shipping rate selection.
+ *
+ * Every field here is COMPUTED from the caller's cart, never accepted from them.
+ * The type exists so that fact is visible at the boundary between CartModule and
+ * ShippingModule: a shipping controller holding one of these cannot have been
+ * handed a subtotal by a shopper, because there is no constructor for it that
+ * takes one.
+ */
+export interface CartShippingBasis {
+  readonly cartId: string;
+  readonly currency: string;
+  /** DISCOUNTED gross total — what the free-shipping threshold measures. */
+  readonly subtotalGross: Minor;
+  /** Summed parcel weight in grams across every line. */
+  readonly weightGrams: number;
 }
 
 /**
@@ -72,12 +91,15 @@ export class CartService {
   // -------------------------------------------------------------------------
 
   /** Fetch the caller's cart, creating an empty one if they have none. */
-  async getOrCreateCart(actor: CartActor): Promise<CartView> {
+  async getOrCreateCart(
+    actor: CartActor,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
     const existing = await this.resolveCart(actor);
     if (existing !== null) {
-      return { cart: await this.present(existing), issuedToken: null };
+      return { cart: await this.present(existing, null, locale), issuedToken: null };
     }
-    return this.createCart(actor);
+    return this.createCart(actor, locale);
   }
 
   /**
@@ -94,16 +116,66 @@ export class CartService {
    * Throws NotFound when the actor owns no cart — the same ownership rule every
    * other read here obeys, so a cart id is never taken from the request.
    */
-  async validateCart(actor: CartActor, countryCode: string | null): Promise<Cart> {
+  async validateCart(
+    actor: CartActor,
+    countryCode: string | null,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<Cart> {
     const record = await this.requireCart(actor);
-    return this.present(record, countryCode);
+    return this.present(record, countryCode, locale);
+  }
+
+  /**
+   * The two figures a shipping rate is selected by, derived SERVER-SIDE from the
+   * caller's own cart.
+   *
+   * This exists so `POST /v1/shipping/quote` can price a parcel without the
+   * client stating either number. A request that could carry `subtotalGross`
+   * would let anyone claim the free-over-threshold bracket; one that could carry
+   * `weightGrams` would let anyone ship 20 kg at the 500 g rate. Neither is
+   * expressible, because the quote endpoint asks the cart rather than the caller.
+   *
+   * `subtotalGross` is the DISCOUNTED grand total, matching what the customer is
+   * actually about to pay. A free-shipping threshold measured against the
+   * pre-discount figure would promise free delivery on a basket that stops
+   * qualifying for it the moment the coupon applies.
+   *
+   * A null variant weight contributes zero grams; see the note on
+   * `VariantSnapshot.weightGrams` for why that direction is the safe one.
+   */
+  async getShippingBasis(actor: CartActor): Promise<CartShippingBasis> {
+    const record = await this.requireCart(actor);
+    const cart = await this.present(record);
+    const variants = await this.repository.loadVariants(
+      record.items.map((item) => item.variantId),
+    );
+
+    let weightGrams = 0;
+    for (const line of record.items) {
+      const variant = variants.get(line.variantId);
+      if (variant === undefined) {
+        continue;
+      }
+      weightGrams += (variant.weightGrams ?? 0) * line.quantity;
+    }
+
+    return {
+      cartId: record.id,
+      currency: record.currency,
+      subtotalGross: cart.totals.grandTotal,
+      weightGrams,
+    };
   }
 
   // -------------------------------------------------------------------------
   // Line mutations
   // -------------------------------------------------------------------------
 
-  async addItem(actor: CartActor, dto: AddCartItemDto): Promise<CartView> {
+  async addItem(
+    actor: CartActor,
+    dto: AddCartItemDto,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
     // Adding to a cart that does not exist yet creates one, so a first-time
     // visitor's very first action works without a preceding GET.
     const resolved = await this.resolveCart(actor);
@@ -143,7 +215,7 @@ export class CartService {
 
     await this.touch(record.id);
     return {
-      cart: await this.presentById(record.id),
+      cart: await this.presentById(record.id, locale),
       issuedToken: created?.token ?? null,
     };
   }
@@ -153,6 +225,7 @@ export class CartService {
     actor: CartActor,
     itemId: string,
     dto: UpdateCartItemDto,
+    locale: string = DEFAULT_CART_LOCALE,
   ): Promise<CartView> {
     const record = await this.requireCart(actor);
     const line = this.requireLine(record, itemId);
@@ -174,24 +247,31 @@ export class CartService {
     }
 
     await this.touch(record.id);
-    return { cart: await this.presentById(record.id), issuedToken: null };
+    return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
 
-  async removeItem(actor: CartActor, itemId: string): Promise<CartView> {
+  async removeItem(
+    actor: CartActor,
+    itemId: string,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
     const record = await this.requireCart(actor);
     const line = this.requireLine(record, itemId);
 
     await this.repository.removeItem(record.id, line.id);
     await this.touch(record.id);
 
-    return { cart: await this.presentById(record.id), issuedToken: null };
+    return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
 
-  async clearCart(actor: CartActor): Promise<CartView> {
+  async clearCart(
+    actor: CartActor,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
     const record = await this.requireCart(actor);
     await this.repository.removeAllItems(record.id);
     await this.touch(record.id);
-    return { cart: await this.presentById(record.id), issuedToken: null };
+    return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
 
   // -------------------------------------------------------------------------
@@ -208,7 +288,11 @@ export class CartService {
    * point of an "apply" action. On success the stored code makes every subsequent
    * cart read reflect the discount through the same pricing path.
    */
-  async applyDiscountCode(actor: CartActor, code: string): Promise<Cart> {
+  async applyDiscountCode(
+    actor: CartActor,
+    code: string,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<Cart> {
     const record = await this.requireCart(actor);
 
     // The undiscounted gross subtotal the discount minimum is measured against.
@@ -226,15 +310,18 @@ export class CartService {
 
     await this.repository.setDiscountCode(record.id, validated.code);
     await this.touch(record.id);
-    return this.presentById(record.id);
+    return this.presentById(record.id, locale);
   }
 
   /** Remove any applied coupon code from the caller's cart. */
-  async removeDiscountCode(actor: CartActor): Promise<Cart> {
+  async removeDiscountCode(
+    actor: CartActor,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<Cart> {
     const record = await this.requireCart(actor);
     await this.repository.setDiscountCode(record.id, null);
     await this.touch(record.id);
-    return this.presentById(record.id);
+    return this.presentById(record.id, locale);
   }
 
   // -------------------------------------------------------------------------
@@ -467,9 +554,12 @@ export class CartService {
     return { record, token };
   }
 
-  private async createCart(actor: CartActor): Promise<CartView> {
+  private async createCart(
+    actor: CartActor,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
     const { record, token } = await this.createCartRecord(actor);
-    return { cart: await this.present(record), issuedToken: token };
+    return { cart: await this.present(record, null, locale), issuedToken: token };
   }
 
   private nextExpiry(): Date {
@@ -489,8 +579,11 @@ export class CartService {
     return record;
   }
 
-  private async presentById(cartId: string): Promise<Cart> {
-    return this.present(await this.requireRecordById(cartId));
+  private async presentById(
+    cartId: string,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<Cart> {
+    return this.present(await this.requireRecordById(cartId), null, locale);
   }
 
   private async requirePurchasableVariant(
@@ -557,9 +650,11 @@ export class CartService {
   private async present(
     record: CartRecord,
     countryCode: string | null = null,
+    locale: string = DEFAULT_CART_LOCALE,
   ): Promise<Cart> {
     const variants = await this.repository.loadVariants(
       record.items.map((item) => item.variantId),
+      locale,
     );
 
     const items: CartItem[] = [];

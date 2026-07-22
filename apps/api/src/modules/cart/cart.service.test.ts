@@ -215,6 +215,7 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     currency: "EUR",
     priceGross: 4999,
     taxRateBps: 2100,
+    weightGrams: 180,
     isPurchasable: true,
     availableQuantity: 25,
     allowBackorder: false,

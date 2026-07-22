@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AdminModule } from "./admin.module";
 import { AdminGuard } from "./admin.guard";
 import { AdminAuditService } from "./admin-audit.service";
-import { AdminIdempotencyService } from "./admin-idempotency.service";
+import { IdempotencyService } from "../idempotency/idempotency.service";
 import { AdminMetricsService } from "./admin-metrics.service";
 import { AdminProductsService } from "./admin-products.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -34,7 +34,7 @@ describe("AdminModule", () => {
 
     expect(moduleRef.get(AdminGuard)).toBeInstanceOf(AdminGuard);
     expect(moduleRef.get(AdminAuditService)).toBeInstanceOf(AdminAuditService);
-    expect(moduleRef.get(AdminIdempotencyService)).toBeInstanceOf(AdminIdempotencyService);
+    expect(moduleRef.get(IdempotencyService)).toBeInstanceOf(IdempotencyService);
     expect(moduleRef.get(AdminMetricsService)).toBeInstanceOf(AdminMetricsService);
     expect(moduleRef.get(AdminProductsService)).toBeInstanceOf(AdminProductsService);
   });

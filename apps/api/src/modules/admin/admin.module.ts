@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../prisma/prisma.module";
 import { AdminAuditService } from "./admin-audit.service";
-import { AdminIdempotencyService } from "./admin-idempotency.service";
+import { IdempotencyModule } from "../idempotency/idempotency.module";
 import { AdminMetricsService } from "./admin-metrics.service";
 import { AdminProductsService } from "./admin-products.service";
 import { AdminAuditController, AdminMetricsController } from "./admin-metrics.controller";
@@ -29,12 +29,15 @@ import { UnboundCatalogAdminPort } from "./unbound-catalog.port";
  * in this file and touches nothing else.
  */
 @Module({
-  imports: [PrismaModule],
+  // IdempotencyModule rather than a local provider: the reservation table is
+  // shared with checkout, and two module-scoped instances of the same service
+  // would be harmless today and misleading the first time one of them grows
+  // state.
+  imports: [PrismaModule, IdempotencyModule],
   controllers: [AdminMetricsController, AdminAuditController, AdminProductsController],
   providers: [
     AdminGuard,
     AdminAuditService,
-    AdminIdempotencyService,
     AdminMetricsService,
     AdminProductsService,
     { provide: ADMIN_SESSION_READER, useClass: PrismaAdminSessionReader },
@@ -43,6 +46,6 @@ import { UnboundCatalogAdminPort } from "./unbound-catalog.port";
   // Exported so other modules can audit their own mutations through the same
   // service rather than writing audit rows by hand — one writer means one
   // redaction policy.
-  exports: [AdminAuditService, AdminIdempotencyService],
+  exports: [AdminAuditService],
 })
 export class AdminModule {}

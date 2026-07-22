@@ -318,6 +318,7 @@ export class EmailOutboxHandler implements OutboxHandler {
       case "shipping-confirmation":
       case "delivery-confirmation":
       case "contact-autoreply":
+      case "contact-received":
         // verify/reset/contact arrive fully hydrated, never as references;
         // shipping/delivery need carrier + tracking data owned by FulfilmentModule.
         throw new Error(

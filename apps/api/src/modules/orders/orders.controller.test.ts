@@ -4,8 +4,9 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { RecordNotFoundError } from "@nexum/db";
 import { createLogger } from "@nexum/observability";
+import { httpServerOf } from "@nexum/testing";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { AllExceptionsFilter } from "../../common/filters/all-exceptions.filter";
 import { OrdersController } from "./orders.controller";
@@ -21,14 +22,29 @@ const ALICE = customerPrincipal({ customerId: "3f2504e0-4f89-41d3-9a0c-0305e82c3
 const MALLORY = customerPrincipal({ customerId: "3f2504e0-4f89-41d3-9a0c-0305e82c33ff" });
 
 let app: INestApplication;
-let ordersStub: Record<string, ReturnType<typeof vi.fn>>;
+
+/**
+ * Every method on this service takes the OWNING customer id first — that is the
+ * ownership scoping this suite exists to prove — so the stub is typed on that
+ * first parameter rather than left as `ReturnType<typeof vi.fn>`, which is
+ * `Mock<(...args: any[]) => any>` and made `mock.calls[0]` an `any[]`. The id
+ * read back below is the single most important value in the file; it must not
+ * be an `any`.
+ */
+type ScopedOrdersFn = (customerId: string, ...rest: readonly unknown[]) => Promise<unknown>;
+
+let ordersStub: Record<string, Mock<ScopedOrdersFn>>;
 let currentUser: Principal | null = ALICE;
 
 beforeAll(async () => {
   ordersStub = {
-    listForCustomer: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
-    getForCustomer: vi.fn(async () => ({ orderNumber: "NX-2026-000123" })),
-    getStatusForCustomer: vi.fn(async () => ({
+    listForCustomer: vi.fn<ScopedOrdersFn>(async () => ({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    })),
+    getForCustomer: vi.fn<ScopedOrdersFn>(async () => ({ orderNumber: "NX-2026-000123" })),
+    getStatusForCustomer: vi.fn<ScopedOrdersFn>(async () => ({
       orderNumber: "NX-2026-000123",
       status: "PAID",
       isPaid: true,
@@ -100,7 +116,7 @@ describe("OrdersController — customer scoping", () => {
   });
 
   it("passes the SESSION's customer id into the service", async () => {
-    await request(app.getHttpServer()).get("/orders").expect(200);
+    await request(httpServerOf(app)).get("/orders").expect(200);
 
     expect(ordersStub["listForCustomer"]).toHaveBeenCalledTimes(1);
     const [customerId] = ordersStub["listForCustomer"]?.mock.calls[0] ?? [];
@@ -117,7 +133,7 @@ describe("OrdersController — customer scoping", () => {
    * This is `.strict()` on the pagination schema doing exactly its job.
    */
   it("rejects a customer id smuggled through the query string", async () => {
-    const response = await request(app.getHttpServer()).get(
+    const response = await request(httpServerOf(app)).get(
       `/orders?customerId=${MALLORY.customerId}`,
     );
 
@@ -126,10 +142,10 @@ describe("OrdersController — customer scoping", () => {
   });
 
   it("does the same on the detail and status routes", async () => {
-    await request(app.getHttpServer()).get("/orders/NX-2026-000123").expect(200);
+    await request(httpServerOf(app)).get("/orders/NX-2026-000123").expect(200);
     expect(ordersStub["getForCustomer"]?.mock.calls[0]?.[0]).toBe(ALICE.customerId);
 
-    await request(app.getHttpServer()).get("/orders/NX-2026-000123/status").expect(200);
+    await request(httpServerOf(app)).get("/orders/NX-2026-000123/status").expect(200);
     expect(ordersStub["getStatusForCustomer"]?.mock.calls[0]?.[0]).toBe(ALICE.customerId);
   });
 
@@ -139,8 +155,8 @@ describe("OrdersController — customer scoping", () => {
     // guard is misconfigured. Two locks, because the cost is one decorator.
     currentUser = null;
 
-    await request(app.getHttpServer()).get("/orders").expect(401);
-    await request(app.getHttpServer()).get("/orders/NX-2026-000123").expect(401);
+    await request(httpServerOf(app)).get("/orders").expect(401);
+    await request(httpServerOf(app)).get("/orders/NX-2026-000123").expect(401);
     expect(ordersStub["listForCustomer"]).not.toHaveBeenCalled();
   });
 
@@ -150,28 +166,28 @@ describe("OrdersController — customer scoping", () => {
     // oracle for the store's entire order volume.
     ordersStub["getForCustomer"]?.mockRejectedValueOnce(new RecordNotFoundError("Order"));
 
-    const response = await request(app.getHttpServer()).get("/orders/NX-2026-000999");
+    const response = await request(httpServerOf(app)).get("/orders/NX-2026-000999");
 
     expect(response.status).toBe(404);
     expect(JSON.stringify(response.body)).not.toContain("FORBIDDEN");
   });
 
   it("rejects a malformed order number before it reaches the service", async () => {
-    const response = await request(app.getHttpServer()).get("/orders/../../etc/passwd");
+    const response = await request(httpServerOf(app)).get("/orders/../../etc/passwd");
 
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(ordersStub["getForCustomer"]).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown query parameter rather than silently ignoring it", async () => {
-    const response = await request(app.getHttpServer()).get("/orders?limit=5&sneaky=1");
+    const response = await request(httpServerOf(app)).get("/orders?limit=5&sneaky=1");
 
     expect(response.status).toBe(400);
     expect(ordersStub["listForCustomer"]).not.toHaveBeenCalled();
   });
 
   it("caps the page size so one request cannot pull the whole history", async () => {
-    const response = await request(app.getHttpServer()).get("/orders?limit=100000");
+    const response = await request(httpServerOf(app)).get("/orders?limit=100000");
 
     expect(response.status).toBe(400);
     expect(ordersStub["listForCustomer"]).not.toHaveBeenCalled();

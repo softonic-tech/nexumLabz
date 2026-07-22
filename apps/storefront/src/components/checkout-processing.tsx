@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { useCart } from "@/components/cart-provider";
 import {
   OrderNotFoundError,
   fetchOrderPaymentStatus,
@@ -39,6 +40,7 @@ interface CheckoutProcessingProps {
 
 export function CheckoutProcessing({ orderNumber }: CheckoutProcessingProps) {
   const t = useTranslations("checkout.processing");
+  const { reset } = useCart();
   const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
   const [outcome, setOutcome] = useState<Outcome>("polling");
 
@@ -103,6 +105,19 @@ export function CheckoutProcessing({ orderNumber }: CheckoutProcessingProps) {
   }, [orderNumber]);
 
   const isPaid = outcome === "settled" && status !== null && status.isPaid;
+
+  // Drop the guest cart token ONLY once payment is confirmed. Checkout converted
+  // that cart into an order server-side, so the token now names something the
+  // customer can never add to again — and leaving it in the cookie is why a
+  // header badge would keep counting items that have already been bought.
+  //
+  // Confirmed, not "redirect happened": an abandoned payment must leave the
+  // basket intact, which is the whole reason this lives here and not in the
+  // checkout form.
+  useEffect(() => {
+    if (isPaid) reset();
+  }, [isPaid, reset]);
+
   const isMismatch =
     outcome === "settled" && status !== null && status.status === "PAYMENT_MISMATCH";
   const isFailed = outcome === "settled" && !isPaid && !isMismatch;

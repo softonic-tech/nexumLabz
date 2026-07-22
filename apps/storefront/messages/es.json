@@ -121,6 +121,8 @@
     "bestSellersTitleEm": "piden los investigadores.",
     "verified": "Verificado",
     "viewDetails": "Ver detalles →",
+    "carouselPrevious": "Anterior",
+    "carouselNext": "Siguiente",
     "viewAll": "Ver catálogo completo →",
     "manifestoEyebrow": "Nuestro manifiesto",
     "manifestoTitle": "El sector de los péptidos de investigación tiene",
@@ -223,7 +225,12 @@
   "products": {
     "title": "Productos",
     "heading": "Péptidos de investigación",
-    "intro": "Cada lote con análisis de terceros HPLC y LC-MS de identidad y pureza, con certificado de análisis por lote."
+    "intro": "Cada lote con análisis de terceros HPLC y LC-MS de identidad y pureza, con certificado de análisis por lote.",
+    "loadMore": "Ver más productos",
+    "loading": "Cargando…",
+    "loadError": "No se pudieron cargar más productos.",
+    "empty": "No hay productos disponibles ahora mismo.",
+    "notFoundTitle": "Producto no encontrado"
   },
   "product": {
     "addToCart": "Añadir al carrito",
@@ -231,7 +238,22 @@
     "added": "Añadido ✓",
     "quantity": "Cantidad",
     "addError": "No se pudo añadir al carrito.",
-    "usageNote": "Solo para uso en investigación de laboratorio. No apto para uso humano ni veterinario."
+    "usageNote": "Solo para uso en investigación de laboratorio. No apto para uso humano ni veterinario.",
+    "errors": {
+      "outOfStock": "Este producto se ha agotado. Vuelve a intentarlo más tarde.",
+      "invalidQuantity": "Esa cantidad no es válida. Elige entre 1 y 99 unidades.",
+      "unavailable": "Este producto ya no está disponible.",
+      "priceChanged": "El precio ha cambiado. Actualiza la página y vuelve a intentarlo.",
+      "rateLimited": "Demasiados intentos seguidos. Espera unos segundos y vuelve a intentarlo.",
+      "generic": "No se pudo añadir al carrito. Inténtalo de nuevo."
+    },
+    "variantHeading": "Presentación",
+    "soldOut": "Agotado",
+    "backorder": "Bajo pedido",
+    "inStock": "En stock",
+    "lowStock": "Últimas unidades",
+    "descriptionHeading": "Descripción",
+    "refLabel": "REF"
   },
   "cart": {
     "heading": "Carrito",
@@ -242,7 +264,18 @@
     "remove": "Eliminar",
     "increase": "Aumentar cantidad",
     "decrease": "Reducir cantidad",
-    "secureNote": "El pago se completa de forma segura en nuestro portal."
+    "secureNote": "El pago se completa de forma segura en nuestro portal.",
+    "problems": {
+      "heading": "Revisa tu carrito antes de continuar",
+      "blocked": "Corrige los problemas indicados para poder finalizar la compra.",
+      "outOfStock": "{name}: agotado. Quítalo del carrito para continuar.",
+      "insufficientStock": "{name}: solo quedan {count} unidades disponibles.",
+      "productUnavailable": "{name}: ya no está a la venta.",
+      "priceChanged": "{name}: el precio se ha actualizado desde que lo añadiste.",
+      "quantityExceedsMax": "{name}: has superado la cantidad máxima por pedido.",
+      "countryRestricted": "{name}: no podemos enviarlo al país de destino.",
+      "unknownItem": "Un artículo de tu carrito"
+    }
   },
   "checkout": {
     "processing": {
@@ -279,6 +312,57 @@
       },
       "continueShopping": "Seguir comprando",
       "contactSupport": "Contactar con soporte"
+    },
+    "form": {
+      "title": "Finalizar compra",
+      "heading": "Finalizar compra",
+      "contactHeading": "Contacto",
+      "email": "Email",
+      "addressHeading": "Dirección de envío",
+      "firstName": "Nombre",
+      "lastName": "Apellidos",
+      "company": "Empresa",
+      "line1": "Dirección",
+      "line2": "Piso, puerta, etc.",
+      "city": "Ciudad",
+      "region": "Provincia",
+      "postalCode": "Código postal",
+      "country": "País",
+      "countryPlaceholder": "Selecciona un país",
+      "phone": "Teléfono",
+      "optional": "opcional",
+      "vatNumber": "NIF / VAT intracomunitario",
+      "shippingHeading": "Método de envío",
+      "shippingPrompt": "Indica el país y el código postal para ver las opciones de envío.",
+      "shippingLoading": "Calculando envío…",
+      "shippingUnserved": "Todavía no realizamos envíos a este país.",
+      "shippingNone": "Ningún método de envío cubre este pedido. Escríbenos y lo resolvemos contigo.",
+      "shippingFree": "Gratis",
+      "shippingUnnamed": "Método de envío",
+      "termsLabel": "He leído y acepto los términos y condiciones.",
+      "termsLink": "Leer los términos",
+      "submit": "Ir al pago",
+      "submitting": "Redirigiendo al pago…",
+      "emptyHeading": "Tu carrito está vacío",
+      "emptyBody": "Añade algún producto antes de finalizar la compra.",
+      "backToCart": "Volver al carrito",
+      "summaryHeading": "Resumen del pedido",
+      "subtotal": "Subtotal",
+      "shipping": "Envío",
+      "discount": "Descuento",
+      "total": "Total",
+      "taxNote": "IVA incluido en el total.",
+      "errors": {
+        "generic": "No se pudo iniciar el pago. Inténtalo de nuevo.",
+        "validation": "Revisa los datos del formulario: hay algún campo incorrecto.",
+        "outOfStock": "Algún artículo se ha agotado mientras completabas los datos. Vuelve al carrito para revisarlo.",
+        "priceChanged": "Los precios se han actualizado. Vuelve al carrito para confirmar el total.",
+        "rateLimited": "Demasiados intentos seguidos. Espera unos segundos y vuelve a intentarlo.",
+        "payment": "La pasarela de pago ha rechazado la operación. No se te ha cobrado nada.",
+        "conflict": "Tu carrito ha cambiado. Vuelve al carrito para revisarlo.",
+        "terms": "Debes aceptar los términos y condiciones para continuar.",
+        "shippingMethod": "Selecciona un método de envío."
+      }
     }
   },
   "bundles": {

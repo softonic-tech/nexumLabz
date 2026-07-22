@@ -53,7 +53,13 @@ function contextFor(
   methodName: string,
   principal: Principal | null,
 ): ExecutionContext {
-  const prototype: object = target.prototype;
+  // `.prototype` is `any` on a constructor SIGNATURE type, so it is captured as
+  // `unknown` and narrowed instead of being assigned straight into an `object`.
+  const candidate: unknown = target.prototype;
+  if (typeof candidate !== "object" || candidate === null) {
+    throw new TypeError(`${methodName}: controller has no prototype`);
+  }
+  const prototype: object = candidate;
   const handler: unknown = Reflect.get(prototype, methodName);
   const request: Record<string, unknown> = {};
   if (principal !== null) {

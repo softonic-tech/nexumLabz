@@ -1,23 +1,43 @@
 import Image from "next/image";
+import type { Locale, PublicProduct } from "@nexum/contracts";
 import { Link } from "@/i18n/navigation";
-import { formatPrice } from "@/lib/pricing";
-import type { Product } from "@/lib/types";
+import {
+  categoryName,
+  mediaAlt,
+  primaryMedia,
+  productName,
+  productPrice,
+  productRef,
+} from "@/lib/catalog/view";
 
 interface ProductCardProps {
-  product: Product;
-  /** Active locale; drives price formatting. Passed as a prop so the card stays
-   * a pure display component that never reads a provider. */
-  locale: string;
+  product: PublicProduct;
+  /**
+   * Active locale. A prop, not `useLocale()`, so this stays a pure display
+   * component that renders identically on the server and in a test with no
+   * provider around it.
+   */
+  locale: Locale;
 }
 
 /**
  * Specimen-label product card: mono metadata strip (category + REF),
  * dashed rule, price; accent border-sweep on hover.
+ *
+ * Everything it renders is RESOLVED, not read: `name` comes from a
+ * `translations[]` row, the category name and the image alt from per-locale
+ * records, and the price from the primary variant's integer minor units through
+ * `@nexum/money`. All six resolutions live in `@/lib/catalog/view` so this card,
+ * the vial rail and the best-sellers carousel cannot disagree about which
+ * variant is "the" price or which translation is "the" name.
  */
 export function ProductCard({ product, locale }: ProductCardProps) {
-  const image = product.images[0];
-  const category = product.categories[0];
-  const price = formatPrice(product.prices, locale);
+  const name = productName(product, locale);
+  const image = primaryMedia(product);
+  const category = product.categories.at(0);
+  const price = productPrice(product, locale);
+  const ref = productRef(product);
+
   return (
     <Link
       href={`/products/${product.slug}`}
@@ -26,8 +46,8 @@ export function ProductCard({ product, locale }: ProductCardProps) {
       <div className="relative aspect-square overflow-hidden bg-base">
         {image ? (
           <Image
-            src={image.src}
-            alt={image.alt || product.name}
+            src={image.url}
+            alt={mediaAlt(image, locale, name)}
             fill
             className="object-cover transition duration-500 group-hover:scale-105"
             sizes="(max-width: 640px) 50vw, 25vw"
@@ -40,10 +60,11 @@ export function ProductCard({ product, locale }: ProductCardProps) {
       </div>
       <div className="border-t border-line p-4">
         <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-muted2">
-          <span>{category?.name}</span>
-          <span>REF {String(product.id).padStart(4, "0")}</span>
+          <span>{category ? categoryName(category, locale) : ""}</span>
+          {/* The SKU, not the id: ids are UUIDs now and "REF 3f1a5f4e-…" is noise. */}
+          <span>{ref === null ? "" : `REF ${ref}`}</span>
         </div>
-        <h3 className="mt-2 text-sm font-medium text-ink">{product.name}</h3>
+        <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
         <div className="mt-2 border-t border-dashed border-line pt-2">
           {price ? (
             <span className="font-mono text-ink">{price}</span>

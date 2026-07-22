@@ -39,7 +39,7 @@ class FakeTaxResolver implements ShippingTaxResolverPort {
 function flatRate(overrides: Partial<ShippingRateRow> = {}): ShippingRateRow {
   return {
     id: "standard",
-    name: "Standard",
+    name: { es: "Estándar (2-3 días)", en: "Standard (2-3 days)" },
     strategy: "FLAT",
     priceGross: 605,
     currency: "EUR",
@@ -68,6 +68,9 @@ const baseInput = {
   weightGrams: 250,
 } as const;
 
+/** `resolveCharge` freezes ONE name onto the order, so it needs the buyer's locale. */
+const chargeInput = { ...baseInput, locale: "es" } as const;
+
 describe("ShippingService", () => {
   let h: ReturnType<typeof harness>;
 
@@ -92,7 +95,7 @@ describe("ShippingService", () => {
     it("refuses to quote a destination with no zone", async () => {
       // The peptide country-ship restriction: absence of a zone IS the block.
       await expect(
-        h.service.resolveCharge({ ...baseInput, countryCode: "US", shippingMethodId: "x" }),
+        h.service.resolveCharge({ ...chargeInput, countryCode: "US", shippingMethodId: "x" }),
       ).rejects.toBeInstanceOf(ShippingError);
     });
 
@@ -106,7 +109,7 @@ describe("ShippingService", () => {
   describe("resolveCharge", () => {
     it("resolves the chosen method into a net + taxBps charge", async () => {
       const resolved = await h.service.resolveCharge({
-        ...baseInput,
+        ...chargeInput,
         shippingMethodId: "standard",
       });
 
@@ -115,12 +118,42 @@ describe("ShippingService", () => {
       expect(resolved.taxRateBps).toBe(2100);
       expect(resolved.net).toBe(500);
       expect(resolved.charge).toEqual({ net: 500, taxRateBps: 2100 });
-      expect(resolved.methodName).toBe("Standard");
+      // Stamped in the BUYER'S language. The order is immutable and the
+      // confirmation email and invoice reproduce this string, so an English
+      // name here is an English name in a Spanish customer's inbox forever.
+      expect(resolved.methodName).toBe("Estándar (2-3 días)");
+    });
+
+    it("stamps the method name in the order's locale, not the database's", async () => {
+      const resolved = await h.service.resolveCharge({
+        ...chargeInput,
+        locale: "en",
+        shippingMethodId: "standard",
+      });
+
+      expect(resolved.methodName).toBe("Standard (2-3 days)");
+    });
+
+    it("falls back to Spanish when the order's locale has no name", async () => {
+      h.repo.zones.set("ES", {
+        zoneId: "zone-es",
+        zoneName: "Spain",
+        rates: [flatRate({ name: { es: "Estándar" } })],
+      });
+
+      const resolved = await h.service.resolveCharge({
+        ...chargeInput,
+        locale: "en",
+        shippingMethodId: "standard",
+      });
+
+      // A translation gap must not produce a blank line on an invoice.
+      expect(resolved.methodName).toBe("Estándar");
     });
 
     it("never trusts a method id that is not offered for the destination", async () => {
       await expect(
-        h.service.resolveCharge({ ...baseInput, shippingMethodId: "premium-air" }),
+        h.service.resolveCharge({ ...chargeInput, shippingMethodId: "premium-air" }),
       ).rejects.toBeInstanceOf(ShippingError);
     });
 
@@ -132,7 +165,7 @@ describe("ShippingService", () => {
       });
 
       await expect(
-        h.service.resolveCharge({ ...baseInput, weightGrams: 5000, shippingMethodId: "standard" }),
+        h.service.resolveCharge({ ...chargeInput, weightGrams: 5000, shippingMethodId: "standard" }),
       ).rejects.toBeInstanceOf(ShippingError);
     });
 
@@ -144,7 +177,7 @@ describe("ShippingService", () => {
       });
 
       const resolved = await h.service.resolveCharge({
-        ...baseInput,
+        ...chargeInput,
         subtotalGross: toMinor(3000),
         shippingMethodId: "standard",
       });
@@ -163,7 +196,7 @@ describe("ShippingService", () => {
       });
 
       await expect(
-        unconfigured.service.resolveCharge({ ...baseInput, shippingMethodId: "standard" }),
+        unconfigured.service.resolveCharge({ ...chargeInput, shippingMethodId: "standard" }),
       ).rejects.toBeInstanceOf(ShippingError);
     });
   });

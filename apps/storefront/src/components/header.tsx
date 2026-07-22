@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
+import { accountUrl } from "@/lib/account";
 import { asArray } from "@/lib/messages";
 
 export function Header() {
@@ -17,7 +18,9 @@ export function Header() {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const accountUrl = `${process.env.NEXT_PUBLIC_WP_URL ?? "https://nexumlabs.eu"}/my-account/`;
+  // Null when no dashboard origin is configured, in which case the control is
+  // not rendered at all — see `@/lib/account`.
+  const account = accountUrl();
   const other = locale === "es" ? "en" : "es";
   const otherLocaleUpper = other.toUpperCase();
 
@@ -91,13 +94,11 @@ export function Header() {
               >
                 {otherLocaleUpper}
               </button>
-              <a
-                className="btn btn--ghost btn--sm"
-                href={accountUrl}
-                onClick={close}
-              >
-                {tc("account")}
-              </a>
+              {account !== null && (
+                <a className="btn btn--ghost btn--sm" href={account} onClick={close}>
+                  {tc("account")}
+                </a>
+              )}
             </div>
           </nav>
 

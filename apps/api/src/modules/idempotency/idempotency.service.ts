@@ -5,7 +5,7 @@ import { Prisma } from "@nexum/db";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
- * Idempotency for unsafe (state-changing) admin endpoints.
+ * Idempotency for unsafe (state-changing), money- or catalogue-creating POSTs.
  *
  * The problem being solved is not theoretical: an admin fires a 900-product bulk
  * import, the proxy times out at 60s while the transaction is still running, the
@@ -24,8 +24,12 @@ import { PrismaService } from "../prisma/prisma.service";
  * distinction is what stops a key collision from returning one admin's result
  * to another's request.
  *
- * NOTE: this lives here because modules/idempotency is an empty placeholder.
- * Hoist it there at integration (see followUps); the logic is not admin-specific.
+ * IT LIVED IN modules/admin UNTIL NOW, with a note saying it belonged here and
+ * that the logic was not admin-specific. That was correct, and the cost of the
+ * delay was concrete: `POST /v1/checkout` — the one money-creating POST in the
+ * platform — read no `Idempotency-Key` at all, so a double-submitted checkout
+ * created two orders and two payment sessions. Nothing about this class was ever
+ * admin-shaped; only its address was.
  */
 
 /** How long a completed result stays replayable. */
@@ -50,7 +54,7 @@ export interface IdempotentResult<T> {
 }
 
 @Injectable()
-export class AdminIdempotencyService {
+export class IdempotencyService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**

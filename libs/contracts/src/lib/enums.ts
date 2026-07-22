@@ -180,6 +180,17 @@ export const emailTemplateKeySchema = z.enum([
   "order-cancelled",
   "admin-new-order",
   "contact-autoreply",
+  /**
+   * The STAFF copy of a contact-form submission.
+   *
+   * Distinct from `contact-autoreply`, which goes to the person who wrote in.
+   * Two keys rather than one template with a flag, because they have different
+   * recipients, different suppression rules (an operational alert is not
+   * marketing mail a recipient may opt out of) and different content — the staff
+   * copy carries the message body and the submitter's address, and must never be
+   * renderable to the submitter by a mistaken `to:`.
+   */
+  "contact-received",
 ]);
 export type EmailTemplateKey = z.infer<typeof emailTemplateKeySchema>;
 

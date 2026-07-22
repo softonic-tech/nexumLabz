@@ -1,0 +1,314 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import { publicProductSchema, type PublicProduct } from "@nexum/contracts";
+
+import esMessages from "../../../../../messages/es.json";
+import enMessages from "../../../../../messages/en.json";
+
+/**
+ * The product detail page.
+ *
+ * These tests pin down everything a catalog shape change could silently break:
+ * per-locale copy resolution, integer-minor-unit prices going through
+ * `@nexum/money` rather than a divide, media alt text as a per-locale record,
+ * and — the most consequential of them — the fact that the CART TAKES A VARIANT
+ * ID. A product-level add has no single price to charge and would make every
+ * size but the default unbuyable.
+ */
+
+const { fetchProductBySlug, fetchAllProducts } = vi.hoisted(() => ({
+  fetchProductBySlug: vi.fn(),
+  fetchAllProducts: vi.fn(),
+}));
+
+vi.mock("@/lib/api", () => ({ fetchProductBySlug, fetchAllProducts }));
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...p}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("next-intl/server", () => ({
+  setRequestLocale: vi.fn(),
+  // Resolves to `namespace.key`, not to the bare key. A server `t()` that
+  // reached for the wrong namespace would still return a plausible-looking
+  // string under a bare-key stub, so the namespace is pinned in the value the
+  // assertion sees. The COPY itself is asserted against the real catalogues.
+  getTranslations: vi.fn(
+    async ({ namespace }: { locale: string; namespace: string }) =>
+      (key: string): string =>
+        `${namespace}.${key}`,
+  ),
+}));
+
+class NotFoundSignal extends Error {}
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new NotFoundSignal("NEXT_NOT_FOUND");
+  },
+}));
+
+vi.mock("@/components/add-to-cart", () => ({
+  AddToCart: ({ variantId }: { variantId: string }) => (
+    <button type="button" data-testid="add-to-cart" data-variant-id={variantId}>
+      add
+    </button>
+  ),
+}));
+
+import ProductPage, { generateMetadata, generateStaticParams, revalidate } from "./page";
+
+const ISO = "2026-01-01T00:00:00.000Z";
+
+let nextId = 0;
+function uuid(): string {
+  nextId += 1;
+  return `00000000-0000-4000-8000-${String(nextId).padStart(12, "0")}`;
+}
+
+interface VariantSpec {
+  readonly gross: number;
+  readonly available: number;
+  readonly isActive?: boolean;
+}
+
+/** Built through the contract's parser so a drifting fixture fails loudly here. */
+function makeProduct(options: {
+  slug?: string;
+  variants?: readonly VariantSpec[];
+  media?: readonly { url: string; alt: Record<string, string> }[];
+}): PublicProduct {
+  const productId = uuid();
+  const slug = options.slug ?? "creatine-monohydrate";
+  const variants = options.variants ?? [{ gross: 3450, available: 5 }];
+
+  return publicProductSchema.parse({
+    id: productId,
+    slug,
+    status: "ACTIVE",
+    taxClass: "STANDARD",
+    translations: [
+      {
+        locale: "es",
+        name: "Creatina Monohidrato",
+        shortDescription: "Pureza verificada por LC-MS.",
+        description: "Creatina monohidrato micronizada de grado farmacéutico.",
+      },
+      {
+        locale: "en",
+        name: "Creatine Monohydrate",
+        shortDescription: "Purity verified by LC-MS.",
+        description: "Pharmaceutical-grade micronised creatine monohydrate.",
+      },
+    ],
+    variants: variants.map((variant) => {
+      const variantId = uuid();
+      const net = Math.round(variant.gross / 1.21);
+      return {
+        id: variantId,
+        productId,
+        sku: `SKU-${variantId.slice(-4)}`,
+        name: null,
+        options: {},
+        price: {
+          currency: "EUR",
+          net,
+          tax: variant.gross - net,
+          gross: variant.gross,
+          compareAtGross: null,
+          taxRateBps: 2100,
+        },
+        weightGrams: 300,
+        inventory: {
+          variantId,
+          available: variant.available,
+          allowBackorder: false,
+        },
+        batch: null,
+        isActive: variant.isActive ?? true,
+        version: 0,
+      };
+    }),
+    media: (options.media ?? []).map((asset, index) => ({
+      id: uuid(),
+      url: asset.url,
+      alt: asset.alt,
+      width: 800,
+      height: 800,
+      sortOrder: index,
+    })),
+    categories: [],
+    restrictedCountries: [],
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+  });
+}
+
+function params(locale: string, slug = "creatine-monohydrate") {
+  return { params: Promise.resolve({ locale, slug }) };
+}
+
+/**
+ * The page composes a CLIENT component (`ProductPurchasePanel`) that reads
+ * `useTranslations`, so the tree needs a real message provider. Real messages,
+ * not stubs: the panel's stock line is copy a customer reads, and asserting
+ * against a key would let an untranslated key ship.
+ */
+function renderPage(element: React.ReactElement, locale: "es" | "en" = "es") {
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : enMessages}
+    >
+      {element}
+    </NextIntlClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("ProductPage", () => {
+  it("keeps the 60-second ISR window", () => {
+    expect(revalidate).toBe(60);
+  });
+
+  it("renders the Spanish translation and a comma-decimal price at /", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByRole("heading", { name: "Creatina Monohidrato" })).toBeInTheDocument();
+    expect(screen.getByText("Pureza verificada por LC-MS.")).toBeInTheDocument();
+    // 3450 minor units formatted through @nexum/money for es-ES.
+    expect(screen.getByText(/34,50/)).toBeInTheDocument();
+  });
+
+  it("renders the English translation and en-IE formatting at /en", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("en")), "en");
+
+    expect(screen.getByRole("heading", { name: "Creatine Monohydrate" })).toBeInTheDocument();
+    expect(screen.getByText("Purity verified by LC-MS.")).toBeInTheDocument();
+    expect(screen.getByText(/34\.50/)).toBeInTheDocument();
+  });
+
+  it("hands the cart a VARIANT id, preferring one that is actually in stock", async () => {
+    const product = makeProduct({
+      variants: [
+        { gross: 3450, available: 0 },
+        { gross: 4950, available: 7 },
+      ],
+    });
+    fetchProductBySlug.mockResolvedValue(product);
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    const stocked = product.variants[1];
+    expect(screen.getByTestId("add-to-cart")).toHaveAttribute(
+      "data-variant-id",
+      stocked?.id ?? "",
+    );
+    // The headline price follows the variant that is actually sellable.
+    expect(screen.getByText(/49,50/)).toBeInTheDocument();
+  });
+
+  it("still shows a sold-out product with its price", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({ variants: [{ gross: 3450, available: 0 }] }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByText(/34,50/)).toBeInTheDocument();
+    expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
+  });
+
+  it("uses the locale-keyed media alt text", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        media: [{ url: "https://cdn.test/creatine.png", alt: { es: "Bote", en: "Tub" } }],
+      }),
+    );
+
+    renderPage(await ProductPage(params("en")), "en");
+
+    expect(screen.getByAltText("Tub")).toBeInTheDocument();
+  });
+
+  it("falls back to the wordmark when the product has no media", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
+  });
+
+  it("renders notFound() for an unknown slug", async () => {
+    fetchProductBySlug.mockResolvedValue(null);
+
+    await expect(ProductPage(params("es", "nope"))).rejects.toBeInstanceOf(NotFoundSignal);
+  });
+
+  it("titles the page with the active locale's name", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    const metadata = await generateMetadata(params("en"));
+    expect(metadata.title).toBe("Creatine Monohydrate");
+    expect(metadata.description).toBe("Purity verified by LC-MS.");
+    // WordPress used to synthesise the share card; nothing did after the
+    // cutover, and a link with no preview is a link nobody clicks.
+    expect(metadata.openGraph?.title).toBe("Creatine Monohydrate");
+  });
+
+  it("titles a missing product from the catalogue, never a hardcoded English word", async () => {
+    fetchProductBySlug.mockResolvedValue(null);
+
+    // A <title> is not a private fallback: it is the browser tab, the history
+    // entry and the share card for the URL before `notFound()` resolves. This
+    // one was the literal "Product", served on /es.
+    await expect(generateMetadata(params("es", "nope"))).resolves.toEqual({
+      title: "products.notFoundTitle",
+    });
+    await expect(generateMetadata(params("en", "nope"))).resolves.toEqual({
+      title: "products.notFoundTitle",
+    });
+  });
+
+  it("carries the missing-product title in BOTH catalogues", () => {
+    // The mock above proves the page asks the catalogue; this proves the
+    // catalogue answers, in both languages. A key that resolves to itself in
+    // production is the same bug wearing a different string.
+    expect(esMessages.products.notFoundTitle).toBe("Producto no encontrado");
+    expect(enMessages.products.notFoundTitle).toBe("Product not found");
+  });
+
+  it("pre-renders every catalog slug — the WHOLE catalog, not the first page", async () => {
+    // `fetchAllProducts`, not `fetchProducts({ limit: 100 })`: the list route is
+    // cursor-paginated with a hard ceiling of 100, so a single call silently
+    // stopped pre-rendering at product 101.
+    fetchAllProducts.mockResolvedValue([
+      makeProduct({ slug: "creatine" }),
+      makeProduct({ slug: "omega-3" }),
+    ]);
+
+    await expect(generateStaticParams()).resolves.toEqual([
+      { slug: "creatine" },
+      { slug: "omega-3" },
+    ]);
+  });
+
+  it("pre-renders nothing when the API is unreachable at build time", async () => {
+    fetchAllProducts.mockRejectedValue(new Error("ECONNREFUSED"));
+
+    await expect(generateStaticParams()).resolves.toEqual([]);
+  });
+});

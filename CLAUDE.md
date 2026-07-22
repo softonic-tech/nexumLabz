@@ -7,11 +7,12 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce platform.
 Bilingual throughout (Spanish default at `/`, English at `/en`, via next-intl).
 
-**The architecture is mid-migration and the direction is settled — do not relitigate it.**
-A new NestJS API + PostgreSQL + TagadaPay is becoming the source of truth for products,
-customers, carts, orders, payments and email. WooCommerce is legacy. The migration is
-**additive**: the existing storefront keeps rendering off WordPress until it is cut over
-in a later pass.
+**WORDPRESS AND WOOCOMMERCE ARE GONE, AND THIS IS SETTLED — do not relitigate it.**
+The NestJS API + PostgreSQL + TagadaPay is THE source of truth for products, customers,
+carts, orders, payments and email, and the storefront renders entirely off it. There is
+no `wp-json`, no CoCart, no mu-plugin, no `wp/` directory and no WP environment variable
+left in the repo. Do not reintroduce one, and do not "restore" a Woo code path found in
+git history or in an older doc.
 
 `docs/superpowers/**` is **historical context by default, never requirements** — it
 describes the superseded Woo-backed design.
@@ -28,29 +29,57 @@ gets rebuilt from a superseded Woo design.
 
 ```
 apps/
-  storefront/       Next 15 public storefront. Woo-backed TODAY. Bilingual.
+  storefront/       Next 15 public storefront. Reads apps/api only. Bilingual.
   storefront-e2e/   Playwright specs for the storefront.
-  dashboard/        Next 15 customer + admin dashboard. SHELL — not implemented.
+  dashboard/        Next 15 customer + admin dashboard. IMPLEMENTED (auth, account, admin).
   dashboard-e2e/    Playwright specs for the dashboard.
-  api/              NestJS 11 HTTP API (Express adapter). SHELL.
+  api/              NestJS 11 HTTP API (Express adapter). IMPLEMENTED — 35 modules,
+                    11 of them still empty placeholders (see "What is left").
   api-e2e/          Integration suites: supertest + real Postgres via testcontainers.
-  worker/           Headless Nest process: pg-boss consumers + cron. SHELL.
+  worker/           Headless Nest process: pg-boss consumers + cron. SHELL — EMPTY.
 libs/
   contracts/        ts-rest routers + zod schemas. Depends on NOTHING but zod.
   db/               Prisma client, schema, migrations, ownership-scoped repos. SERVER ONLY.
   money/            The ONLY money implementation.
   config/           Zod-validated, fail-fast typed env config.
   i18n/             Shared locale routing + locale-aware navigation.
-  ui/               Shared React components.
-  email-templates/  React Email templates, rendered in both es and en.
+  ui/               Shared React components. SHELL — barrel only.
+  email-templates/  React Email templates, es + en. SHELL — barrel only; the live
+                    templates currently sit in apps/api/src/modules/email.
   testing/          Test fakes and builders.
   observability/    Logging, tracing, request-id propagation.
-wp/                 mu-plugin, version-controlled here, uploaded to WP by hand.
 docs/               Historical specs and plans (superseded).
+
+There is no `wp/` directory. It held the mu-plugin and was deleted with WordPress.
 ```
 
-The `libs/*` shells and the `api` / `worker` / `dashboard` app shells typecheck and build
-but implement nothing yet. Later passes own their contents.
+## What is left to implement
+
+Everything below typechecks, lints and builds — it is registered and importable, and
+implements nothing. Do not mistake "the module exists" for "the feature works".
+
+**`apps/worker` — entirely empty.** `WorkerModule` has `imports: []`, `providers: []`.
+No pg-boss consumer and no cron job runs anywhere in the platform. This is the single
+largest gap: the outbox has a producer and no dispatcher, so `storefront.revalidate`,
+email delivery, invoice PDFs, GDPR exports and order fulfilment all enqueue rows that
+nothing drains.
+
+**11 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
+`AppModule`, zero providers, zero tests:
+
+`audit` · `batches` · `disputes` · `fulfilment` · `gdpr` · `inventory` · `invoices` ·
+`metrics` · `notifications` · `pricing` · `returns`
+
+`inventory` and `pricing` are the load-bearing two: checkout currently has no atomic
+stock decrement and no TTL reservation behind it, so overselling is possible under
+concurrency.
+
+**Two library shells** — `libs/ui` and `libs/email-templates` export only a `LIB_NAME`
+constant.
+
+Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`,
+`admin`, `email`, `discounts`, `shipping`, `checkout`, `categories`, `media`, `outbox`,
+`tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`.
 
 ## Commands
 
@@ -128,9 +157,23 @@ delete it.
 root layout `<Footer />` (`data-testid="compliance-disclaimer"`), so no page can omit it.
 Don't move it into individual pages.
 
-**WP-side code lives in the repo.** `wp/mu-plugins/nexum-headless.php` is uploaded to
-`wp-content/mu-plugins/` manually. Frontend changes assuming new WP behaviour (CORS
-origins, endpoints) must update it in the same commit.
+**The storefront reaches the API through ONE client**, `apps/storefront/src/lib/api/`.
+Every function there parses its response against a `@nexum/contracts` schema and throws a
+typed `ApiError` carrying the platform's error envelope; no page or component declares a
+response shape, and none calls `fetch` against the API directly.
+
+**The browser talks to the API directly — there is no Next BFF in front of it.** That is
+deliberate for two reasons. The cart's session is an `x-cart-token` header the API lists
+in CORS `exposedHeaders`, and the API's throttle guard derives its key from the socket
+address and does NOT trust `X-Forwarded-For` — so proxying `/v1/contact` through a route
+handler would put every submission in the world into one bucket and turn a per-IP limit
+into a site-wide one. `apps/storefront/src/app/api/` contains exactly one route handler
+(`revalidate`), which is inbound.
+
+**A locale-keyed value is resolved in ONE place.** `translations[]`, `media[].alt`,
+`category.name` and `variant.name` all arrive per-locale. `apps/storefront/src/lib/catalog/view.ts`
+owns the fallback chain (active locale → `es` → first row). Three pages had grown their
+own near-identical copies before it existed; do not write a fourth.
 
 ## Payments — this SUPERSEDES the old rules
 
@@ -166,10 +209,14 @@ PSP orchestrator and may route card traffic over Stripe rails internally.
   **Known exception:** `apps/storefront` scopes off the first two, recorded as tech debt in
   its `tsconfig.json`, because the migration required moving it untouched. New code does
   not get that exemption.
-- Storefront Woo API shapes live in `apps/storefront/src/lib/types.ts` only. Note
-  `prices: ProductPrices` is **NON-nullable** — price gating was removed (mu-plugin v2.0.0)
-  and prices are unconditionally public. Any older doc claiming that nullability is
-  intentional is wrong.
+- `apps/storefront/src/lib/types.ts` DECLARES NOTHING. It is a curated re-export of
+  `@nexum/contracts`, and the curation is the point: contracts also exports `Product`,
+  the WIDE projection carrying `inventory.onHand`, `reserved` and `lowStockThreshold`.
+  The storefront serves `PublicProduct` and must never render anything else, so a
+  component reaching for the wide shape has to import it from somewhere this file
+  deliberately is not.
+- Any older doc describing a Woo `prices: ProductPrices` block, `item_key`, `item_count`
+  or numeric product ids is describing a shape that no longer exists.
 - Route handlers take `NextRequest` (not `Request`) so they stay directly testable in Vitest.
 - Component props: explicit `interface XxxProps` above the component. Callbacks typed
   precisely (`(itemKey: string, quantity: number) => Promise<void>`, not `Function`).
@@ -177,12 +224,25 @@ PSP orchestrator and may route card traffic over Stripe rails internally.
 ## Component conventions
 
 - **Server components by default.** `"use client"` only where state/effects/browser APIs
-  are needed. Current client components: `CartProvider`, Header, ProductGrid, AddToCart,
-  cart and contact pages.
+  are needed. Current client components: `CartProvider`, `Header`, `ProductGrid`,
+  `ProductCatalog`, `ProductPurchasePanel`, `AddToCart`, `CheckoutForm`,
+  `CheckoutProcessing`, `VialRail`, `BestSellersCarousel`, and the cart and contact pages.
+  `ProductJsonLd` is deliberately a SERVER component: structured data injected after
+  hydration is read inconsistently by crawlers and not at all by the ones that do not run
+  JavaScript.
 - **Pure display components take props, not context.** `ProductCard` receives
   `{ product }`; it never fetches or reads providers. Fetch high, render pure.
-- **All WP communication goes through `apps/storefront/src/lib/wp/`.** Components never
-  fetch the WP origin directly; server-side mutations go through `/api/*` route handlers.
+- **All API communication goes through `@/lib/api`.** Components never call `fetch`
+  against the API origin themselves. Server components fetch and pass plain props down.
+- **The sellable unit is the VARIANT.** `AddToCart` takes `{ variantId: string }` and the
+  cart API takes a variant UUID; there is no product-level add, because a product with two
+  sizes has no single price. A multi-variant product needs a picker
+  (`ProductPurchasePanel`), not a hidden default.
+- **Never render a server-supplied message to a customer.** `ApiError.message`,
+  `cartProblem.message` and the like are English written for a log. Branch on the CLOSED
+  enum (`ApiError.code`, `problem.code`) against `messages/{es,en}.json`. Typing the map
+  as a total `Record` over the enum makes a new code a compile error rather than a blank
+  alert.
 - **Context comes from one provider** (`CartProvider`), wired once in
   `[locale]/layout.tsx`. Access via `useCart` (throws outside the provider).
 - Reuse before creating: `ProductGrid` has `showFilters` (catalog vs. home variants);
@@ -197,15 +257,24 @@ esbuild drops. Keep that test; it is an architecture gate, not a feature test.
 - Unit tests sit beside source: `apps/*/src/**/*.test.{ts,tsx}`, `libs/*/src/**/*.test.ts`.
 - Integration suites are `apps/api-e2e/src/**/*.spec.ts`.
 - Environments: `jsdom` for the Next apps, `node` for api/worker. There is **no**
-  workspace-global setup file — `apps/storefront/vitest.setup.ts` must never be inherited
-  by the API, which has no business knowing a WordPress URL.
+  workspace-global setup file — `apps/storefront/vitest.setup.ts` (which stubs
+  `NEXT_PUBLIC_API_URL`, since `apiOrigin()` throws without it) must never be inherited by
+  the API.
 - `server.deps.inline: ['next-intl']` is preserved verbatim in both Next apps' vitest
   configs. Dropping it reintroduces a "Cannot find module" resolution failure.
 - The storefront `test` target deliberately omits `--passWithNoTests` (the shells have it):
   a glob that silently matches zero files must fail rather than look green.
-- Mock at the module boundary: components mock `@/lib/wp/cocart` with `vi.mock`; lib clients
-  stub global `fetch` with `vi.stubGlobal`. Cookie-dependent tests must clear cookies in
-  `beforeEach`/`afterEach` (jsdom persists them across tests in a file).
+- Mock at the module boundary: components mock `@/lib/api` with `vi.mock`; the clients in
+  `lib/api/` stub global `fetch` with `vi.stubGlobal`. Cookie-dependent tests must clear
+  cookies in `beforeEach`/`afterEach` (jsdom persists them across tests in a file).
+- Catalog fixtures come from `apps/storefront/src/test/catalog-fixtures.ts`, which PARSES
+  through `publicProductSchema` rather than casting. A fixture that has drifted from the
+  contract must fail in the test that uses it, not pass against a shape the API cannot send.
+- **Brace the body of a `beforeEach`.** `beforeEach(() => mock.mockReset())` returns the
+  mock, and Vitest treats a function returned from a hook as a TEARDOWN callback — so the
+  mock is invoked once more after every test with nobody awaiting it. On a rejecting mock
+  that surfaces as an unhandled rejection blamed on the test that just passed. This cost a
+  real investigation and was once documented as an unfixable React 19 / jsdom artifact.
 
 ## Design tokens
 

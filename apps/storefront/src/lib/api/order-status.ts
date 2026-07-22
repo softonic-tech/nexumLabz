@@ -1,6 +1,8 @@
 import { orderStatusResponseSchema } from "@nexum/contracts";
 import type { z } from "zod";
 
+import { ApiError, apiRequest } from "./http";
+
 /**
  * The one client for the platform API's public payment-status endpoint.
  *
@@ -16,22 +18,6 @@ import type { z } from "zod";
  */
 export type OrderPaymentStatus = z.infer<typeof orderStatusResponseSchema>;
 
-/**
- * The API applies this prefix to every routed endpoint via `setGlobalPrefix`
- * (`API_GLOBAL_PREFIX` in `apps/api/src/common/api-paths.ts`). It is spelled out
- * here rather than imported because a `scope:web` app may not depend on a
- * `scope:server` one — the Nx boundary that keeps Prisma out of this bundle. The
- * cost of that boundary is this one duplicated string; the `.strict()` parse
- * below and the storefront-e2e smoke both fail loudly if it ever goes stale.
- */
-const API_VERSION_PREFIX = "v1";
-
-function apiUrl(): string {
-  const url = process.env.NEXT_PUBLIC_API_URL;
-  if (!url) throw new Error("NEXT_PUBLIC_API_URL is not set");
-  return url;
-}
-
 /** Raised when the API says this order number does not exist. */
 export class OrderNotFoundError extends Error {
   constructor(orderNumber: string) {
@@ -46,31 +32,28 @@ export class OrderNotFoundError extends Error {
  * `cache: "no-store"` is not a nicety — the whole point of this call is that the
  * answer changes underneath us, and a cached 202-equivalent would leave the
  * processing screen spinning forever on a stale body.
+ *
+ * A 404 becomes a DISTINCT error type so the polling screen can stop; every
+ * other failure stays an `ApiError` the caller retries. Collapsing the two would
+ * either give up on a transient 503 or poll forever on an order that will never
+ * exist.
  */
 export async function fetchOrderPaymentStatus(
   orderNumber: string,
   init: { readonly signal?: AbortSignal } = {},
 ): Promise<OrderPaymentStatus> {
-  const url = new URL(
-    `/${API_VERSION_PREFIX}/payments/orders/${encodeURIComponent(orderNumber)}/status`,
-    apiUrl(),
-  );
-
-  const res = await fetch(url.toString(), {
-    cache: "no-store",
-    ...(init.signal ? { signal: init.signal } : {}),
-  });
-
-  if (res.status === 404) {
-    throw new OrderNotFoundError(orderNumber);
+  try {
+    const { data } = await apiRequest({
+      path: `/payments/orders/${encodeURIComponent(orderNumber)}/status`,
+      schema: orderStatusResponseSchema,
+      cache: "no-store",
+      ...(init.signal === undefined ? {} : { signal: init.signal }),
+    });
+    return data;
+  } catch (error: unknown) {
+    if (error instanceof ApiError && error.isNotFound) {
+      throw new OrderNotFoundError(orderNumber);
+    }
+    throw error;
   }
-
-  if (!res.ok) {
-    throw new Error(`Order status request failed (${res.status})`);
-  }
-
-  // `res.json()` is typed `any` by the DOM lib; capture as `unknown` and earn
-  // the type by parsing.
-  const data: unknown = await res.json();
-  return orderStatusResponseSchema.parse(data);
 }

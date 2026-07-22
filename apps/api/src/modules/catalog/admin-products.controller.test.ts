@@ -38,7 +38,14 @@ function newGuard(): RolesGuard {
  * is covered by a test written today, and an unannotated one fails immediately.
  */
 function routeHandlersOf(controller: new (...args: never[]) => object): string[] {
-  const prototype: object = controller.prototype;
+  // `.prototype` is `any` on a constructor SIGNATURE type — TypeScript only
+  // declares it on `Function`/class declarations — so this is captured as
+  // `unknown` and narrowed rather than assigned straight into an `object`.
+  const candidate: unknown = controller.prototype;
+  if (typeof candidate !== "object" || candidate === null) {
+    return [];
+  }
+  const prototype: object = candidate;
 
   return Object.getOwnPropertyNames(prototype)
     .filter((name) => name !== "constructor")

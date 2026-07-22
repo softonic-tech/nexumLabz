@@ -30,7 +30,33 @@ import type { Locale, ProductStatus } from "@nexum/contracts";
  * request.
  */
 
-export type ProductSort = "newest" | "price_asc" | "price_desc" | "name";
+export type ProductSort =
+  | "newest"
+  | "price_asc"
+  | "price_desc"
+  | "name"
+  | "best_selling";
+
+/**
+ * Order statuses whose lines count toward "best selling".
+ *
+ * PAID and everything downstream of it. A PENDING or AWAITING_PAYMENT order is
+ * an intention, not a sale, and counting it would let anyone rank a product to
+ * the top of the home page by adding it to a cart and abandoning checkout a few
+ * hundred times. CANCELLED and FAILED are excluded for the same reason.
+ *
+ * REFUNDED and PARTIALLY_REFUNDED ARE counted, deliberately: the units did sell,
+ * and a returns-adjusted ranking is a different (and much more expensive) metric
+ * than the one a storefront carousel needs.
+ */
+const SOLD_ORDER_STATUSES = [
+  "PAID",
+  "FULFILLING",
+  "SHIPPED",
+  "DELIVERED",
+  "REFUNDED",
+  "PARTIALLY_REFUNDED",
+] as const;
 
 export interface ProductQueryFilters {
   readonly status?: ProductStatus | undefined;
@@ -187,6 +213,14 @@ function planFor(sort: ProductSort): SortPlan {
         // below every real price rather than above it.
         priceSentinel: PRICE_SENTINEL_DESC,
       };
+    case "best_selling":
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.sort_units DESC, candidate.id DESC`,
+        keyset: (cursor) => Prisma.sql`(candidate.sort_units, candidate.id) < (
+          SELECT c2.sort_units, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        priceSentinel: PRICE_SENTINEL_ASC,
+      };
   }
 }
 
@@ -220,7 +254,8 @@ export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql 
         p.id                                            AS id,
         p."createdAt"                                   AS created_at,
         COALESCE(t.name, '')                            AS sort_name,
-        COALESCE(pv.min_price, ${plan.priceSentinel})   AS sort_price
+        COALESCE(pv.min_price, ${plan.priceSentinel})   AS sort_price,
+        COALESCE(sold.units, 0)                         AS sort_units
       FROM "product" p
       LEFT JOIN LATERAL (
         -- Prefer the requested locale, but fall back to any translation rather
@@ -240,6 +275,34 @@ export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql 
           AND v."deletedAt" IS NULL
           AND v."isActive" = TRUE
       ) pv ON TRUE
+      LEFT JOIN LATERAL (
+        -- Units sold, summed across every variant of the product on orders that
+        -- actually reached a paid state. Joined through product_variant rather
+        -- than through order_item.sku, because sku is free text on the line and
+        -- a SKU that was reused after a product was retired would attribute one
+        -- product's history to another.
+        --
+        -- Computed for EVERY sort, not only best_selling. The alternative is a
+        -- second CTE shape behind a conditional, and the file's own header
+        -- explains why one builder with one set of predicates is the point: two
+        -- copies drift, and the first symptom of drift is a product visible
+        -- under one sort order and not another.
+        SELECT SUM(oi.quantity)::int AS units
+        FROM "order_item" oi
+        JOIN "product_variant" ov ON ov.id = oi."variantId"
+        JOIN "order" o ON o.id = oi."orderId"
+        WHERE ov."productId" = p.id
+          AND o.status IN (${Prisma.join(
+            // Each status is a BOUND parameter cast to the enum, never
+            // interpolated text — the same discipline the status filter above
+            // follows. The list is a module constant, but binding it costs
+            // nothing and keeps one rule for how values reach this query.
+            SOLD_ORDER_STATUSES.map(
+              (status) => Prisma.sql`${status}::"OrderStatus"`,
+            ),
+            ", ",
+          )})
+      ) sold ON TRUE
       ${where}
     )
     SELECT candidate.id FROM candidate

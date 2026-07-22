@@ -1,13 +1,15 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-
-const wpUrl = process.env.NEXT_PUBLIC_WP_URL ?? "https://nexumlabs.eu";
-const accountUrl = `${wpUrl}/my-account/`;
-const ordersUrl = `${wpUrl}/my-account/orders/`;
+import { accountUrl, ordersUrl } from "@/lib/account";
 
 export function Footer() {
   const tf = useTranslations("footer");
+
+  // Both null when no dashboard origin is configured; the column collapses
+  // rather than rendering links to a guessed hostname.
+  const account = accountUrl();
+  const orders = ordersUrl();
 
   return (
     <footer className="footer">
@@ -50,17 +52,23 @@ export function Footer() {
             </ul>
           </div>
 
-          <div className="fcol">
-            <h4>{tf("accountHeading")}</h4>
-            <ul>
-              <li>
-                <a href={accountUrl}>{tf("dashboard")}</a>
-              </li>
-              <li>
-                <a href={ordersUrl}>{tf("orders")}</a>
-              </li>
-            </ul>
-          </div>
+          {(account !== null || orders !== null) && (
+            <div className="fcol">
+              <h4>{tf("accountHeading")}</h4>
+              <ul>
+                {account !== null && (
+                  <li>
+                    <a href={account}>{tf("dashboard")}</a>
+                  </li>
+                )}
+                {orders !== null && (
+                  <li>
+                    <a href={orders}>{tf("orders")}</a>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
 
           <div className="fcol">
             <h4>{tf("affiliateHeading")}</h4>

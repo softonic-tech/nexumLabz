@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  categoryListQuerySchema,
+  categoryListResponseSchema,
+  productListQuerySchema,
+  productSortSchema,
+  publicInventorySchema,
+  publicProductSchema,
+} from "./catalog";
+
+const VARIANT = {
+  id: "11111111-1111-4111-8111-111111111111",
+  productId: "22222222-2222-4222-8222-222222222222",
+  sku: "NX-CRE-300",
+  name: { es: "300 g", en: "300 g" },
+  options: { size: "300 g" },
+  price: {
+    currency: "EUR",
+    net: 1645,
+    tax: 345,
+    gross: 1990,
+    compareAtGross: null,
+    taxRateBps: 2100,
+  },
+  weightGrams: 360,
+  inventory: {
+    variantId: "11111111-1111-4111-8111-111111111111",
+    available: 210,
+    allowBackorder: false,
+  },
+  batch: null,
+  isActive: true,
+  version: 0,
+};
+
+const PRODUCT = {
+  id: "22222222-2222-4222-8222-222222222222",
+  slug: "creatine-monohydrate",
+  status: "ACTIVE",
+  taxClass: "STANDARD",
+  translations: [
+    { locale: "es", name: "Creatina", shortDescription: "", description: "" },
+  ],
+  variants: [VARIANT],
+  media: [],
+  categories: [],
+  restrictedCountries: [],
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  deletedAt: null,
+};
+
+describe("publicInventorySchema", () => {
+  it("accepts the customer-safe projection", () => {
+    const parsed = publicInventorySchema.parse(VARIANT.inventory);
+
+    expect(parsed).toEqual(VARIANT.inventory);
+  });
+
+  it.each(["onHand", "reserved", "lowStockThreshold"])(
+    "refuses to serialise the internal stock figure %s",
+    (field) => {
+      const result = publicInventorySchema.safeParse({
+        ...VARIANT.inventory,
+        [field]: 500,
+      });
+
+      expect(result.success).toBe(false);
+    },
+  );
+});
+
+describe("publicProductSchema", () => {
+  it("accepts a product whose variants carry only public stock", () => {
+    expect(publicProductSchema.parse(PRODUCT).variants).toHaveLength(1);
+  });
+
+  it("rejects a product whose variant leaks onHand through the nested inventory", () => {
+    const leaky = {
+      ...PRODUCT,
+      variants: [
+        {
+          ...VARIANT,
+          inventory: { ...VARIANT.inventory, onHand: 400, reserved: 190 },
+        },
+      ],
+    };
+
+    expect(publicProductSchema.safeParse(leaky).success).toBe(false);
+  });
+
+  it("still requires at least one variant — the sellable unit", () => {
+    expect(publicProductSchema.safeParse({ ...PRODUCT, variants: [] }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("productSortSchema", () => {
+  it("offers best_selling so a 'Best sellers' section has a backing query", () => {
+    expect(productSortSchema.parse("best_selling")).toBe("best_selling");
+  });
+
+  it("remains a closed set — an arbitrary sort cannot reach the SQL builder", () => {
+    expect(productSortSchema.safeParse("id; DROP TABLE product").success).toBe(false);
+    expect(productSortSchema.safeParse("popularity").success).toBe(false);
+  });
+
+  it("defaults the list query to newest", () => {
+    expect(productListQuerySchema.parse({}).sort).toBe("newest");
+  });
+});
+
+describe("categoryListQuerySchema", () => {
+  it("defaults to the Spanish locale", () => {
+    expect(categoryListQuerySchema.parse({}).locale).toEqual("es");
+  });
+
+  it("is strict — no privileged filter can be smuggled in", () => {
+    expect(
+      categoryListQuerySchema.safeParse({ locale: "en", includeDeleted: true }).success,
+    ).toBe(false);
+  });
+});
+
+describe("categoryListResponseSchema", () => {
+  it("carries a shopper-visible product count per category", () => {
+    const parsed = categoryListResponseSchema.parse({
+      items: [
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          slug: "recovery",
+          name: { es: "Recuperación", en: "Recovery" },
+          sortOrder: 0,
+          productCount: 2,
+        },
+      ],
+    });
+
+    expect(parsed.items[0]?.productCount).toBe(2);
+  });
+
+  it("rejects a negative count", () => {
+    const result = categoryListResponseSchema.safeParse({
+      items: [
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          slug: "recovery",
+          name: { es: "Recuperación" },
+          sortOrder: 0,
+          productCount: -1,
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

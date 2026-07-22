@@ -45,6 +45,17 @@ FROM node:20.19-alpine AS build
 WORKDIR /app
 RUN corepack enable
 
+# Reuse the pnpm that the deps stage already downloaded.
+#
+# `corepack enable` only shims the binaries; the pnpm tarball itself is fetched
+# on FIRST USE, and each build stage starts with an empty corepack cache. So a
+# plain `corepack enable` here re-downloads pnpm from registry.npmjs.org — one
+# extra network round trip per stage, and the point where this build actually
+# failed (ETIMEDOUT on IPv4, ENETUNREACH on IPv6) even though the deps stage had
+# just installed 1700 packages successfully. Copying the cache makes the later
+# stages need no network at all.
+COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
@@ -68,7 +79,29 @@ RUN addgroup -S nexum && adduser -S -G nexum nexum
 
 RUN corepack enable
 
-COPY --from=deps /app/node_modules ./node_modules
+# Reuse the pnpm that the deps stage already downloaded.
+#
+# `corepack enable` only shims the binaries; the pnpm tarball itself is fetched
+# on FIRST USE, and each build stage starts with an empty corepack cache. So a
+# plain `corepack enable` here re-downloads pnpm from registry.npmjs.org — one
+# extra network round trip per stage, and the point where this build actually
+# failed (ETIMEDOUT on IPv4, ENETUNREACH on IPv6) even though the deps stage had
+# just installed 1700 packages successfully. Copying the cache makes the later
+# stages need no network at all.
+COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
+
+# node_modules comes from BUILD, not deps.
+#
+# `prisma generate` ran in the build stage, and under pnpm its output does NOT
+# land in `node_modules/.prisma` — that is the npm/yarn flat layout. pnpm keeps
+# packages in an isolated store, so the generated client is written inside
+# `node_modules/.pnpm/@prisma+client@<version>_<hash>/node_modules/.prisma`.
+# Taking node_modules from deps and then copying `node_modules/.prisma`
+# separately therefore fails the build outright ("/app/node_modules/.prisma: not
+# found"), and pinning the hashed store path instead would break on every Prisma
+# upgrade. Sourcing the whole tree from build is both correct and stable, and
+# costs nothing: deps installs the same dependency set.
+COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist/apps/api ./dist
 COPY --from=build /app/libs/db/prisma ./libs/db/prisma
 COPY package.json pnpm-workspace.yaml ./
@@ -83,10 +116,6 @@ COPY package.json pnpm-workspace.yaml ./
 # emitted `require("@nexum/config")` into a relative path; without that step the
 # image builds successfully and then crashes on the first require at runtime,
 # because nothing links @nexum/* into node_modules.
-
-# Prisma's query engine is a native binary resolved out of node_modules at
-# runtime; the generated client copied above expects it to be present.
-COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 
 USER nexum
 

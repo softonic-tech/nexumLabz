@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 
 import { DiscountsModule } from "../discounts/discounts.module";
 import { PrismaModule } from "../prisma/prisma.module";
+import { ThrottlerModule } from "../throttler/throttler.module";
 import { CART_CLOCK, systemClock } from "./cart-clock";
 import { CartTokenService } from "./cart-token.service";
 import { CartController } from "./cart.controller";
@@ -33,7 +34,11 @@ import { PrismaCartRepository } from "./prisma-cart.repository";
  * re-pricing logic, never read cart rows directly.
  */
 @Module({
-  imports: [PrismaModule, DiscountsModule],
+  // ThrottlerModule imported EXPLICITLY, not relied upon as global: the cart
+  // write verbs carry @UseGuards(ThrottleGuard), and a guard whose provider is
+  // only present when some other module happened to pull it into the graph is a
+  // rate limit that silently disappears under a different composition.
+  imports: [PrismaModule, DiscountsModule, ThrottlerModule],
   controllers: [CartController],
   providers: [
     CartService,

@@ -1,0 +1,359 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import type { Cart } from "@nexum/contracts";
+import { toMinor } from "@nexum/money";
+import { CheckoutForm } from "@/components/checkout-form";
+import esMessages from "../../messages/es.json";
+
+/**
+ * Checkout — the last screen we own before the customer is on the payment
+ * provider's domain.
+ *
+ * The assertions that matter are about what the form CANNOT do: it cannot state
+ * an amount, it cannot invent a shipping method, and it cannot let a rate priced
+ * for one country survive a change of destination.
+ */
+
+/**
+ * Type-only, so it is erased before `vi.hoisted` runs — it exists purely to give
+ * the mocks below the REAL signatures of the functions they stand in for.
+ */
+import type * as StorefrontApi from "@/lib/api";
+
+/**
+ * The mocks are typed on their ARGUMENTS and deliberately loose on their return.
+ *
+ * A bare `vi.fn()` is `Mock<(...args: any[]) => any>`, so `mock.calls[0]` is
+ * `any[]` and the destructured `body` below — the value this file's most
+ * important assertions are made against — was an unchecked `any`. Pinning the
+ * parameters means a change to `startCheckout`'s input type breaks this test
+ * instead of being asserted past.
+ *
+ * The RESOLVED value stays `unknown` on purpose: `quote()` builds fixtures
+ * through a `Record<string, unknown>` override bag, so demanding the exact
+ * `ShippingQuoteResponse` here would force the fixture helper to be rewritten to
+ * satisfy a type this test never depends on.
+ */
+const { fetchShippingQuote, startCheckout, newIdempotencyKey } = vi.hoisted(() => ({
+  fetchShippingQuote:
+    vi.fn<(...args: Parameters<typeof StorefrontApi.fetchShippingQuote>) => Promise<unknown>>(),
+  startCheckout:
+    vi.fn<(...args: Parameters<typeof StorefrontApi.startCheckout>) => Promise<unknown>>(),
+  newIdempotencyKey: vi.fn<typeof StorefrontApi.newIdempotencyKey>(() => "idem-key-1"),
+}));
+
+vi.mock("@/lib/api", async () => {
+  const http = await vi.importActual<typeof import("@/lib/api/http")>("@/lib/api/http");
+  return {
+    fetchShippingQuote,
+    startCheckout,
+    newIdempotencyKey,
+    isApiError: http.isApiError,
+    ApiError: http.ApiError,
+  };
+});
+
+import { ApiError } from "@/lib/api/http";
+
+const cartState: { current: Cart | null } = { current: null };
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({
+    cart: cartState.current,
+    itemCount: cartState.current?.itemCount ?? 0,
+    add: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    refresh: vi.fn(),
+    reset: vi.fn(),
+  }),
+}));
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...p}>
+      {children}
+    </a>
+  ),
+}));
+
+const CART_ID = "a0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d";
+const RATE_ID = "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f";
+
+function cart(overrides: Partial<Cart> = {}): Cart {
+  return {
+    id: CART_ID,
+    customerId: null,
+    items: [
+      {
+        id: "b0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        variantId: "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+        productId: "3f1a5f4e-1c2b-4f6a-9d3e-2b7c8a9d0e11",
+        productSlug: "creatine",
+        name: "Creatina",
+        variantName: null,
+        sku: "NX-CRE-300",
+        imageUrl: null,
+        quantity: 2,
+        unitPriceGross: toMinor(3450),
+        lineTotalGross: toMinor(6900),
+        priceChanged: false,
+      },
+    ],
+    itemCount: 2,
+    totals: {
+      currency: "EUR",
+      subtotal: toMinor(6900),
+      discountTotal: toMinor(0),
+      shippingTotal: toMinor(0),
+      taxTotal: toMinor(1197),
+      grandTotal: toMinor(6900),
+    },
+    discountCode: null,
+    problems: [],
+    expiresAt: "2026-08-19T10:00:00.000Z",
+    updatedAt: "2026-07-20T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function quote(overrides: Record<string, unknown> = {}) {
+  return {
+    countryCode: "ES",
+    currency: "EUR",
+    destinationServed: true,
+    subtotalGross: toMinor(6900),
+    weightGrams: 600,
+    options: [
+      {
+        rateId: RATE_ID,
+        // Per-locale. The form renders it through the same fallback chain every
+        // other locale-keyed name uses, so an English-only quote would show its
+        // English name rather than a blank row.
+        name: { es: "Estándar (2-3 días)", en: "Standard (2-3 days)" },
+        currency: "EUR",
+        priceGross: toMinor(495),
+        isFree: false,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function renderForm() {
+  return render(
+    <NextIntlClientProvider locale="es" messages={esMessages}>
+      <CheckoutForm />
+    </NextIntlClientProvider>,
+  );
+}
+
+/** Fill everything the API requires, then pick the quoted shipping method. */
+async function fillAddress(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Email"), "ana@example.com");
+  await user.type(screen.getByLabelText("Nombre"), "Ana");
+  await user.type(screen.getByLabelText("Apellidos"), "García");
+  await user.type(screen.getByLabelText("Dirección"), "Calle Mayor 1");
+  await user.type(screen.getByLabelText("Ciudad"), "Madrid");
+  await user.type(screen.getByLabelText("Código postal"), "28001");
+  await user.selectOptions(screen.getByLabelText("País"), "ES");
+}
+
+/**
+ * jsdom implements `location.assign` as a "Not implemented" console error, so a
+ * successful checkout would otherwise fill the run with noise and there would be
+ * nothing to assert the redirect against. Replacing the whole `location` object
+ * is the only way — its methods are non-configurable.
+ */
+const assign = vi.fn();
+beforeEach(() => {
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { ...window.location, assign },
+  });
+  assign.mockReset();
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  cartState.current = cart();
+  fetchShippingQuote.mockReset().mockResolvedValue(quote());
+  startCheckout.mockReset();
+  newIdempotencyKey.mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("CheckoutForm", () => {
+  it("refuses to render a form for an empty cart", () => {
+    cartState.current = cart({ items: [], itemCount: 0 });
+    renderForm();
+    expect(screen.getByText("Tu carrito está vacío")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
+  });
+
+  it("shows no shipping options until a destination is chosen", () => {
+    renderForm();
+    expect(
+      screen.getByText("Indica el país y el código postal para ver las opciones de envío."),
+    ).toBeInTheDocument();
+    expect(fetchShippingQuote).not.toHaveBeenCalled();
+  });
+
+  it("quotes shipping from the API — the price is never assembled here", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+
+    await waitFor(() =>
+      expect(fetchShippingQuote).toHaveBeenCalledWith(
+        { countryCode: "ES", postalCode: "28001" },
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByText("Estándar (2-3 días)")).toBeInTheDocument();
+    // …and NOT the English member of the same record. The regression this
+    // guards is the one that mattered most: the delivery method was the last
+    // thing a Spanish shopper read before being handed to the payment provider,
+    // and it read "Standard (2-3 days)".
+    expect(screen.queryByText("Standard (2-3 days)")).not.toBeInTheDocument();
+  });
+
+  it("falls back to another locale rather than leaving a method unlabelled", async () => {
+    // A translation gap is an editor's problem, not a reason to render a blank
+    // radio row the shopper cannot tell apart from the next one.
+    fetchShippingQuote.mockResolvedValue(
+      quote({
+        options: [
+          {
+            rateId: RATE_ID,
+            name: { en: "Standard (2-3 days)" },
+            currency: "EUR",
+            priceGross: toMinor(495),
+            isFree: false,
+          },
+        ],
+      }),
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+
+    expect(await screen.findByText("Standard (2-3 days)")).toBeInTheDocument();
+  });
+
+  it("treats an unserved country as an ORDINARY answer, not an error", async () => {
+    // The contract models this as a 200 with `destinationServed: false` for
+    // exactly this reason: a shopper changing the dropdown is not a client fault.
+    fetchShippingQuote.mockResolvedValue(quote({ destinationServed: false, options: [] }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+
+    expect(
+      await screen.findByText("Todavía no realizamos envíos a este país."),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks submission until the terms are accepted", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+    await user.click(await screen.findByRole("radio"));
+
+    await user.click(screen.getByRole("button", { name: "Ir al pago" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Debes aceptar los términos y condiciones para continuar.",
+    );
+    expect(startCheckout).not.toHaveBeenCalled();
+  });
+
+  it("blocks submission until a shipping method is selected", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+    await screen.findByText("Estándar (2-3 días)");
+    await user.click(screen.getByRole("checkbox"));
+
+    await user.click(screen.getByRole("button", { name: "Ir al pago" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Selecciona un método de envío.");
+    expect(startCheckout).not.toHaveBeenCalled();
+  });
+
+  it("submits EXPLICIT nulls for the optional address fields", async () => {
+    // `addressFieldsSchema` declares them `.nullable()`, not `.nullish()`, so an
+    // omitted key is a validation failure and `""` is a meaningless value.
+    startCheckout.mockResolvedValue({
+      orderNumber: "NX-2026-000123",
+      checkoutUrl: "https://pay.test/session/1",
+    });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+    await user.click(await screen.findByRole("radio"));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Ir al pago" }));
+
+    await waitFor(() => expect(startCheckout).toHaveBeenCalled());
+    const [body, options] = startCheckout.mock.calls[0] ?? [];
+    expect(body).toMatchObject({
+      cartId: CART_ID,
+      email: "ana@example.com",
+      shippingMethodId: RATE_ID,
+      billingAddress: null,
+      vatNumber: null,
+      locale: "es",
+      acceptedTermsVersion: "2026-01",
+      shippingAddress: {
+        company: null,
+        line2: null,
+        region: null,
+        phone: null,
+        countryCode: "ES",
+      },
+    });
+    // No amount, anywhere. The grand total is recomputed server-side.
+    expect(JSON.stringify(body)).not.toContain("6900");
+    expect(options).toMatchObject({ idempotencyKey: "idem-key-1" });
+
+    // A full navigation, not a router push: the destination is the payment
+    // provider's own domain, which Next's client router cannot route to.
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.test/session/1"));
+  });
+
+  it("generates the idempotency key ONCE, not per render", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+    await screen.findByText("Estándar (2-3 días)");
+
+    // The whole point is that a double-clicked button and a proxy retry send the
+    // SAME key; a key regenerated on re-render defeats that exactly.
+    expect(newIdempotencyKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("translates an API failure code instead of showing the API's English", async () => {
+    startCheckout.mockRejectedValue(
+      new ApiError(409, {
+        code: "OUT_OF_STOCK",
+        message: "This product is out of stock",
+        requestId: "req-1",
+      }),
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderForm();
+    await fillAddress(user);
+    await user.click(await screen.findByRole("radio"));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Ir al pago" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Algún artículo se ha agotado");
+    expect(alert).not.toHaveTextContent("out of stock");
+  });
+});

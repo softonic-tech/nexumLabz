@@ -121,6 +121,8 @@
     "bestSellersTitleEm": "researchers ask for.",
     "verified": "Verified",
     "viewDetails": "View details →",
+    "carouselPrevious": "Previous",
+    "carouselNext": "Next",
     "viewAll": "View full catalog →",
     "manifestoEyebrow": "Our manifesto",
     "manifestoTitle": "The research peptide industry has",
@@ -223,7 +225,12 @@
   "products": {
     "title": "Products",
     "heading": "Research peptides",
-    "intro": "Every batch third-party tested by HPLC and LC-MS for identity and purity, with a batch-matched certificate of analysis."
+    "intro": "Every batch third-party tested by HPLC and LC-MS for identity and purity, with a batch-matched certificate of analysis.",
+    "loadMore": "Load more products",
+    "loading": "Loading…",
+    "loadError": "Could not load more products.",
+    "empty": "No products available right now.",
+    "notFoundTitle": "Product not found"
   },
   "product": {
     "addToCart": "Add to cart",
@@ -231,7 +238,22 @@
     "added": "Added ✓",
     "quantity": "Quantity",
     "addError": "Could not add to cart.",
-    "usageNote": "For laboratory research use only. Not for human or veterinary use."
+    "usageNote": "For laboratory research use only. Not for human or veterinary use.",
+    "errors": {
+      "outOfStock": "This product just sold out. Please try again later.",
+      "invalidQuantity": "That quantity is not valid. Choose between 1 and 99 units.",
+      "unavailable": "This product is no longer available.",
+      "priceChanged": "The price has changed. Reload the page and try again.",
+      "rateLimited": "Too many attempts in a row. Wait a few seconds and try again.",
+      "generic": "Could not add to cart. Please try again."
+    },
+    "variantHeading": "Option",
+    "soldOut": "Sold out",
+    "backorder": "On backorder",
+    "inStock": "In stock",
+    "lowStock": "Only a few left",
+    "descriptionHeading": "Description",
+    "refLabel": "REF"
   },
   "cart": {
     "heading": "Cart",
@@ -242,7 +264,18 @@
     "remove": "Remove",
     "increase": "Increase quantity",
     "decrease": "Decrease quantity",
-    "secureNote": "Checkout is completed securely on our payment portal."
+    "secureNote": "Checkout is completed securely on our payment portal.",
+    "problems": {
+      "heading": "Check your cart before continuing",
+      "blocked": "Fix the problems listed above to complete your purchase.",
+      "outOfStock": "{name}: sold out. Remove it from your cart to continue.",
+      "insufficientStock": "{name}: only {count} units are available.",
+      "productUnavailable": "{name}: no longer on sale.",
+      "priceChanged": "{name}: the price changed since you added it.",
+      "quantityExceedsMax": "{name}: you have exceeded the maximum quantity per order.",
+      "countryRestricted": "{name}: we cannot ship it to the destination country.",
+      "unknownItem": "An item in your cart"
+    }
   },
   "checkout": {
     "processing": {
@@ -279,6 +312,57 @@
       },
       "continueShopping": "Continue shopping",
       "contactSupport": "Contact support"
+    },
+    "form": {
+      "title": "Checkout",
+      "heading": "Checkout",
+      "contactHeading": "Contact",
+      "email": "Email",
+      "addressHeading": "Shipping address",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "company": "Company",
+      "line1": "Address",
+      "line2": "Apartment, suite, etc.",
+      "city": "City",
+      "region": "Province / state",
+      "postalCode": "Postal code",
+      "country": "Country",
+      "countryPlaceholder": "Select a country",
+      "phone": "Phone",
+      "optional": "optional",
+      "vatNumber": "VAT number",
+      "shippingHeading": "Shipping method",
+      "shippingPrompt": "Enter your country and postal code to see shipping options.",
+      "shippingLoading": "Calculating shipping…",
+      "shippingUnserved": "We do not ship to this country yet.",
+      "shippingNone": "No shipping method covers this order. Contact us and we will sort it out.",
+      "shippingFree": "Free",
+      "shippingUnnamed": "Shipping method",
+      "termsLabel": "I have read and accept the terms and conditions.",
+      "termsLink": "Read the terms",
+      "submit": "Continue to payment",
+      "submitting": "Redirecting to payment…",
+      "emptyHeading": "Your cart is empty",
+      "emptyBody": "Add a product before checking out.",
+      "backToCart": "Back to cart",
+      "summaryHeading": "Order summary",
+      "subtotal": "Subtotal",
+      "shipping": "Shipping",
+      "discount": "Discount",
+      "total": "Total",
+      "taxNote": "VAT included in the total.",
+      "errors": {
+        "generic": "Could not start payment. Please try again.",
+        "validation": "Check the form: one of the fields is not valid.",
+        "outOfStock": "An item sold out while you were filling this in. Go back to your cart to review it.",
+        "priceChanged": "Prices have been updated. Go back to your cart to confirm the total.",
+        "rateLimited": "Too many attempts in a row. Wait a few seconds and try again.",
+        "payment": "The payment gateway rejected the request. You have not been charged.",
+        "conflict": "Your cart has changed. Go back to your cart to review it.",
+        "terms": "You must accept the terms and conditions to continue.",
+        "shippingMethod": "Select a shipping method."
+      }
     }
   },
   "bundles": {

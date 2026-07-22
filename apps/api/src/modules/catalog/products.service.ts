@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
 import {
+  REVALIDATE_TAG_CATEGORIES,
+  REVALIDATE_TAG_PRODUCTS,
   type CreateProduct,
   type CreateVariant,
   type Locale,
@@ -9,6 +11,7 @@ import {
   type Product,
   type ProductListQuery,
   type ProductVariant,
+  type PublicProduct,
   type TaxClass,
   type UpdateProduct,
 } from "@nexum/contracts";
@@ -20,9 +23,11 @@ import {
   mapProduct,
   mapVariant,
   productInclude,
+  toPublicProduct,
   type HydratedProduct,
 } from "./product.mapper";
 import { buildProductPageQuery, type ProductSort } from "./product-query";
+import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 import { TaxRateResolver } from "./tax-rate.resolver";
 import type {
   AddMedia,
@@ -61,8 +66,11 @@ export class ProductsService {
    * variant is filtered out. None of those are parameters the caller can
    * influence, because the public query schema has no fields that reach them.
    */
-  async listPublic(query: ProductListQuery, locale: Locale): Promise<Paginated<Product>> {
-    return this.list(
+  async listPublic(
+    query: ProductListQuery,
+    locale: Locale,
+  ): Promise<Paginated<PublicProduct>> {
+    const page = await this.list(
       {
         status: "ACTIVE",
         categorySlug: query.category,
@@ -76,6 +84,15 @@ export class ProductsService {
       },
       { activeVariantsOnly: true },
     );
+
+    // The narrowing happens HERE, at the one method the public controller calls,
+    // rather than inside `list` (which admin reads share and which must keep the
+    // full inventory record).
+    return {
+      items: page.items.map(toPublicProduct),
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    };
   }
 
   /** Admin listing: drafts and soft-deleted rows are reachable. */
@@ -175,7 +192,7 @@ export class ProductsService {
    * at its old URL instead of 404ing every inbound link, search result and
    * shared post that predates the rename.
    */
-  async getBySlugPublic(slug: string): Promise<Product> {
+  async getBySlugPublic(slug: string): Promise<PublicProduct> {
     const direct = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, status: "ACTIVE" },
       include: productInclude,
@@ -192,7 +209,7 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
-    return mapProduct(product, { activeVariantsOnly: true });
+    return toPublicProduct(mapProduct(product, { activeVariantsOnly: true }));
   }
 
   private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {
@@ -942,6 +959,29 @@ export class ProductsService {
     payload: Record<string, string | number | boolean | null>,
   ): Promise<void> {
     await tx.outboxMessage.create({ data: { topic, payload } });
+
+    // EVERY catalog mutation also enqueues a storefront cache purge, in the SAME
+    // transaction as the change that justifies it. Same reasoning as the mirror
+    // event: an inline `fetch` to the storefront here would be lost whenever the
+    // storefront is mid-deploy, and would roll back the product write on a
+    // storefront timeout — which is backwards, since our database is the source
+    // of truth and the storefront is a cache of it.
+    //
+    // ONE ROW PER EVENT is deliberately chatty. Deduplicating within a
+    // transaction would save a few rows and cost the guarantee: a bulk import
+    // emitting 900 events produces 900 purges of the same two tags, which is
+    // cheap (invalidating a tag twice is invalidating it once) and impossible to
+    // get wrong. A dedupe window is an optimisation for a load level this store
+    // does not have.
+    await tx.outboxMessage.create({
+      data: {
+        topic: REVALIDATION_TOPIC,
+        payload: {
+          tags: [REVALIDATE_TAG_PRODUCTS, REVALIDATE_TAG_CATEGORIES],
+          reason: topic,
+        },
+      },
+    });
   }
 }
 

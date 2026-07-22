@@ -28,15 +28,15 @@
       "@nexum/observability": ["../../libs/observability/src/index.ts"]
     },
 
-    // TECH DEBT — deliberately relaxed for the migration only.
-    // R1 mandates that the storefront move WHOLESALE and untouched, so these two
-    // flags (which tsconfig.base.json turns on for all new code) are scoped off
-    // here rather than smuggling ~20 behavioural edits into a pure-move commit.
-    // Real latent bugs they surface, to fix in the follow-up that deletes these
-    // two lines: unchecked array indexing in src/components/home/vial-rail.tsx,
-    // and an unchecked regex match in src/lib/wp/cocart.ts:15.
-    "noUncheckedIndexedAccess": false,
-    "exactOptionalPropertyTypes": false
+    // TECH DEBT REPAID. These two were scoped OFF for the Nx migration, which
+    // required the storefront to move wholesale and untouched. Both offenders
+    // are gone and the app now matches tsconfig.base.json. They are restated
+    // rather than deleted because `paths` above already makes this a shallow
+    // override people read closely — leaving the keys visible says "these are
+    // deliberately ON here" instead of inviting the next migration to quietly
+    // scope them off again.
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
   },
   "include": [
     "next-env.d.ts",

@@ -221,13 +221,16 @@ export function allocateEvenly(amount: Minor, shareCount: number): Minor[] {
 // ---------------------------------------------------------------------------
 
 /**
- * The SINGLE audited boundary converting WooCommerce's string minor units into
- * integer minor units.
+ * The SINGLE audited boundary converting an EXTERNAL string minor-unit value
+ * into an integer `Minor`.
  *
- * The old storefront helper did `parseInt(value || "0", 10)`, which maps "",
- * "abc" and undefined all to 0 — i.e. a malformed upstream response silently
- * renders a free product. This rejects instead. It is deliberately strict about
- * the string's SHAPE too: `parseInt("49.99")` returns 49, quietly discarding the
+ * Our own API returns integers, so nothing internal needs this. It exists for
+ * third-party boundaries — payment providers and their webhooks routinely encode
+ * amounts as strings — and it is the reason no call site should ever reach for
+ * `parseInt`. `parseInt(value || "0", 10)` maps "", "abc" and undefined all to
+ * 0, i.e. a malformed upstream payload silently becomes a free product. This
+ * rejects instead. It is deliberately strict about the string's SHAPE too:
+ * `parseInt("49.99")` returns 49, quietly discarding the
  * fraction, so a decimal point is an error rather than a truncation.
  */
 export function parseMinorUnitString(value: unknown): Minor {
@@ -314,6 +317,36 @@ export function formatMoney(
 /** Convenience over the Money envelope. */
 export function formatMoneyValue(value: Money, locale: Locale): string {
   return formatMoney(value.amount, value.currency, locale);
+}
+
+/**
+ * The MACHINE-readable decimal form: `3450` EUR → `"34.50"`.
+ *
+ * NOT a display format. `formatMoney` is locale-driven and emits grouping
+ * separators, a currency symbol and, in Spanish, a decimal COMMA — all correct
+ * for a human and all invalid in the places this function exists for: a
+ * schema.org `offers.price`, a `<meta itemprop="price">`, a CSV export, an
+ * analytics event. Feeding a rendered "1.234,56 €" to any of those is a
+ * thousand-fold price error a rich result will happily publish.
+ *
+ * Computed with INTEGER and STRING operations only. `amount / 10 ** exponent`
+ * would reintroduce exactly the binary-float rounding that integer minor units
+ * exist to prevent, and the point of insertion for a wrong price is a `.toFixed`
+ * on a value that is already 34.499999999999996.
+ *
+ * Always emits the currency's full precision (2 for EUR, 0 for JPY, 3 for KWD),
+ * because a consumer of this string has no way to guess how many decimals it
+ * was meant to carry.
+ */
+export function toDecimalString(amount: Minor, currency: CurrencyCode): string {
+  const exponent = minorUnitExponent(currency);
+  const negative = amount < 0;
+  // `padStart(exponent + 1, "0")` guarantees at least one integer digit, so 5
+  // minor units render "0.05" rather than ".05".
+  const digits = String(Math.abs(amount)).padStart(exponent + 1, "0");
+  const whole = digits.slice(0, digits.length - exponent);
+  const fraction = exponent === 0 ? "" : `.${digits.slice(digits.length - exponent)}`;
+  return `${negative ? "-" : ""}${whole}${fraction}`;
 }
 
 /** Build a Money envelope. Prefer this over object literals so the brand is enforced. */

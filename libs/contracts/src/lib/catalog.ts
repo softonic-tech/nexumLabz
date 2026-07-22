@@ -56,6 +56,52 @@ export const categorySchema = z
 export type Category = z.infer<typeof categorySchema>;
 
 /**
+ * Public category navigation.
+ *
+ * `productCount` is the number of products a shopper would actually see under
+ * the category — active, non-deleted, with at least one purchasable variant. It
+ * is on the LIST shape rather than on `categorySchema` because the count is a
+ * property of a query, not of the entity: the same category embedded in a
+ * product payload has no meaningful count, and putting one there would invite a
+ * per-product aggregate query on every catalog read.
+ *
+ * A category with a count of zero is still returned. Hiding empty categories
+ * makes navigation flicker as stock moves, and the storefront can decide to
+ * filter them out with information it already has.
+ */
+export const categoryListItemSchema = categorySchema
+  .extend({
+    productCount: z.number().int().min(0),
+  })
+  .strict();
+
+export type CategoryListItem = z.infer<typeof categoryListItemSchema>;
+
+/** Public category list filters. Locale affects nothing but is accepted for symmetry. */
+export const categoryListQuerySchema = z
+  .object({
+    locale: localeSchema.default("es"),
+  })
+  .strict();
+
+export type CategoryListQuery = z.infer<typeof categoryListQuerySchema>;
+
+/**
+ * Not paginated, deliberately.
+ *
+ * A store's category tree is tens of rows, is rendered in full in a nav, and is
+ * cached. Cursor-paginating it would force every consumer to loop to build the
+ * one thing they always need whole.
+ */
+export const categoryListResponseSchema = z
+  .object({
+    items: z.array(categoryListItemSchema),
+  })
+  .strict();
+
+export type CategoryListResponse = z.infer<typeof categoryListResponseSchema>;
+
+/**
  * A price as the storefront consumes it.
  *
  * EU consumer prices are displayed VAT-INCLUSIVE (Price Indication Directive),
@@ -142,12 +188,12 @@ export const productVariantSchema = z
 export type ProductVariant = z.infer<typeof productVariantSchema>;
 
 /**
- * A product as returned to the storefront and dashboard.
+ * A product as returned to the DASHBOARD and the admin surface.
  *
- * NOTE for the R8 storefront cutover: this is NOT the WooCommerce `Product`
- * shape in apps/storefront/src/lib/types.ts. That one mirrors the Woo wire
- * format (string minor units, nested `prices`) and stays untouched until the
- * cutover. The two are deliberately separate types; do not merge them.
+ * This is the WIDE projection and the only product shape in the platform. See
+ * `publicProductSchema` below for the narrower variant the customer-facing
+ * routes serve — the split exists because this one carries inventory figures
+ * that must never reach a browser bundle.
  */
 export const productSchema = z
   .object({
@@ -169,6 +215,62 @@ export const productSchema = z
   .strict();
 
 export type Product = z.infer<typeof productSchema>;
+
+// ---------------------------------------------------------------------------
+// The PUBLIC projection — what an unauthenticated visitor may see
+// ---------------------------------------------------------------------------
+
+/**
+ * Stock, as a shopper may see it.
+ *
+ * `inventoryItemSchema` says in its own comment that `available` is "the ONLY
+ * number a customer-facing surface should read", and then the public catalog
+ * route serialised the whole record anyway — publishing `onHand`, `reserved` and
+ * `lowStockThreshold` to anyone who curled the endpoint. That is a competitor's
+ * free daily read of our sell-through rate and our reorder points, and it leaks
+ * how many units are sitting inside other people's in-flight checkouts.
+ *
+ * This schema is the contract's stated intent made structural: the private
+ * fields are not filtered by a mapper someone must remember to call, they are
+ * ABSENT FROM THE TYPE, so a public handler that returns the wide shape does not
+ * compile.
+ *
+ * `allowBackorder` stays because it is genuinely customer-facing — it is the
+ * difference between "sold out" and "ships in 2 weeks".
+ */
+export const publicInventorySchema = z
+  .object({
+    variantId: idSchema,
+    available: z.number().int().min(0),
+    allowBackorder: z.boolean(),
+  })
+  .strict();
+
+export type PublicInventory = z.infer<typeof publicInventorySchema>;
+
+/** A variant with its stock narrowed to the customer-safe projection. */
+export const publicProductVariantSchema = productVariantSchema
+  .extend({
+    inventory: publicInventorySchema,
+  })
+  .strict();
+
+export type PublicProductVariant = z.infer<typeof publicProductVariantSchema>;
+
+/**
+ * THE shape served by `GET /v1/products` and `GET /v1/products/:slug`.
+ *
+ * Identical to `productSchema` except for the narrowed inventory. It is a
+ * separate declaration rather than a `.omit()` chain at the call site so that
+ * "what does the public see?" is answerable by reading one schema.
+ */
+export const publicProductSchema = productSchema
+  .extend({
+    variants: z.array(publicProductVariantSchema).min(1),
+  })
+  .strict();
+
+export type PublicProduct = z.infer<typeof publicProductSchema>;
 
 // ---------------------------------------------------------------------------
 // Admin write shapes
@@ -213,12 +315,34 @@ export const updateProductSchema = createProductSchema
 
 export type UpdateProduct = z.infer<typeof updateProductSchema>;
 
+/**
+ * Catalog sort modes.
+ *
+ * `best_selling` is backed by an aggregate over PAID order lines, not by a
+ * curation flag an admin sets and forgets. The alternative considered — a
+ * `featured` boolean — was rejected because a section labelled "Best sellers"
+ * that is actually "whatever someone ticked in March" is a claim the store
+ * cannot substantiate, and EU consumer law treats ranking claims as
+ * representations. A store with no orders yet gets a deterministic zero-unit
+ * ordering rather than an error; the section degrades to a stable list rather
+ * than to a lie.
+ */
+export const productSortSchema = z.enum([
+  "newest",
+  "price_asc",
+  "price_desc",
+  "name",
+  "best_selling",
+]);
+
+export type ProductSortMode = z.infer<typeof productSortSchema>;
+
 /** Public catalog filters. Pagination is supplied separately by paginationQuerySchema. */
 export const productListQuerySchema = z
   .object({
     category: slugSchema.optional(),
     search: z.string().max(120).optional(),
-    sort: z.enum(["newest", "price_asc", "price_desc", "name"]).default("newest"),
+    sort: productSortSchema.default("newest"),
     cursor: idSchema.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(24),
   })

@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import { AdminProductsService } from "./admin-products.service";
 import { AdminAuditService } from "./admin-audit.service";
 import { bulkImportRequestSchema, MAX_IMPORT_ROWS } from "./admin.dto";
@@ -30,16 +30,35 @@ function validRow(slug: string) {
   };
 }
 
+/**
+ * The one property of the Prisma `create` argument these assertions read.
+ *
+ * Typed because `ReturnType<typeof vi.fn>` is `Mock<(...args: any[]) => any>`:
+ * every `call[0]?.data?.action` below was an unchecked member access on an
+ * `any`, and those calls ARE the audit trail this suite exists to prove exists.
+ */
+interface AuditCreateCall {
+  readonly data: Record<string, unknown>;
+}
+
+type AuditCreateFn = (args: AuditCreateCall) => Promise<unknown>;
+type ExportProductsFn = CatalogAdminPort["exportProducts"];
+
+/** `Object.keys` for a value that is only known to be `unknown`. */
+function keysOf(value: unknown): string[] {
+  return typeof value === "object" && value !== null ? Object.keys(value) : [];
+}
+
 function buildService(
   upsert: (input: UpsertProductInput) => Promise<UpsertProductResult>,
 ): {
   service: AdminProductsService;
-  auditCreate: ReturnType<typeof vi.fn>;
-  exportProducts: ReturnType<typeof vi.fn>;
+  auditCreate: Mock<AuditCreateFn>;
+  exportProducts: Mock<ExportProductsFn>;
 } {
-  const auditCreate = vi.fn(async () => ({}));
+  const auditCreate = vi.fn<AuditCreateFn>(async () => ({}));
   const prisma = { auditLogEntry: { create: auditCreate } } as unknown as PrismaService;
-  const exportProducts = vi.fn(async () => []);
+  const exportProducts = vi.fn<ExportProductsFn>(async () => []);
 
   const catalog: CatalogAdminPort = {
     exportProducts,
@@ -137,15 +156,15 @@ describe("AdminProductsService — import", () => {
     const request = bulkImportRequestSchema.parse({ products: [validRow("bpc-157")] });
     await service.importProducts(ACTOR, request);
 
-    const actions = auditCreate.mock.calls.map((call) => call[0]?.data?.action);
+    const actions = auditCreate.mock.calls.map((call): unknown => call[0].data["action"]);
     expect(actions).toContain("product.create");
     expect(actions).toContain("product.bulk_import");
 
     const rowAudit = auditCreate.mock.calls.find(
-      (call) => call[0]?.data?.action === "product.create",
+      (call) => call[0].data["action"] === "product.create",
     );
-    expect(rowAudit?.[0]?.data?.actorId).toBe(ACTOR.customerId);
-    expect(rowAudit?.[0]?.data?.entityId).toBe("id-bpc-157");
+    expect(rowAudit?.[0].data["actorId"]).toBe(ACTOR.customerId);
+    expect(rowAudit?.[0].data["entityId"]).toBe("id-bpc-157");
   });
 
   it("audits an update with a before snapshot so the change is reconstructable", async () => {
@@ -180,12 +199,12 @@ describe("AdminProductsService — import", () => {
     await service.importProducts(ACTOR, request);
 
     const update = auditCreate.mock.calls.find(
-      (call) => call[0]?.data?.action === "product.update",
+      (call) => call[0].data["action"] === "product.update",
     );
-    const diff = update?.[0]?.data?.diff ?? {};
+    const diff: unknown = update?.[0].data["diff"];
 
     // "The price changed" is only auditable if the previous price was captured.
-    expect(Object.keys(diff)).toContain("variants");
+    expect(keysOf(diff)).toContain("variants");
   });
 
   it("audits a bulk EXPORT, because it is an exfiltration-shaped event", async () => {
@@ -195,7 +214,7 @@ describe("AdminProductsService — import", () => {
 
     // Reads are not normally audited; a full catalogue dump is worth being able
     // to attribute after the fact.
-    const actions = auditCreate.mock.calls.map((call) => call[0]?.data?.action);
+    const actions = auditCreate.mock.calls.map((call): unknown => call[0].data["action"]);
     expect(actions).toContain("product.bulk_export");
   });
 });
