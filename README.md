@@ -118,6 +118,13 @@ An unsigned or forged request is rejected with `400`; a valid one returns
 dedupe and amount-mismatch behaviour against a real database, run
 `pnpm nx run api-e2e:e2e` (testcontainers; Docker must be running).
 
+### Stop the dev servers before `pnpm build`
+
+The Next dev servers hold locks on their `.next` directories, and a build that
+runs alongside them fails while the same build succeeds once they are stopped.
+The error surfaces as a build-tool failure rather than "something else is using
+this directory", so it is easy to misread as a broken build.
+
 ### Seeded accounts
 
 ```
