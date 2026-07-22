@@ -27,7 +27,15 @@ services:
     ports:
       # Published on the host so Prisma Studio, psql and the apps can all reach
       # it without exec-ing into the container.
-      - "5432:5432"
+      #
+      # HOST PORT IS 5434, NOT 5432. A locally-installed PostgreSQL service will
+      # already own 5432, and the resulting failure is genuinely misleading:
+      # Docker still reports the port as published, but connections reach the
+      # NATIVE server instead of this container, so Prisma fails with "P1000
+      # Authentication failed for user nexum" — an auth error for a database
+      # that is running perfectly. Publishing on 5434 removes the ambiguity.
+      # The container side stays 5432, so nothing inside the network changes.
+      - "5434:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       # Provisions the `nexum_app` runtime role and the citext extension before
@@ -71,8 +79,14 @@ services:
       MINIO_ROOT_USER: nexumdev
       MINIO_ROOT_PASSWORD: nexumdev-secret
     ports:
-      - "9000:9000" # API
-      - "9001:9001" # Console — http://localhost:9001
+      # Host ports are 9002/9003, NOT the MinIO defaults of 9000/9001. The
+      # defaults are commonly already bound by another project's MinIO on a
+      # developer machine, and the failure is an opaque "Bind for 0.0.0.0:9000
+      # failed: port is already allocated" at `compose up`. The CONTAINER side
+      # stays 9000/9001, so nothing inside the network changes — only S3_ENDPOINT
+      # on the host follows this mapping.
+      - "9002:9000" # API     — S3_ENDPOINT=http://localhost:9002
+      - "9003:9001" # Console — http://localhost:9003
     volumes:
       - minio-data:/data
     healthcheck:
