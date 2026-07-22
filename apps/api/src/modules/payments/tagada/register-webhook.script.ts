@@ -184,6 +184,13 @@ export async function main(argv: readonly string[]): Promise<void> {
     TAGADA_API_KEY: env.TAGADA_API_KEY,
     TAGADA_STORE_ID: env.TAGADA_STORE_ID,
     TAGADA_BASE_URL: env.TAGADA_BASE_URL,
+    // Always TRUE here, and never read from the environment. This script's whole
+    // job is to talk to the CRM plane, so unverified credentials are useless to
+    // it — and a developer running it with TAGADA_BOOT_CHECK=false left over from
+    // local API work would otherwise get an opaque failure inside webhooks.create
+    // instead of the boot check's explicit "store unreachable" message.
+    // `onModuleInit` is not invoked here anyway; this documents the intent.
+    TAGADA_BOOT_CHECK: true,
   };
 
   // Through the gateway, not through a bare `new Tagada(...)`. The port's
