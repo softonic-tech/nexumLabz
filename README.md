@@ -37,12 +37,97 @@ WordPress/WooCommerce (`https://nexumlabs.eu`) until it is cut over in a later p
 
 ```bash
 pnpm install
-cp .env.example apps/storefront/.env.local   # then set NEXT_PUBLIC_WP_URL etc.
-pnpm dev                                     # http://localhost:3000
+cp .env.example .env          # workspace root: API, worker, Prisma, TagadaPay
+pnpm docker:up                # Postgres + Mailpit + MinIO
+pnpm db:deploy                # apply migrations
+pnpm db:seed                  # sample catalog + admin/customer accounts
+pnpm start:api                # http://localhost:3333
+pnpm dev                      # storefront  → http://localhost:3100
+pnpm dev:dashboard            # dashboard   → http://localhost:3101
 ```
 
-Next resolves env files from the **app root**, so storefront values belong in
-`apps/storefront/.env.local`, not at the workspace root.
+Verify the stack is actually up:
+
+```bash
+curl localhost:3333/health/ready   # {"status":"ok","checks":{"database":{"status":"up"}}}
+```
+
+Health probes are excluded from the `v1` prefix on purpose, so orchestrator
+config does not change when the API version does. Everything else is under
+`/v1`, and the OpenAPI browser is at `/docs`.
+
+### Ports
+
+Defaults are deliberately shifted, because a developer machine commonly already
+runs a native PostgreSQL on 5432 and another project on 3000/3001/9000.
+
+| Service | URL | Note |
+| --- | --- | --- |
+| API | 3333 | `/docs` for OpenAPI |
+| Storefront | 3100 | Woo-backed today |
+| Dashboard | 3101 | `/en` redirects to sign-in when anonymous |
+| Postgres | **5434** → 5432 | host port shifted |
+| Mailpit | 8025 | every local email lands here, never a real inbox |
+| MinIO | **9002** → 9000 | console on 9003 |
+
+If Prisma reports `P1000 Authentication failed for user nexum` against a
+container that is demonstrably healthy, a native PostgreSQL owns 5432 and is
+answering instead. That is why the host port is 5434.
+
+### Env files
+
+Two levels, and the split is load-bearing:
+
+- **`.env` at the workspace root** — API, worker and Prisma. Nx injects it into
+  every task.
+- **`apps/*/.env.local`** — the Next apps. Next resolves env from the app root.
+
+Do not duplicate an app variable into the root file. Nx injects the root `.env`
+into Vitest too, so a value there silently overrides test fixtures — setting
+`NODE_ENV` or `WP_IMAGE_HOST` at the root makes the storefront's product-card
+tests fail with a `next/image` "hostname not configured" error that looks like a
+`next.config` bug and is not.
+
+### Running without a TagadaPay account
+
+The API normally proves its CRM credentials at boot and refuses to start if the
+store is unreachable. To develop without an account, set `TAGADA_BOOT_CHECK=false`
+in `.env`. The config schema **refuses that value when `NODE_ENV=production`**,
+so it cannot reach a deployment.
+
+With the check off, anything touching the CRM plane fails at the point of use —
+`startCheckout` throws `VariantNotMirroredError` until the catalog has been
+mirrored to a real Tagada store.
+
+### Testing the webhook locally
+
+The settlement path is fully exercisable with no Tagada account, because
+verification only needs `TAGADA_WEBHOOK_SECRET`:
+
+```bash
+SECRET=$(grep '^TAGADA_WEBHOOK_SECRET=' .env | cut -d= -f2)
+BODY='{"type":"payment/succeeded","id":"evt_1","data":{"paymentId":"pay_1","amount":1000,"currency":"EUR"}}'
+SIG="sha256=$(node -e "console.log(require('crypto').createHmac('sha256',process.argv[1]).update(process.argv[2]).digest('hex'))" "$SECRET" "$BODY")"
+
+curl -X POST localhost:3333/v1/webhooks/tagada \
+  -H "content-type: application/json" -H "x-tagadapay-signature: $SIG" -d "$BODY"
+```
+
+An unsigned or forged request is rejected with `400`; a valid one returns
+`{"received":true,"outcome":"unmatched"}` when no order matches. For the full
+dedupe and amount-mismatch behaviour against a real database, run
+`pnpm nx run api-e2e:e2e` (testcontainers; Docker must be running).
+
+### Seeded accounts
+
+```
+admin@nexumlabs.test    / dev-admin-password-change-me
+customer@nexumlabs.test / dev-customer-password-change-me
+```
+
+The admin has no TOTP enrolled, and `/admin/*` refuses it until enrolment is
+completed through the dashboard. That is the 2FA requirement working, not a
+broken seed.
 
 ## Scripts
 
