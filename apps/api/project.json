@@ -29,6 +29,16 @@
         "cwd": "apps/api"
       }
     },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "options": {
+        "cwd": ".",
+        "command": "node --watch dist/apps/api/apps/api/src/main.js"
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
@@ -57,14 +67,14 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": ".",
-        "command": "tsx apps/api/src/seed/seed.ts"
+        "command": "tsx --tsconfig apps/api/tsconfig.app.json apps/api/src/seed/seed.ts"
       }
     },
     "tagada-register-webhook": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": ".",
-        "command": "tsx apps/api/src/modules/payments/tagada/register-webhook.script.ts"
+        "command": "tsx --tsconfig apps/api/tsconfig.app.json apps/api/src/modules/payments/tagada/register-webhook.script.ts"
       }
     }
   }

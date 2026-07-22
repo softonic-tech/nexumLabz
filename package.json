@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "nx run storefront:dev",
     "dev:dashboard": "nx run dashboard:dev",
-    "dev:api": "nx run api:dev",
+    "dev:api": "nx run api:serve",
     "build": "nx run-many -t build",
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
@@ -27,7 +27,8 @@
     "db:studio": "prisma studio --schema libs/db/prisma/schema.prisma",
     "db:reset": "prisma migrate reset --schema libs/db/prisma/schema.prisma",
     "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "start:api": "nx run api:serve"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
@@ -39,6 +40,8 @@
     "@ts-rest/core": "^3.52.1",
     "@ts-rest/nest": "^3.52.1",
     "@ts-rest/open-api": "^3.52.1",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "next": "^15.3.0",
     "next-intl": "^4.13.0",
     "pino": "^10.3.1",
