@@ -29,6 +29,16 @@
         "cwd": "apps/worker"
       }
     },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "options": {
+        "cwd": ".",
+        "command": "node --watch dist/apps/worker/apps/worker/src/main.js"
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {

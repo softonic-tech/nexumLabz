@@ -15,6 +15,13 @@
         "cwd": "apps/dashboard"
       }
     },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "next dev --port 3101",
+        "cwd": "apps/dashboard"
+      }
+    },
     "build": {
       "executor": "nx:run-commands",
       "outputs": [

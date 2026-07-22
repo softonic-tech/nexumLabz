@@ -15,6 +15,13 @@
         "cwd": "apps/storefront"
       }
     },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "next dev --port 3100",
+        "cwd": "apps/storefront"
+      }
+    },
     "build": {
       "executor": "nx:run-commands",
       "outputs": [

@@ -28,7 +28,9 @@
     "db:reset": "prisma migrate reset --schema libs/db/prisma/schema.prisma",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
-    "start:api": "nx run api:serve"
+    "start:api": "nx run api:serve",
+    "start:worker": "nx run worker:serve",
+    "start:all": "nx run-many -t serve --parallel=4"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
