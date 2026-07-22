@@ -104,7 +104,7 @@ void _surfaceHolds;
  */
 export type TagadaGatewayConfig = Pick<
   ServerEnv,
-  "TAGADA_API_KEY" | "TAGADA_BASE_URL" | "TAGADA_STORE_ID"
+  "TAGADA_API_KEY" | "TAGADA_BASE_URL" | "TAGADA_STORE_ID" | "TAGADA_BOOT_CHECK"
 >;
 
 /**
@@ -255,6 +255,19 @@ export class LiveTagadaGateway implements TagadaGateway, OnModuleInit {
    * worst possible moment to discover a bad API key is mid-payment.
    */
   async onModuleInit(): Promise<void> {
+    // Local development without a TagadaPay account. The config schema refuses
+    // this value in production, so the escape hatch cannot reach a deployment;
+    // it is logged at WARN every boot because a developer who does not realise
+    // the check is off will read the subsequent VariantNotMirroredError at
+    // checkout as a bug in the catalog rather than an unconfigured provider.
+    if (!this.config.TAGADA_BOOT_CHECK) {
+      this.logger.warn(
+        { operation: "bootCheck", storeId: this.config.TAGADA_STORE_ID },
+        "TagadaPay boot check DISABLED (TAGADA_BOOT_CHECK=false). Credentials are unverified; any call to the CRM plane will fail at the point of use.",
+      );
+      return;
+    }
+
     try {
       await this.sdk().products.list({
         storeId: this.config.TAGADA_STORE_ID,

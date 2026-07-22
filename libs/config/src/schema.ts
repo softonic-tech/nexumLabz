@@ -105,6 +105,24 @@ export const serverEnvSchema = z
     TAGADA_CHECKOUT_URL: z.string().url(),
     /** SDK default. Overridable for sandbox. */
     TAGADA_BASE_URL: z.string().url().default("https://api.tagada.io/api/public/v1"),
+    /**
+     * Whether `LiveTagadaGateway.onModuleInit` proves the credentials and store
+     * id are real before the API serves traffic.
+     *
+     * DEFAULTS ON, and the production guard below REFUSES to let it be turned
+     * off. It exists solely so the stack can be booted locally without a
+     * TagadaPay account — without it, `pnpm start:api` is impossible for anyone
+     * who has not been issued credentials, which is every new contributor and
+     * every CI job.
+     *
+     * `z.coerce.boolean()` is deliberately NOT used: it is JavaScript truthiness,
+     * so the string "false" coerces to `true` and the flag silently does the
+     * opposite of what the operator wrote.
+     */
+    TAGADA_BOOT_CHECK: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
 
     // --- Email -------------------------------------------------------------
     EMAIL_TRANSPORT: z.enum(["resend", "smtp"]).default("smtp"),
@@ -172,6 +190,19 @@ export const serverEnvSchema = z
           message:
             "A legacy UUID TagadaPay key carries no live/test discriminator and cannot be " +
             "verified as a live key. Rotate to an sk_crm_live_ key before production.",
+        });
+      }
+
+      // The boot check is the only thing that proves the CRM key and store id
+      // are real before a customer reaches checkout. Disabling it in production
+      // moves that discovery to the first payment, which is precisely the
+      // failure the check exists to prevent.
+      if (!env.TAGADA_BOOT_CHECK) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["TAGADA_BOOT_CHECK"],
+          message:
+            'TAGADA_BOOT_CHECK cannot be "false" in production: it is the only check that proves the CRM key and store id are real before the first customer checkout',
         });
       }
 

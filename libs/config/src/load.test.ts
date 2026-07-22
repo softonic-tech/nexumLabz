@@ -149,6 +149,41 @@ describe("cross-field rules", () => {
     ).toThrow(/TEST CRM key/);
   });
 
+  it("refuses production with the TagadaPay boot check disabled", () => {
+    // TAGADA_BOOT_CHECK=false exists so the stack can run locally without a
+    // TagadaPay account. If it could reach production it would silently remove
+    // the only check that proves the CRM key and store id are real before a
+    // customer reaches checkout — so the escape hatch must fail closed.
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "production",
+          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
+          TAGADA_BOOT_CHECK: "false",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live",
+          TURNSTILE_SECRET_KEY: "ts",
+          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
+        }),
+      ),
+    ).toThrow(/TAGADA_BOOT_CHECK/);
+  });
+
+  it('treats TAGADA_BOOT_CHECK="false" as false, not as a truthy string', () => {
+    // The bug this locks out: `z.coerce.boolean()` is JavaScript truthiness, so
+    // the non-empty string "false" coerces to `true` and the flag does the exact
+    // opposite of what the operator wrote.
+    expect(parseServerEnv(validEnv({ TAGADA_BOOT_CHECK: "false" })).TAGADA_BOOT_CHECK).toBe(
+      false,
+    );
+    expect(parseServerEnv(validEnv({ TAGADA_BOOT_CHECK: "true" })).TAGADA_BOOT_CHECK).toBe(
+      true,
+    );
+    // Absent means enabled: the safe default must not depend on the operator
+    // remembering to set it.
+    expect(parseServerEnv(validEnv({})).TAGADA_BOOT_CHECK).toBe(true);
+  });
+
   it("refuses production with the local Mailpit transport", () => {
     expect(() =>
       parseServerEnv(
