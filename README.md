@@ -41,10 +41,24 @@ cp .env.example .env          # workspace root: API, worker, Prisma, TagadaPay
 pnpm docker:up                # Postgres + Mailpit + MinIO
 pnpm db:deploy                # apply migrations
 pnpm db:seed                  # sample catalog + admin/customer accounts
+pnpm start:all                # every app at once (api, worker, storefront, dashboard)
+```
+
+Or one at a time:
+
+```bash
 pnpm start:api                # http://localhost:3333
 pnpm dev                      # storefront  → http://localhost:3100
 pnpm dev:dashboard            # dashboard   → http://localhost:3101
+pnpm start:worker             # headless, no port
 ```
+
+Every app exposes a `serve` target meaning "run this app", which is what
+`start:all` fans out over.
+
+**The worker starts, initialises, and exits immediately.** It has no consumers
+and no listener to hold the event loop open — the pg-boss consumers and the
+`/health` listener are a later pass. That is the shell state, not a crash.
 
 Verify the stack is actually up:
 
