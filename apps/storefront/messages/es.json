@@ -21,7 +21,12 @@
       "faq": "FAQ",
       "contact": "Contacto"
     },
-    "account": "Iniciar sesión",
+    "account": {
+      "signIn": "Iniciar sesión",
+      "signOut": "Cerrar sesión",
+      "greeting": "Hola, {name}",
+      "dashboard": "Ir al panel"
+    },
     "cart": "Carrito",
     "primaryNav": "Navegación principal",
     "switchLanguage": "Cambiar idioma",
@@ -265,6 +270,21 @@
     "increase": "Aumentar cantidad",
     "decrease": "Reducir cantidad",
     "secureNote": "El pago se completa de forma segura en nuestro portal.",
+    "discount": {
+      "label": "Código de descuento",
+      "placeholder": "Introduce tu código",
+      "apply": "Aplicar",
+      "remove": "Quitar",
+      "applied": "Código {code} aplicado",
+      "invalidCode": "Ese código de descuento no es válido.",
+      "notActive": "Ese código todavía no está activo.",
+      "expired": "Ese código ha caducado.",
+      "currencyMismatch": "Ese código no se puede usar en esta moneda.",
+      "belowMinimum": "Tu pedido no alcanza el importe mínimo para ese código.",
+      "usageLimitReached": "Ese código ha alcanzado su límite de usos.",
+      "generic": "No hemos podido aplicar ese código. Inténtalo de nuevo.",
+      "noSubtotalReduction": "Aplicado. No reduce el subtotal."
+    },
     "problems": {
       "heading": "Revisa tu carrito antes de continuar",
       "blocked": "Corrige los problemas indicados para poder finalizar la compra.",
@@ -491,6 +511,22 @@
           "text": "Si tu pedido llega dañado o recibes un artículo incorrecto, contáctanos en las 48 horas siguientes a la entrega e incluye fotografías. Gestionaremos un reemplazo gratuito o el reembolso total sin coste adicional para ti."
         }
       ]
+    }
+  },
+  "signIn": {
+    "title": "Iniciar sesión",
+    "lede": "Accede a tu cuenta para ver tus pedidos.",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "submit": "Iniciar sesión",
+    "busy": "Accediendo…",
+    "twoFactorLede": "Introduce el código de tu aplicación de autenticación.",
+    "totpLabel": "Código de verificación",
+    "errors": {
+      "credentials": "Correo o contraseña incorrectos.",
+      "forbidden": "Esta cuenta no puede acceder desde la tienda.",
+      "rateLimited": "Demasiados intentos. Inténtalo de nuevo en unos minutos.",
+      "generic": "No hemos podido iniciar sesión. Inténtalo de nuevo."
     }
   }
 }

@@ -14,10 +14,12 @@ import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
 import {
   addCartItem,
+  applyDiscountCode,
   clearStoredCartToken,
   fetchCart,
   readStoredCartToken,
   removeCartItem,
+  removeDiscountCode,
   updateCartItemQuantity,
 } from "@/lib/api";
 
@@ -53,6 +55,21 @@ export interface CartContextValue {
   readonly add: (variantId: string, quantity?: number) => Promise<void>;
   readonly update: (itemId: string, quantity: number) => Promise<void>;
   readonly remove: (itemId: string) => Promise<void>;
+  /**
+   * Attach a discount code to the cart, or REJECT with the reason it was
+   * refused.
+   *
+   * Unlike `update` and `remove` this deliberately does NOT swallow its
+   * failure. Those two can resync silently because the shopper can see the
+   * answer — the line is still there, the quantity did not move. A refused
+   * coupon has no visible consequence at all: the totals are identical whether
+   * the code expired, the basket is below the minimum or the network dropped,
+   * and only one of those is worth trying again. The coupon panel is the single
+   * surface that can say which, so the error has to reach it.
+   */
+  readonly applyDiscount: (code: string) => Promise<void>;
+  /** Detach the current code. Rejects for the same reason `applyDiscount` does. */
+  readonly removeDiscount: () => Promise<void>;
   readonly refresh: () => Promise<void>;
   /**
    * Forget this browser's cart entirely: drop the stored token and empty local
@@ -146,6 +163,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [locale, refresh],
   );
 
+  const applyDiscount = useCallback(
+    async (code: string) => {
+      // NOT caught — see `CartContextValue.applyDiscount`. A swallowed refusal
+      // here is a coupon field that does nothing and explains nothing.
+      const { cart: next } = await applyDiscountCode(code, { locale });
+      setCart(next);
+    },
+    [locale],
+  );
+
+  const removeDiscount = useCallback(async () => {
+    const { cart: next } = await removeDiscountCode({ locale });
+    setCart(next);
+  }, [locale]);
+
   const reset = useCallback(() => {
     clearStoredCartToken();
     setCart(null);
@@ -153,7 +185,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ cart, itemCount: cart?.itemCount ?? 0, add, update, remove, refresh, reset }}
+      value={{
+        cart,
+        itemCount: cart?.itemCount ?? 0,
+        add,
+        update,
+        remove,
+        applyDiscount,
+        removeDiscount,
+        refresh,
+        reset,
+      }}
     >
       {children}
     </CartContext.Provider>

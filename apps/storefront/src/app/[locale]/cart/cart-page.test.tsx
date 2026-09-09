@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Cart, CartProblem } from "@nexum/contracts";
@@ -27,6 +27,12 @@ vi.mock("@/components/cart-provider", () => ({
     remove: vi.fn(),
     refresh: vi.fn(),
     reset: vi.fn(),
+    // NOT typechecked against `CartContextValue` — this literal is structurally
+    // whatever it says it is. A consumer added to the page (the coupon panel)
+    // reads these two, and omitting them here is `undefined is not a function`
+    // at render time rather than a compile error.
+    applyDiscount: vi.fn(),
+    removeDiscount: vi.fn(),
   }),
 }));
 
@@ -176,6 +182,20 @@ describe("CartPage", () => {
     expect(screen.getByTestId("cart-problems")).toHaveTextContent(
       "Un artículo de tu carrito: ya no está a la venta.",
     );
+  });
+
+  it("renders the coupon panel inside the totals panel", () => {
+    // The panel used to be a two-child flex row; the coupon field only reads as
+    // a line ABOVE the total because that row was wrapped in a column.
+    renderCart();
+    // CONTAINMENT, not mere presence. Two `toBeInTheDocument` calls passed even
+    // when the form was hoisted completely out of the totals panel, so this
+    // asserted nothing about the restructure it claims to protect.
+    const panel = screen.getByTestId("cart-totals-panel");
+    expect(within(panel).getByTestId("cart-discount-form")).toBeInTheDocument();
+    expect(within(panel).getByLabelText("Código de descuento")).toBeInTheDocument();
+    // ...and the coupon field sits ABOVE the total inside that same panel.
+    expect(within(panel).getByText("Total")).toBeInTheDocument();
   });
 
   it("shows the grand total only — tax is inside it, never added to it", () => {

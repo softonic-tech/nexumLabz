@@ -71,6 +71,9 @@ type QuoteState =
 
 export function CheckoutForm() {
   const t = useTranslations("checkout.form");
+  // Reused rather than duplicated into `checkout.form`: the cart panel and this
+  // summary must say the SAME thing about a zero-deduction code.
+  const tDiscount = useTranslations("cart.discount");
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart } = useCart();
@@ -446,8 +449,29 @@ export function CheckoutForm() {
         </ul>
         <dl className="mt-4 space-y-1 border-t border-line pt-4 text-sm">
           <Row label={t("subtotal")} value={money(cart.totals.subtotal)} />
-          {cart.totals.discountTotal > 0 && (
-            <Row label={t("discount")} value={`−${money(cart.totals.discountTotal)}`} />
+          {(cart.discountCode !== null || cart.totals.discountTotal > 0) && (
+            // The CODE beside the deduction, because "−5,00 €" alone does not
+            // say WHICH coupon is carrying into a payment the customer is one
+            // click from authorising. It is the shopper's own input echoed
+            // back, not server prose, so rendering it verbatim is safe.
+            //
+            // Gated on the CODE, not on the amount, so this agrees with the
+            // cart's coupon panel. Guarding on `discountTotal > 0` alone made an
+            // accepted zero-deduction code (FREE_SHIPPING contributes ZERO to
+            // the subtotal) visible in the cart and then vanish at checkout —
+            // two surfaces disagreeing about the same cart.
+            <Row
+              label={
+                cart.discountCode === null
+                  ? t("discount")
+                  : `${t("discount")} (${cart.discountCode})`
+              }
+              value={
+                cart.totals.discountTotal > 0
+                  ? `−${money(cart.totals.discountTotal)}`
+                  : tDiscount("noSubtotalReduction")
+              }
+            />
           )}
           <Row label={t("shipping")} value={money(cart.totals.shippingTotal)} />
         </dl>

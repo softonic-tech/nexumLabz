@@ -21,6 +21,8 @@ vi.mock("@/lib/api", () => ({
   addCartItem: vi.fn(),
   updateCartItemQuantity: vi.fn(),
   removeCartItem: vi.fn(),
+  applyDiscountCode: vi.fn(),
+  removeDiscountCode: vi.fn(),
 }));
 
 import * as api from "@/lib/api";
@@ -28,9 +30,10 @@ import * as api from "@/lib/api";
 const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
 const VARIANT_ID = "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
 const ITEM_ID = "5d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
+const CODE = "SUMMER10";
 
 /** A typed `Cart`; the money fields are branded, so they are minted, not literal. */
-const cartWith = (itemCount: number): Cart => ({
+const cartWith = (itemCount: number, discountCode: string | null = null): Cart => ({
   id: "a0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
   customerId: null,
   items: [],
@@ -43,7 +46,7 @@ const cartWith = (itemCount: number): Cart => ({
     taxTotal: toMinor(0),
     grandTotal: toMinor(0),
   },
-  discountCode: null,
+  discountCode,
   problems: [],
   expiresAt: "2026-08-19T10:00:00.000Z",
   updatedAt: "2026-07-20T10:00:00.000Z",
@@ -52,7 +55,7 @@ const cartWith = (itemCount: number): Cart => ({
 const result = (cart: Cart) => ({ cart, issuedToken: null });
 
 function CartProbe() {
-  const { itemCount, add, update, remove } = useCart();
+  const { itemCount, add, update, remove, applyDiscount, removeDiscount } = useCart();
   const [error, setError] = useState<string | null>(null);
   const capture = (e: unknown) => setError(e instanceof Error ? e.message : "unknown");
 
@@ -63,6 +66,8 @@ function CartProbe() {
       <button onClick={() => void add(VARIANT_ID, 2).catch(capture)}>add</button>
       <button onClick={() => void update(ITEM_ID, 3)}>update</button>
       <button onClick={() => void remove(ITEM_ID)}>remove</button>
+      <button onClick={() => void applyDiscount(CODE).catch(capture)}>apply-discount</button>
+      <button onClick={() => void removeDiscount().catch(capture)}>remove-discount</button>
     </div>
   );
 }
@@ -84,6 +89,8 @@ describe("CartProvider", () => {
     vi.mocked(api.addCartItem).mockReset();
     vi.mocked(api.updateCartItemQuantity).mockReset();
     vi.mocked(api.removeCartItem).mockReset();
+    vi.mocked(api.applyDiscountCode).mockReset();
+    vi.mocked(api.removeDiscountCode).mockReset();
   });
 
   it("starts at zero and does not read the cart when no token is stored", () => {
@@ -158,6 +165,51 @@ describe("CartProvider", () => {
     // Once on mount, once more to resync after the rejected removal.
     await waitFor(() => expect(vi.mocked(api.fetchCart).mock.calls.length).toBe(2));
     expect(screen.getByTestId("count")).toHaveTextContent("2");
+  });
+
+  it("applyDiscount() adopts the returned cart", async () => {
+    vi.mocked(api.applyDiscountCode).mockResolvedValue(result(cartWith(4, CODE)));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "apply-discount" }));
+
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("4"));
+    expect(api.applyDiscountCode).toHaveBeenCalledWith(CODE, { locale: "es" });
+  });
+
+  it("applyDiscount() REJECTS to the caller instead of swallowing the refusal", async () => {
+    // The one behaviour that separates it from `update`/`remove`. A refused
+    // coupon has no visible consequence — the totals are identical whether the
+    // code expired or the basket is below the minimum — so the coupon panel is
+    // the only surface that can explain it, and a swallowed rejection here is a
+    // field that silently does nothing.
+    vi.mocked(api.applyDiscountCode).mockRejectedValue(new Error("BELOW_MINIMUM"));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "apply-discount" }));
+
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("BELOW_MINIMUM"));
+    // No resync: unlike a failed quantity change, nothing on screen is a lie.
+    expect(api.fetchCart).not.toHaveBeenCalled();
+  });
+
+  it("removeDiscount() adopts the returned cart", async () => {
+    vi.mocked(api.removeDiscountCode).mockResolvedValue(result(cartWith(5)));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "remove-discount" }));
+
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("5"));
+    expect(api.removeDiscountCode).toHaveBeenCalledWith({ locale: "es" });
+  });
+
+  it("removeDiscount() REJECTS to the caller too", async () => {
+    vi.mocked(api.removeDiscountCode).mockRejectedValue(new Error("conflict"));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "remove-discount" }));
+
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("conflict"));
   });
 
   it("asks the API for line names in the active locale", async () => {

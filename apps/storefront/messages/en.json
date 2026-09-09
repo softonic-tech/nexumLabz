@@ -21,7 +21,12 @@
       "faq": "FAQ",
       "contact": "Contact"
     },
-    "account": "Sign in",
+    "account": {
+      "signIn": "Sign in",
+      "signOut": "Sign out",
+      "greeting": "Hi, {name}",
+      "dashboard": "Go to dashboard"
+    },
     "cart": "Cart",
     "primaryNav": "Primary navigation",
     "switchLanguage": "Switch language",
@@ -265,6 +270,21 @@
     "increase": "Increase quantity",
     "decrease": "Decrease quantity",
     "secureNote": "Checkout is completed securely on our payment portal.",
+    "discount": {
+      "label": "Discount code",
+      "placeholder": "Enter your code",
+      "apply": "Apply",
+      "remove": "Remove",
+      "applied": "Code {code} applied",
+      "invalidCode": "That discount code is not valid.",
+      "notActive": "That code is not active yet.",
+      "expired": "That code has expired.",
+      "currencyMismatch": "That code cannot be used in this currency.",
+      "belowMinimum": "Your order does not reach the minimum amount for that code.",
+      "usageLimitReached": "That code has reached its usage limit.",
+      "generic": "We could not apply that code. Please try again.",
+      "noSubtotalReduction": "Applied. It does not reduce the subtotal."
+    },
     "problems": {
       "heading": "Check your cart before continuing",
       "blocked": "Fix the problems listed above to complete your purchase.",
@@ -491,6 +511,22 @@
           "text": "If your order arrives damaged or you receive an incorrect item, please contact us within 48 hours of delivery and include photos. We will arrange a free replacement or full refund at no additional cost to you."
         }
       ]
+    }
+  },
+  "signIn": {
+    "title": "Sign in",
+    "lede": "Access your account to see your orders.",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "busy": "Signing in…",
+    "twoFactorLede": "Enter the code from your authenticator app.",
+    "totpLabel": "Verification code",
+    "errors": {
+      "credentials": "Incorrect email or password.",
+      "forbidden": "This account cannot sign in from the store.",
+      "rateLimited": "Too many attempts. Try again in a few minutes.",
+      "generic": "We could not sign you in. Please try again."
     }
   }
 }

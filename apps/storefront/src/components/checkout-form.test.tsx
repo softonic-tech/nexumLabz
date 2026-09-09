@@ -356,4 +356,51 @@ describe("CheckoutForm", () => {
     expect(alert).toHaveTextContent("Algún artículo se ha agotado");
     expect(alert).not.toHaveTextContent("out of stock");
   });
+
+  /**
+   * REGRESSION. The discount row is one click from payment authorisation and had
+   * NO coverage: an audit inverted its sign and relabelled it, and all 10 tests
+   * still passed, because every fixture set `discountTotal: 0` / `discountCode: null`
+   * so the row never rendered.
+   */
+  describe("discount row", () => {
+    it("names the code carrying into checkout beside the deduction", () => {
+      cartState.current = cart({
+        totals: {
+          currency: "EUR",
+          subtotal: toMinor(6900),
+          discountTotal: toMinor(500),
+          shippingTotal: toMinor(0),
+          taxTotal: toMinor(1197),
+          grandTotal: toMinor(6400),
+        },
+        discountCode: "SUMMER10",
+      });
+      renderForm();
+
+      const row = screen.getByText("Descuento (SUMMER10)").closest("div");
+      expect(row).not.toBeNull();
+      expect(row).toHaveTextContent("−5,00");
+      // The sign matters: a discount is a deduction, never an addition.
+      expect(row).not.toHaveTextContent("+5,00");
+    });
+
+    it("still shows an accepted ZERO-deduction code instead of hiding it", () => {
+      // FREE_SHIPPING contributes exactly 0 to the subtotal, so guarding this row
+      // on `discountTotal > 0` made an accepted code visible in the cart and then
+      // vanish here — two surfaces disagreeing about one cart.
+      cartState.current = cart({ discountCode: "SHIPFREE" });
+      renderForm();
+
+      expect(screen.getByText("Descuento (SHIPFREE)")).toBeInTheDocument();
+      expect(screen.queryByText("−0,00 €")).not.toBeInTheDocument();
+    });
+
+    it("omits the row entirely when no code is applied", () => {
+      cartState.current = cart();
+      renderForm();
+
+      expect(screen.queryByText(/Descuento/)).not.toBeInTheDocument();
+    });
+  });
 });

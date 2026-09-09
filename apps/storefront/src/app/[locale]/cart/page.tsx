@@ -7,6 +7,7 @@ import { formatMoney, type Minor } from "@nexum/money";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
+import { CartDiscountForm } from "@/components/cart-discount-form";
 
 /**
  * The basket.
@@ -137,31 +138,43 @@ export default function CartPage() {
             ))}
           </ul>
 
-          <div className="mt-6 flex items-center justify-between rounded-lg border border-line bg-surface p-6">
-            <div>
-              <p className="text-sm text-muted">{t("total")}</p>
-              <p className="font-mono text-2xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+          {/* A COLUMN WRAPPER, not the flex row this used to be. The coupon
+              panel is a full-width line ABOVE the total, and leaving
+              `flex items-center justify-between` on the outer element would
+              have laid it out as a third sibling beside the total and the
+              button. The row is preserved verbatim one level in, so the total
+              and the checkout button render exactly as they did. */}
+          <div
+            data-testid="cart-totals-panel"
+            className="mt-6 rounded-lg border border-line bg-surface p-6"
+          >
+            <CartDiscountForm />
+            <div className="mt-6 flex items-center justify-between border-t border-line pt-6">
+              <div>
+                <p className="text-sm text-muted">{t("total")}</p>
+                <p className="font-mono text-2xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+              </div>
+              {blocked ? (
+                // A DISABLED SPAN, not a disabled <Link>. next-intl's Link renders
+                // an <a>, and a disabled attribute on an anchor does nothing at
+                // all — the customer would still reach a checkout the server is
+                // about to refuse.
+                <span
+                  aria-disabled="true"
+                  data-testid="checkout-blocked"
+                  className="cursor-not-allowed rounded bg-accent px-8 py-3 text-sm font-medium text-white opacity-40"
+                >
+                  {t("checkout")}
+                </span>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="rounded bg-accent px-8 py-3 text-sm font-medium text-white hover:opacity-90"
+                >
+                  {t("checkout")}
+                </Link>
+              )}
             </div>
-            {blocked ? (
-              // A DISABLED SPAN, not a disabled <Link>. next-intl's Link renders
-              // an <a>, and a disabled attribute on an anchor does nothing at
-              // all — the customer would still reach a checkout the server is
-              // about to refuse.
-              <span
-                aria-disabled="true"
-                data-testid="checkout-blocked"
-                className="cursor-not-allowed rounded bg-accent px-8 py-3 text-sm font-medium text-white opacity-40"
-              >
-                {t("checkout")}
-              </span>
-            ) : (
-              <Link
-                href="/checkout"
-                className="rounded bg-accent px-8 py-3 text-sm font-medium text-white hover:opacity-90"
-              >
-                {t("checkout")}
-              </Link>
-            )}
           </div>
           <p className="mt-3 text-xs text-muted2">{t("secureNote")}</p>
         </>
