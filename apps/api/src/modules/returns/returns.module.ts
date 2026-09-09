@@ -1,13 +1,19 @@
 import { Module } from "@nestjs/common";
 
+import { PrismaModule } from "../prisma/prisma.module";
+import { AdminReturnsController, ReturnsController } from "./returns.controller";
+import { ReturnsService } from "./returns.service";
+
 /**
- * ReturnsModule — PLACEHOLDER.
+ * ReturnsModule — customer RMA requests and the operator decisions on them.
  *
- * OWNS: EU 14-day withdrawal RMA with the Art. 16(e) hygiene exemption applied per SKU.
- *
- * Empty but importable, so AppModule's composition is complete and reviewable
- * from day one and later agents add controllers/providers here rather than
- * inventing a parallel structure. Filled in one module per commit (spec R6).
+ * IT DOES NOT REFUND. `POST /v1/admin/orders/:orderNumber/refunds` already does
+ * that, through the payment provider and under an idempotency key. This module
+ * records the decision; money moves in one place only.
  */
-@Module({})
+@Module({
+  imports: [PrismaModule],
+  controllers: [ReturnsController, AdminReturnsController],
+  providers: [ReturnsService],
+})
 export class ReturnsModule {}

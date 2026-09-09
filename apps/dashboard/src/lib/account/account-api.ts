@@ -1,20 +1,25 @@
 import {
-  addressSchema,
-  createAddressSchema,
-  customerSchema,
-  orderSchema,
-  orderSummarySchema,
-  paginatedSchema,
-  paymentSchema,
-  shipmentSchema,
-  updateAddressSchema,
   type Address,
+  type CreateReturnRequest,
   type Customer,
   type Order,
   type OrderSummary,
   type Paginated,
   type Payment,
+  type ReturnRequest,
   type Shipment,
+  addressSchema,
+  createAddressSchema,
+  createReturnRequestSchema,
+  customerSchema,
+  orderSchema,
+  orderSummarySchema,
+  paginatedReturnsSchema,
+  paginatedSchema,
+  paymentSchema,
+  returnRequestSchema,
+  shipmentSchema,
+  updateAddressSchema,
 } from "@nexum/contracts";
 import { z } from "zod";
 import type { ServerApiClient } from "@/lib/api/client";
@@ -145,6 +150,10 @@ export interface AccountApi {
   ): Promise<ApiResult<Address>>;
   deleteAddress(addressId: string): Promise<ApiResult<undefined>>;
   changePassword(input: ChangePasswordRequest): Promise<ApiResult<undefined>>;
+  /** The caller's own return requests, newest first. */
+  listReturns(): Promise<ApiResult<Paginated<ReturnRequest>>>;
+  /** Raise a return against one of the caller's delivered orders. */
+  requestReturn(input: CreateReturnRequest): Promise<ApiResult<ReturnRequest>>;
 }
 
 /**
@@ -201,6 +210,17 @@ export function createAccountApi(client: ServerApiClient): AccountApi {
         `/orders/${encodeURIComponent(orderNumber)}`,
         orderDetailResponseSchema,
       );
+    },
+
+    async listReturns() {
+      return client.get("/returns", paginatedReturnsSchema);
+    },
+
+    async requestReturn(input) {
+      // Parsed before it leaves, so a malformed call fails here with a field
+      // path rather than as a 400 the page has to translate.
+      const body = createReturnRequestSchema.parse(input);
+      return client.post("/returns", returnRequestSchema, body);
     },
 
     async listAddresses() {
