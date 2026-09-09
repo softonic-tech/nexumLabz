@@ -328,6 +328,7 @@ describe("AddressBook", () => {
               code: "CONFLICT",
               message: "Address is used by a pending order",
               fields: null,
+              reason: null,
               requestId: "req_del",
             },
           }),

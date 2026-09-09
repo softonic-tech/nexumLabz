@@ -16,6 +16,7 @@ import {
   Td,
   Th,
 } from "@/components/admin/primitives";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 
 /**
  * One customer, with their order history.
@@ -47,10 +48,7 @@ export default async function AdminCustomerDetailPage({
     return (
       <>
         <PageHeader title="Customer" />
-        <ErrorState
-          title="This customer could not be loaded"
-          message={cause instanceof Error ? cause.message : "The request failed."}
-        />
+        <AdminErrorState cause={cause} title="This customer could not be loaded" />
       </>
     );
   }

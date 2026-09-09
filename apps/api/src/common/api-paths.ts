@@ -30,3 +30,17 @@ export const API_GLOBAL_PREFIX = "v1";
  * No type-checker can see that; `app.module.test.ts` asserts it instead.
  */
 export const TAGADA_WEBHOOK_PATH = `/${API_GLOBAL_PREFIX}/${TAGADA_WEBHOOK_ROUTE}`;
+
+/** The webhook route Resend posts delivery events to, below the version prefix. */
+export const RESEND_WEBHOOK_ROUTE = "webhooks/resend";
+
+/**
+ * The fully-prefixed Express path of the Resend webhook.
+ *
+ * DERIVED, NEVER RETYPED, for the same reason as the TagadaPay one above:
+ * `setGlobalPrefix` rewrites Nest's router but not a raw Express middleware
+ * mount, so this is the one place the two routing worlds are reconciled by hand.
+ * If it drifted, the raw-body middleware would silently never run and every
+ * delivery would fail closed with RAW_BODY_UNAVAILABLE.
+ */
+export const RESEND_WEBHOOK_PATH = `/${API_GLOBAL_PREFIX}/${RESEND_WEBHOOK_ROUTE}`;

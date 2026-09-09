@@ -7,12 +7,12 @@ import { listCustomers } from "@/lib/admin/api";
 import {
   Badge,
   EmptyState,
-  ErrorState,
   PageHeader,
   TableShell,
   Td,
   Th,
 } from "@/components/admin/primitives";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 
 /**
  * The customer list.
@@ -54,10 +54,7 @@ export default async function AdminCustomersPage({
     return (
       <>
         <PageHeader title="Customers" />
-        <ErrorState
-          title="Customers could not be loaded"
-          message={cause instanceof Error ? cause.message : "The request failed."}
-        />
+        <AdminErrorState cause={cause} title="Customers could not be loaded" />
       </>
     );
   }

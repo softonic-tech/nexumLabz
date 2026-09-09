@@ -43,6 +43,12 @@ libs/
   money/            The ONLY money implementation.
   config/           Zod-validated, fail-fast typed env config.
   i18n/             Shared locale routing + locale-aware navigation.
+  session/          The ONE sealed-session implementation (AES-256-GCM via Web Crypto,
+                    so it runs in Node AND on the Edge), the session payload contract,
+                    the double-submit CSRF primitives and the BFF-side token schemas.
+                    Used by BOTH Next apps, which SHARE one cookie for single sign-on:
+                    same name (`nexum_session`), same SESSION_SECRET, and in production
+                    a SESSION_COOKIE_DOMAIN parent that spans both hosts.
   ui/               Shared React components. SHELL — barrel only.
   email-templates/  React Email templates, es + en. SHELL — barrel only; the live
                     templates currently sit in apps/api/src/modules/email.
@@ -162,13 +168,29 @@ Every function there parses its response against a `@nexum/contracts` schema and
 typed `ApiError` carrying the platform's error envelope; no page or component declares a
 response shape, and none calls `fetch` against the API directly.
 
-**The browser talks to the API directly — there is no Next BFF in front of it.** That is
-deliberate for two reasons. The cart's session is an `x-cart-token` header the API lists
-in CORS `exposedHeaders`, and the API's throttle guard derives its key from the socket
-address and does NOT trust `X-Forwarded-For` — so proxying `/v1/contact` through a route
-handler would put every submission in the world into one bucket and turn a per-IP limit
-into a site-wide one. `apps/storefront/src/app/api/` contains exactly one route handler
-(`revalidate`), which is inbound.
+**The browser talks to the API directly, with ONE deliberate exception: auth.** Cart,
+contact and shipping quotes go straight to the API, for two reasons that still hold. The
+cart's session is an `x-cart-token` header the API lists in CORS `exposedHeaders`, and the
+API's throttle guard derives its key from the socket address and does NOT trust
+`X-Forwarded-For` — so proxying `/v1/contact` through a route handler would put every
+submission in the world into one bucket and turn a per-IP limit into a site-wide one.
+
+**The store and the dashboard share ONE session.** Same cookie name, same
+`SESSION_SECRET`, so a customer who signs in on either arrives at the other already
+authenticated, and a sign-out in either ends both. In development they are ports on
+`localhost` and cookies ignore the port, so no domain is needed. In production they are
+different hosts (`nexumlabs.eu` and `app.nexumlabs.eu`), so `SESSION_COOKIE_DOMAIN` must
+be set to a parent spanning them (`.nexumlabs.eu`) in BOTH apps — unset, the cookie is
+host-only and the hand-off silently does not happen. A parent-domain cookie is sent to
+EVERY subdomain underneath it, so never widen it to a domain that also hosts third-party
+or user-controlled content.
+
+Sign-in is the exception, and it is forced: `POST /v1/auth/login` returns a token pair
+whose own contract says it "must never be forwarded to a browser". So
+`apps/storefront/src/app/api/` now holds THREE route handlers — `revalidate` (inbound),
+plus `auth/login` and `auth/logout`, which hold the token pair server-side in a sealed
+httpOnly cookie. Do not widen that set: anything else the browser can call directly, it
+should.
 
 **A locale-keyed value is resolved in ONE place.** `translations[]`, `media[].alt`,
 `category.name` and `variant.name` all arrive per-locale. `apps/storefront/src/lib/catalog/view.ts`

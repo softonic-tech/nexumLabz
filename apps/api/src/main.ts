@@ -8,7 +8,11 @@ import { ConfigValidationError, loadServerConfig } from "@nexum/config";
 import { createLogger } from "@nexum/observability";
 
 import { AppModule } from "./app.module";
-import { API_GLOBAL_PREFIX, TAGADA_WEBHOOK_PATH } from "./common/api-paths";
+import {
+  API_GLOBAL_PREFIX,
+  RESEND_WEBHOOK_PATH,
+  TAGADA_WEBHOOK_PATH,
+} from "./common/api-paths";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "./common/middleware/raw-body";
 import { CART_TOKEN_HEADER } from "./modules/cart/cart.constants";
@@ -75,6 +79,11 @@ async function bootstrap(): Promise<void> {
   // delivery. It is asserted by a test rather than trusted.
   // ---------------------------------------------------------------------------
   app.use(TAGADA_WEBHOOK_PATH, createRawBodyMiddleware());
+  // Resend signs `${svix-id}.${svix-timestamp}.${body}` over the EXACT bytes it
+  // sent, so this path needs the same treatment: a body that has been through
+  // JSON.parse/stringify has different key order and whitespace and can never
+  // verify.
+  app.use(RESEND_WEBHOOK_PATH, createRawBodyMiddleware());
 
   // ---------------------------------------------------------------------------
   // 2. Validation.

@@ -9,12 +9,12 @@ import { ORDER_STATUS_TONE } from "@/lib/admin/order-status";
 import {
   Badge,
   EmptyState,
-  ErrorState,
   PageHeader,
   TableShell,
   Td,
   Th,
 } from "@/components/admin/primitives";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 
 /**
  * The operator order list.
@@ -56,10 +56,7 @@ export default async function AdminOrdersPage({
     return (
       <>
         <PageHeader title="Orders" />
-        <ErrorState
-          title="Orders could not be loaded"
-          message={cause instanceof Error ? cause.message : "The request failed."}
-        />
+        <AdminErrorState cause={cause} title="Orders could not be loaded" />
       </>
     );
   }
