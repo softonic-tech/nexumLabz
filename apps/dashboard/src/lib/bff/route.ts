@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Schema } from "../api/http";
 import type { ErrorCode } from "@nexum/contracts";
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "../session/cookies";
-import { verifyCsrf } from "../security/csrf";
+import { verifyCsrf } from "@nexum/session";
 import type { ApiError, ApiResult } from "../api/errors";
 
 /**

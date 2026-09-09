@@ -20,6 +20,7 @@
       "@nexum/money": ["libs/money/src/index.ts"],
       "@nexum/config": ["libs/config/src/index.ts"],
       "@nexum/i18n": ["libs/i18n/src/index.ts"],
+      "@nexum/session": ["libs/session/src/index.ts"],
       "@nexum/ui": ["libs/ui/src/index.ts"],
       "@nexum/email-templates": ["libs/email-templates/src/index.ts"],
       "@nexum/testing": ["libs/testing/src/index.ts"],

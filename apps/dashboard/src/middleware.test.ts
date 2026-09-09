@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import type { Role } from "@nexum/contracts";
 import middleware from "./middleware";
 import { resetServerEnvCache } from "./lib/env";
-import { encodeSession, type SessionPayload } from "./lib/session/session";
+import { encodeSession, type SessionPayload } from "@nexum/session";
 
 /**
  * Middleware is where anonymous / CUSTOMER / ADMIN is actually decided for a

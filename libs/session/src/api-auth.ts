@@ -23,7 +23,7 @@ import { customerSchema, idSchema, isoDateTimeSchema } from "@nexum/contracts";
  * lib owned by the foundation pass, so it is listed in followUps rather than
  * made here while other agents are working in the same tree.
  *
- * Until then, `auth-schemas.test.ts` pins every field name and type against the
+ * Until then, `api-auth` is pinned by tests that every field name and type against the
  * API's declaration, so a divergence fails a test instead of failing a login.
  * ---------------------------------------------------------------------------
  */

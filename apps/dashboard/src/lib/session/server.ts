@@ -8,13 +8,13 @@ import {
   sessionCookieAttributes,
   sessionCookieName,
 } from "./cookies";
-import { createCsrfToken } from "../security/csrf";
+import { createCsrfToken } from "@nexum/session";
 import {
   decodeSession,
   encodeSession,
   isSessionExpired,
   type SessionPayload,
-} from "./session";
+} from "@nexum/session";
 
 /**
  * Server-side session access.

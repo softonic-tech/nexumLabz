@@ -1,6 +1,6 @@
 import type { Schema } from "../api/http";
 import { errorEnvelopeSchema, type ErrorCode, type FieldError } from "@nexum/contracts";
-import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "../security/constants";
+import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@nexum/session";
 
 /**
  * The browser's only way to talk to the BFF.

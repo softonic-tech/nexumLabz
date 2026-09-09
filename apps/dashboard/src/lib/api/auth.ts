@@ -15,7 +15,7 @@ import {
   type Acknowledgement,
   type AuthTokens,
   type LoginResult,
-} from "./auth-schemas";
+} from "@nexum/session";
 
 /**
  * Typed wrappers over the API's auth surface

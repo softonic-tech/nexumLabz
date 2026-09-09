@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { login, logout, refresh, register } from "./auth";
-import { loginResultSchema } from "./auth-schemas";
+import { loginResultSchema } from "@nexum/session";
 
 const BASE = "http://api.internal:3000";
 const CONTEXT = { baseUrl: BASE };

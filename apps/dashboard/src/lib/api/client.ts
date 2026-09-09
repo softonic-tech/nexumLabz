@@ -1,6 +1,6 @@
 import { serverEnv } from "../env";
 import { getSession } from "../session/server";
-import type { SessionPayload } from "../session/session";
+import type { SessionPayload } from "@nexum/session";
 import { apiRequest, type ApiRequestOptions, type HttpMethod, type Schema } from "./http";
 import type { ApiResult } from "./errors";
 

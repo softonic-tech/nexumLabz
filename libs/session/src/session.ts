@@ -32,6 +32,21 @@ export const sessionPayloadSchema = z
     customerId: idSchema,
     email: emailSchema,
     /**
+     * Display name, cached so the storefront header can greet a customer without
+     * an `/auth/me` round trip on every page render.
+     *
+     * OPTIONAL FOR BACKWARD COMPATIBILITY, and it must stay that way. This
+     * schema is `.strict()` and runs against cookies that are ALREADY in
+     * browsers: making it required would fail to decode every session sealed
+     * before this field existed, signing the whole fleet out at deploy time.
+     *
+     * Stale by nature — a customer who renames themselves in the dashboard sees
+     * the old name in the store until the session is next written. That is the
+     * accepted cost of not paying a request per page view, and it is display
+     * only, so the worst case is a stale greeting.
+     */
+    firstName: z.string().min(1).max(80).nullable().optional(),
+    /**
      * ADVISORY ONLY.
      *
      * Spec §8 requires the role to be re-read from the DB session row on every

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
 import { serverEnv } from "./lib/env";
 import { refresh as refreshTokens } from "./lib/api/auth";
-import { createCsrfToken } from "./lib/security/csrf";
+import { createCsrfToken } from "@nexum/session";
 import {
   CSRF_COOKIE_NAME,
   clearedCookieAttributes,
@@ -17,7 +17,7 @@ import {
   isAccessTokenExpired,
   isSessionExpired,
   type SessionPayload,
-} from "./lib/session/session";
+} from "@nexum/session";
 import { decideAccess, localisedPath, stripLocale } from "./lib/auth/route-policy";
 
 /**

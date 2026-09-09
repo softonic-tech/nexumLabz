@@ -3,7 +3,7 @@ import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { DashboardShell } from "@/components/shell/dashboard-shell";
 import { getSession } from "@/lib/session/server";
-import { isPrivileged } from "@/lib/session/session";
+import { isPrivileged } from "@nexum/session";
 
 /**
  * The signed-in customer area.
