@@ -5,6 +5,8 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { LOGGER } from "../observability/logger.module";
 import { LoggingTransport } from "./adapters/logging.transport";
 import { ResendTransport } from "./adapters/resend.transport";
+import { ResendWebhookController } from "./webhook/resend-webhook.controller";
+import { ResendWebhookService } from "./webhook/resend-webhook.service";
 import { EmailAdminService } from "./email-admin.service";
 import { EmailOutboxHandler } from "./email-outbox.handler";
 import { EMAIL_PORT, EmailPortAdapter } from "./email-port.adapter";
@@ -70,8 +72,9 @@ const sleeper: Sleeper = (milliseconds) =>
  * module bypass the idempotency claim and the event log.
  */
 @Module({
-  controllers: [EmailController],
+  controllers: [EmailController, ResendWebhookController],
   providers: [
+    ResendWebhookService,
     EmailService,
     EmailAdminService,
     EmailOutboxHandler,

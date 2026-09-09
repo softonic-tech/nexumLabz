@@ -119,6 +119,29 @@ export const serverEnvSchema = z
      * so the string "false" coerces to `true` and the flag silently does the
      * opposite of what the operator wrote.
      */
+    /**
+     * Whether a real payment provider is engaged at checkout.
+     *
+     * "false" is DEMO MODE: checkout skips TagadaPay entirely, settles the order
+     * locally as PAID and returns the customer to the ordinary processing screen.
+     * It exists so the whole shop — catalogue, cart, orders, confirmation emails,
+     * invoices, returns, metrics — can be shown working before any payment
+     * credentials exist.
+     *
+     * PRODUCTION REFUSES IT (see the guard below). A deployment that took real
+     * card details and marked orders paid without charging anyone would be
+     * fraud, so the flag cannot reach one — the same containment
+     * `TAGADA_BOOT_CHECK` uses.
+     *
+     * `z.coerce.boolean()` is deliberately NOT used: it is JavaScript
+     * truthiness, so the string "false" coerces to `true` and the flag would do
+     * the exact opposite of what the operator wrote.
+     */
+    PAYMENTS_ENABLED: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+
     TAGADA_BOOT_CHECK: z
       .enum(["true", "false"])
       .default("true")
@@ -127,6 +150,20 @@ export const serverEnvSchema = z
     // --- Email -------------------------------------------------------------
     EMAIL_TRANSPORT: z.enum(["resend", "smtp"]).default("smtp"),
     RESEND_API_KEY: z.string().optional(),
+    /**
+     * Svix signing secret for the Resend webhook (`whsec_…`).
+     *
+     * OPTIONAL rather than required-with-resend, deliberately: sending mail and
+     * receiving delivery events are separately useful, and a deployment that has
+     * not registered an endpoint yet should still be able to send. The webhook
+     * route refuses every delivery with 503 while this is unset, and the admin
+     * email log marks rows "awaiting provider", so the missing half is visible
+     * rather than silent.
+     *
+     * Without it, `email_event.status` never advances past SENT — DELIVERED,
+     * BOUNCED and COMPLAINED are only ever reported out of band by the provider.
+     */
+    RESEND_WEBHOOK_SECRET: z.string().min(32).optional(),
     EMAIL_FROM: z.string().email(),
     SMTP_URL: z.string().url().optional(),
 
@@ -197,6 +234,15 @@ export const serverEnvSchema = z
       // are real before a customer reaches checkout. Disabling it in production
       // moves that discovery to the first payment, which is precisely the
       // failure the check exists to prevent.
+      if (!env.PAYMENTS_ENABLED) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["PAYMENTS_ENABLED"],
+          message:
+            'PAYMENTS_ENABLED cannot be "false" in production: checkout would mark orders PAID without taking any money',
+        });
+      }
+
       if (!env.TAGADA_BOOT_CHECK) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
