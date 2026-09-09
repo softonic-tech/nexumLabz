@@ -140,7 +140,16 @@ const orderStatsRowSchema = z
   })
   .strict();
 
-class PrismaUsersDataAccess implements UsersDataAccess {
+/**
+ * EXPORTED so the raw-SQL half can be exercised against a REAL Postgres.
+ *
+ * It takes the narrow `UsersPrismaClient` rather than the Nest-managed
+ * `PrismaService`, which is what lets an integration test hand it a plain client
+ * from a throwaway container. `aggregateOrderStats` is hand-written SQL, and a
+ * fake client validates none of it — a column name that does not exist is only
+ * ever caught by a server.
+ */
+export class PrismaUsersDataAccess implements UsersDataAccess {
   constructor(protected readonly client: UsersPrismaClient) {}
 
   // --- profile -------------------------------------------------------------
@@ -473,16 +482,25 @@ class PrismaUsersDataAccess implements UsersDataAccess {
 
     const statuses = Prisma.join(REVENUE_STATUSES.map((status) => Prisma.sql`${status}`));
 
+    /**
+     * COLUMN NAMES ARE QUOTED because this schema is camelCase.
+     *
+     * Postgres folds an UNQUOTED identifier to lower case, so `customer_id`
+     * asks for a column literally named `customer_id` and the whole query dies
+     * with 42703 — which surfaces as a 500 on the admin customers page, not as
+     * anything resembling a naming problem. The OUTPUT aliases stay snake_case
+     * on purpose: `orderStatsRowSchema` is `.strict()` and parses those keys.
+     */
     const rows = await this.client.$queryRaw<readonly unknown[]>`
       SELECT
-        customer_id,
+        "customerId" AS customer_id,
         COUNT(*)::bigint AS order_count,
-        SUM((grand_total - refunded_total)::bigint)::bigint AS lifetime_value,
-        MAX(placed_at) AS last_order_at
+        SUM(("grandTotal" - "refundedTotal")::bigint)::bigint AS lifetime_value,
+        MAX("placedAt") AS last_order_at
       FROM "order"
-      WHERE customer_id = ANY(${[...customerIds]}::uuid[])
+      WHERE "customerId" = ANY(${[...customerIds]}::uuid[])
         AND status::text IN (${statuses})
-      GROUP BY customer_id
+      GROUP BY "customerId"
     `;
 
     return rows.map((row) => {

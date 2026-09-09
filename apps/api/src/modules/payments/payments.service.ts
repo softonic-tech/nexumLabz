@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { ServerEnv } from "@nexum/config";
 import type { Minor, OrderStatus } from "@nexum/contracts";
 import { storefrontUrl } from "@nexum/i18n";
+import { settleOrderPaid } from "./order-settlement";
 import { add, subtract, sum, multiply, ZERO } from "@nexum/money";
 import type { Logger } from "@nexum/observability";
 import { createHash } from "node:crypto";
@@ -158,6 +159,18 @@ export class PaymentsService {
 
     if (!PAYABLE_STATUSES.includes(order.status)) {
       throw new OrderNotPayableError(order.status, order.orderNumber);
+    }
+
+    // DEMO MODE. Settled locally, before anything provider-shaped is touched —
+    // `buildItems` below is where the "variant has not mirrored" refusal lives,
+    // and with no credentials nothing is ever mirrored.
+    //
+    // It returns the SAME processing URL the provider would have returned the
+    // customer to, so the storefront flow is byte-identical: redirect, poll,
+    // confirmation. Nothing in the browser knows the difference, which is the
+    // point — what is being demonstrated has to be the real flow.
+    if (!this.config.PAYMENTS_ENABLED) {
+      return this.settleWithoutProvider(order);
     }
 
     const lines = await this.repository.findOrderLines(order.id);
@@ -419,13 +432,24 @@ export class PaymentsService {
         currency: order.currency,
       });
 
-      if (request.restockVariantIds.length > 0) {
-        await tx.enqueue("order-fulfilment", {
-          action: "restock",
-          orderId: order.id,
-          variantIds: [...request.restockVariantIds],
-        });
-      }
+      // NOT ENQUEUED: `order-fulfilment` / restock.
+      //
+      // `fulfilment` is an empty module, so this topic has no handler and the
+      // dispatcher dead-letters it. The restock therefore NEVER HAPPENED — it
+      // failed silently in a queue instead of failing visibly here, which is the
+      // worse of the two. Removing the producer does not change the outcome; it
+      // stops the outcome being disguised as work in progress.
+      //
+      // WHEN A HANDLER LANDS, RESTORE THIS IN THE SAME CHANGE — and give it an
+      // idempotency key: an outbox re-delivery of a restock is a DOUBLE stock
+      // increment, which is the one failure mode a naive handler will have.
+      //
+      //   if (request.restockVariantIds.length > 0) {
+      //     await tx.enqueue("order-fulfilment", {
+      //       action: "restock", orderId: order.id,
+      //       variantIds: [...request.restockVariantIds],
+      //     });
+      //   }
     });
 
     this.logger.info(
@@ -490,6 +514,59 @@ export class PaymentsService {
    * be rejected downstream with an opaque provider error. Failing here names the
    * exact SKU and makes a sync outage look like a sync outage.
    */
+  /**
+   * Completes an order with no payment provider in the loop.
+   *
+   * IT REUSES THE SETTLEMENT THE WEBHOOK USES. Same stock commit, same timeline
+   * entry, same confirmation and receipt emails, same invoice and fulfilment
+   * triggers — a demo order is a real order that nobody was charged for. A
+   * parallel "just mark it paid" would show the owner a flow that does not exist.
+   *
+   * The transition is asserted rather than assumed: `PAYABLE_STATUSES` has
+   * already been checked, so this is belt-and-braces against a future status
+   * being added to that list without the state machine agreeing.
+   *
+   * NO PAYMENT ROW IS WRITTEN. Nothing settled, so the ledger must not claim a
+   * payment exists — the order's own timeline says why it is paid.
+   */
+  private async settleWithoutProvider(order: OrderSnapshot): Promise<StartCheckoutResponse> {
+    await this.repository.runInTransaction(async (tx) => {
+      // THE SAME TWO STEPS THE REAL FLOW TAKES. Opening a provider session moves
+      // the order to AWAITING_PAYMENT and the webhook then settles it; the state
+      // machine has no PENDING -> PAID edge, deliberately, because an order that
+      // was never payable must not become paid. Demo mode walks the same path
+      // rather than widening the machine to accommodate itself.
+      if (!isRedundantTransition(order.status, "AWAITING_PAYMENT")) {
+        this.orderState.assertTransition(order.status, "AWAITING_PAYMENT");
+        await tx.setOrderStatus(order.id, "AWAITING_PAYMENT");
+      }
+
+      // `order` is the snapshot read before the transition, so the settlement is
+      // asserted against the status it will actually be in.
+      this.orderState.assertTransition("AWAITING_PAYMENT", "PAID");
+
+      await settleOrderPaid(tx, { ...order, status: "AWAITING_PAYMENT" }, {
+        occurredAt: new Date(),
+        timelineMessage: "Order completed with payments disabled — no charge was taken",
+      });
+    });
+
+    this.logger.warn(
+      { orderNumber: order.orderNumber, grandTotal: order.grandTotal },
+      "PAYMENTS_ENABLED=false — order settled locally without taking payment",
+    );
+
+    return {
+      orderNumber: order.orderNumber,
+      checkoutUrl: storefrontUrl(
+        this.config.STOREFRONT_URL,
+        order.locale,
+        CHECKOUT_PROCESSING_PATH,
+        { order: order.orderNumber },
+      ),
+    };
+  }
+
   private buildItems(
     lines: readonly OrderLineSnapshot[],
   ): { readonly variantId: string; readonly quantity: number }[] {

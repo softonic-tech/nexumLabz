@@ -1,3 +1,4 @@
+import { settleOrderPaid } from "../order-settlement";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   currencyCodeSchema,
@@ -482,51 +483,12 @@ export class TagadaWebhookService {
 
     await this.recordSettlementPayment(tx, order, event, "SUCCEEDED", amount, currency);
 
-    await tx.markOrderPaid(order.id, this.eventTime(event));
-
-    // The sale is confirmed, so the reserved stock leaves for good — decremented in THIS
-    // transaction so the stock movement is atomic with PAID and can never be lost to a
-    // rollback. Idempotent, so an out-of-order re-delivery cannot double-decrement.
-    await tx.commitReservationsForOrder(order.id);
-
-    await tx.appendOrderEvent({
-      orderId: order.id,
-      type: "payment.succeeded",
-      message: `Payment confirmed for ${amount} ${currency}`,
-      isInternal: false,
-    });
-
-    // Everything expensive is queued. The webhook ACKs in milliseconds; the worker does
-    // the work with retry and a DLQ behind it.
-    for (const templateKey of ["order-confirmation", "payment-receipt"] as const) {
-      await tx.enqueue("email", {
-        templateKey,
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        locale: order.locale,
-        recipient: order.email,
-      });
-    }
-
-    await tx.enqueue("email", {
-      templateKey: "admin-new-order",
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      locale: "es",
-    });
-
-    // Gap-free invoice numbers are allocated at PAID ONLY. The sequence belongs to the
-    // invoices module; this is the trigger.
-    await tx.enqueue("invoice-pdf", {
-      action: "allocate-and-render",
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-    });
-
-    await tx.enqueue("order-fulfilment", {
-      action: "prepare",
-      orderId: order.id,
-      orderNumber: order.orderNumber,
+    // The six steps every paid order gets, wherever the settlement came from.
+    // Shared with the payments-disabled checkout so a demo order is identical to
+    // a real one — same stock movement, same emails, same invoice trigger.
+    await settleOrderPaid(tx, order, {
+      occurredAt: this.eventTime(event),
+      timelineMessage: `Payment confirmed for ${amount} ${currency}`,
     });
   }
 

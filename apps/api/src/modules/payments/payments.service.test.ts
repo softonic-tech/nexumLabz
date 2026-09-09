@@ -839,7 +839,7 @@ describe("PaymentsService.refundOrder", () => {
     expect(repository.outboxFor("email")).toHaveLength(0);
   });
 
-  it("queues a restock only when variants were selected", async () => {
+  it("does NOT queue a restock — nothing consumes the topic, so it never happened", async () => {
     const order = seedPaidOrder();
 
     await service.refundOrder(
@@ -856,10 +856,14 @@ describe("PaymentsService.refundOrder", () => {
       null,
     );
 
-    const restock = repository.outboxFor("order-fulfilment");
-    expect(restock).toHaveLength(1);
-    expect(restock[0]?.payload["action"]).toBe("restock");
-    expect(restock[0]?.payload["variantIds"]).toEqual(["variant-1"]);
+    // Selecting variants to restock used to enqueue `order-fulfilment`, which has
+    // no handler — so the restock dead-lettered and the stock was never returned.
+    // The outcome is unchanged by removing the producer; what changes is that the
+    // gap is now visible in the code instead of disguised as queued work.
+    //
+    // RESTORE THIS ASSERTION with the handler, and give that handler an
+    // idempotency key: a re-delivered restock is a DOUBLE stock increment.
+    expect(repository.outboxFor("order-fulfilment")).toHaveLength(0);
   });
 
   it("writes a customer-visible order event and attributes the actor", async () => {

@@ -242,7 +242,7 @@ describe("verifySettlement (pure)", () => {
 // ---------------------------------------------------------------------------
 
 describe("settlement", () => {
-  it("commits reservations and enqueues all four job families", async () => {
+  it("commits reservations and enqueues only the job families that have consumers", async () => {
     await service.handleEvent(envelope(paymentSucceededEvent()));
 
     expect(repository.order().status).toBe("PAID");
@@ -254,8 +254,13 @@ describe("settlement", () => {
       "payment-receipt",
       "admin-new-order",
     ]);
-    expect(repository.outboxFor("invoice-pdf")).toHaveLength(1);
-    expect(repository.outboxFor("order-fulfilment")).toHaveLength(1);
+    // NOT ENQUEUED, and this assertion is inverted on purpose. `invoices` and
+    // `fulfilment` are empty modules, so these topics have no handler and the
+    // dispatcher dead-letters them: every settled order used to leave two rows
+    // burning ~8 retries each. The producers come back in the same change as
+    // their consumers — see order-settlement.ts.
+    expect(repository.outboxFor("invoice-pdf")).toHaveLength(0);
+    expect(repository.outboxFor("order-fulfilment")).toHaveLength(0);
   });
 
   it("stamps the settlement with the time the EVENT reports, not the time we processed it", async () => {

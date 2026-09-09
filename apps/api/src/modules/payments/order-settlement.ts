@@ -1,0 +1,91 @@
+import type { OrderSnapshot, PaymentsWriter } from "./repository/payments.repository";
+
+/**
+ * EVERYTHING THAT HAPPENS WHEN AN ORDER BECOMES PAID, in one place.
+ *
+ * Extracted from the webhook's `applyPaid` when a second caller appeared: with
+ * `PAYMENTS_ENABLED=false` the checkout settles the order itself, and it must
+ * produce a genuinely identical order — same stock movement, same timeline entry,
+ * same confirmation email, same invoice trigger — or a demo would be showing the
+ * owner a flow that does not exist in production.
+ *
+ * A copy of these six steps would drift the first time one of them changed. The
+ * webhook keeps what is genuinely provider-specific (the redundancy check, the
+ * state assertion and the payment-row upsert) and calls this for the rest.
+ *
+ * CALLED INSIDE THE CALLER'S TRANSACTION. The stock decrement must be atomic
+ * with PAID and can never be lost to a rollback.
+ */
+
+export interface PaidSettlement {
+  /** When the money moved — the provider's event time, or now for a local settlement. */
+  readonly occurredAt: Date;
+  /** Customer-visible timeline text. Written by the caller because only it knows why. */
+  readonly timelineMessage: string;
+}
+
+export async function settleOrderPaid(
+  tx: PaymentsWriter,
+  order: OrderSnapshot,
+  settlement: PaidSettlement,
+): Promise<void> {
+  await tx.markOrderPaid(order.id, settlement.occurredAt);
+
+  // The sale is confirmed, so the reserved stock leaves for good — decremented in
+  // THIS transaction so the movement is atomic with PAID. Idempotent, so an
+  // out-of-order re-delivery cannot double-decrement.
+  await tx.commitReservationsForOrder(order.id);
+
+  await tx.appendOrderEvent({
+    orderId: order.id,
+    type: "payment.succeeded",
+    message: settlement.timelineMessage,
+    isInternal: false,
+  });
+
+  // Everything expensive is queued. The caller returns in milliseconds; the
+  // dispatcher does the work with retry and a dead-letter behind it.
+  for (const templateKey of ["order-confirmation", "payment-receipt"] as const) {
+    await tx.enqueue("email", {
+      templateKey,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      locale: order.locale,
+      recipient: order.email,
+    });
+  }
+
+  await tx.enqueue("email", {
+    templateKey: "admin-new-order",
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    locale: "es",
+  });
+
+  // NOT ENQUEUED: `invoice-pdf` and `order-fulfilment`.
+  //
+  // Neither topic has a registered handler — `invoices` and `fulfilment` are
+  // still empty modules — and the dispatcher treats an UNROUTED topic as a
+  // FAILURE, not as work waiting for a consumer. Every paid order therefore
+  // produced two rows that burned ~8 retries over hours and then dead-lettered,
+  // while the order itself was perfectly fine. On `/admin/jobs` that is
+  // permanent red on every order, which drowns the dead-letters that mean
+  // something.
+  //
+  // The rule this restores is the one the codebase already states elsewhere: a
+  // topic is emitted in the SAME change as its consumer, or not at all.
+  //
+  // WHEN THE CONSUMER LANDS, RESTORE THE PRODUCER HERE, in that same change:
+  //
+  //   await tx.enqueue("invoice-pdf", {
+  //     action: "allocate-and-render", orderId: order.id, orderNumber: order.orderNumber,
+  //   });
+  //   await tx.enqueue("order-fulfilment", {
+  //     action: "prepare", orderId: order.id, orderNumber: order.orderNumber,
+  //   });
+  //
+  // Gap-free invoice numbers are allocated at PAID ONLY, so this is the correct
+  // trigger point — it is the handler that is missing, not the intent. Orders
+  // paid before then need a backfill rather than a replay: the outbox is a
+  // delivery mechanism, and the `order` row is the record of what happened.
+}
