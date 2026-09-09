@@ -33,39 +33,67 @@ import {
 export const DEFAULT_WINDOW_DAYS = 30;
 export const MAX_WINDOW_DAYS = 366;
 
+/**
+ * The window fields, as a SHAPE rather than a finished schema.
+ *
+ * Kept separate so a schema that adds a field can `.extend()` it and stay
+ * `.strict()`. The previous composition used `metricsWindowQuerySchema.and(...)`,
+ * and a zod intersection runs BOTH sides against the FULL input — so the strict
+ * left branch rejected the right branch's own key. `?limit=5` was a 400 on
+ * `/admin/metrics/top-products`: the single option that endpoint advertises
+ * could not be used, and omitting it was the only way to get a 200.
+ */
+const metricsWindowShape = {
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  currency: currencyCodeSchema.default("EUR"),
+} as const;
+
+/** Fills the defaults. Shared so both schemas normalise identically. */
+function resolveWindow(query: {
+  from?: Date | undefined;
+  to?: Date | undefined;
+  currency: string;
+}): { from: Date; to: Date; currency: string } {
+  const to = query.to ?? new Date();
+  const from = query.from ?? new Date(to.getTime() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  return { from, to, currency: query.currency };
+}
+
+const windowOrdered = (window: { from: Date; to: Date }): boolean =>
+  window.from.getTime() < window.to.getTime();
+
+const windowBounded = (window: { from: Date; to: Date }): boolean =>
+  window.to.getTime() - window.from.getTime() <= MAX_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+const ORDER_MESSAGE = "`from` must be strictly before `to`";
+// A caller-supplied window is caller-supplied query cost. Without an upper bound,
+// `?from=1970-01-01` is a trivially-available way to make the database do maximal
+// work on an authenticated endpoint.
+const BOUND_MESSAGE = `Window may not exceed ${MAX_WINDOW_DAYS} days`;
+
 export const metricsWindowQuerySchema = z
-  .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
-    currency: currencyCodeSchema.default("EUR"),
-  })
+  .object(metricsWindowShape)
   .strict()
-  .transform((query) => {
-    const to = query.to ?? new Date();
-    const from =
-      query.from ?? new Date(to.getTime() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-    return { from, to, currency: query.currency };
-  })
-  .refine((window) => window.from.getTime() < window.to.getTime(), {
-    message: "`from` must be strictly before `to`",
-  })
-  .refine(
-    (window) =>
-      window.to.getTime() - window.from.getTime() <=
-      MAX_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-    {
-      // A caller-supplied window is caller-supplied query cost. Without an upper
-      // bound, `?from=1970-01-01` is a trivially-available way to make the
-      // database do maximal work on an authenticated endpoint.
-      message: `Window may not exceed ${MAX_WINDOW_DAYS} days`,
-    },
-  );
+  .transform(resolveWindow)
+  .refine(windowOrdered, { message: ORDER_MESSAGE })
+  .refine(windowBounded, { message: BOUND_MESSAGE });
 
 export type MetricsWindowQuery = z.infer<typeof metricsWindowQuerySchema>;
 
-export const topProductsQuerySchema = metricsWindowQuerySchema.and(
-  z.object({ limit: z.coerce.number().int().min(1).max(100).default(10) }),
-);
+/**
+ * The window PLUS a row cap — one strict object, not an intersection, so `limit`
+ * is a known key on the only schema that validates the input.
+ */
+export const topProductsQuerySchema = z
+  .object({
+    ...metricsWindowShape,
+    limit: z.coerce.number().int().min(1).max(100).default(10),
+  })
+  .strict()
+  .transform((query) => ({ ...resolveWindow(query), limit: query.limit }))
+  .refine(windowOrdered, { message: ORDER_MESSAGE })
+  .refine(windowBounded, { message: BOUND_MESSAGE });
 
 export const listLimitQuerySchema = z
   .object({ limit: z.coerce.number().int().min(1).max(200).default(20) })

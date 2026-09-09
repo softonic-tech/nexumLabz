@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
 import type { OrderStatus } from "@nexum/contracts";
@@ -43,9 +43,21 @@ export const REVENUE_STATUSES: readonly OrderStatus[] = [
 ];
 
 /**
- * Postgres returns SUM() as NUMERIC and COUNT() as BIGINT; the pg driver hands
- * both to Prisma as `bigint` once cast. Parsing them as bigint (never number)
- * is the point of the ::bigint cast — see spec §4.
+ * TWO CASTS PER MONEY AGGREGATE, AND THEY DO DIFFERENT JOBS.
+ *
+ * The INNER one (`SUM(x::bigint)`) is about overflow: Postgres sums an `integer`
+ * column into an `integer` accumulator and RAISES at ~€21.5M of cumulative gross
+ * (spec §4).
+ *
+ * The OUTER one (`SUM(...)::bigint`) is about the returned TYPE, and it was
+ * missing. `SUM(bigint)` returns NUMERIC — the inner cast is exactly what makes
+ * it numeric rather than bigint — and the pg driver hands numeric to Prisma as a
+ * `Decimal`, which is none of the three members below. The whole
+ * `/admin/metrics/overview` endpoint answered 400 with "Invalid input" on
+ * grossTotal and refundedTotal.
+ *
+ * `SUM(integer)` returns bigint, so `SUM(oi."quantity")` needs no inner cast —
+ * only the money columns, which are already bigint by then, do.
  */
 const bigintish = z.union([z.bigint(), z.number(), z.null()]);
 
@@ -154,9 +166,17 @@ export interface MetricsWindow {
   readonly currency: string;
 }
 
+/**
+ * Only raw SQL and the typed `order` delegate are used. Narrowing to them is what
+ * lets an integration test hand this a container-backed client instead of the
+ * Nest-managed `PrismaService` — hand-written SQL is validated by a server and by
+ * nothing else, so it has to be exercised against a real one.
+ */
+type MetricsPrismaClient = Pick<PrismaService, "$queryRaw" | "order">;
+
 @Injectable()
 export class AdminMetricsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: MetricsPrismaClient) {}
 
   /**
    * Revenue over a window.
@@ -170,8 +190,8 @@ export class AdminMetricsService {
   async revenue(window: MetricsWindow): Promise<RevenueSummary> {
     const rows = await this.prisma.$queryRaw<unknown>(Prisma.sql`
       SELECT
-        COALESCE(SUM("grandTotal"::bigint), 0)    AS "grossTotal",
-        COALESCE(SUM("refundedTotal"::bigint), 0) AS "refundedTotal",
+        COALESCE(SUM("grandTotal"::bigint), 0)::bigint    AS "grossTotal",
+        COALESCE(SUM("refundedTotal"::bigint), 0)::bigint AS "refundedTotal",
         COUNT(*)::bigint                          AS "orderCount"
       FROM "order"
       WHERE "placedAt" >= ${window.from}
@@ -234,7 +254,7 @@ export class AdminMetricsService {
         oi."sku"                                AS "sku",
         MIN(oi."productName")                   AS "productName",
         SUM(oi."quantity")::bigint              AS "unitsSold",
-        SUM(oi."lineTotalGross"::bigint)        AS "revenueGross"
+        SUM(oi."lineTotalGross"::bigint)::bigint AS "revenueGross"
       FROM "order_item" oi
       JOIN "order" o ON o."id" = oi."orderId"
       WHERE o."placedAt" >= ${window.from}

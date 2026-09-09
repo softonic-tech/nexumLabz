@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   adminCustomerSchema,
   createVariantSchema,
+  currencyCodeSchema,
+  discountTypeSchema,
   idSchema,
   isoDateTimeSchema,
   localeSchema,
@@ -13,6 +15,8 @@ import {
   productTranslationSchema,
   refundSchema,
   slugSchema,
+  type CurrencyCode,
+  type DiscountType,
 } from "@nexum/contracts";
 
 /**
@@ -227,7 +231,12 @@ export const statusCountSchema = z
 export const metricsOverviewSchema = z
   .object({
     revenue: revenueSummarySchema,
-    statusCounts: z.array(statusCountSchema),
+    /**
+     * `ordersByStatus`, matching what the API sends. It was `statusCounts` here
+     * and the schema is `.strict()`, so `getMetricsOverview` threw on EVERY call
+     * — invisible until now because no page had ever called it.
+     */
+    ordersByStatus: z.array(statusCountSchema),
   })
   .strict();
 
@@ -276,8 +285,145 @@ export type RecentOrder = z.infer<typeof recentOrderSchema>;
 
 export {
   createVariantSchema,
+  currencyCodeSchema,
+  discountTypeSchema,
   idSchema,
   isoDateTimeSchema,
   productTranslationSchema,
   slugSchema,
 };
+
+// ---------------------------------------------------------------------------
+// Discounts
+// ---------------------------------------------------------------------------
+
+/**
+ * The store's base currency, defined ONCE.
+ *
+ * `currencyCodeSchema.parse` rather than `"EUR" as CurrencyCode`: the cast
+ * asserts the brand, this earns it, and the schema is the thing that would catch
+ * a typo the day someone changes this line. A discount whose `currency` is null
+ * applies in any currency, so this is only the exponent used to parse an amount
+ * the operator types — never a claim about what the coupon is restricted to.
+ *
+ * TODO (followUps): belongs in a settings endpoint alongside the product form's
+ * identical assumption, which still spells it as a cast in
+ * `admin/products/new/page.tsx`.
+ */
+export const DEFAULT_CURRENCY: CurrencyCode = currencyCodeSchema.parse("EUR");
+
+/**
+ * The admin view of one discount code, mirroring the API's `AdminDiscount`
+ * interface in `apps/api/src/modules/discounts/discount-admin.dto.ts`.
+ *
+ * `value` is OVERLOADED BY TYPE and that is the single most important fact about
+ * this shape: PERCENTAGE stores BASIS POINTS (1000 = 10%), FIXED_AMOUNT stores
+ * MINOR UNITS, FREE_SHIPPING ignores it entirely. Nothing in the type system can
+ * express that, so every read of `value` in this slice is preceded by a check of
+ * `type`, and the form converts through `money-input.ts` in both directions.
+ *
+ * `minimumSubtotal` is parsed as a branded `Minor` so it can be handed straight
+ * to `formatMoney`; `value` deliberately is NOT, because two thirds of the time
+ * it is not money at all and branding it would invite exactly the confusion the
+ * brand exists to prevent.
+ */
+export const adminDiscountSchema = z
+  .object({
+    id: idSchema,
+    code: z.string().min(1).max(64),
+    type: discountTypeSchema,
+    value: z.number().int(),
+    minimumSubtotal: nonNegativeMinorSchema.nullable(),
+    currency: currencyCodeSchema.nullable(),
+    maxRedemptions: z.number().int().nullable(),
+    maxRedemptionsPerCustomer: z.number().int().nullable(),
+    timesRedeemed: z.number().int(),
+    /** null when the code is uncapped; otherwise how many redemptions remain. */
+    remainingRedemptions: z.number().int().nullable(),
+    stackable: z.boolean(),
+    startsAt: isoDateTimeSchema.nullable(),
+    endsAt: isoDateTimeSchema.nullable(),
+    createdAt: isoDateTimeSchema,
+    updatedAt: isoDateTimeSchema,
+    deletedAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+
+export type AdminDiscount = z.infer<typeof adminDiscountSchema>;
+
+export const paginatedDiscountsSchema = paginatedSchema(adminDiscountSchema);
+export type PaginatedDiscounts = z.infer<typeof paginatedDiscountsSchema>;
+
+/**
+ * A percentage discount is capped at 100% so a code can never over-refund.
+ * Lifted verbatim from the API's `assertValueInRange` — the same rule, stated at
+ * the outermost of the three places that enforce it (form, API, database).
+ */
+function assertDiscountValueInRange(
+  data: { readonly type: DiscountType; readonly value: number | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.value !== undefined && data.type === "PERCENTAGE" && data.value > 10_000) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["value"],
+      message: "A percentage discount may not exceed 10000 basis points (100%).",
+    });
+  }
+}
+
+/**
+ * Mirrors the API's `createDiscountSchema`, `.strict()` and refinement included.
+ *
+ * Mirrored rather than imported because `apps/api/**` is `scope:server` and a
+ * `scope:web` project may not depend on it (Nx boundary, by design) — the same
+ * situation as the catalog and order request shapes above, and written to be
+ * deleted the day discounts move into libs/contracts. Flagged in followUps.
+ */
+export const createDiscountRequestSchema = z
+  .object({
+    code: z.string().trim().min(1).max(64),
+    type: discountTypeSchema,
+    value: z.number().int().min(0),
+    minimumSubtotal: nonNegativeMinorSchema.nullable().default(null),
+    currency: currencyCodeSchema.nullable().default(null),
+    maxRedemptions: z.number().int().positive().nullable().default(null),
+    maxRedemptionsPerCustomer: z.number().int().positive().nullable().default(null),
+    stackable: z.boolean().default(false),
+    startsAt: isoDateTimeSchema.nullable().default(null),
+    endsAt: isoDateTimeSchema.nullable().default(null),
+  })
+  .strict()
+  .superRefine(assertDiscountValueInRange);
+
+export type CreateDiscountRequest = z.infer<typeof createDiscountRequestSchema>;
+
+/**
+ * Mirrors the API's `updateDiscountSchema`.
+ *
+ * `code` is ABSENT, exactly as it is server-side: the code is the coupon's
+ * identity and the string customers type, so renaming it in place would silently
+ * invalidate every printed card and every affiliate link carrying the old one.
+ * Every other field is individually optional — an omitted field is untouched, an
+ * explicit `null` clears a nullable one.
+ */
+export const updateDiscountRequestSchema = z
+  .object({
+    type: discountTypeSchema.optional(),
+    value: z.number().int().min(0).optional(),
+    minimumSubtotal: nonNegativeMinorSchema.nullable().optional(),
+    currency: currencyCodeSchema.nullable().optional(),
+    maxRedemptions: z.number().int().positive().nullable().optional(),
+    maxRedemptionsPerCustomer: z.number().int().positive().nullable().optional(),
+    stackable: z.boolean().optional(),
+    startsAt: isoDateTimeSchema.nullable().optional(),
+    endsAt: isoDateTimeSchema.nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.type !== undefined) {
+      assertDiscountValueInRange({ type: data.type, value: data.value }, ctx);
+    }
+  });
+
+export type UpdateDiscountRequest = z.infer<typeof updateDiscountRequestSchema>;

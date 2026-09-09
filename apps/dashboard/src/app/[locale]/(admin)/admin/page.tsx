@@ -96,13 +96,13 @@ export default async function AdminOverviewPage({
         </section>
       )}
 
-      {overview.status === "fulfilled" && overview.value.statusCounts.length > 0 && (
+      {overview.status === "fulfilled" && overview.value.ordersByStatus.length > 0 && (
         <section className="mb-10">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             Orders by status
           </h2>
           <div className="flex flex-wrap gap-3">
-            {overview.value.statusCounts.map((entry) => (
+            {overview.value.ordersByStatus.map((entry) => (
               <div
                 key={entry.status}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm"
