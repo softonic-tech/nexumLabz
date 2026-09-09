@@ -39,6 +39,7 @@ const CUSTOMER_ITEMS: readonly NavItem[] = [
 const ADMIN_ITEMS: readonly NavItem[] = [
   { href: "/admin/metrics", labelKey: "adminMetrics" },
   { href: "/admin/products", labelKey: "adminProducts" },
+  { href: "/admin/discounts", labelKey: "adminDiscounts" },
   { href: "/admin/orders", labelKey: "adminOrders" },
   { href: "/admin/customers", labelKey: "adminCustomers" },
   { href: "/admin/inventory", labelKey: "adminInventory" },

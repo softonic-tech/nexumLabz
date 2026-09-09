@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CreateProduct, CurrencyCode, Product } from "@nexum/contracts";
 import {
+  addProductMediaAction,
+  createMediaUploadUrlAction,
   createProductAction,
   deleteProductAction,
   publishProductAction,
@@ -11,11 +13,21 @@ import {
 } from "@/lib/admin/actions";
 import { ProductForm } from "./product-form";
 import { DeleteProductButton } from "./delete-product-button";
+import { StagedImagePicker, type StagedImage } from "./staged-image-picker";
+import { uploadProductImage } from "@/lib/admin/upload-product-image";
 
 export interface ProductEditorProps {
   /** Absent when creating. */
   readonly product?: Product;
   readonly currency: CurrencyCode;
+  /**
+   * The media manager for an EXISTING product, supplied by the page.
+   *
+   * Passed in rather than built here because it needs server actions bound to a
+   * product that already exists; when creating, this component supplies its own
+   * staged picker instead.
+   */
+  readonly mediaSlot?: ReactNode;
 }
 
 /**
@@ -32,9 +44,15 @@ export interface ProductEditorProps {
  * a generic PATCH would replace that message with a validation failure against a
  * field the operator did not touch.
  */
-export function ProductEditor({ product, currency }: ProductEditorProps) {
+export function ProductEditor({ product, currency, mediaSlot }: ProductEditorProps) {
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  /**
+   * Images chosen before the product exists. Only meaningful while CREATING —
+   * an existing product uses the media manager on its own page, which uploads
+   * immediately because it already has an id.
+   */
+  const [staged, setStaged] = useState<readonly StagedImage[]>([]);
 
   async function handleSubmit(value: CreateProduct): Promise<void> {
     setError(undefined);
@@ -51,8 +69,35 @@ export function ProductEditor({ product, currency }: ProductEditorProps) {
     }
 
     if (product === undefined) {
+      const productId = result.data.id;
+
+      // The product exists now, so its images can finally be uploaded — this is
+      // the whole reason they were staged rather than sent with the form.
+      //
+      // SEQUENTIAL, not Promise.all: `sortOrder` is positional and the storefront
+      // shows the lowest, so racing them would make the primary image whichever
+      // upload happened to finish first.
+      for (const [index, image] of staged.entries()) {
+        await uploadProductImage(
+          { requestUpload: createMediaUploadUrlAction, attach: addProductMediaAction },
+          {
+            productId,
+            file: image.file,
+            alt: {
+              ...(image.altEs.trim() === "" ? {} : { es: image.altEs.trim() }),
+              ...(image.altEn.trim() === "" ? {} : { en: image.altEn.trim() }),
+            },
+            sortOrder: index,
+          },
+        );
+        // A failed image is NOT thrown: the product is already saved, and
+        // undoing that would be worse than landing on its edit page with one
+        // picture missing and an uploader right there. The edit page is the
+        // recovery surface.
+      }
+
       // A created product has a new id, so the edit page is a different URL.
-      window.location.assign(`/admin/products/${result.data.id}`);
+      window.location.assign(`/admin/products/${productId}`);
     }
   }
 
@@ -126,6 +171,22 @@ export function ProductEditor({ product, currency }: ProductEditorProps) {
         currency={currency}
         onSubmit={handleSubmit}
         submitLabel={product === undefined ? "Create product" : "Save changes"}
+        helperText={
+          product === undefined && staged.length > 0
+            ? `${staged.length} image${staged.length === 1 ? "" : "s"} will upload after the product is created`
+            : ""
+        }
+        // The images control, rendered at the top of the form's main column.
+        // Creating STAGES files until there is an id to presign against; editing
+        // hands over the manager that uploads immediately. Same position, two
+        // behaviours — which is exactly why the form takes a slot.
+        mediaSlot={
+          product === undefined ? (
+            <StagedImagePicker images={staged} onChange={setStaged} disabled={busy} />
+          ) : (
+            mediaSlot
+          )
+        }
       />
     </div>
   );

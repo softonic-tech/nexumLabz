@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   createProductSchema,
   type CreateProduct,
@@ -77,6 +77,17 @@ export interface ProductFormProps {
    */
   readonly onSubmit: (value: CreateProduct) => Promise<void>;
   readonly submitLabel: string;
+  /**
+   * The images control, rendered at the TOP of the main column.
+   *
+   * A SLOT rather than a built-in, because the two callers need different
+   * behaviour: creating stages files until the product has an id, editing
+   * uploads immediately against one that already exists. The form owns where
+   * images sit; it does not own how they are stored.
+   */
+  readonly mediaSlot?: ReactNode;
+  /** Shown beside the save button — a reminder of what saving will do. */
+  readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
   readonly formError?: string | undefined;
 }
@@ -85,6 +96,8 @@ export interface ProductFormProps {
 type FieldErrors = Readonly<Record<string, string>>;
 
 export function ProductForm({
+  mediaSlot,
+  helperText = "",
   product,
   currency,
   onSubmit,
@@ -173,78 +186,28 @@ export function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate aria-describedby={`${formId}-error`}>
-      <fieldset className="mb-8" disabled={submitting}>
-        <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Product
-        </legend>
-
-        <Field
-          label="Slug"
-          htmlFor={`${formId}-slug`}
-          hint="Lowercase kebab-case. Appears in the storefront URL."
-          error={errors["slug"]}
-        >
-          <input
-            id={`${formId}-slug`}
-            name="slug"
-            value={values.slug}
-            onChange={(event) =>
-              setValues((current) => ({ ...current, slug: event.target.value }))
-            }
-            className="w-full rounded border border-zinc-300 px-2 py-1.5"
-            aria-invalid={errors["slug"] !== undefined}
-          />
-        </Field>
-
-        <Field label="Status" htmlFor={`${formId}-status`} error={errors["status"]}>
-          <select
-            id={`${formId}-status`}
-            name="status"
-            value={values.status}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                status: asStatus(event.target.value),
-              }))
-            }
-            className="rounded border border-zinc-300 px-2 py-1.5"
-          >
-            <option value="DRAFT">Draft</option>
-            <option value="ACTIVE">Active</option>
-            <option value="ARCHIVED">Archived</option>
-          </select>
-        </Field>
-
-        <Field
-          label="Tax class"
-          htmlFor={`${formId}-taxClass`}
-          hint="Supplements are reduced-rate in some member states and standard in others."
-          error={errors["taxClass"]}
-        >
-          <select
-            id={`${formId}-taxClass`}
-            name="taxClass"
-            value={values.taxClass}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                taxClass: asTaxClass(event.target.value),
-              }))
-            }
-            className="rounded border border-zinc-300 px-2 py-1.5"
-          >
-            <option value="STANDARD">Standard</option>
-            <option value="REDUCED">Reduced</option>
-            <option value="ZERO_RATED">Zero-rated</option>
-          </select>
-        </Field>
-      </fieldset>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* MAIN COLUMN. Images first: an operator recognises a product by its
+            photo long before its slug, and burying the picker under three
+            fieldsets made it look optional. Copy and pricing follow in the order
+            the work actually happens. */}
+        <div className="space-y-6 lg:col-span-2">
+          {mediaSlot !== undefined && (
+            <Panel
+              title="Images"
+              description="The first image is the one the storefront shows."
+              disabled={submitting}
+            >
+              {mediaSlot}
+            </Panel>
+          )}
 
       {values.translations.map((translation) => (
-        <fieldset key={translation.locale} className="mb-8" disabled={submitting}>
-          <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Copy — {translation.locale === "es" ? "Español" : "English"}
-          </legend>
+        <Panel
+          key={translation.locale}
+          title={`Copy — ${translation.locale === "es" ? "Español" : "English"}`}
+          disabled={submitting}
+        >
 
           <Field
             label="Name"
@@ -295,13 +258,10 @@ export function ProductForm({
               className="w-full rounded border border-zinc-300 px-2 py-1.5"
             />
           </Field>
-        </fieldset>
+        </Panel>
       ))}
 
-      <fieldset className="mb-8" disabled={submitting}>
-        <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Variants
-        </legend>
+        <Panel title="Variants" description="At least one. A product with two sizes has no single price, so each is priced on its own." disabled={submitting}>
 
         {values.variants.map((variant, index) => (
           <div
@@ -444,7 +404,78 @@ export function ProductForm({
         >
           Add variant
         </button>
-      </fieldset>
+        </Panel>
+        </div>
+
+        {/* SIDEBAR. Slug, status and tax class are set once and rarely revisited;
+            keeping them out of the main flow stops them competing with the copy
+            and pricing an operator is actually here to write. */}
+        <aside className="space-y-6">
+        <Panel title="Product" disabled={submitting}>
+
+        <Field
+          label="Slug"
+          htmlFor={`${formId}-slug`}
+          hint="Lowercase kebab-case. Appears in the storefront URL."
+          error={errors["slug"]}
+        >
+          <input
+            id={`${formId}-slug`}
+            name="slug"
+            value={values.slug}
+            onChange={(event) =>
+              setValues((current) => ({ ...current, slug: event.target.value }))
+            }
+            className="w-full rounded border border-zinc-300 px-2 py-1.5"
+            aria-invalid={errors["slug"] !== undefined}
+          />
+        </Field>
+
+        <Field label="Status" htmlFor={`${formId}-status`} error={errors["status"]}>
+          <select
+            id={`${formId}-status`}
+            name="status"
+            value={values.status}
+            onChange={(event) =>
+              setValues((current) => ({
+                ...current,
+                status: asStatus(event.target.value),
+              }))
+            }
+            className="rounded border border-zinc-300 px-2 py-1.5"
+          >
+            <option value="DRAFT">Draft</option>
+            <option value="ACTIVE">Active</option>
+            <option value="ARCHIVED">Archived</option>
+          </select>
+        </Field>
+
+        <Field
+          label="Tax class"
+          htmlFor={`${formId}-taxClass`}
+          hint="Supplements are reduced-rate in some member states and standard in others."
+          error={errors["taxClass"]}
+        >
+          <select
+            id={`${formId}-taxClass`}
+            name="taxClass"
+            value={values.taxClass}
+            onChange={(event) =>
+              setValues((current) => ({
+                ...current,
+                taxClass: asTaxClass(event.target.value),
+              }))
+            }
+            className="rounded border border-zinc-300 px-2 py-1.5"
+          >
+            <option value="STANDARD">Standard</option>
+            <option value="REDUCED">Reduced</option>
+            <option value="ZERO_RATED">Zero-rated</option>
+          </select>
+        </Field>
+        </Panel>
+        </aside>
+      </div>
 
       {(formError ?? submitError) !== null &&
         (formError ?? submitError) !== undefined && (
@@ -457,14 +488,52 @@ export function ProductForm({
           </p>
         )}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-      >
-        {submitting ? "Saving…" : submitLabel}
-      </button>
+      {/* STICKY. This form is long enough to scroll well past the save button,
+          and an operator who cannot see it assumes their work is unsaved. */}
+      <div className="sticky bottom-0 -mx-1 mt-6 flex items-center justify-end gap-3 border-t border-zinc-200 bg-white/95 px-1 py-3 backdrop-blur">
+        <span className="mr-auto text-xs text-zinc-500">{helperText}</span>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {submitting ? "Saving…" : submitLabel}
+        </button>
+      </div>
     </form>
+  );
+}
+
+/**
+ * One card in the form.
+ *
+ * A `<fieldset>` rather than a `<div>`: `disabled` on a fieldset disables every
+ * control inside it, which is how the whole form freezes during a submit without
+ * threading a prop through forty inputs. The legend is the accessible group name
+ * screen readers announce before each field.
+ */
+function Panel({
+  title,
+  description,
+  disabled,
+  children,
+}: {
+  readonly title: string;
+  readonly description?: string;
+  readonly disabled: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <fieldset
+      disabled={disabled}
+      className="rounded-lg border border-zinc-200 bg-white p-5 disabled:opacity-60"
+    >
+      <legend className="px-1 text-sm font-semibold text-zinc-900">{title}</legend>
+      {description !== undefined && (
+        <p className="mb-4 mt-1 text-xs text-zinc-500">{description}</p>
+      )}
+      {children}
+    </fieldset>
   );
 }
 

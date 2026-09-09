@@ -9,12 +9,12 @@ import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
 import {
   Badge,
   EmptyState,
-  ErrorState,
   PageHeader,
   TableShell,
   Td,
   Th,
 } from "@/components/admin/primitives";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 
 /**
  * The admin catalogue list.
@@ -62,10 +62,7 @@ export default async function AdminProductsPage({
     return (
       <>
         <PageHeader title="Products" />
-        <ErrorState
-          title="Products could not be loaded"
-          message={cause instanceof Error ? cause.message : "The request failed."}
-        />
+        <AdminErrorState cause={cause} title="Products could not be loaded" />
       </>
     );
   }

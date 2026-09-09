@@ -7,15 +7,21 @@ import { getProduct, listProductSyncStatus } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { resolveSyncStatus } from "@/lib/admin/provider-sync";
 import { ProductEditor } from "@/components/admin/product-editor";
+import { ProductMediaManager } from "@/components/admin/product-media-manager";
+import {
+  addProductMediaAction,
+  createMediaUploadUrlAction,
+  removeProductMediaAction,
+} from "@/lib/admin/actions";
 import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
 import {
   Badge,
-  ErrorState,
   PageHeader,
   TableShell,
   Td,
   Th,
 } from "@/components/admin/primitives";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 
 /**
  * Edit one product.
@@ -50,10 +56,7 @@ export default async function EditProductPage({
     return (
       <>
         <PageHeader title="Product" />
-        <ErrorState
-          title="This product could not be loaded"
-          message={cause instanceof Error ? cause.message : "The request failed."}
-        />
+        <AdminErrorState cause={cause} title="This product could not be loaded" />
       </>
     );
   }
@@ -83,7 +86,22 @@ export default async function EditProductPage({
         </div>
       )}
 
-      <ProductEditor product={product} currency={currency} />
+      {/* The images manager goes INTO the form, at the top of its main column,
+          so editing a product looks like creating one. It stays a page-level
+          concern to construct because it binds actions to an existing id. */}
+      <ProductEditor
+        product={product}
+        currency={currency}
+        mediaSlot={
+          <ProductMediaManager
+            productId={product.id}
+            media={product.media}
+            onRequestUpload={createMediaUploadUrlAction}
+            onAttach={addProductMediaAction}
+            onRemove={removeProductMediaAction}
+          />
+        }
+      />
 
       <section className="mt-10">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
