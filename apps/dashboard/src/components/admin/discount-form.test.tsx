@@ -1,0 +1,398 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import {
+  DiscountForm,
+  buildDiscountPayload,
+  toDiscountFormValues,
+  type DiscountFormProps,
+  type DiscountFormValues,
+} from "./discount-form";
+import { adminDiscountSchema, type AdminDiscount } from "@/lib/admin/schemas";
+import esMessages from "../../../messages/es.json";
+
+const ISO = "2026-07-20T10:00:00.000Z";
+const DISCOUNT_ID = "77777777-7777-4777-8777-777777777777";
+
+/**
+ * PARSED through the response schema rather than cast, exactly as the
+ * storefront's catalog fixtures are: a fixture that has drifted from what the
+ * API can actually send must fail in the test that uses it, not pass against a
+ * shape that does not exist.
+ */
+function buildDiscount(overrides: Record<string, unknown> = {}): AdminDiscount {
+  return adminDiscountSchema.parse({
+    id: DISCOUNT_ID,
+    code: "SAVE10",
+    type: "PERCENTAGE",
+    value: 1250,
+    minimumSubtotal: 5000,
+    currency: "EUR",
+    maxRedemptions: 100,
+    maxRedemptionsPerCustomer: 1,
+    timesRedeemed: 4,
+    remainingRedemptions: 96,
+    stackable: false,
+    startsAt: null,
+    endsAt: null,
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+    ...overrides,
+  });
+}
+
+/** A minimal valid form state, so each test varies exactly one thing. */
+function validValues(overrides: Partial<DiscountFormValues> = {}): DiscountFormValues {
+  return {
+    code: "save10",
+    type: "PERCENTAGE",
+    value: "12.5",
+    minimumSubtotal: "",
+    currency: "",
+    maxRedemptions: "",
+    maxRedemptionsPerCustomer: "",
+    stackable: false,
+    startsAt: "",
+    endsAt: "",
+    ...overrides,
+  };
+}
+
+describe("buildDiscountPayload — the type-overloaded value", () => {
+  it("converts a percentage into BASIS POINTS", () => {
+    const result = buildDiscountPayload(validValues({ value: "12.5" }), "create");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    // 12.5% MUST become 1250. Not 12.5, not 125, not 1250.0000001.
+    expect(result.value.value).toBe(1250);
+    expect(Number.isInteger(result.value.value)).toBe(true);
+  });
+
+  it("converts a fixed amount into MINOR UNITS", () => {
+    const result = buildDiscountPayload(
+      validValues({ type: "FIXED_AMOUNT", value: "5.00" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.value).toBe(500);
+  });
+
+  it("pads a short fraction rather than truncating it", () => {
+    // "5.5" read as 55 would take €0.55 off instead of €5.50 — a tenfold error
+    // from a single missing zero, in the direction the customer notices least.
+    const result = buildDiscountPayload(
+      validValues({ type: "FIXED_AMOUNT", value: "5.5" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.value).toBe(550);
+  });
+
+  it("sends zero for FREE_SHIPPING, whatever is in the value box", () => {
+    // The effect is on shipping; the column is unused. A stale "12.5" left in
+    // state after switching type must not become 1250 basis points of nothing.
+    const result = buildDiscountPayload(
+      validValues({ type: "FREE_SHIPPING", value: "12.5" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.value).toBe(0);
+  });
+
+  it("reads the amount at the entered currency's exponent, not a hardcoded 100", () => {
+    // JPY has no minor unit. "500" is ¥500 = 500 minor units, and a fraction is
+    // rejected rather than silently multiplied.
+    const yen = buildDiscountPayload(
+      validValues({ type: "FIXED_AMOUNT", value: "500", currency: "JPY" }),
+      "create",
+    );
+    expect(yen.ok).toBe(true);
+    if (!yen.ok) return;
+    expect(yen.value.value).toBe(500);
+
+    const fractional = buildDiscountPayload(
+      validValues({ type: "FIXED_AMOUNT", value: "5.5", currency: "JPY" }),
+      "create",
+    );
+    expect(fractional.ok).toBe(false);
+    if (fractional.ok) return;
+    expect(fractional.errors["value"]).toBe("TOO_MANY_DECIMALS");
+  });
+
+  it("refuses a percentage above 100 with a message about the real limit", () => {
+    const result = buildDiscountPayload(validValues({ value: "150" }), "create");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    // Not the generic TOO_LARGE: the operator needs to know the cap is 100%.
+    expect(result.errors["value"]).toBe("PERCENTAGE_TOO_HIGH");
+  });
+
+  it("rejects a grouping separator rather than misreading it by 1000x", () => {
+    const result = buildDiscountPayload(
+      validValues({ type: "FIXED_AMOUNT", value: "1,234.56" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["value"]).toBe("GROUPING_SEPARATOR");
+  });
+});
+
+describe("buildDiscountPayload — the rest of the body", () => {
+  it("normalises the code to upper case, matching how the API stores it", () => {
+    const result = buildDiscountPayload(validValues({ code: "  save10 " }), "create");
+
+    expect(result.ok).toBe(true);
+    // Narrowed on BOTH discriminants: `code` exists only on the create body, so
+    // the compiler is what proves this assertion is about the right shape.
+    if (!result.ok || result.mode !== "create") return;
+    // The service upper-cases on write; sending the same thing means the form
+    // and the stored row cannot disagree about what the operator created.
+    expect(result.value.code).toBe("SAVE10");
+  });
+
+  it("requires a code when creating and never sends one when editing", () => {
+    const missing = buildDiscountPayload(validValues({ code: "" }), "create");
+    expect(missing.ok).toBe(false);
+    if (missing.ok) return;
+    expect(missing.errors["code"]).toBe("REQUIRED");
+
+    // The code is the coupon's identity and the string on every printed card.
+    // The update schema has no such key, so an edit cannot rename it even if the
+    // input were somehow re-enabled.
+    const edit = buildDiscountPayload(validValues({ code: "" }), "edit");
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.value).not.toHaveProperty("code");
+  });
+
+  it("turns every empty optional into an explicit null", () => {
+    const result = buildDiscountPayload(validValues(), "create");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // null, not undefined and not omitted: the API's schema is `.strict()` and
+    // null is how it spells "unrestricted".
+    expect(result.value.minimumSubtotal).toBeNull();
+    expect(result.value.currency).toBeNull();
+    expect(result.value.maxRedemptions).toBeNull();
+    expect(result.value.maxRedemptionsPerCustomer).toBeNull();
+    expect(result.value.startsAt).toBeNull();
+    expect(result.value.endsAt).toBeNull();
+  });
+
+  it("converts a minimum subtotal to minor units at the code's currency", () => {
+    const result = buildDiscountPayload(
+      validValues({ minimumSubtotal: "49,99", currency: "eur" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.minimumSubtotal).toBe(4999);
+    // Upper-cased on the way out, because the contract's currency schema is
+    // uppercase-only and a lowercase entry is a typo, not a different currency.
+    expect(result.value.currency).toBe("EUR");
+  });
+
+  it("rejects a currency that is not a three-letter ISO code", () => {
+    const result = buildDiscountPayload(validValues({ currency: "euro" }), "create");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["currency"]).toBe("INVALID_CURRENCY");
+  });
+
+  it("treats a zero redemption cap as a mistake, not as 'unlimited'", () => {
+    // The API's schema is `.positive()`, so 0 is a 400. "Unlimited" is the EMPTY
+    // field, and saying so beats a round trip the operator cannot interpret.
+    const result = buildDiscountPayload(validValues({ maxRedemptions: "0" }), "create");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["maxRedemptions"]).toBe("NOT_POSITIVE");
+  });
+
+  it("rejects a non-integer redemption cap", () => {
+    const result = buildDiscountPayload(
+      validValues({ maxRedemptionsPerCustomer: "1.5" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["maxRedemptionsPerCustomer"]).toBe("NOT_A_WHOLE_NUMBER");
+  });
+
+  it("sends a local wall-clock schedule as a UTC instant", () => {
+    const result = buildDiscountPayload(
+      validValues({ startsAt: "2026-08-01T10:00", endsAt: "2026-09-01T10:00" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // The operator typed a time on their own calendar; the API stores UTC.
+    expect(result.value.startsAt).toBe(
+      new Date("2026-08-01T10:00").toISOString(),
+    );
+    expect(result.value.endsAt).toBe(new Date("2026-09-01T10:00").toISOString());
+  });
+
+  it("refuses a window that closes before it opens", () => {
+    // A coupon nobody can ever redeem is always a typo.
+    const result = buildDiscountPayload(
+      validValues({ startsAt: "2026-09-01T10:00", endsAt: "2026-08-01T10:00" }),
+      "create",
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["endsAt"]).toBe("END_BEFORE_START");
+  });
+});
+
+describe("toDiscountFormValues", () => {
+  it("round-trips a percentage without moving it by a basis point", () => {
+    const discount = buildDiscount({ type: "PERCENTAGE", value: 1250 });
+    const built = buildDiscountPayload(toDiscountFormValues(discount), "edit");
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    // Loading a coupon and saving it untouched must be a no-op on the rate.
+    expect(built.value.value).toBe(1250);
+    expect(built.value.minimumSubtotal).toBe(5000);
+  });
+
+  it("round-trips a fixed amount without moving it by a cent", () => {
+    const discount = buildDiscount({ type: "FIXED_AMOUNT", value: 4999 });
+    const built = buildDiscountPayload(toDiscountFormValues(discount), "edit");
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.value.value).toBe(4999);
+  });
+
+  it("starts blank for a new code", () => {
+    expect(toDiscountFormValues(undefined)).toMatchObject({
+      code: "",
+      type: "PERCENTAGE",
+      value: "",
+      currency: "",
+      stackable: false,
+    });
+  });
+});
+
+/** The exact argument the form hands its parent — a discriminated union. */
+type SubmitArg = Parameters<DiscountFormProps["onSubmit"]>[0];
+
+function submitSpy() {
+  return vi.fn<(result: SubmitArg) => Promise<void>>(async () => {});
+}
+
+function renderForm(options: {
+  discount?: AdminDiscount;
+  onSubmit?: ReturnType<typeof submitSpy>;
+}) {
+  const onSubmit = options.onSubmit ?? submitSpy();
+
+  render(
+    <NextIntlClientProvider locale="es" messages={esMessages}>
+      <DiscountForm
+        {...(options.discount === undefined ? {} : { discount: options.discount })}
+        onSubmit={onSubmit}
+      />
+    </NextIntlClientProvider>,
+  );
+
+  return { onSubmit };
+}
+
+describe("<DiscountForm />", () => {
+  it("renders translated Spanish copy, not hardcoded English", () => {
+    // The admin pages that came before this one hardcode English. This one does
+    // not, and the assertion is what stops it regressing to match them.
+    renderForm({});
+
+    expect(screen.getByLabelText("Código")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Crear código" }),
+    ).toBeInTheDocument();
+  });
+
+  it("submits a create payload with the value already in basis points", async () => {
+    const user = userEvent.setup();
+    const onSubmit = submitSpy();
+    renderForm({ onSubmit });
+
+    await user.type(screen.getByLabelText("Código"), "verano25");
+    await user.type(screen.getByLabelText("Porcentaje de descuento"), "12,5");
+    await user.click(screen.getByRole("button", { name: "Crear código" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+
+    // Read off the recorded call rather than through `expect.objectContaining`,
+    // whose return type is `any` and would be a lint error repo-wide.
+    const submitted = onSubmit.mock.calls[0]?.[0];
+    expect(submitted).toMatchObject({
+      mode: "create",
+      value: { code: "VERANO25", value: 1250 },
+    });
+  });
+
+  it("shows a translated field error instead of a raw code", async () => {
+    const user = userEvent.setup();
+    const onSubmit = submitSpy();
+    renderForm({ onSubmit });
+
+    await user.type(screen.getByLabelText("Código"), "verano25");
+    await user.type(screen.getByLabelText("Porcentaje de descuento"), "150");
+    await user.click(screen.getByRole("button", { name: "Crear código" }));
+
+    // The operator sees the sentence, never "PERCENTAGE_TOO_HIGH".
+    expect(
+      await screen.findByText("Un descuento porcentual no puede superar el 100 %."),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("locks the code when editing", () => {
+    // Renaming a live coupon invalidates every printed card already carrying it.
+    renderForm({ discount: buildDiscount() });
+
+    expect(screen.getByLabelText("Código")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+  });
+
+  it("hides the value box entirely for free shipping", async () => {
+    const user = userEvent.setup();
+    renderForm({});
+
+    await user.selectOptions(
+      screen.getByLabelText("Tipo de descuento"),
+      "FREE_SHIPPING",
+    );
+
+    // Hidden, not disabled: a greyed-out box invites the operator to hunt for a
+    // value the column does not carry.
+    expect(screen.queryByLabelText("Porcentaje de descuento")).toBeNull();
+    expect(
+      screen.getByText(
+        "El envío gratis no lleva importe: el efecto se aplica sobre los gastos de envío.",
+      ),
+    ).toBeInTheDocument();
+  });
+});

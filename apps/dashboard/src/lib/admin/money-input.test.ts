@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MINOR_MAX, toMinor, type CurrencyCode } from "@nexum/contracts";
-import { formatMinorAsInput, parseMajorUnitInput } from "./money-input";
+import {
+  formatMinorAsInput,
+  formatPercentageAsInput,
+  parseMajorUnitInput,
+  parsePercentageInput,
+  parseScaledDecimal,
+} from "./money-input";
 
 const EUR = "EUR" as CurrencyCode;
 /** Zero-decimal currency: proves the exponent is read, not hardcoded to 2. */
@@ -144,5 +150,111 @@ describe("formatMinorAsInput", () => {
       const rendered = formatMinorAsInput(toMinor(amount), EUR);
       expect(expectMinor(rendered)).toBe(amount);
     }
+  });
+});
+
+describe("parsePercentageInput", () => {
+  /** Unwraps a success, failing with the error code if it is not one. */
+  function expectBps(raw: string): number {
+    const result = parsePercentageInput(raw);
+    if (!result.ok) {
+      throw new Error(`Expected "${raw}" to parse, got ${result.error}`);
+    }
+    return result.value;
+  }
+
+  function expectBpsError(raw: string): string {
+    const result = parsePercentageInput(raw);
+    if (result.ok) {
+      throw new Error(`Expected "${raw}" to be rejected, got ${result.value}`);
+    }
+    return result.error;
+  }
+
+  it("converts a whole percent into basis points", () => {
+    // The conversion the discount form depends on: an operator types 10 and the
+    // API stores 1000. Reading 1000 as "1000%" or storing 10 as "0.1%" are both
+    // hundred-fold coupon errors.
+    expect(expectBps("10")).toBe(1000);
+    expect(expectBps("100")).toBe(10_000);
+    expect(expectBps("0")).toBe(0);
+  });
+
+  it("keeps two decimal places of a percent, which is exactly one basis point", () => {
+    expect(expectBps("12.5")).toBe(1250);
+    expect(expectBps("12.55")).toBe(1255);
+    expect(expectBps("0.01")).toBe(1);
+  });
+
+  it("accepts a comma as the decimal mark, like the money parser", () => {
+    // Same reason: the store's default locale is Spanish and "12,5" is what an
+    // operator types.
+    expect(expectBps("12,5")).toBe(1250);
+  });
+
+  it("rejects more than a basis point of precision rather than rounding it", () => {
+    // "12.345%" is not a rate anybody meant; rounding it either way hides a typo
+    // the operator is standing right there to fix.
+    expect(expectBpsError("12.345")).toBe("TOO_MANY_DECIMALS");
+  });
+
+  it("refuses anything above 100%", () => {
+    // The API caps a PERCENTAGE discount at 10000 bps so a code can never
+    // over-refund. The form says so before the round trip.
+    expect(expectBpsError("100.01")).toBe("TOO_LARGE");
+    expect(expectBpsError("150")).toBe("TOO_LARGE");
+  });
+
+  it("inherits the money parser's refusals verbatim", () => {
+    // The point of sharing one implementation: none of these had to be
+    // re-decided, and none can drift from the price field's behaviour.
+    expect(expectBpsError("")).toBe("EMPTY");
+    expect(expectBpsError("-5")).toBe("NEGATIVE");
+    expect(expectBpsError("1,234.5")).toBe("GROUPING_SEPARATOR");
+    expect(expectBpsError("1e2")).toBe("NOT_A_NUMBER");
+  });
+});
+
+describe("formatPercentageAsInput", () => {
+  it("round-trips through the parser", () => {
+    // Loading a coupon into the edit form and saving it untouched must not move
+    // the rate by a basis point.
+    for (const bps of [0, 1, 250, 1000, 1255, 10_000]) {
+      expect(parsePercentageInput(formatPercentageAsInput(bps))).toEqual({
+        ok: true,
+        value: bps,
+      });
+    }
+  });
+});
+
+describe("parseScaledDecimal", () => {
+  it("is the one implementation both wrappers use", () => {
+    // Money at EUR's exponent and a percentage are the same call with different
+    // options — which is the whole reason there is not a second ~90-line parser
+    // living in the discount form.
+    expect(parseScaledDecimal("49.99", { exponent: 2, max: MINOR_MAX })).toEqual({
+      ok: true,
+      value: 4999,
+    });
+    expect(parseScaledDecimal("12.5", { exponent: 2, max: 10_000 })).toEqual({
+      ok: true,
+      value: 1250,
+    });
+  });
+
+  it("honours an arbitrary exponent, not a hardcoded 2", () => {
+    expect(parseScaledDecimal("1.005", { exponent: 3, max: MINOR_MAX })).toEqual({
+      ok: true,
+      value: 1005,
+    });
+    expect(parseScaledDecimal("500", { exponent: 0, max: MINOR_MAX })).toEqual({
+      ok: true,
+      value: 500,
+    });
+    expect(parseScaledDecimal("5.5", { exponent: 0, max: MINOR_MAX })).toEqual({
+      ok: false,
+      error: "TOO_MANY_DECIMALS",
+    });
   });
 });

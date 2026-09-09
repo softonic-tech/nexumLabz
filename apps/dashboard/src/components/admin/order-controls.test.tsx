@@ -5,6 +5,7 @@ import type { CurrencyCode, OrderStatus } from "@nexum/contracts";
 import { OrderStatusControl } from "./order-status-control";
 import { RefundForm } from "./refund-form";
 import { DeleteProductButton } from "./delete-product-button";
+import { ConfirmActionError } from "./type-to-confirm-button";
 import { ProviderSyncBadge } from "./provider-sync-badge";
 import type { ProductSyncStatus } from "@/lib/admin/provider-sync";
 
@@ -286,13 +287,16 @@ describe("<DeleteProductButton />", () => {
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps the dialog open and shows the reason when the delete fails", async () => {
+  it("keeps the dialog open and does NOT leak the server's English when the delete fails", async () => {
     const user = userEvent.setup();
 
     render(
       <DeleteProductButton
         productSlug="bpc-157"
         onConfirm={async () => {
+          // What ProductEditor actually throws: `new Error(result.message)`,
+          // where `message` is documented in lib/admin/actions.ts as
+          // "Server-authored English — do NOT render it to an operator".
           throw new Error("Admin role required");
         }}
       />,
@@ -303,9 +307,36 @@ describe("<DeleteProductButton />", () => {
     await user.click(screen.getByRole("button", { name: "Delete product" }));
 
     // A failed delete that closes the dialog is indistinguishable from a
-    // successful one until the next page load.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Admin role required");
+    // successful one until the next page load, so the dialog stays open and an
+    // alert appears...
+    const alert = await screen.findByRole("alert");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // ...but it carries the caller's own copy, NOT the raw thrown message. This
+    // assertion was previously inverted — it required the API's English to be
+    // rendered verbatim, encoding the very rule the repo forbids.
+    expect(alert).toHaveTextContent("The product was not deleted.");
+    expect(alert).not.toHaveTextContent("Admin role required");
+  });
+
+  it("shows a message the caller has explicitly marked as translated", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DeleteProductButton
+        productSlug="bpc-157"
+        onConfirm={async () => {
+          throw new ConfirmActionError("Ese código ya no existe.");
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete product" }));
+    await user.type(screen.getByLabelText(/Type/), "bpc-157");
+    await user.click(screen.getByRole("button", { name: "Delete product" }));
+
+    // Opting in is what distinguishes "already translated" from "server prose",
+    // so a specific reason is still reachable — it just has to be declared.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ese código ya no existe.");
   });
 
   it("says the delete is reversible, because it is", async () => {

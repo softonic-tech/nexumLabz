@@ -82,7 +82,19 @@ export const updateDiscountSchema = z
 export type UpdateDiscountDto = z.infer<typeof updateDiscountSchema>;
 
 export const listDiscountsQuerySchema = paginationQuerySchema
-  .extend({ includeDeleted: z.coerce.boolean().default(false) })
+  .extend({
+    /**
+     * `z.coerce.boolean()` is JavaScript TRUTHINESS, and a query string arrives
+     * as text: `Boolean("false") === true`, so `?includeDeleted=false` turned
+     * the filter ON and soft-deleted coupons were listed on every request. The
+     * enum+transform is the repo's idiom for a boolean on the wire — see
+     * `anonymised` in users/dto/users.dto.ts.
+     */
+    includeDeleted: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .default("false"),
+  })
   .strict();
 
 export type ListDiscountsQuery = z.infer<typeof listDiscountsQuerySchema>;
