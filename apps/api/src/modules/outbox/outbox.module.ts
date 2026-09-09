@@ -7,6 +7,8 @@ import { ProductSyncService } from "../payments/product-sync.service";
 import { createCatalogSyncHandlers } from "../payments/catalog-sync.outbox-handler";
 import { RevalidationModule } from "../revalidation/revalidation.module";
 import { RevalidationOutboxHandler } from "../revalidation/revalidation.outbox-handler";
+import { AdminJobsController } from "./admin-jobs.controller";
+import { AdminJobsService } from "./admin-jobs.service";
 import { OutboxDispatcher } from "./outbox.dispatcher";
 import {
   OUTBOX_REPOSITORY,
@@ -73,7 +75,9 @@ import {
     },
     OutboxDispatcher,
     OutboxRunner,
+    AdminJobsService,
   ],
+  controllers: [AdminJobsController],
   exports: [OutboxDispatcher, OutboxRunner, OUTBOX_REPOSITORY, OUTBOX_POLICY],
 })
 export class OutboxModule {}
