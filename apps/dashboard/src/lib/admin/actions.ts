@@ -1,16 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { CreateProduct, OrderStatus } from "@nexum/contracts";
+import type { CreateProduct, ErrorCode, OrderStatus } from "@nexum/contracts";
 import { createServerApiClient } from "../api/client";
 import { createAdminHttp } from "./http-adapter";
-import type { AdminHttp } from "./http";
+import { AdminApiError, type AdminHttp } from "./http";
 import * as api from "./api";
 import {
   adjustInventoryRequestSchema,
+  createDiscountRequestSchema,
   createRefundRequestSchema,
   transitionOrderRequestSchema,
+  updateDiscountRequestSchema,
+  type CreateDiscountRequest,
   type CreateRefundRequest,
+  type UpdateDiscountRequest,
 } from "./schemas";
 
 /**
@@ -39,19 +43,57 @@ async function adminHttp(): Promise<AdminHttp> {
   return createAdminHttp(await createServerApiClient());
 }
 
-/** A uniform result so a client component can render failures without try/catch. */
+/**
+ * The machine-readable half of a failure.
+ *
+ * `ErrorCode` is the platform's closed enum; `UNPARSEABLE_RESPONSE` is
+ * `AdminApiError`'s own addition for a body this dashboard cannot read. `null`
+ * means the throw was not an API failure at all (a zod refusal in the action
+ * itself, a network object with no envelope), and a caller must fall back to a
+ * generic message for it.
+ */
+export type ActionErrorCode = ErrorCode | "UNPARSEABLE_RESPONSE";
+
+/**
+ * A uniform result so a client component can render failures without try/catch.
+ *
+ * THE FAILURE BRANCH CARRIES THE CODE, and that is not decoration. `message` is
+ * the API's own English — "A discount with code SAVE10 already exists." — written
+ * for a log, not for an operator, and rendering it violates the repo's
+ * never-show-a-server-message rule. A client that receives only `message` has no
+ * way to obey that rule: it cannot tell a duplicate code (CONFLICT) from a
+ * rejected value (VALIDATION_FAILED) from a revoked session (UNAUTHENTICATED),
+ * so it either prints the server's string or says "something went wrong" to all
+ * three. With `code` present it branches on a CLOSED enum against the message
+ * catalog, and a new code becomes a compile error at the total `Record` that
+ * maps them.
+ *
+ * `message` is KEPT, deliberately: existing callers (`ProductEditor`) still read
+ * it, it is what a developer needs in a console or a bug report, and dropping it
+ * would be a breaking change for no gain. New surfaces render `code`; `message`
+ * is diagnostic.
+ */
 export type ActionResult<T> =
   | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly code: ActionErrorCode | null;
+      /** The envelope's domain sub-code, or null. An identifier, never rendered. */
+      readonly reason: string | null;
+      /** Diagnostic. Server-authored English — do NOT render it to an operator. */
+      readonly message: string;
+    };
 
 async function run<T>(operation: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await operation() };
   } catch (cause) {
-    // The message comes from the API's error envelope via AdminApiError, so it
-    // is already the operator-facing text the server chose — not a stack trace.
+    // Both halves survive the boundary: the code so a client can branch, the
+    // message so a developer can read what actually happened.
     return {
       ok: false,
+      code: cause instanceof AdminApiError ? cause.code : null,
+      reason: cause instanceof AdminApiError ? cause.reason : null,
       message: cause instanceof Error ? cause.message : "The request failed.",
     };
   }
@@ -196,6 +238,64 @@ export async function requestRefundAction(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Discounts
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a coupon.
+ *
+ * The argument is TYPED and still RE-PARSED. Typed so the one legitimate caller
+ * cannot assemble a wrong shape; re-parsed because a server action is a public
+ * HTTP endpoint with a generated name and the type annotation is erased at
+ * runtime — anyone who can read the page bundle can invoke this with anything.
+ * The API parses it a third time with the identical `.strict()` schema.
+ */
+export async function createDiscountAction(
+  input: CreateDiscountRequest,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = createDiscountRequestSchema.parse(input);
+    const http = await adminHttp();
+    const discount = await api.createDiscount(http, body);
+    revalidatePath("/admin/discounts");
+    return { id: discount.id };
+  });
+}
+
+/**
+ * Update a coupon.
+ *
+ * `code` is absent from the body by construction — the schema has no such key
+ * and it is `.strict()`, so an attempt to rename a live coupon is rejected here
+ * as well as server-side. Renaming would invalidate every printed card and
+ * affiliate link already carrying the old string.
+ */
+export async function updateDiscountAction(
+  id: string,
+  input: UpdateDiscountRequest,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = updateDiscountRequestSchema.parse(input);
+    const http = await adminHttp();
+    const discount = await api.updateDiscount(http, id, body);
+    revalidatePath("/admin/discounts");
+    revalidatePath(`/admin/discounts/${id}`);
+    return { id: discount.id };
+  });
+}
+
+/** Archive a coupon. Soft: past redemptions reference it forever. */
+export async function deleteDiscountAction(id: string): Promise<ActionResult<null>> {
+  return run(async () => {
+    const http = await adminHttp();
+    await api.deleteDiscount(http, id);
+    revalidatePath("/admin/discounts");
+    revalidatePath(`/admin/discounts/${id}`);
+    return null;
+  });
+}
+
 /*
  * NOTE — there is deliberately no `createProductAndRedirect` here.
  *
@@ -207,3 +307,65 @@ export async function requestRefundAction(
  * (`ProductEditor`), which knows the new id and can navigate without fighting
  * the error handling.
  */
+
+// ---------------------------------------------------------------------------
+// Product media
+// ---------------------------------------------------------------------------
+
+/**
+ * Issues the signed URL the browser uploads to.
+ *
+ * A SERVER ACTION because presigning needs the admin bearer, and that must not
+ * reach the browser. The signed URL it returns carries its own authority and a
+ * ten-minute expiry, so handing THAT to the browser is safe — it grants exactly
+ * one PUT to exactly one object key.
+ */
+export async function createMediaUploadUrlAction(
+  input: api.CreateUploadUrlInput,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createMediaUploadUrl>>>> {
+  return run(async () => {
+    const http = await adminHttp();
+    return api.createMediaUploadUrl(http, input);
+  });
+}
+
+/**
+ * Records an uploaded object against the product.
+ *
+ * Separate from the upload on purpose: the bytes are already in storage by the
+ * time this runs, so a failure here leaves an orphaned object rather than a
+ * half-written product. That is the cheaper of the two failures to clean up.
+ */
+export async function addProductMediaAction(
+  productId: string,
+  input: api.AddProductMediaInput,
+): Promise<ActionResult<{ id: string }>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    await api.addProductMedia(http, productId, input);
+    return { id: productId };
+  });
+
+  if (result.ok) {
+    // The product page is server-rendered, so without this the new image would
+    // not appear until a manual reload.
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
+export async function removeProductMediaAction(
+  productId: string,
+  mediaId: string,
+): Promise<ActionResult<{ id: string }>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    await api.removeProductMedia(http, productId, mediaId);
+    return { id: productId };
+  });
+
+  if (result.ok) {
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}

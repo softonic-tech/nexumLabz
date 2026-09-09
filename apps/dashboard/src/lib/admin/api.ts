@@ -1,15 +1,28 @@
 import { z } from "zod";
 import {
+  type CreateProduct,
+  type EmailEvent,
+  type EmailStatus,
+  type InventoryFilter,
+  type JobState,
+  type JobsSummary,
+  type Locale,
+  type UpdateProduct,
   adminCustomerSchema,
+  emailEventSchema,
+  jobSchema,
+  jobsSummarySchema,
   orderSchema,
+  paginatedInventorySchema,
+  paginatedSchema,
   productSchema,
   refundSchema,
-  type CreateProduct,
-  type UpdateProduct,
 } from "@nexum/contracts";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
+  adminDiscountSchema,
   paginatedCustomersSchema,
+  paginatedDiscountsSchema,
   paginatedOrdersSchema,
   paginatedProductsSchema,
   lowStockVariantSchema,
@@ -17,8 +30,10 @@ import {
   recentOrderSchema,
   topProductSchema,
   type AdjustInventoryRequest,
+  type CreateDiscountRequest,
   type CreateRefundRequest,
   type TransitionOrderRequest,
+  type UpdateDiscountRequest,
   type UpdateVariantRequest,
 } from "./schemas";
 import { productSyncStatusMapSchema, type ProductSyncStatus } from "./provider-sync";
@@ -384,4 +399,284 @@ export async function getRecentOrders(
     query: { limit },
   });
   return parseOrThrow(z.array(recentOrderSchema), response);
+}
+
+// ---------------------------------------------------------------------------
+// Discounts
+// ---------------------------------------------------------------------------
+
+export interface AdminDiscountListParams {
+  readonly includeDeleted?: boolean;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function listDiscounts(
+  http: AdminHttp,
+  params: AdminDiscountListParams,
+): Promise<z.infer<typeof paginatedDiscountsSchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/discounts",
+    query: {
+      includeDeleted: params.includeDeleted,
+      cursor: params.cursor,
+      limit: params.limit,
+    },
+  });
+
+  return parseOrThrow(paginatedDiscountsSchema, response);
+}
+
+export async function getDiscount(
+  http: AdminHttp,
+  id: string,
+): Promise<z.infer<typeof adminDiscountSchema>> {
+  const response = await http.request({ method: "GET", path: `/admin/discounts/${id}` });
+  return parseOrThrow(adminDiscountSchema, response);
+}
+
+/**
+ * Create a coupon.
+ *
+ * NO `Idempotency-Key`, unlike `requestRefund`. This POST creates no money and
+ * the API rejects a duplicate `code` with a 409 of its own, so the unique column
+ * already makes a double submission safe — and minting a key here would give the
+ * operator a REPLAYED success for the second click of a genuinely different code
+ * only if the body matched, which it would not. The conflict is the better
+ * signal: it names the code that already exists.
+ */
+export async function createDiscount(
+  http: AdminHttp,
+  body: CreateDiscountRequest,
+): Promise<z.infer<typeof adminDiscountSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: "/admin/discounts",
+    body,
+  });
+  return parseOrThrow(adminDiscountSchema, response);
+}
+
+export async function updateDiscount(
+  http: AdminHttp,
+  id: string,
+  body: UpdateDiscountRequest,
+): Promise<z.infer<typeof adminDiscountSchema>> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/discounts/${id}`,
+    body,
+  });
+  return parseOrThrow(adminDiscountSchema, response);
+}
+
+/**
+ * Soft delete (archive). Returns 204 with no body, so there is nothing to parse
+ * — but the status is still checked, for the same reason `deleteProduct` checks
+ * it: a swallowed 403 renders as a successful archive and the coupon keeps being
+ * redeemable until someone notices.
+ */
+export async function deleteDiscount(http: AdminHttp, id: string): Promise<void> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/discounts/${id}`,
+  });
+  parseOrThrow(z.unknown(), response);
+}
+
+// ---------------------------------------------------------------------------
+// Inventory
+// ---------------------------------------------------------------------------
+
+export interface AdminInventoryListParams {
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly filter?: InventoryFilter;
+  readonly search?: string;
+  readonly locale?: Locale;
+}
+
+/**
+ * Stock across every variant, including the ones with NO inventory record.
+ *
+ * Read-only by design: adjusting a level and changing a variant's policy already
+ * exist under `/admin/products/variants/:variantId/inventory*`, with the
+ * conditional-UPDATE guards that make them safe under concurrency. A second
+ * write path to the same rows would be a second place to get that wrong.
+ */
+export async function listInventory(
+  http: AdminHttp,
+  params: AdminInventoryListParams,
+): Promise<z.infer<typeof paginatedInventorySchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/inventory",
+    query: {
+      // Spread rather than assigned: `buildQueryString` serialises anything that
+      // is not `undefined`, so an explicit undefined would become the STRING
+      // "undefined" in the query.
+      ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
+      ...(params.search === undefined ? {} : { search: params.search }),
+      ...(params.filter === undefined ? {} : { filter: params.filter }),
+      ...(params.locale === undefined ? {} : { locale: params.locale }),
+      limit: params.limit,
+    },
+  });
+
+  return parseOrThrow(paginatedInventorySchema, response);
+}
+
+// ---------------------------------------------------------------------------
+// Email log
+// ---------------------------------------------------------------------------
+
+export const paginatedEmailEventsSchema = paginatedSchema(emailEventSchema);
+
+export interface AdminEmailListParams {
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly status?: EmailStatus;
+  readonly recipient?: string;
+}
+
+/** The delivery log: one row per send attempt, with its provider-side status. */
+export async function listEmailEvents(
+  http: AdminHttp,
+  params: AdminEmailListParams,
+): Promise<z.infer<typeof paginatedEmailEventsSchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/emails",
+    query: {
+      // Spread rather than assigned: `buildQueryString` serialises anything not
+      // `undefined`, so an explicit undefined becomes the STRING "undefined".
+      ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
+      ...(params.status === undefined ? {} : { status: params.status }),
+      ...(params.recipient === undefined ? {} : { recipient: params.recipient }),
+      limit: params.limit,
+    },
+  });
+
+  return parseOrThrow(paginatedEmailEventsSchema, response);
+}
+
+export async function getEmailEvent(http: AdminHttp, id: string): Promise<EmailEvent> {
+  const response = await http.request({ method: "GET", path: `/admin/emails/${id}` });
+  return parseOrThrow(emailEventSchema, response);
+}
+
+// ---------------------------------------------------------------------------
+// Background jobs (outbox)
+// ---------------------------------------------------------------------------
+
+export const paginatedJobsListSchema = paginatedSchema(jobSchema);
+
+export interface AdminJobListParams {
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly state?: JobState;
+  readonly topic?: string;
+}
+
+export async function listJobs(
+  http: AdminHttp,
+  params: AdminJobListParams,
+): Promise<z.infer<typeof paginatedJobsListSchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/jobs",
+    query: {
+      ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
+      ...(params.state === undefined ? {} : { state: params.state }),
+      ...(params.topic === undefined ? {} : { topic: params.topic }),
+      limit: params.limit,
+    },
+  });
+
+  return parseOrThrow(paginatedJobsListSchema, response);
+}
+
+/** Per-topic backlog. Cheap enough to fetch beside the list on every load. */
+export async function getJobsSummary(http: AdminHttp): Promise<JobsSummary> {
+  const response = await http.request({ method: "GET", path: "/admin/jobs/summary" });
+  return parseOrThrow(jobsSummarySchema, response);
+}
+
+// ---------------------------------------------------------------------------
+// Product media
+// ---------------------------------------------------------------------------
+
+export const uploadUrlSchema = z
+  .object({
+    uploadUrl: z.string().url(),
+    objectKey: z.string().min(1),
+    /** Where the object is readable once the upload completes. */
+    publicUrl: z.string().url(),
+    expiresInSeconds: z.number().int().positive(),
+  })
+  .strict();
+
+export interface CreateUploadUrlInput {
+  readonly productId: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+}
+
+/**
+ * Issues a short-lived signed URL the BROWSER uploads to directly.
+ *
+ * The file never passes through this app or the API — that is the entire point
+ * of presigning. A 1 MB product photo relayed through two Node processes is two
+ * copies in memory and a request-body limit to raise on both; the signed URL
+ * moves the bytes straight to storage and keeps the credential server-side.
+ */
+export async function createMediaUploadUrl(
+  http: AdminHttp,
+  input: CreateUploadUrlInput,
+): Promise<z.infer<typeof uploadUrlSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: "/admin/media/upload-url",
+    body: input,
+  });
+
+  return parseOrThrow(uploadUrlSchema, response);
+}
+
+export interface AddProductMediaInput {
+  readonly objectKey: string;
+  readonly url: string;
+  /** Per-locale alt text; it is user-facing copy like any other. */
+  readonly alt: Record<string, string>;
+  readonly width: number;
+  readonly height: number;
+  readonly sortOrder: number;
+}
+
+export async function addProductMedia(
+  http: AdminHttp,
+  productId: string,
+  input: AddProductMediaInput,
+): Promise<z.infer<typeof productSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/products/${productId}/media`,
+    body: input,
+  });
+
+  return parseOrThrow(productSchema, response);
+}
+
+export async function removeProductMedia(
+  http: AdminHttp,
+  productId: string,
+  mediaId: string,
+): Promise<z.infer<typeof productSchema>> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/products/${productId}/media/${mediaId}`,
+  });
+
+  return parseOrThrow(productSchema, response);
 }

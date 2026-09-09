@@ -2,13 +2,22 @@ import { describe, expect, it } from "vitest";
 import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
 import {
   adjustInventory,
+  createDiscount,
+  deleteDiscount,
   deleteProduct,
+  getDiscount,
   getOrder,
+  listDiscounts,
   listProducts,
   listProductSyncStatus,
   requestRefund,
   transitionOrder,
+  updateDiscount,
 } from "./api";
+import {
+  createDiscountRequestSchema,
+  updateDiscountRequestSchema,
+} from "./schemas";
 
 /**
  * A recording fake. Deliberately hand-written rather than a mocking library:
@@ -140,6 +149,48 @@ describe("listProducts", () => {
       status: 403,
       requestId: "req-1",
     });
+  });
+
+  /**
+   * `code` is a platform-wide enum and therefore cannot separate failures that
+   * share one. Every discount refusal is a VALIDATION_FAILED; `reason` is what
+   * lets an admin screen say which of the six it was, and it has to survive
+   * `toApiError` to be of any use.
+   */
+  it("keeps the envelope's domain reason on the thrown error", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 400,
+      body: {
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "That discount code has expired.",
+          reason: "EXPIRED",
+          requestId: "req-4",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(listProducts(http, {})).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      reason: "EXPIRED",
+    });
+  });
+
+  it("leaves reason null when the envelope carries none", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "Admin role required",
+          requestId: "req-5",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(listProducts(http, {})).rejects.toMatchObject({ reason: null });
   });
 
   it("reports a contract mismatch instead of rendering undefined", async () => {
@@ -393,3 +444,221 @@ function buildAddress() {
     phone: null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Discounts
+// ---------------------------------------------------------------------------
+
+const DISCOUNT_ID = "77777777-7777-4777-8777-777777777777";
+
+function buildDiscount(overrides: Record<string, unknown> = {}) {
+  return {
+    id: DISCOUNT_ID,
+    code: "SAVE10",
+    type: "PERCENTAGE",
+    // BASIS POINTS. 1000 is 10%, not €10.00 and not 1000%.
+    value: 1000,
+    minimumSubtotal: 5000,
+    currency: "EUR",
+    maxRedemptions: 100,
+    maxRedemptionsPerCustomer: 1,
+    timesRedeemed: 4,
+    remainingRedemptions: 96,
+    stackable: false,
+    startsAt: null,
+    endsAt: null,
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+describe("listDiscounts", () => {
+  it("parses the paginated envelope and keeps the overloaded value integral", async () => {
+    const { http } = fakeHttp(
+      ok({ items: [buildDiscount()], nextCursor: null, hasMore: false }),
+    );
+
+    const page = await listDiscounts(http, {});
+    const discount = page.items[0];
+
+    // `value` is basis points here. If it ever arrives as 10 (a percent) or
+    // 10.0 (a float), a coupon is off by two orders of magnitude — so the wire
+    // value is asserted exactly, not merely "truthy".
+    expect(discount?.value).toBe(1000);
+    expect(Number.isInteger(discount?.value)).toBe(true);
+    // minimumSubtotal IS money and is branded, so it must survive parseOrThrow
+    // as the same integer number of minor units.
+    expect(discount?.minimumSubtotal).toBe(5000);
+  });
+
+  it("sends includeDeleted and omits an absent cursor", async () => {
+    const { http, calls } = fakeHttp(
+      ok({ items: [], nextCursor: null, hasMore: false }),
+    );
+
+    await listDiscounts(http, { includeDeleted: true, limit: 25 });
+
+    expect(calls[0]?.path).toBe("/admin/discounts");
+    expect(calls[0]?.query).toMatchObject({ includeDeleted: true, limit: 25 });
+    expect(calls[0]?.query?.cursor).toBeUndefined();
+  });
+
+  it("reports a contract mismatch rather than rendering a blank usage cell", async () => {
+    // `remainingRedemptions` is what the usage column reads. A response missing
+    // it must fail HERE, with a path, not three components deep as an empty td.
+    const incomplete = buildDiscount();
+    delete (incomplete as Record<string, unknown>)["remainingRedemptions"];
+
+    const { http } = fakeHttp(
+      ok({ items: [incomplete], nextCursor: null, hasMore: false }),
+    );
+
+    await expect(listDiscounts(http, {})).rejects.toMatchObject({
+      code: "UNPARSEABLE_RESPONSE",
+    });
+  });
+});
+
+describe("getDiscount", () => {
+  it("reads one code by id", async () => {
+    const { http, calls } = fakeHttp(ok(buildDiscount()));
+
+    const discount = await getDiscount(http, DISCOUNT_ID);
+
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.path).toBe(`/admin/discounts/${DISCOUNT_ID}`);
+    expect(discount.code).toBe("SAVE10");
+  });
+
+  it("throws a typed NOT_FOUND the page can branch on", async () => {
+    // The [id] page keys its notFound() on this CODE rather than on the status,
+    // so the code has to survive the round trip.
+    const { http } = fakeHttp(() => ({
+      status: 404,
+      body: {
+        error: {
+          code: "NOT_FOUND",
+          message: "Discount not found",
+          requestId: "req-10",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(getDiscount(http, DISCOUNT_ID)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+  });
+});
+
+describe("createDiscount", () => {
+  it("POSTs the mirrored body with no idempotency key", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 201, body: buildDiscount() }));
+
+    const body = createDiscountRequestSchema.parse({
+      code: "SAVE10",
+      type: "PERCENTAGE",
+      value: 1000,
+    });
+
+    await createDiscount(http, body);
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/discounts");
+    // Deliberately absent: this POST creates no money, and the unique `code`
+    // column already makes a double submission safe with a clearer 409.
+    expect(calls[0]?.idempotencyKey).toBeUndefined();
+    expect(calls[0]?.body).toMatchObject({
+      code: "SAVE10",
+      type: "PERCENTAGE",
+      value: 1000,
+      // The schema's defaults are applied before the request leaves, so the API
+      // never has to guess what an omitted nullable meant.
+      minimumSubtotal: null,
+      currency: null,
+      stackable: false,
+    });
+  });
+
+  it("surfaces a duplicate code as CONFLICT, not as a bare message", async () => {
+    // This is the case the editor branches on to say "that code is taken". If
+    // the code were lost here, the only thing left to render would be the API's
+    // English — which is exactly what the closed-enum rule forbids.
+    const { http } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "A discount with code SAVE10 already exists.",
+          requestId: "req-11",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    const body = createDiscountRequestSchema.parse({
+      code: "SAVE10",
+      type: "PERCENTAGE",
+      value: 1000,
+    });
+
+    await expect(createDiscount(http, body)).rejects.toBeInstanceOf(AdminApiError);
+    await expect(createDiscount(http, body)).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
+  });
+});
+
+describe("updateDiscount", () => {
+  it("PATCHes without ever sending the code", async () => {
+    const { http, calls } = fakeHttp(
+      ok(buildDiscount({ type: "FIXED_AMOUNT", value: 500 })),
+    );
+
+    const body = updateDiscountRequestSchema.parse({
+      type: "FIXED_AMOUNT",
+      value: 500,
+      stackable: true,
+    });
+
+    await updateDiscount(http, DISCOUNT_ID, body);
+
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe(`/admin/discounts/${DISCOUNT_ID}`);
+    // The code is the coupon's identity and the string on every printed card;
+    // the update schema has no such key and the request must not grow one.
+    expect(calls[0]?.body).not.toHaveProperty("code");
+    expect(calls[0]?.body).toEqual({ type: "FIXED_AMOUNT", value: 500, stackable: true });
+  });
+});
+
+describe("deleteDiscount", () => {
+  it("accepts a 204 with no body", async () => {
+    const { http } = fakeHttp(() => ({ status: 204, body: null }));
+    await expect(deleteDiscount(http, DISCOUNT_ID)).resolves.toBeUndefined();
+  });
+
+  it("still surfaces a 403 rather than silently reporting success", async () => {
+    // A swallowed 403 renders as a successful archive and the coupon keeps being
+    // redeemable until someone notices.
+    const { http } = fakeHttp(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "Admin role required",
+          requestId: "req-12",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(deleteDiscount(http, DISCOUNT_ID)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});
