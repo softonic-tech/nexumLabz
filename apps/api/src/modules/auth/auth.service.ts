@@ -380,6 +380,36 @@ export class AuthService {
 
     await this.repository.touchSession(session.id, now);
 
+    /**
+     * SLIDING TWO-FACTOR ASSERTION — A DELIBERATE POLICY DECISION, NOT A BUG.
+     *
+     * Spec §8 makes the step-up a FRESHNESS check: `RolesGuard` refuses an
+     * elevated route when `twoFactorAssertedAt` is older than
+     * `twoFactorFreshnessMs`. Renewing it on every rotation makes that window
+     * slide, so an admin who keeps using the dashboard is never re-prompted.
+     *
+     * WHAT THIS COSTS, stated so nobody has to rediscover it: the second factor
+     * is now proved exactly ONCE, at sign-in. After that the assertion rides the
+     * refresh cycle for the life of the session — up to `sessionTtlMs` (30 days).
+     * A stolen session cookie is therefore stolen ADMIN access for as long as it
+     * keeps rotating, where before it was useless for admin routes after 15
+     * minutes. The step-up no longer bounds the blast radius of a hijack; only
+     * session revocation does.
+     *
+     * Requested explicitly, weighed against the alternatives (stepping up only
+     * on mutations, a longer fixed window, or an inline re-prompt) and chosen
+     * over them. Revisit it before this surface is exposed to a wider set of
+     * operators, or scope the renewal to non-mutating routes.
+     *
+     * RENEWED, NEVER CREATED. The guard is `!== null`: a session that never
+     * proved a second factor must not acquire one by refreshing. Without that
+     * check a password-only session would silently gain the step-up claim, which
+     * would be a privilege escalation rather than a convenience.
+     */
+    if (session.twoFactorAssertedAt !== null) {
+      await this.repository.markTwoFactorAsserted(session.id, now);
+    }
+
     // Role is re-read from the customer row here, so a demotion applied while a
     // session was live is reflected in the very next access token.
     return this.issueTokenPair(customer, session, record.familyId);

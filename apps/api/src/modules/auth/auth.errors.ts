@@ -4,6 +4,7 @@ import {
   HttpStatus,
   UnauthorizedException,
 } from "@nestjs/common";
+import type { AuthFailureReason } from "@nexum/contracts";
 
 /**
  * The auth module's exception vocabulary.
@@ -50,7 +51,23 @@ export function insufficientRole(): ForbiddenException {
  * denied" to a legitimate admin.
  */
 export function twoFactorRequired(): ForbiddenException {
-  return new ForbiddenException("Two-factor authentication required");
+  return forbiddenWithReason("TWO_FACTOR_REQUIRED", "Two-factor authentication required");
+}
+
+/**
+ * A FORBIDDEN that carries a machine-readable sub-code.
+ *
+ * `FORBIDDEN` is shared by "wrong role" and both two-factor cases, and only one
+ * of those is something the operator can fix. The sub-code is what lets the
+ * dashboard offer "sign in again" instead of a dead end — the client parses it
+ * against `authFailureReasonSchema` and never renders it. The global exception
+ * filter reads `reason` off this payload and emits it on the error envelope.
+ */
+function forbiddenWithReason(
+  reason: AuthFailureReason,
+  message: string,
+): ForbiddenException {
+  return new ForbiddenException({ code: "FORBIDDEN", reason, message });
 }
 
 /**
@@ -66,7 +83,8 @@ export function twoFactorRequired(): ForbiddenException {
  * credentials — no new enumeration surface.
  */
 export function twoFactorEnrolmentRequired(): ForbiddenException {
-  return new ForbiddenException(
+  return forbiddenWithReason(
+    "TWO_FACTOR_ENROLMENT_REQUIRED",
     "This account must enrol two-factor authentication before signing in.",
   );
 }

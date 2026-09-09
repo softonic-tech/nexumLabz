@@ -941,6 +941,57 @@ describe("refresh — rotation and reuse detection", () => {
     expect(rotated.sessionId).toBe(login.tokens.sessionId);
   });
 
+  /**
+   * SLIDING TWO-FACTOR ASSERTION.
+   *
+   * `RolesGuard` refuses an elevated route when `twoFactorAssertedAt` is older
+   * than the freshness window, and rotation now renews it so an admin in active
+   * use is never re-prompted. The second test is the one that matters: renewing
+   * must never CREATE an assertion, or a password-only session would gain the
+   * step-up claim by simply refreshing — a privilege escalation wearing the
+   * costume of a convenience.
+   */
+  it("RENEWS an existing two-factor assertion, so an active admin is not re-prompted", async () => {
+    // `SECRET` is block-scoped to the two-factor describes; this block needs its own.
+    const totpSecret = base32Encode(Buffer.from("12345678901234567890", "ascii"));
+    const admin = harness.repository.seedCustomer({
+      email: "admin-slide@nexumlabs.eu",
+      role: "ADMIN",
+      totpSecret: seal(totpSecret, deriveEncryptionKey(ROOT_SECRET)),
+      totpEnabledAt: new Date(START),
+    });
+
+    const code = harness.totp.generate(totpSecret, new Date(START));
+    const login = await harness.service.login(
+      { email: admin.email, password: PASSWORD, totpCode: code ?? "" },
+      CONTEXT,
+    );
+    if (login.requiresTwoFactor) throw new Error("expected a token pair");
+
+    const before = harness.repository.sessions.get(login.tokens.sessionId)?.twoFactorAssertedAt;
+    expect(before).not.toBeNull();
+
+    // Advance well past the 15-minute freshness window, then rotate.
+    harness.advance(60 * 60 * 1000);
+    await harness.service.refresh(login.tokens.refreshToken, CONTEXT);
+
+    const after = harness.repository.sessions.get(login.tokens.sessionId)?.twoFactorAssertedAt;
+    expect(after).not.toBeNull();
+    expect(after?.getTime()).toBe(harness.clock.now().getTime());
+    expect(after?.getTime()).toBeGreaterThan(before?.getTime() ?? 0);
+  });
+
+  it("does NOT create an assertion for a session that never proved a second factor", async () => {
+    // A CUSTOMER signs in with a password alone; its assertion is null and must
+    // STAY null through any number of rotations.
+    const login = await loginOk(harness);
+    expect(harness.repository.sessions.get(login.tokens.sessionId)?.twoFactorAssertedAt).toBeNull();
+
+    harness.advance(60 * 60 * 1000);
+    const rotated = await harness.service.refresh(login.tokens.refreshToken, CONTEXT);
+    expect(harness.repository.sessions.get(rotated.sessionId)?.twoFactorAssertedAt).toBeNull();
+  });
+
   it("keeps the rotated token inside the same family", async () => {
     const login = await loginOk(harness);
     await harness.service.refresh(login.tokens.refreshToken, CONTEXT);
