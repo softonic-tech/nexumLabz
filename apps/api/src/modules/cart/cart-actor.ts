@@ -1,5 +1,6 @@
 import { createParamDecorator, type ExecutionContext } from "@nestjs/common";
 import { z } from "zod";
+import { PRINCIPAL_REQUEST_KEY } from "../auth/security/principal";
 import { CART_TOKEN_HEADER } from "./cart.constants";
 
 /**
@@ -19,10 +20,17 @@ export interface CartActor {
 /**
  * The authenticated principal, as attached to the request by the auth layer.
  *
- * NOTE (integration): AuthModule is still a placeholder, so the exact property
- * name it will attach is not yet fixed. Both plausible spellings are accepted —
- * `customerId` and the JWT-conventional `sub` — so this module works against
- * whichever lands without needing an edit here. See followUps.
+ * READ AT `PRINCIPAL_REQUEST_KEY`, IMPORTED FROM THE AUTH LAYER THAT WRITES IT.
+ *
+ * This used to read `request.user`, from a time when AuthModule was a
+ * placeholder and the property name it would attach was unknown. AuthModule
+ * shipped and writes `nexumPrincipal` — so the read silently never matched, every
+ * authenticated cart and checkout resolved as anonymous, and orders placed by a
+ * signed-in customer were created as GUEST orders that never appeared in their
+ * account. Nothing failed; the customerId was simply always null.
+ *
+ * Sharing the constant is the fix: the writer and the reader can no longer
+ * disagree about the spelling.
  *
  * Deliberately NOT `.strict()`, unlike every request-body schema in the
  * platform. The distinction is meaningful: a request body is hostile input where
@@ -54,7 +62,7 @@ export function extractCartActor(request: unknown): CartActor {
 }
 
 function readCustomerId(request: unknown): string | null {
-  const user = readProperty(request, "user");
+  const user = readProperty(request, PRINCIPAL_REQUEST_KEY);
   if (user === undefined) {
     return null;
   }
