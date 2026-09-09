@@ -160,6 +160,55 @@ export const discountTypeSchema = z.enum([
 export type DiscountType = z.infer<typeof discountTypeSchema>;
 
 /**
+ * Why a discount code was refused.
+ *
+ * The published `ErrorCode` for every one of these is VALIDATION_FAILED, which
+ * is right — an unusable code is a bad input — and useless on its own: "spend
+ * EUR 10 more" and "that code expired" reach the browser as the same response,
+ * so the only honest thing a client can say is "that did not work".
+ *
+ * This is the sub-code the API attaches as the error envelope's `reason`
+ * (`errorEnvelopeSchema`, libs/contracts/src/lib/common.ts). It is an
+ * IDENTIFIER a client parses and maps to a translated string; it is never
+ * rendered, and it is never the display text.
+ *
+ * INVALID_CODE stays deliberately coarse — an unknown code and a typo are the
+ * same answer, because a distinct "no such code" would let anyone enumerate
+ * which codes exist.
+ *
+ * The API's `DiscountError` imports this type rather than restating the union,
+ * so the reasons the server can emit and the reasons a client can branch on
+ * cannot drift apart.
+ */
+/**
+ * Machine-readable sub-codes for auth failures that share `FORBIDDEN`.
+ *
+ * `FORBIDDEN` alone cannot separate "you lack permission" — a dead end — from
+ * "your second factor has gone stale", which the admin fixes by signing in
+ * again. The API's own comment on `twoFactorRequired()` says the CLIENT MUST act
+ * on it; without a sub-code the client has only the English message to go on,
+ * and rendering that to an operator is exactly what the platform forbids.
+ */
+export const authFailureReasonSchema = z.enum([
+  /** Session is authenticated but its 2FA proof is older than the step-up window. */
+  "TWO_FACTOR_REQUIRED",
+  /** Privileged account that has never enrolled a second factor at all. */
+  "TWO_FACTOR_ENROLMENT_REQUIRED",
+]);
+
+export type AuthFailureReason = z.infer<typeof authFailureReasonSchema>;
+
+export const discountFailureReasonSchema = z.enum([
+  "INVALID_CODE",
+  "NOT_ACTIVE",
+  "EXPIRED",
+  "CURRENCY_MISMATCH",
+  "BELOW_MINIMUM",
+  "USAGE_LIMIT_REACHED",
+]);
+export type DiscountFailureReason = z.infer<typeof discountFailureReasonSchema>;
+
+/**
  * Tax class. Supplements are reduced-rate in some member states and standard in
  * others, so the class is a per-product property, not a global constant.
  * ZERO_RATED covers B2B reverse charge.

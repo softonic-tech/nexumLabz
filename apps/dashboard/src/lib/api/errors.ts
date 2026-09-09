@@ -15,6 +15,15 @@ export interface ApiError {
   readonly message: string;
   /** Populated only for VALIDATION_FAILED. Null, never undefined, so `in` checks are unnecessary. */
   readonly fields: readonly FieldError[] | null;
+  /**
+   * The domain sub-code that narrows `code`, or null when the failure carried
+   * none — a coupon refused for being below its minimum and one refused for
+   * having expired are both VALIDATION_FAILED, and only this tells them apart.
+   *
+   * PARSED against a domain enum from @nexum/contracts, never rendered; and
+   * null, never undefined, for the same reason `fields` is.
+   */
+  readonly reason: string | null;
   /** Quotable by a user to support; empty only for failures that never reached the API. */
   readonly requestId: string;
 }
@@ -48,6 +57,7 @@ export function toApiError(status: number, body: unknown): ApiError {
       code: parsed.data.error.code,
       message: parsed.data.error.message,
       fields: parsed.data.error.fields ?? null,
+      reason: parsed.data.error.reason ?? null,
       requestId: parsed.data.error.requestId,
     };
   }
@@ -56,6 +66,7 @@ export function toApiError(status: number, body: unknown): ApiError {
     code: inferCodeFromStatus(status),
     message: "The service returned an unexpected response.",
     fields: null,
+    reason: null,
     requestId: "",
   };
 }
@@ -86,6 +97,7 @@ export function networkError(message: string): ApiError {
     code: "INTERNAL_ERROR",
     message,
     fields: null,
+    reason: null,
     requestId: "",
   };
 }
@@ -102,6 +114,7 @@ export function contractViolationError(path: string): ApiError {
     code: "INTERNAL_ERROR",
     message: `The API response for ${path} did not match its contract.`,
     fields: null,
+    reason: null,
     requestId: "",
   };
 }

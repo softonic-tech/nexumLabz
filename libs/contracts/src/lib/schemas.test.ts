@@ -8,7 +8,11 @@ import {
   paginationQuerySchema,
   slugSchema,
 } from "./common";
-import { ORDER_STATUS_TRANSITIONS, orderStatusSchema } from "./enums";
+import {
+  ORDER_STATUS_TRANSITIONS,
+  discountFailureReasonSchema,
+  orderStatusSchema,
+} from "./enums";
 import { addCartItemSchema, createCheckoutSessionSchema } from "./commerce";
 import { createAddressSchema, loginResponseSchema } from "./identity";
 import { z } from "zod";
@@ -54,6 +58,81 @@ describe("error envelope", () => {
       },
     });
     expect(result.success).toBe(true);
+  });
+
+  /**
+   * `reason` is a domain sub-code — the only thing that separates the six ways
+   * a discount code can be refused, all of which are VALIDATION_FAILED. These
+   * three cases pin the contract it has to satisfy: OPTIONAL (older services
+   * and every module that attaches none keep parsing), ACCEPTED when present,
+   * and no loosening of `.strict()` in the process — a `reason` that let an
+   * unknown key ride along beside it would defeat the whitelist the envelope
+   * relies on.
+   */
+  it("accepts an envelope with no reason — the field is additive", () => {
+    const result = errorEnvelopeSchema.safeParse({
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "That discount code is not valid.",
+        requestId: "req_123",
+        timestamp: "2026-07-20T10:00:00.000Z",
+      },
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.error.reason).toBeUndefined();
+  });
+
+  it("carries a domain reason so one code can express several failures", () => {
+    const result = errorEnvelopeSchema.safeParse({
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "Your basket does not meet the minimum for that discount code.",
+        reason: "BELOW_MINIMUM",
+        requestId: "req_123",
+        timestamp: "2026-07-20T10:00:00.000Z",
+      },
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.error.reason).toBe("BELOW_MINIMUM");
+    // A reason is an identifier, never prose: the cap is what keeps it one.
+    expect(
+      errorEnvelopeSchema.safeParse({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "no",
+          reason: "X".repeat(65),
+          requestId: "r",
+          timestamp: "2026-07-20T10:00:00.000Z",
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("still rejects an unknown key — the envelope stays a whitelist", () => {
+    const result = errorEnvelopeSchema.safeParse({
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "no",
+        reason: "EXPIRED",
+        stack: "at Object.<anonymous> (/srv/api/dist/main.js:1:1)",
+        requestId: "r",
+        timestamp: "2026-07-20T10:00:00.000Z",
+      },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("pins every discount failure reason the API may emit", () => {
+    // The API's DiscountError imports this union; a member added on one side
+    // only would ship a reason no client can branch on.
+    expect(discountFailureReasonSchema.options).toEqual([
+      "INVALID_CODE",
+      "NOT_ACTIVE",
+      "EXPIRED",
+      "CURRENCY_MISMATCH",
+      "BELOW_MINIMUM",
+      "USAGE_LIMIT_REACHED",
+    ]);
   });
 
   it("rejects an unknown error code", () => {

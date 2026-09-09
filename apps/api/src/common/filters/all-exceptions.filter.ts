@@ -18,6 +18,13 @@ import { RecordNotFoundError } from "@nexum/db";
 import { type Logger, getRequestId } from "@nexum/observability";
 
 /**
+ * Mirrors the `.max(64)` on `errorEnvelopeSchema.error.reason`. Kept as a
+ * number rather than derived from the schema because zod does not expose a
+ * checks table this can be read from without a cast.
+ */
+const MAX_REASON_LENGTH = 64;
+
+/**
  * The global exception filter. Every non-2xx response in the platform is
  * produced here, in the single `ErrorEnvelope` shape from @nexum/contracts.
  *
@@ -40,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const { code, status, message, fields } = this.classify(exception);
+    const { code, status, message, fields, reason } = this.classify(exception);
 
     // 5xx is our bug and gets the full exception object (so the stack is
     // captured); 4xx is the caller's problem and logs at warn without noise.
@@ -61,6 +68,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         code,
         message,
         ...(fields ? { fields } : {}),
+        ...(reason === undefined ? {} : { reason }),
         requestId: getRequestId(),
         timestamp: new Date().toISOString(),
       },
@@ -74,6 +82,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     status: number;
     message: string;
     fields?: FieldError[];
+    /** Domain sub-code, when the thrower attached one. See reasonFromPayload. */
+    reason?: string;
   } {
     // --- zod ---------------------------------------------------------------
     // Field paths and validation messages are safe to return: they describe the
@@ -105,6 +115,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const payload: unknown = exception.getResponse();
+      const reason = this.reasonFromPayload(payload);
       return {
         // The exception's OWN code wins over the status-derived one.
         //
@@ -122,6 +133,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status,
         message: this.messageFromHttpPayload(payload, exception.message),
         ...this.fieldsFromHttpPayload(payload),
+        ...(reason === null ? {} : { reason }),
       };
     }
 
@@ -155,6 +167,40 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
     const parsed = errorCodeSchema.safeParse(payload.code);
     return parsed.success ? parsed.data : null;
+  }
+
+  /**
+   * Read the domain's machine-readable SUB-code, when it attached one.
+   *
+   * `code` alone collapses distinct failures that share a status; `reason`
+   * collapses distinct failures that share a CODE. Every discount refusal is a
+   * VALIDATION_FAILED, so without this the browser cannot tell "spend EUR 10
+   * more" (fixable in the cart) from "that code expired" (never fixable) and
+   * has to show one useless sentence for both.
+   *
+   * Narrowed exactly the way `codeFromPayload` narrows — `in` plus `typeof`,
+   * no cast — because Nest guarantees nothing about this payload beyond
+   * `string | object`. A non-string `reason` is DROPPED rather than coerced:
+   * the client parses this against a closed domain enum, and a stringified
+   * object would fail that parse looking like contract drift rather than like
+   * the bad thrower it is.
+   *
+   * The length cap mirrors `errorEnvelopeSchema`'s. This filter's contract is
+   * that every response it emits parses as an envelope; an over-long reason
+   * would fail the client's `.strict()` parse and take `code`, `requestId` and
+   * `fields` down with it — turning a precise error into "this did not come
+   * from our API at all". Dropping the reason degrades one field instead.
+   */
+  private reasonFromPayload(payload: unknown): string | null {
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      !("reason" in payload) ||
+      typeof payload.reason !== "string"
+    ) {
+      return null;
+    }
+    return payload.reason.length <= MAX_REASON_LENGTH ? payload.reason : null;
   }
 
   private codeForStatus(status: number): ErrorCode {

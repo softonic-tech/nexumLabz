@@ -64,6 +64,14 @@ export class AdminApiError extends Error {
   readonly code: ErrorCode | "UNPARSEABLE_RESPONSE";
   readonly status: number;
   readonly fields: readonly { readonly path: string; readonly message: string }[];
+  /**
+   * The envelope's domain sub-code, or null. `code` is a platform-wide enum and
+   * is therefore too coarse for failures that share one — every discount
+   * refusal is VALIDATION_FAILED — so this is what a caller branches on to tell
+   * "below the minimum" from "expired". Parsed against a domain enum from
+   * @nexum/contracts; never shown to anyone.
+   */
+  readonly reason: string | null;
   readonly requestId: string | null;
 
   constructor(init: {
@@ -71,6 +79,7 @@ export class AdminApiError extends Error {
     status: number;
     message: string;
     fields?: readonly { readonly path: string; readonly message: string }[];
+    reason?: string | null;
     requestId?: string | null;
   }) {
     super(init.message);
@@ -78,6 +87,7 @@ export class AdminApiError extends Error {
     this.code = init.code;
     this.status = init.status;
     this.fields = init.fields ?? [];
+    this.reason = init.reason ?? null;
     this.requestId = init.requestId ?? null;
   }
 }
@@ -147,6 +157,7 @@ export function toApiError(response: AdminHttpResponse): AdminApiError {
     status: response.status,
     message: error.message,
     fields: error.fields ?? [],
+    reason: error.reason ?? null,
     requestId: error.requestId,
   });
 }

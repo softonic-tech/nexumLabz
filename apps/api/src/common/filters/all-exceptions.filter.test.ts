@@ -3,7 +3,7 @@ import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Not
 import type { ArgumentsHost } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { errorEnvelopeSchema } from "@nexum/contracts";
+import { discountFailureReasonSchema, errorEnvelopeSchema } from "@nexum/contracts";
 import { RecordNotFoundError } from "@nexum/db";
 import type { Logger } from "@nexum/observability";
 import { RawBodyTooLargeError } from "../middleware/raw-body";
@@ -136,6 +136,85 @@ describe("AllExceptionsFilter", () => {
     // Same status, different codes — which is the whole point.
     expect(run(outOfStock).status).toBe(409);
     expect(run(illegalTransition).status).toBe(409);
+  });
+
+  /**
+   * The SECOND distinguishing case, one level down.
+   *
+   * `code` separates failures that share a status; `reason` separates failures
+   * that share a CODE. Every discount refusal is a VALIDATION_FAILED, so
+   * without this a shopper who is EUR 10 short of the minimum and a shopper
+   * holding a code that expired last year get byte-identical responses — and
+   * the only sentence the storefront can honestly show for both is "that did
+   * not work".
+   */
+  it("carries a domain reason from the exception payload into the envelope", () => {
+    // The shape DiscountError.belowMinimum() throws (discounts.errors.ts).
+    const belowMinimum = new HttpException(
+      {
+        code: "VALIDATION_FAILED",
+        reason: "BELOW_MINIMUM",
+        message: "Your basket does not meet the minimum for that discount code.",
+      },
+      HttpStatus.BAD_REQUEST,
+    );
+
+    const parsed = errorEnvelopeSchema.parse(run(belowMinimum).body);
+
+    expect(parsed.error.code).toBe("VALIDATION_FAILED");
+    expect(parsed.error.reason).toBe("BELOW_MINIMUM");
+    // It survives as a member of the CLOSED domain enum, which is the only
+    // form a client is allowed to act on — never as rendered text.
+    expect(discountFailureReasonSchema.safeParse(parsed.error.reason).success).toBe(true);
+  });
+
+  it("omits reason entirely when the payload carries none", () => {
+    const parsed = errorEnvelopeSchema.parse(
+      run(new HttpException({ code: "CONFLICT", message: "nope" }, HttpStatus.CONFLICT))
+        .body,
+    );
+    // Absent, not null and not "": every pre-existing envelope must parse
+    // exactly as it did before this field existed.
+    expect(parsed.error.reason).toBeUndefined();
+    expect(parsed.error).not.toHaveProperty("reason");
+  });
+
+  /**
+   * A non-string reason is dropped rather than coerced. The client parses this
+   * against a closed enum, and `"[object Object]"` would fail that parse
+   * looking like contract drift instead of like the bad thrower it is.
+   */
+  it("drops a reason that is not a string", () => {
+    const bogus = new HttpException(
+      { code: "VALIDATION_FAILED", reason: { nested: true }, message: "nope" },
+      HttpStatus.BAD_REQUEST,
+    );
+
+    const { body } = run(bogus);
+    const parsed = errorEnvelopeSchema.parse(body);
+
+    expect(parsed.error).not.toHaveProperty("reason");
+    // The rest of the envelope is untouched — one bad field must not cost the
+    // client the code it actually branches on.
+    expect(parsed.error.code).toBe("VALIDATION_FAILED");
+  });
+
+  /**
+   * The envelope schema caps `reason` at 64 characters. An over-long value must
+   * be dropped HERE, because a body this filter emits that fails the client's
+   * `.strict()` parse loses the code, the requestId and the fields as well —
+   * degrading a precise error into "this did not come from our API at all".
+   */
+  it("drops an over-long reason rather than emitting an unparseable envelope", () => {
+    const oversized = new HttpException(
+      { code: "VALIDATION_FAILED", reason: "X".repeat(65), message: "nope" },
+      HttpStatus.BAD_REQUEST,
+    );
+
+    const { body } = run(oversized);
+
+    expect(errorEnvelopeSchema.safeParse(body).success).toBe(true);
+    expect(errorEnvelopeSchema.parse(body).error).not.toHaveProperty("reason");
   });
 
   it("falls back to the status-derived code when no domain code is attached", () => {

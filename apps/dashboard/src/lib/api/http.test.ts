@@ -113,6 +113,41 @@ describe("apiRequest", () => {
       expect(result.error.code).toBe("VALIDATION_FAILED");
       expect(result.error.requestId).toBe("req-1");
       expect(result.error.fields).toEqual([{ path: "email", message: "Invalid email" }]);
+      // Absent on this envelope, and null rather than undefined so callers do
+      // not have to ask whether the property exists.
+      expect(result.error.reason).toBeNull();
+    }
+  });
+
+  /**
+   * The sub-code has to survive the transport, because `code` cannot express
+   * it: every discount refusal the API returns is a VALIDATION_FAILED, so
+   * "below the minimum" and "expired" are the same response without `reason`.
+   */
+  it("carries the envelope's domain reason alongside the code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: "VALIDATION_FAILED",
+              message: "That discount code has expired.",
+              reason: "EXPIRED",
+              requestId: "req-2",
+              timestamp: "2026-07-20T12:00:00.000Z",
+            },
+          },
+          400,
+        ),
+      ),
+    );
+
+    const result = await apiRequest({ baseUrl: BASE, method: "POST", path: "/thing", schema });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.reason).toBe("EXPIRED");
     }
   });
 
@@ -130,6 +165,7 @@ describe("apiRequest", () => {
     if (!result.ok) {
       expect(result.error.code).toBe("INTERNAL_ERROR");
       expect(result.error.fields).toBeNull();
+      expect(result.error.reason).toBeNull();
     }
   });
 

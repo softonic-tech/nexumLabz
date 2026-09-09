@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { discountFailureReasonSchema } from "@nexum/contracts";
+
 import { ApiError, apiOrigin, apiRequest, apiUrl, isApiError } from "@/lib/api/http";
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -163,7 +165,53 @@ describe("apiRequest", () => {
       code: "VALIDATION_FAILED",
       requestId: "req-42",
       fields: [{ path: "status", message: "Unrecognized" }],
+      // No `reason` on this envelope: null, so a caller can test it without
+      // first asking whether the property exists.
+      reason: null,
     });
+  });
+
+  /**
+   * The coupon case, which `code` alone cannot express.
+   *
+   * Every discount refusal the API returns is a 400 VALIDATION_FAILED — "spend
+   * EUR 10 more" and "that code expired" included. Branching on `code` can only
+   * produce one sentence for both, and one of those two failures is fixable in
+   * the cart while the other never is. `reason` is what makes them different
+   * values here rather than different prose in a message nobody may render.
+   */
+  it("carries the envelope's domain reason so coupon failures are distinguishable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            error: {
+              code: "VALIDATION_FAILED",
+              message: "Your basket does not meet the minimum for that discount code.",
+              reason: "BELOW_MINIMUM",
+              requestId: "req-43",
+              timestamp: "2026-07-20T10:00:00.000Z",
+            },
+          },
+          400,
+        ),
+      ),
+    );
+
+    const error = await apiRequest({ path: "/cart/discount", schema: okSchema }).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: "VALIDATION_FAILED", reason: "BELOW_MINIMUM" });
+    // It is an identifier for a switch, not display text: a component maps it
+    // through messages/{es,en}.json and never prints it.
+    expect(
+      discountFailureReasonSchema.safeParse(
+        error instanceof ApiError ? error.reason : null,
+      ).success,
+    ).toBe(true);
   });
 
   it("still raises a typed error when the body is NOT an envelope", async () => {
@@ -179,7 +227,13 @@ describe("apiRequest", () => {
     );
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 502, code: null, requestId: null, fields: [] });
+    expect(error).toMatchObject({
+      status: 502,
+      code: null,
+      requestId: null,
+      fields: [],
+      reason: null,
+    });
     expect(String(error)).toContain("502");
   });
 

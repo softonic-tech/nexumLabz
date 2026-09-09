@@ -1,24 +1,30 @@
 import { HttpException } from "@nestjs/common";
-import { ERROR_STATUS, type ErrorCode } from "@nexum/contracts";
+import {
+  ERROR_STATUS,
+  type DiscountFailureReason,
+  type ErrorCode,
+} from "@nexum/contracts";
 
 /**
  * A discount failure that carries its machine-readable ErrorCode and a stable
  * `reason` a client can branch on to show the right message ("code expired" vs
  * "spend €10 more to use this code").
  *
- * Every reason maps to 422 VALIDATION_FAILED: an unusable code is a bad input,
- * not a missing resource — and answering NOT_FOUND would let someone probe which
- * codes exist. The message never echoes internal caps or another customer's
- * redemption history.
+ * Every reason maps to 400 VALIDATION_FAILED (`ERROR_STATUS.VALIDATION_FAILED`):
+ * an unusable code is a bad input, not a missing resource — and answering
+ * NOT_FOUND would let someone probe which codes exist. The message never echoes
+ * internal caps or another customer's redemption history.
+ *
+ * The `reason` reaches the client because the global exception filter reads it
+ * off this payload and emits it as the error envelope's `reason` member; the
+ * shared status is exactly why that member exists, since the code alone cannot
+ * separate these six failures from one another.
+ *
+ * `DiscountFailureReason` is IMPORTED from @nexum/contracts rather than
+ * restated here. The union is half of a wire contract — the client parses the
+ * envelope's `reason` against `discountFailureReasonSchema` — and two
+ * declarations of it drift the day someone adds a seventh reason on one side.
  */
-export type DiscountFailureReason =
-  | "INVALID_CODE"
-  | "NOT_ACTIVE"
-  | "EXPIRED"
-  | "CURRENCY_MISMATCH"
-  | "BELOW_MINIMUM"
-  | "USAGE_LIMIT_REACHED";
-
 export class DiscountError extends HttpException {
   public readonly code: ErrorCode;
   public readonly reason: DiscountFailureReason;

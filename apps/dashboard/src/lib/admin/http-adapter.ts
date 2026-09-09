@@ -58,6 +58,10 @@ export function createAdminHttp(api: ServerApiClient): AdminHttp {
             code: result.error.code,
             message: result.error.message,
             ...(result.error.fields === null ? {} : { fields: result.error.fields }),
+            // Rebuilt too, or the sub-code dies here: `toApiError` re-parses
+            // this object against the envelope schema, and what is not written
+            // back is simply gone by the time an admin page sees the error.
+            ...(result.error.reason === null ? {} : { reason: result.error.reason }),
             requestId: result.error.requestId,
             timestamp: new Date().toISOString(),
           },

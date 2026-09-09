@@ -33,6 +33,12 @@ export interface ApiErrorDetail {
   readonly message: string;
   readonly requestId: string;
   readonly fields?: readonly FieldError[] | undefined;
+  /**
+   * The domain sub-code, when the API attached one. Spelled `| undefined` for
+   * the same reason `fields` is: the schema's `.optional()` produces a property
+   * that may HOLD undefined, not one that may be absent.
+   */
+  readonly reason?: string | undefined;
 }
 
 /**
@@ -110,6 +116,21 @@ export class ApiError extends Error {
   readonly code: ErrorCode | null;
   readonly requestId: string | null;
   readonly fields: readonly FieldError[];
+  /**
+   * The domain sub-code that narrows `code`, or `null` when the failure did not
+   * carry one.
+   *
+   * `code` is a closed platform-wide enum, and that is precisely why it cannot
+   * carry this: every coupon refusal is VALIDATION_FAILED, so "your basket is
+   * below the minimum" and "that code expired" are indistinguishable without
+   * it — one is fixable by adding an item, the other never is.
+   *
+   * PARSE it, do not render it. `discountFailureReasonSchema.safeParse(err.reason)`
+   * gives a closed union to switch on against `messages/{es,en}.json`; the raw
+   * string is an identifier written for a machine, in one language, and is free
+   * to gain members without a client deploy.
+   */
+  readonly reason: string | null;
 
   constructor(status: number, envelope: ApiErrorDetail | null) {
     super(
@@ -122,6 +143,7 @@ export class ApiError extends Error {
     this.code = envelope?.code ?? null;
     this.requestId = envelope?.requestId ?? null;
     this.fields = envelope?.fields ?? [];
+    this.reason = envelope?.reason ?? null;
   }
 
   /** True for the one status that means "this resource does not exist", not "it broke". */

@@ -144,6 +144,28 @@ export const errorEnvelopeSchema = z
         message: z.string(),
         /** Populated only for VALIDATION_FAILED. Never contains submitted values. */
         fields: z.array(fieldErrorSchema).optional(),
+        /**
+         * A domain-specific, machine-readable SUB-code that narrows a `code`
+         * which is correct but too coarse to act on. Every coupon failure is
+         * VALIDATION_FAILED, so without this "your basket is below the
+         * minimum" and "that code expired" are the same response and no client
+         * can tell a fixable failure from a dead one.
+         *
+         * PARSED against a domain enum (`discountFailureReasonSchema` and its
+         * successors) and NEVER RENDERED: it is an identifier, not a message.
+         *
+         * Deliberately `z.string()` rather than a union of every domain enum.
+         * A module may add a reason without a lockstep client deploy — an
+         * unrecognised value simply fails the client's domain parse and the
+         * caller falls back to the generic `code`, which is exactly today's
+         * behaviour. Optional for the same reason in reverse: an envelope from
+         * a module that attaches no reason must keep parsing unchanged.
+         *
+         * The 64-character cap keeps the field an identifier rather than a
+         * side channel for prose (or for something an operator's log viewer
+         * would render).
+         */
+        reason: z.string().max(64).optional(),
         requestId: z.string(),
         timestamp: isoDateTimeSchema,
       })
