@@ -30,11 +30,11 @@ import * as api from "@/lib/api";
 
 const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
 
-function renderHeader() {
+function renderHeader(viewer: { firstName: string | null; email: string } | null = null) {
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <CartProvider>
-        <Header />
+        <Header viewer={viewer} />
       </CartProvider>
     </NextIntlClientProvider>,
   );
@@ -55,22 +55,51 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
   });
 
-  it("hides the account link when no dashboard origin is configured", () => {
-    // The account area lives on a separate origin, so the link can only be
-    // configured, never derived. Offering "Sign in" pointed at a guessed
-    // hostname is worse than offering nothing — an unset NEXT_PUBLIC_ACCOUNT_URL
-    // removes the control rather than falling back to a default.
+  it("offers sign-in on THIS origin, with or without a dashboard configured", () => {
+    // The sign-in link used to point at the dashboard, so an unset
+    // NEXT_PUBLIC_ACCOUNT_URL removed it entirely. It is now a storefront route
+    // backed by this app's own BFF, so it no longer depends on that variable —
+    // a store with no dashboard configured can still sign a customer in.
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
     renderHeader();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" })).toHaveAttribute(
+      "href",
+      "/sign-in",
+    );
+  });
+
+  it("greets a signed-in customer by name and offers a way out", () => {
+    renderHeader({ firstName: "Ana", email: "ana@example.test" });
+    expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
+    // The sign-in control is the OTHER state; showing both is the bug this
+    // assertion exists to catch.
     expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
   });
 
-  it("links 'Iniciar sesión' at the configured dashboard origin", () => {
+  it("falls back to the email local part when the customer has no first name", () => {
+    renderHeader({ firstName: null, email: "ana@example.test" });
+    expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, ana");
+    // Never the full address: an email on screen in a shop is a privacy leak to
+    // anyone glancing at the device.
+    expect(screen.getByTestId("account-viewer")).not.toHaveTextContent("@example.test");
+  });
+
+  it("shows NO dashboard link when no origin is configured", () => {
+    // The original invariant, preserved: the account area lives on a separate
+    // origin, so its link can only be configured, never derived.
+    delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
+    renderHeader({ firstName: "Ana", email: "ana@example.test" });
+    expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
+    expect(screen.queryByTestId("account-dashboard-link")).not.toBeInTheDocument();
+  });
+
+  it("offers a dashboard link at the configured origin when signed in", () => {
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://account.test/";
-    renderHeader();
+    renderHeader({ firstName: "Ana", email: "ana@example.test" });
     // The trailing slash on the configured origin must not survive into a
     // double-slashed path.
-    expect(screen.getByRole("link", { name: "Iniciar sesión" })).toHaveAttribute(
+    expect(screen.getByTestId("account-dashboard-link")).toHaveAttribute(
       "href",
       "https://account.test/",
     );

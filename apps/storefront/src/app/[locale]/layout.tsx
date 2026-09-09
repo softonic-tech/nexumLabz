@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { Footer } from "@/components/footer";
+import { getSession } from "@/lib/session/server";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import "../globals.css";
@@ -58,6 +59,15 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
 
   setRequestLocale(locale);
 
+  // Resolved HERE, in a server component, because the session lives in a sealed
+  // httpOnly cookie that browser JavaScript cannot read. Only the display
+  // identity crosses into the client — never the tokens.
+  const session = await getSession();
+  const viewer =
+    session === null
+      ? null
+      : { firstName: session.firstName ?? null, email: session.email };
+
   return (
     <html
       lang={locale}
@@ -66,7 +76,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
           <CartProvider>
-            <Header />
+            <Header viewer={viewer} />
             <main className="min-h-screen">{children}</main>
             <Footer />
           </CartProvider>

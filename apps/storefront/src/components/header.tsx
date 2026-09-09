@@ -7,9 +7,20 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
 import { accountUrl } from "@/lib/account";
+import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { asArray } from "@/lib/messages";
 
-export function Header() {
+export interface HeaderProps {
+  /**
+   * The signed-in customer, or null. Resolved by the LAYOUT from the sealed
+   * httpOnly cookie and passed down: this component is a client component and
+   * cannot read the session itself, which is the point — the cookie is not
+   * readable by browser JavaScript.
+   */
+  readonly viewer?: StoreViewer | null;
+}
+
+export function Header({ viewer = null }: HeaderProps) {
   const tc = useTranslations("common");
   const tm = useTranslations("marquee");
   const { itemCount } = useCart();
@@ -94,11 +105,7 @@ export function Header() {
               >
                 {otherLocaleUpper}
               </button>
-              {account !== null && (
-                <a className="btn btn--ghost btn--sm" href={account} onClick={close}>
-                  {tc("account")}
-                </a>
-              )}
+              <AccountControl viewer={viewer} accountHref={account} onNavigate={close} />
             </div>
           </nav>
 
