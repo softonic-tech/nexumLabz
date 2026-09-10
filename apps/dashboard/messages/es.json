@@ -742,6 +742,27 @@
         "SIZE_DUPLICATE": "Ya hay otra variante con este tamaño.",
         "SIZE_NOT_A_NUMBER": "Introduce una cantidad, por ejemplo 5 o 2,5."
       },
+      "stock": {
+        "adjust": "Ajustar existencias",
+        "title": "Ajustar existencias de {sku}",
+        "onHandLabel": "En almacén ahora",
+        "reservedLabel": "Reservadas",
+        "targetLabel": "En almacén después",
+        "deltaLabel": "Movimiento",
+        "reasonLabel": "Motivo",
+        "reasonHint": "Queda registrado en el histórico de inventario y no se puede borrar.",
+        "reasons": {
+          "STOCK_COUNT": "Recuento físico",
+          "RESTOCK": "Recepción de mercancía",
+          "DAMAGE": "Merma o rotura",
+          "CORRECTION": "Corrección de un error",
+          "OTHER": "Otro"
+        },
+        "noteLabel": "Detalle (opcional)",
+        "confirm": "Registrar ajuste",
+        "unchanged": "Cambia la cantidad para registrar un ajuste.",
+        "failed": "No hemos podido ajustar las existencias."
+      },
       "variantsTableTitle": "Variantes e inventario",
       "variantsTableHint": "Los precios y las existencias se editan variante a variante, así que un cambio simultáneo de otro operador se rechaza en lugar de sobrescribirse en silencio.",
       "variantColumns": {

@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { Locale, Product } from "@nexum/contracts";
 
 import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
 import { ProductDangerZone, ProductEditor } from "@/components/admin/product-editor";
 import { LiveProductMedia } from "@/components/admin/product-media";
 import { SectionHeader } from "@/components/ui/card";
@@ -154,6 +155,24 @@ export default async function EditProductPage({
       header: t("variantColumns.version"),
       kind: "numeric",
       cell: (variant) => variant.version,
+    },
+    {
+      // The one write on an otherwise read-only table, and it is a dialog rather
+      // than an editable cell for the reason stated at the top of this file:
+      // every variant carries a `version`, and inline editing would need per-row
+      // conflict handling. `adjustInventoryAction` finally has a caller.
+      key: "adjust",
+      header: t("stock.adjust"),
+      kind: "actions",
+      headerHidden: true,
+      cell: (variant) => (
+        <AdjustStockDialog
+          variantId={variant.id}
+          sku={variant.sku}
+          onHand={variant.inventory.onHand}
+          reserved={variant.inventory.reserved}
+        />
+      ),
     },
   ];
 

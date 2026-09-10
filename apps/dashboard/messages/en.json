@@ -742,6 +742,27 @@
         "SIZE_DUPLICATE": "Another variant already has this size.",
         "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5."
       },
+      "stock": {
+        "adjust": "Adjust stock",
+        "title": "Adjust stock for {sku}",
+        "onHandLabel": "On hand now",
+        "reservedLabel": "Reserved",
+        "targetLabel": "On hand after",
+        "deltaLabel": "Movement",
+        "reasonLabel": "Reason",
+        "reasonHint": "It is written to the inventory ledger and cannot be deleted.",
+        "reasons": {
+          "STOCK_COUNT": "Physical count",
+          "RESTOCK": "Goods received",
+          "DAMAGE": "Damage or breakage",
+          "CORRECTION": "Correcting a mistake",
+          "OTHER": "Other"
+        },
+        "noteLabel": "Note (optional)",
+        "confirm": "Record adjustment",
+        "unchanged": "Change the amount to record an adjustment.",
+        "failed": "The stock could not be adjusted."
+      },
       "variantsTableTitle": "Variants & inventory",
       "variantsTableHint": "Variant pricing and stock are edited per variant, so a concurrent change by another operator is rejected rather than silently overwritten.",
       "variantColumns": {
