@@ -229,6 +229,90 @@
     "loading": "Loading…",
     "skipToContent": "Skip to content"
   },
+  "status": {
+    "order": {
+      "PENDING": "Pending",
+      "AWAITING_PAYMENT": "Awaiting payment",
+      "PAID": "Paid",
+      "PAYMENT_MISMATCH": "Amount mismatch",
+      "FULFILLING": "Fulfilling",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CANCELLED": "Cancelled",
+      "REFUNDED": "Refunded",
+      "PARTIALLY_REFUNDED": "Partially refunded",
+      "FAILED": "Failed"
+    },
+    "payment": {
+      "REQUIRES_PAYMENT_METHOD": "Needs payment method",
+      "REQUIRES_ACTION": "Action required",
+      "PROCESSING": "Processing",
+      "SUCCEEDED": "Succeeded",
+      "FAILED": "Payment failed",
+      "CANCELLED": "Payment cancelled"
+    },
+    "shipment": {
+      "PENDING": "Shipment pending",
+      "IN_TRANSIT": "In transit",
+      "DELIVERED": "Delivered",
+      "RETURNED": "Returned",
+      "LOST": "Lost"
+    },
+    "return": {
+      "REQUESTED": "Requested",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "IN_TRANSIT": "In transit",
+      "RECEIVED": "Received",
+      "REFUNDED": "Refunded"
+    },
+    "email": {
+      "QUEUED": "Queued",
+      "SENT": "Sent",
+      "DELIVERED": "Delivered",
+      "BOUNCED": "Bounced",
+      "COMPLAINED": "Complaint",
+      "FAILED": "Failed"
+    },
+    "job": {
+      "PENDING": "Pending",
+      "RETRYING": "Retrying",
+      "DEAD": "Dead",
+      "PROCESSED": "Processed"
+    },
+    "product": {
+      "DRAFT": "Draft",
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived"
+    },
+    "role": {
+      "CUSTOMER": "Customer",
+      "STAFF": "Staff",
+      "ADMIN": "Admin"
+    },
+    "discount": {
+      "ACTIVE": "Active",
+      "SCHEDULED": "Scheduled",
+      "EXPIRED": "Expired",
+      "EXHAUSTED": "Used up",
+      "ARCHIVED": "Archived"
+    },
+    "stock": {
+      "untracked": "Untracked",
+      "out": "Out of stock",
+      "low": "Low",
+      "backorder": "Backorder",
+      "ok": "OK"
+    },
+    "emailVerification": {
+      "verified": "Verified",
+      "unverified": "Unverified"
+    },
+    "internalNote": {
+      "internal": "Operators only",
+      "customer": "Visible to customer"
+    }
+  },
   "nav": {
     "customerGroup": "My account",
     "adminGroup": "Administration",

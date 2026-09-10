@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { MINOR_MAX } from "@nexum/contracts";
 import {
   ZERO,
   add,
   allocate,
   allocateEvenly,
   applyBasisPoints,
+  formatAggregateMinor,
   formatMoney,
   fromDecimalString,
   grossFromNet,
@@ -184,6 +186,46 @@ describe("formatting", () => {
     expect(minorUnitExponent("KWD")).toBe(3);
     // 5000 JPY minor units is ¥5000, not ¥50.
     expect(normalise(formatMoney(toMinor(5000), "JPY", "en"))).toContain("5,000");
+  });
+});
+
+describe("formatAggregateMinor — the display-only path around the Minor cap", () => {
+  // Intl separates a Spanish amount from its symbol with a no-break space, and
+  // groups with a narrow one. Both normalise to a plain space before asserting.
+  const normalise = (value: string): string => value.replace(/[\u00A0\u202F]/g, " ");
+
+  it("renders exactly what formatMoney renders for an in-range amount", () => {
+    // Same Intl call, so an aggregate tile and a line total cannot drift into
+    // two spellings of the same euro figure.
+    expect(normalise(formatAggregateMinor(8980, "EUR", "es"))).toBe("89,80 €");
+    expect(normalise(formatAggregateMinor(8980, "EUR", "en"))).toBe("€89.80");
+    expect(normalise(formatAggregateMinor(8980, "EUR", "es"))).toBe(
+      normalise(formatMoney(toMinor(8980), "EUR", "es")),
+    );
+  });
+
+  it("formats an aggregate ABOVE MINOR_MAX where toMinor throws", () => {
+    // THE WHOLE REASON THE FUNCTION EXISTS. MINOR_MAX is €20,000,000 — correct
+    // as a ceiling on one order and wrong as a ceiling on lifetime revenue.
+    // A dashboard that brands its aggregates starts crashing on a SUCCESSFUL
+    // business, so the same figure that kills toMinor must still render here.
+    const lifetimeRevenue = MINOR_MAX + 1;
+
+    expect(() => toMinor(lifetimeRevenue)).toThrow();
+    expect(normalise(formatAggregateMinor(lifetimeRevenue, "EUR", "es"))).toBe(
+      "20.000.000,01 €",
+    );
+    expect(normalise(formatAggregateMinor(lifetimeRevenue, "EUR", "en"))).toBe(
+      "€20,000,000.01",
+    );
+  });
+
+  it("respects a currency whose minor unit is not 1/100, like formatMoney does", () => {
+    expect(normalise(formatAggregateMinor(5000, "JPY", "en"))).toContain("5,000");
+  });
+
+  it("carries a sign, so a refunded-total tile is not read as a credit", () => {
+    expect(normalise(formatAggregateMinor(-4200, "EUR", "es"))).toBe("-42,00 €");
   });
 });
 

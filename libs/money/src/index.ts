@@ -301,6 +301,58 @@ export function formatMoney(
   currency: CurrencyCode,
   locale: Locale,
 ): string {
+  return formatMinorUnits(amount, currency, locale);
+}
+
+/** Convenience over the Money envelope. */
+export function formatMoneyValue(value: Money, locale: Locale): string {
+  return formatMoney(value.amount, value.currency, locale);
+}
+
+/**
+ * Format an AGGREGATE — lifetime revenue, a period total, an average order
+ * value — for DISPLAY ONLY.
+ *
+ * WHY THIS EXISTS AND WHY IT DOES NOT TAKE `Minor`. An aggregate is a sum over
+ * an unbounded number of orders, so it has no ceiling; `Minor` has one, at
+ * `MINOR_MAX` (€20,000,000), and `toMinor` THROWS above it. That cap is correct
+ * for a single amount — a €20m line item is a bug or an attack — and wrong for
+ * a lifetime total, which is why the admin schemas type these figures as a bare
+ * `z.number().int()` rather than parsing them as `Minor`. Branding one anyway
+ * would make the dashboard start crashing on a SUCCESSFUL business, and the
+ * usual `isMinor(...)` narrowing degrades to the same defect from the other
+ * side: it returns false for exactly the over-cap values, so the fallback path
+ * renders a bare integer — `2400000000` where a euro figure belongs.
+ *
+ * So this takes an unbranded integer, applies no range check, and never throws.
+ * The Intl call is the same one `formatMoney` makes, so an aggregate and a line
+ * total render identically in both locales.
+ *
+ * DISPLAY ONLY, and the three halves of that are load-bearing:
+ *   - it NEVER feeds a charge, a refund, or any other value that moves money;
+ *   - it is NEVER accepted from a request — nothing parses back out of it;
+ *   - it is NEVER the input to arithmetic. Sum in minor units, format last.
+ * Anything that must be added, compared or settled goes through `Minor` and its
+ * overflow guard, which is the whole point of the cap this function sidesteps.
+ */
+export function formatAggregateMinor(
+  value: number,
+  currency: CurrencyCode,
+  locale: Locale,
+): string {
+  return formatMinorUnits(value, currency, locale);
+}
+
+/**
+ * The one Intl call. Shared by `formatMoney` and `formatAggregateMinor` so the
+ * branded and the display-only paths cannot drift into two spellings of the
+ * same euro figure.
+ */
+function formatMinorUnits(
+  amount: number,
+  currency: CurrencyCode,
+  locale: Locale,
+): string {
   const exponent = minorUnitExponent(currency);
   const major = amount / 10 ** exponent;
 
@@ -312,11 +364,6 @@ export function formatMoney(
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
   }).format(major);
-}
-
-/** Convenience over the Money envelope. */
-export function formatMoneyValue(value: Money, locale: Locale): string {
-  return formatMoney(value.amount, value.currency, locale);
 }
 
 /**

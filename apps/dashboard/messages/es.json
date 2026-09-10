@@ -229,6 +229,90 @@
     "loading": "Cargando…",
     "skipToContent": "Saltar al contenido"
   },
+  "status": {
+    "order": {
+      "PENDING": "Pendiente",
+      "AWAITING_PAYMENT": "Esperando pago",
+      "PAID": "Pagado",
+      "PAYMENT_MISMATCH": "Importe no coincide",
+      "FULFILLING": "Preparando",
+      "SHIPPED": "Enviado",
+      "DELIVERED": "Entregado",
+      "CANCELLED": "Cancelado",
+      "REFUNDED": "Reembolsado",
+      "PARTIALLY_REFUNDED": "Reembolso parcial",
+      "FAILED": "Fallido"
+    },
+    "payment": {
+      "REQUIRES_PAYMENT_METHOD": "Falta método de pago",
+      "REQUIRES_ACTION": "Requiere acción",
+      "PROCESSING": "Procesando",
+      "SUCCEEDED": "Cobrado",
+      "FAILED": "Pago fallido",
+      "CANCELLED": "Pago cancelado"
+    },
+    "shipment": {
+      "PENDING": "Envío pendiente",
+      "IN_TRANSIT": "En tránsito",
+      "DELIVERED": "Entregado",
+      "RETURNED": "Devuelto",
+      "LOST": "Extraviado"
+    },
+    "return": {
+      "REQUESTED": "Solicitada",
+      "APPROVED": "Aprobada",
+      "REJECTED": "Rechazada",
+      "IN_TRANSIT": "En tránsito",
+      "RECEIVED": "Recibida",
+      "REFUNDED": "Reembolsada"
+    },
+    "email": {
+      "QUEUED": "En cola",
+      "SENT": "Enviado",
+      "DELIVERED": "Entregado",
+      "BOUNCED": "Rebotado",
+      "COMPLAINED": "Spam",
+      "FAILED": "Fallido"
+    },
+    "job": {
+      "PENDING": "Pendiente",
+      "RETRYING": "Reintentando",
+      "DEAD": "Descartada",
+      "PROCESSED": "Procesada"
+    },
+    "product": {
+      "DRAFT": "Borrador",
+      "ACTIVE": "Activo",
+      "ARCHIVED": "Archivado"
+    },
+    "role": {
+      "CUSTOMER": "Cliente",
+      "STAFF": "Operador",
+      "ADMIN": "Administrador"
+    },
+    "discount": {
+      "ACTIVE": "Activo",
+      "SCHEDULED": "Programado",
+      "EXPIRED": "Caducado",
+      "EXHAUSTED": "Agotado",
+      "ARCHIVED": "Archivado"
+    },
+    "stock": {
+      "untracked": "Sin registro",
+      "out": "Agotada",
+      "low": "Pocas",
+      "backorder": "Bajo pedido",
+      "ok": "Correcto"
+    },
+    "emailVerification": {
+      "verified": "Verificado",
+      "unverified": "Sin verificar"
+    },
+    "internalNote": {
+      "internal": "Solo operadores",
+      "customer": "Visible para el cliente"
+    }
+  },
   "nav": {
     "customerGroup": "Mi cuenta",
     "adminGroup": "Administración",

@@ -3,6 +3,7 @@
 import { useId, useState, type DragEvent } from "react";
 import { useTranslations } from "next-intl";
 import { ACCEPTED_IMAGE_TYPES } from "@/lib/admin/upload-product-image";
+import { Icon } from "@/components/ui/icon";
 
 /**
  * The file control for product images.
@@ -17,6 +18,11 @@ import { ACCEPTED_IMAGE_TYPES } from "@/lib/admin/upload-product-image";
  * the control becomes mouse-only. Wrapping it in the `<label>` is what makes the
  * whole area click through to it natively, with no JavaScript and no `ref`.
  * `focus-within` then paints the same ring the input would have had.
+ *
+ * That ring is now `--focus-ring` as a box-shadow rather than a bespoke outline,
+ * which is the ONE reason its spelling changed: the input inside is 1px and
+ * clipped, so its own `:focus-visible` outline is invisible by construction and
+ * this shadow is the only focus indicator a keyboard operator ever sees.
  */
 
 export interface ImageDropzoneProps {
@@ -61,31 +67,27 @@ export function ImageDropzone({
       onDrop={handleDrop}
       aria-describedby={describedBy}
       className={[
-        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-6 py-8 text-center transition",
-        "focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-2",
+        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--r-card)] border-[1.5px] border-dashed px-6 py-8 text-center transition",
+        "focus-within:shadow-[0_0_0_4px_var(--focus-ring)]",
         disabled
-          ? "cursor-not-allowed border-zinc-200 bg-zinc-50 opacity-60"
+          ? "cursor-not-allowed border-[var(--separator-weak)] bg-[var(--bg-grouped)] opacity-60"
           : dragging
-            ? "border-zinc-900 bg-zinc-100"
-            : "border-zinc-300 bg-zinc-50 hover:border-zinc-400 hover:bg-zinc-100",
+            ? // Accent is the interaction token, and a live drop target is the
+              // one moment this control is being interacted with.
+              "border-[var(--accent)] bg-[var(--accent-tint)]"
+            : "border-[var(--separator)] bg-[var(--bg-grouped)] hover:border-[var(--accent)] hover:bg-[var(--fill-tertiary)]",
       ].join(" ")}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="h-6 w-6 text-zinc-400"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      >
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0L8 8m4-4 4 4" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
+      {/* The shared registry rather than a hand-drawn arrow: the kit ships no
+          upload glyph because the artboards draw this control with `plus` in
+          accent, and a second inline SVG is how a set drifts. Decorative — the
+          prompt below it carries the meaning. */}
+      <Icon name="plus" size={18} className="text-[var(--accent)]" />
 
-      <span className="text-sm font-medium text-zinc-900">
+      <span className="text-[13px] font-medium text-[var(--label)]">
         {busy ? busyLabel : t("dropzoneTitle")}
       </span>
-      <span id={describedBy} className="text-xs text-zinc-500">
+      <span id={describedBy} className="text-[11px] text-[var(--label-secondary)]">
         {t("dropzoneHint")}
       </span>
 
