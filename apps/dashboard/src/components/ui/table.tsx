@@ -230,23 +230,29 @@ const HEADER_BASE =
   "px-[var(--cell-px)] py-[var(--cell-py)] text-[11px] font-semibold text-[var(--label-secondary)] border-b border-[var(--separator)]";
 
 /**
- * THE STICKY HEADER, AND WHAT IT HONESTLY DOES.
+ * THE STICKY HEADER, AND WHY THE OFFSET IS ZERO.
  *
  * `overflow-x: auto` on the wrapper forces the used value of `overflow-y` to
  * `auto` as well — that is the specified behaviour, not a browser bug — so the
- * wrapper, not the page, is the scrollport this header sticks inside. On an
- * unbounded page-length list the wrapper never scrolls vertically, so the
- * header rides up with the table exactly as a non-sticky one would, and
- * `top` has no effect at all. It becomes real the moment a caller bounds the
- * wrapper's height, and `--toolbar-h` is then the right offset because the
- * shell's 52px glass toolbar overlaps the top of the scroll area.
+ * WRAPPER, not the page, is the scrollport this header sticks inside. The
+ * offset is therefore measured from the wrapper's top edge, and the only
+ * correct value is 0.
  *
- * The alternative — dropping `overflow-x` so the header sticks to the page —
- * is what produced the defect this component was written to remove: a nine
- * column order list scrolling the entire document sideways. A header that
- * scrolls away is a smaller loss than a page that does.
+ * `top-[var(--toolbar-h)]` shipped here first and broke every table on the
+ * site. A sticky offset applies whether or not the scrollport currently
+ * scrolls: the header's natural position is the wrapper's top edge, `top: 52px`
+ * requires it to sit 52px lower, and a sticky table cell's containing block is
+ * the TABLE — so each `<th>` slid down over the first two body rows. The result
+ * was an empty header strip with the column labels overprinting row one.
+ * The toolbar height would only be the right offset if the PAGE were the
+ * scrollport, which this wrapper's own `overflow-x` rules out.
+ *
+ * Dropping `overflow-x` to make the page the scrollport is the other way to
+ * reconcile the two, and it is the defect this component was written to remove:
+ * a nine-column order list scrolling the entire document sideways. A header
+ * that scrolls away is a smaller loss than a page that does.
  */
-const HEADER_STICKY = "sticky top-[var(--toolbar-h)] z-10 bg-[var(--glass-fill-strong)]";
+const HEADER_STICKY = "sticky top-0 z-10 bg-[var(--glass-fill-strong)]";
 
 const CELL_BASE = "px-[var(--cell-px)] py-[var(--cell-py)]";
 

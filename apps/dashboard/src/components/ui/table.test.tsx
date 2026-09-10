@@ -132,6 +132,45 @@ function cellAt(row: HTMLElement, index: number): HTMLElement {
 }
 
 describe("<DataTable />", () => {
+  /**
+   * REGRESSION: the sticky header offset must be 0.
+   *
+   * `top-[var(--toolbar-h)]` shipped here and broke every table on the site.
+   * The wrapper carries `overflow-x-auto`, which forces `overflow-y` to `auto`
+   * too, making the WRAPPER the scrollport — so the offset is measured from its
+   * top edge, not the page's. A sticky offset applies whether or not the
+   * scrollport currently scrolls, and a sticky table cell's containing block is
+   * the table, so every `<th>` slid 52px down over the first two body rows: an
+   * empty header strip with the column labels overprinting row one.
+   *
+   * jsdom does no layout, so nothing here can observe the displacement. The
+   * class is the only thing a unit test can hold, and it is enough: the two
+   * facts that have to stay true together are that the wrapper is the
+   * scrollport and that the offset is zero.
+   */
+  it("sticks the header to the wrapper, not to the toolbar", () => {
+    const { container } = renderTable(
+      <DataTable caption="Pedidos" columns={COLUMNS} rows={ORDERS} rowKey={(order) => order.id} />,
+    );
+
+    const header = screen.getAllByRole("columnheader")[0];
+    expect(header, "the table should render column headers").toBeDefined();
+    expect(header?.className).toContain("sticky");
+    expect(
+      header?.className,
+      "the offset must be 0 — the scrollport is the overflow-x wrapper, so any " +
+        "non-zero top pushes the header down over the body rows",
+    ).toContain("top-0");
+    expect(header?.className).not.toContain("var(--toolbar-h)");
+
+    // The other half of the invariant: if this wrapper ever loses its overflow,
+    // the page becomes the scrollport and top-0 stops being the right answer.
+    expect(
+      container.querySelector(".overflow-x-auto"),
+      "the table is wrapped in its own scrollport so a wide table never scrolls the page",
+    ).not.toBeNull();
+  });
+
   it("names itself with a caption and gives every heading scope=col", () => {
     // The caption is the element a table role is actually named by; `scope` is
     // what lets a screen reader say "Total, 89,80 €" instead of reading a grid
@@ -476,14 +515,18 @@ describe("<DataTable />", () => {
     expect(within(table()).getAllByRole("columnheader")[0]?.className).toContain("border-t");
   });
 
-  it("sticks the header under the toolbar rather than at the top of the viewport", () => {
+  it("gives the sticky header the glass fill it needs to cover scrolled rows", () => {
+    // This assertion used to also require `top-[var(--toolbar-h)]`, and so it
+    // pinned the defect rather than the intent — see the offset regression at
+    // the top of this file for why zero is the only correct value here. The
+    // fill is the part that was always right: a transparent sticky header lets
+    // body rows scroll visibly underneath it.
     renderTable(
       <DataTable caption="Pedidos" columns={COLUMNS} rows={ORDERS} rowKey={(order) => order.id} />,
     );
 
     const header = within(table()).getAllByRole("columnheader")[0];
     expect(header?.className).toContain("sticky");
-    expect(header?.className).toContain("top-[var(--toolbar-h)]");
     expect(header?.className).toContain("bg-[var(--glass-fill-strong)]");
   });
 });

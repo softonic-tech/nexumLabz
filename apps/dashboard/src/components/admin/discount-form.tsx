@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import type { z } from "zod";
 import type { CurrencyCode, DiscountType } from "@nexum/contracts";
 import { minorUnitExponent } from "@nexum/money";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
 import { Checkbox } from "@/components/ui/toggle";
+import { SUPPORTED_CURRENCIES, currencyLabel } from "@/lib/currency";
 import { Link } from "@/i18n/navigation";
 import {
   formatMinorAsInput,
@@ -215,6 +216,7 @@ export function DiscountForm({
   cancelHref,
 }: DiscountFormProps) {
   const t = useTranslations("admin.discounts");
+  const locale = useLocale();
   const formId = useId();
   const mode = discount === undefined ? "create" : "edit";
 
@@ -243,6 +245,23 @@ export function DiscountForm({
 
   /** The currency an amount field is entered in. Never null: "" means EUR here. */
   const amountCurrency = resolveCurrency(values.currency) ?? DEFAULT_CURRENCY;
+
+  /**
+   * "" first, because a discount with no currency is the common case and the
+   * one the API stores as null. The other 84 come from the payment provider's
+   * own enum — see `lib/currency` for why the code leads the label and the flag
+   * does not.
+   *
+   * Memoised on the locale because `Intl.DisplayNames` is built 84 times to
+   * make this list, and the form re-renders on every keystroke in it.
+   */
+  const currencyOptions: readonly PopupButtonOption<string>[] = useMemo(
+    () => [
+      { value: "", label: t("form.currencyAny") },
+      ...SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: currencyLabel(code, locale) })),
+    ],
+    [locale, t],
+  );
 
   const typeOptions: readonly PopupButtonOption<DiscountType>[] = DISCOUNT_TYPES.map(
     (type) => ({ value: type, label: t(`type.${type}`) }),
@@ -386,16 +405,25 @@ export function DiscountForm({
         <legend className={LEGEND_CLASS}>{t("form.sectionLimits")}</legend>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField
+          {/*
+            A PICKER, NOT A CODE INPUT. This was a three-character text field
+            hinting "por ejemplo EUR", which asks an operator to know ISO-4217
+            from memory and silently accepts "EU", "eur" or "XYZ" — a discount
+            scoped to a currency the provider cannot charge in never applies,
+            and nothing on this screen would have said so.
+
+            `PopupButton` is a real `<select>`, so the 84 options keep native
+            type-ahead on the desktop and the system picker wheel on a phone,
+            and the value can only be one the provider accepts.
+          */}
+          <PopupButton<string>
             label={t("form.currencyLabel")}
             name="currency"
             id={`${formId}-currency`}
             value={values.currency}
+            options={currencyOptions}
             onChange={(next) => patch({ currency: next })}
-            maxLength={3}
             hint={t("form.currencyHint")}
-            mono
-            inputClassName="uppercase"
             {...errorProp("currency")}
           />
 

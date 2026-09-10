@@ -11,6 +11,7 @@ import {
   type DiscountFormValues,
 } from "./discount-form";
 import { adminDiscountSchema, type AdminDiscount } from "@/lib/admin/schemas";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import esMessages from "../../../messages/es.json";
 
 const ISO = "2026-07-20T10:00:00.000Z";
@@ -328,6 +329,65 @@ function renderForm(options: {
 }
 
 describe("<DiscountForm />", () => {
+  describe("the currency control", () => {
+    /**
+     * It was a three-character text field hinting "por ejemplo EUR". That asks
+     * an operator to recall ISO-4217 from memory and accepts "EU", "eur" or
+     * "XYZ" without complaint — and a discount scoped to a currency the payment
+     * provider cannot charge in simply never applies, with nothing on the
+     * screen to say why.
+     */
+    it("is a select, not a free-text code input", () => {
+      renderForm({});
+      const control = screen.getByLabelText(esMessages.admin.discounts.form.currencyLabel);
+      expect(control.tagName).toBe("SELECT");
+    });
+
+    it("defaults to any currency, which is how the API spells null", () => {
+      renderForm({});
+      const control = screen.getByLabelText<HTMLSelectElement>(
+        esMessages.admin.discounts.form.currencyLabel,
+      );
+      expect(control.value).toBe("");
+      expect(
+        screen.getByRole("option", { name: esMessages.admin.discounts.form.currencyAny }),
+      ).toBeInTheDocument();
+    });
+
+    it("offers every currency the payment provider accepts, and only those", () => {
+      renderForm({});
+      const control = screen.getByLabelText<HTMLSelectElement>(
+        esMessages.admin.discounts.form.currencyLabel,
+      );
+      // +1 for the "any currency" entry that carries the empty value.
+      expect(control.options.length).toBe(SUPPORTED_CURRENCIES.length + 1);
+      const values = Array.from(control.options, (option) => option.value);
+      expect(values).toEqual(["", ...SUPPORTED_CURRENCIES]);
+    });
+
+    it("labels each currency with its code first, then its flag and name", () => {
+      renderForm({});
+      // The code leads so the native select's type-ahead still answers "EUR" —
+      // the muscle memory the old code input left behind. See lib/currency.
+      const euro = screen.getByRole("option", { name: /^EUR/ });
+      expect(euro.textContent).toContain("🇪🇺");
+      expect(euro.textContent?.toLowerCase()).toContain("euro");
+    });
+
+    it("submits the chosen currency", async () => {
+      const user = userEvent.setup();
+      const onSubmit = submitSpy();
+      renderForm({ onSubmit });
+
+      const control = screen.getByLabelText(esMessages.admin.discounts.form.currencyLabel);
+      await user.selectOptions(control, "GBP");
+
+      expect(screen.getByLabelText<HTMLSelectElement>(
+        esMessages.admin.discounts.form.currencyLabel,
+      ).value).toBe("GBP");
+    });
+  });
+
   it("renders translated Spanish copy, not hardcoded English", () => {
     // The admin pages that came before this one hardcode English. This one does
     // not, and the assertion is what stops it regressing to match them.
