@@ -1,36 +1,50 @@
 import { notFound } from "next/navigation";
-import type { CurrencyCode, Locale } from "@nexum/contracts";
-import { formatMoney } from "@nexum/money";
-import { createServerApiClient } from "@/lib/api/client";
-import { createAdminHttp } from "@/lib/admin/http-adapter";
-import { getProduct } from "@/lib/admin/api";
-import { AdminApiError } from "@/lib/admin/http";
-import { ProductEditor } from "@/components/admin/product-editor";
-import { ProductMediaManager } from "@/components/admin/product-media-manager";
+import { getTranslations } from "next-intl/server";
+import type { Locale, Product } from "@nexum/contracts";
+
+import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { ProductDangerZone, ProductEditor } from "@/components/admin/product-editor";
+import { LiveProductMedia } from "@/components/admin/product-media";
+import { SectionHeader } from "@/components/ui/card";
+import { Money } from "@/components/ui/money";
+import { Notice } from "@/components/ui/notice";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DataTable, type Column } from "@/components/ui/table";
+import { PageTemplate } from "@/components/shell/page-template";
 import {
   addProductMediaAction,
   createMediaUploadUrlAction,
   removeProductMediaAction,
 } from "@/lib/admin/actions";
-import {
-  Badge,
-  PageHeader,
-  TableShell,
-  Td,
-  Th,
-} from "@/components/admin/primitives";
-import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { getProduct } from "@/lib/admin/api";
+import { AdminApiError } from "@/lib/admin/http";
+import { createAdminHttp } from "@/lib/admin/http-adapter";
+import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
+import { createServerApiClient } from "@/lib/api/client";
+
+type ProductVariant = Product["variants"][number];
 
 /**
  * Edit one product.
  *
- * The variant table below the form is READ-ONLY on purpose. Each variant carries
+ * THE VARIANT TABLE BELOW THE FORM IS READ-ONLY ON PURPOSE. Each variant carries
  * an optimistic-concurrency `version` and is written through its own endpoint,
  * so editing several at once through this form would need per-row version
  * tracking and per-row conflict handling — and a stale write would silently lose
  * one operator's price change. Per-variant editing is a separate surface
  * (followUps); showing the live values here without pretending they are editable
  * is the honest intermediate state.
+ *
+ * THE 404 BRANCH KEYS ON `cause.status`, unlike the discount detail page, which
+ * keys on `cause.code === "NOT_FOUND"`. That asymmetry is deliberate and belongs
+ * to the endpoints: a missing product is a bare 404 from a REST path with an id
+ * in it, which is what a stale link produces, and telling the operator "this
+ * product does not exist" is the correct answer to it.
+ *
+ * THE IMAGES CONTROL IS `MediaUploader` IN LIVE MODE. It replaces the
+ * product-only media manager; the same component in staged mode serves the
+ * create page, so there is one grid, one alt-text editor and one presign → PUT →
+ * attach dance rather than two that had already drifted.
  */
 export default async function EditProductPage({
   params,
@@ -40,10 +54,13 @@ export default async function EditProductPage({
   const { locale: rawLocale, id } = await params;
   const locale = asLocale(rawLocale);
 
-  const http = createAdminHttp(await createServerApiClient());
+  const t = await getTranslations("admin.productForm");
+  const tProducts = await getTranslations("admin.products");
+  const tCommon = await getTranslations("admin.common");
 
   let product: Awaited<ReturnType<typeof getProduct>>;
   try {
+    const http = createAdminHttp(await createServerApiClient());
     product = await getProduct(http, id);
   } catch (cause) {
     // A missing product is a 404, not an error panel — the operator followed a
@@ -52,104 +69,149 @@ export default async function EditProductPage({
       notFound();
     }
     return (
-      <>
-        <PageHeader title="Product" />
-        <AdminErrorState cause={cause} title="This product could not be loaded" />
-      </>
+      <PageTemplate title={tProducts("title")} width="admin">
+        <AdminErrorState cause={cause} title={t("loadErrorTitle")} />
+      </PageTemplate>
     );
   }
 
-  const currency = product.variants[0]?.price.currency ?? ("EUR" as CurrencyCode);
+  // The store's base currency is the one its variants are already priced in.
+  // `DEFAULT_CURRENCY` covers a product with no variants yet — see its own note
+  // for why the assumption lives in exactly one place.
+  const currency = product.variants[0]?.price.currency ?? DEFAULT_CURRENCY;
+
+  const variantColumns: readonly Column<ProductVariant>[] = [
+    {
+      key: "sku",
+      header: t("variantColumns.sku"),
+      kind: "identifier",
+      cell: (variant) => variant.sku,
+    },
+    {
+      key: "price",
+      header: t("variantColumns.price"),
+      kind: "numeric",
+      cell: (variant) => (
+        <Money amount={variant.price.gross} currency={variant.price.currency} locale={locale} />
+      ),
+    },
+    // Net and tax are DERIVED server-side by @nexum/money's splitGross and
+    // constrained by a DB CHECK that net + tax = gross. Shown, never edited.
+    {
+      key: "net",
+      header: t("variantColumns.net"),
+      kind: "numeric",
+      cell: (variant) => (
+        <Money amount={variant.price.net} currency={variant.price.currency} locale={locale} />
+      ),
+    },
+    {
+      key: "tax",
+      header: t("variantColumns.tax"),
+      kind: "numeric",
+      cell: (variant) => (
+        <Money amount={variant.price.tax} currency={variant.price.currency} locale={locale} />
+      ),
+    },
+    {
+      key: "available",
+      header: t("variantColumns.available"),
+      kind: "numeric",
+      // The sellable number, and the one that gets badged at zero. The row RAIL
+      // is NOT drawn here: the attention treatment is spent on the two list
+      // screens an operator scans, and a third site would dilute it into
+      // decoration. The badge alone still names the state.
+      cell: (variant) =>
+        variant.inventory.available > 0 ? (
+          variant.inventory.available
+        ) : (
+          <StatusBadge
+            domain="stock"
+            value={variant.inventory.allowBackorder ? "backorder" : "out"}
+            density="compact"
+          />
+        ),
+    },
+    {
+      key: "onHand",
+      header: t("variantColumns.onHand"),
+      kind: "numeric",
+      cell: (variant) => variant.inventory.onHand,
+    },
+    {
+      key: "reserved",
+      header: t("variantColumns.reserved"),
+      kind: "numeric",
+      cell: (variant) => variant.inventory.reserved,
+    },
+    {
+      key: "active",
+      header: t("variantColumns.active"),
+      cell: (variant) => (variant.isActive ? tCommon("yes") : tCommon("no")),
+    },
+    {
+      key: "version",
+      header: t("variantColumns.version"),
+      kind: "numeric",
+      cell: (variant) => variant.version,
+    },
+  ];
 
   return (
-    <>
-      <PageHeader
-        title={displayName(product.translations, locale, product.slug)}
-        description={`Slug: ${product.slug}`}
-        actions={
-          <div className="flex items-center gap-2">
-            <Badge tone={product.status === "ACTIVE" ? "positive" : "neutral"}>
-              {product.status}
-            </Badge>
-          </div>
-        }
-      />
+    <PageTemplate
+      title={displayName(product.translations, locale, product.slug)}
+      titleAdornment={
+        <StatusBadge domain="product" value={product.status} density="compact" />
+      }
+      description={t("editSubtitle", { slug: product.slug })}
+      breadcrumb={{
+        label: tProducts("title"),
+        links: [{ label: tProducts("title"), href: "/admin/products" }],
+      }}
+      width="admin"
+    >
+      <div className="grid gap-4">
+        {product.deletedAt !== null && <Notice tone="warning">{t("deletedNotice")}</Notice>}
 
-      {product.deletedAt !== null && (
-        <div className="mb-6 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          This product is deleted and hidden from the storefront. Existing orders
-          keep their record of it.
-        </div>
-      )}
+        <ProductEditor
+          product={product}
+          currency={currency}
+          // Built here because it binds server actions to an id that exists.
+          // The labels are assembled inside `LiveProductMedia`, which is a
+          // client component for a structural reason: three of them are
+          // functions, and a function cannot cross this boundary.
+          mediaSlot={
+            <LiveProductMedia
+              productId={product.id}
+              items={product.media}
+              onRequestUpload={createMediaUploadUrlAction}
+              onAttach={addProductMediaAction}
+              onRemove={removeProductMediaAction}
+            />
+          }
+        />
 
-      {/* The images manager goes INTO the form, at the top of its main column,
-          so editing a product looks like creating one. It stays a page-level
-          concern to construct because it binds actions to an existing id. */}
-      <ProductEditor
-        product={product}
-        currency={currency}
-        mediaSlot={
-          <ProductMediaManager
-            productId={product.id}
-            media={product.media}
-            onRequestUpload={createMediaUploadUrlAction}
-            onAttach={addProductMediaAction}
-            onRemove={removeProductMediaAction}
+        <section aria-labelledby="variants-heading" className="grid gap-2">
+          <SectionHeader
+            id="variants-heading"
+            title={t("variantsTableTitle")}
+            density="compact"
           />
-        }
-      />
+          <DataTable
+            caption={t("variantsTableTitle")}
+            columns={variantColumns}
+            rows={product.variants}
+            rowKey={(variant) => variant.id}
+            minWidth="wide"
+          />
+          <p className="m-0 text-[11px] leading-4 text-[var(--label-secondary)]">
+            {t("variantsTableHint")}
+          </p>
+        </section>
 
-      <section className="mt-10">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Variants &amp; inventory
-        </h2>
-        <TableShell>
-          <thead>
-            <tr>
-              <Th>SKU</Th>
-              <Th>Price (incl. VAT)</Th>
-              <Th>Net</Th>
-              <Th>Tax</Th>
-              <Th>Available</Th>
-              <Th>On hand</Th>
-              <Th>Reserved</Th>
-              <Th>Active</Th>
-              <Th>Version</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {product.variants.map((variant) => (
-              <tr key={variant.id}>
-                <Td>
-                  <span className="font-mono text-xs">{variant.sku}</span>
-                </Td>
-                <Td numeric>
-                  {formatMoney(variant.price.gross, variant.price.currency, locale)}
-                </Td>
-                {/* Net and tax are DERIVED server-side by @nexum/money's
-                    splitGross and constrained by a DB CHECK that
-                    net + tax = gross. Shown, never edited. */}
-                <Td numeric>
-                  {formatMoney(variant.price.net, variant.price.currency, locale)}
-                </Td>
-                <Td numeric>
-                  {formatMoney(variant.price.tax, variant.price.currency, locale)}
-                </Td>
-                <Td numeric>{variant.inventory.available}</Td>
-                <Td numeric>{variant.inventory.onHand}</Td>
-                <Td numeric>{variant.inventory.reserved}</Td>
-                <Td>{variant.isActive ? "Yes" : "No"}</Td>
-                <Td numeric>{variant.version}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </TableShell>
-        <p className="mt-2 text-xs text-zinc-500">
-          Variant pricing and stock are edited per variant, so a concurrent change
-          by another operator is rejected rather than silently overwritten.
-        </p>
-      </section>
-    </>
+        <ProductDangerZone productId={product.id} productSlug={product.slug} />
+      </div>
+    </PageTemplate>
   );
 }
 

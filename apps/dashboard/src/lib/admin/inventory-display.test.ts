@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { inventoryRowSchema, type InventoryRow } from "@nexum/contracts";
 
-import { asLocale, resolveStockState, single, STOCK_TONE } from "./inventory-display";
+import { STATUS_TONE } from "@/lib/status";
+import { asLocale, resolveStockState, single } from "./inventory-display";
 
 /**
  * The badge an operator scans to decide what to act on.
@@ -84,12 +85,21 @@ describe("resolveStockState", () => {
   });
 
   it("gives every state a tone, so a new state cannot render unstyled", () => {
+    // `STOCK_TONE` moved to `lib/status` under the `stock` domain. This walks
+    // the states THIS module derives, which is the link worth checking here:
+    // `resolveStockState` above can only ever return one of these five, and
+    // every one of them has to badge.
     for (const state of ["untracked", "out", "low", "backorder", "ok"] as const) {
-      expect(STOCK_TONE[state]).toBeTypeOf("string");
+      expect(STATUS_TONE.stock[state]).toBeTypeOf("string");
     }
     // The two states that mean "cannot be sold" must not be styled as healthy.
-    expect(STOCK_TONE.untracked).toBe("danger");
-    expect(STOCK_TONE.out).toBe("danger");
+    expect(STATUS_TONE.stock.untracked).toBe("danger");
+    // CHANGED from "danger". A tracked, no-backorder variant at zero available
+    // is a listing a customer can reach and cannot buy, and the redesign spends
+    // one of its two `attention` treatments on exactly that. `danger` here
+    // would have put it level with an untracked row, which is a data problem
+    // rather than a lost sale.
+    expect(STATUS_TONE.stock.out).toBe("attention");
   });
 });
 

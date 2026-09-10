@@ -12,7 +12,7 @@ import { Icon } from "./icon";
  *
  * WHY THIS EXISTS AT ALL. Three near-identical field implementations were
  * shipped before it — `ui/text-field.tsx`, `account/form-field.tsx` and the
- * `Field` in `admin/primitives.tsx` — and they disagreed about the two things
+ * `Field` in the admin primitives module — and they disagreed about the two things
  * that actually matter. One always emitted `aria-invalid="false"`, one ordered
  * `aria-describedby` as error-then-hint and one as hint-then-error, and only one
  * of the three gave the error `role="alert"`. None of those differences is

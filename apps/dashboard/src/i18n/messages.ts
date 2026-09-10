@@ -42,6 +42,15 @@ export type MessageCatalog = typeof es;
  * Every catalog, keyed by locale. The `satisfies` is the COMPILE-TIME half of
  * the check: a key present in one catalog and missing from the other, or a
  * locale with no catalog at all, is a build error.
+ *
+ * IT IS ONLY HALF, AND THE OTHER HALF IS IN THE TEST BESIDE THIS FILE. What
+ * the compiler cannot see is the READ side: `t()` keys are plain strings (there
+ * is no `IntlMessages` augmentation in this app), so a namespace retired from
+ * both catalogs while a page still reads it is neither a type error nor a
+ * failing render — next-intl prints the key path, and an operator gets
+ * `admin.metrics.title` next to a euro figure. `messages.test.ts` scans the
+ * source for namespace and key literals and resolves each against `es`, which
+ * is what makes a retirement commit safe to write.
  */
 const catalogs = { es, en } satisfies Record<DashboardLocale, MessageCatalog>;
 

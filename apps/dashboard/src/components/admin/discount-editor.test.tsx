@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import type { ActionResult } from "@/lib/admin/actions";
 import { adminDiscountSchema, type AdminDiscount } from "@/lib/admin/schemas";
 import esMessages from "../../../messages/es.json";
@@ -36,6 +37,12 @@ vi.mock("@/lib/admin/actions", () => ({
 
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push, refresh }),
+  // The form's Cancel is a real link. Mocked to a bare anchor because the
+  // locale-aware one needs a router context this suite deliberately has not
+  // built — the assertion here is about the href the editor chose.
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 
 const { DiscountEditor, actionErrorKey } = await import("./discount-editor");
@@ -183,7 +190,16 @@ describe("<DiscountEditor />", () => {
     // Typing the code is the safety property: it forces the operator to read
     // WHICH coupon they are on.
     await user.type(screen.getByLabelText(/Escribe/), "SAVE10");
-    await user.click(screen.getByRole("button", { name: "Archivar código" }));
+
+    // The LAST match, not the only one. The trigger and the dialog's confirm
+    // share a label — deliberately, since they promise the same thing — and
+    // whether the trigger is still in the document while the dialog is open is
+    // the confirm sheet's business, not this test's. DOM order puts the
+    // dialog's control after the trigger either way.
+    const confirm = screen.getAllByRole("button", { name: "Archivar código" }).at(-1);
+    expect(confirm).toBeDefined();
+    if (confirm === undefined) return;
+    await user.click(confirm);
 
     expect(
       await screen.findByText(
@@ -194,6 +210,18 @@ describe("<DiscountEditor />", () => {
     // successful one until the next page load.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.queryByText("Admin role required")).toBeNull();
+  });
+
+  it("gives the form somewhere for Cancel to go", () => {
+    // The editor owns the route because it is rendered in two places — the
+    // detail page and the list's inline panel — and only the caller knows which
+    // URL "cancel" means. The default is the list.
+    renderEditor(buildDiscount());
+
+    expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute(
+      "href",
+      "/admin/discounts",
+    );
   });
 
   it("offers no archive action on an already-archived code", () => {

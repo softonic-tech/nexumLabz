@@ -1,5 +1,4 @@
 import { localeSchema, type InventoryRow, type Locale } from "@nexum/contracts";
-import type { Tone } from "@/components/admin/primitives";
 
 /**
  * Pure display logic for the stock list.
@@ -8,6 +7,15 @@ import type { Tone } from "@/components/admin/primitives";
  * `page.tsx` reaches `createServerApiClient` → `lib/session/server.ts`, which
  * throws if it is ever pulled into client code. That guard is correct, and it
  * also makes anything defined beside it untestable from jsdom.
+ *
+ * TONES ARE NOT HERE ANY MORE. `StockState` is still DECLARED here, beside the
+ * resolver that derives it, but the tone it badges with lives in `lib/status`
+ * under the `stock` domain. One consequence is worth stating where the resolver
+ * is read: `out` is `attention` there, not the `danger` this file used to give
+ * it — the loudest treatment the product can draw, and one of only two places
+ * it is spent. The ROW rail that goes with it is gated on the PRODUCT being
+ * ACTIVE by the pages, because an `InventoryRow` carries no product status and
+ * an archived product at zero is nobody's problem.
  */
 
 /**
@@ -19,14 +27,6 @@ import type { Tone } from "@/components/admin/primitives";
  * numeric states is what stops the two being confused.
  */
 export type StockState = "untracked" | "out" | "low" | "backorder" | "ok";
-
-export const STOCK_TONE: Readonly<Record<StockState, Tone>> = {
-  untracked: "danger",
-  out: "danger",
-  low: "warning",
-  backorder: "progress",
-  ok: "positive",
-};
 
 export function resolveStockState(row: InventoryRow): StockState {
   if (!row.tracked) {

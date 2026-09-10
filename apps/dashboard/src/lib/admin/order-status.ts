@@ -107,27 +107,17 @@ export function remainingRefundable(grandTotal: number, refundedTotal: number): 
   return Math.max(0, grandTotal - refundedTotal);
 }
 
-/**
- * Presentation grouping for the status badge. Kept as a total map (every enum
- * member listed) so adding a status to the enum is a COMPILE error here rather
- * than an unstyled badge in production.
+/*
+ * THE STATUS TONE MAP HAS MOVED, and nothing else in this file has.
+ *
+ * `ORDER_STATUS_TONE` (and the `StatusTone` union that typed it) now live in
+ * `lib/status` under the `order` domain, alongside the eleven other badged
+ * vocabularies. Its one argued entry survived the move and got louder:
+ * PAYMENT_MISMATCH is `attention` there rather than the `danger` it had here,
+ * because money may have moved for the wrong amount and the order is frozen
+ * until an operator rules on it — one of only two states in the whole product
+ * that earn that treatment.
+ *
+ * The transition rules above are a DIFFERENT KIND OF THING and deliberately did
+ * not move: they are security properties, not presentation.
  */
-export type StatusTone = "neutral" | "progress" | "positive" | "warning" | "danger";
-
-export const ORDER_STATUS_TONE: Readonly<Record<OrderStatus, StatusTone>> = {
-  PENDING: "neutral",
-  AWAITING_PAYMENT: "warning",
-  PAID: "positive",
-  // "danger", NOT the "warning" that AWAITING_PAYMENT gets. A mismatch means
-  // money may have moved for the wrong amount and the order is frozen until an
-  // operator rules on it. Sharing a tone with an ordinary pending payment would
-  // let the single most urgent state in the list read as routine.
-  PAYMENT_MISMATCH: "danger",
-  FULFILLING: "progress",
-  SHIPPED: "progress",
-  DELIVERED: "positive",
-  CANCELLED: "neutral",
-  REFUNDED: "danger",
-  PARTIALLY_REFUNDED: "warning",
-  FAILED: "danger",
-};

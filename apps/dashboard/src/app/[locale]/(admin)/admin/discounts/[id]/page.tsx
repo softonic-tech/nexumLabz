@@ -1,12 +1,21 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
-import { createServerApiClient } from "@/lib/api/client";
-import { createAdminHttp } from "@/lib/admin/http-adapter";
-import { getDiscount } from "@/lib/admin/api";
-import { AdminApiError } from "@/lib/admin/http";
+
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { DiscountEditor } from "@/components/admin/discount-editor";
-import { Badge, ErrorState, PageHeader } from "@/components/admin/primitives";
+import { PageTemplate } from "@/components/shell/page-template";
+import { buttonClassName } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { MetricTile } from "@/components/ui/metric-tile";
+import { Notice } from "@/components/ui/notice";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Link } from "@/i18n/navigation";
+import { getDiscount } from "@/lib/admin/api";
+import { formatDate, resolveState } from "@/lib/admin/discount-display";
+import { AdminApiError } from "@/lib/admin/http";
+import { createAdminHttp } from "@/lib/admin/http-adapter";
+import { asLocale } from "@/lib/admin/inventory-display";
+import { createServerApiClient } from "@/lib/api/client";
 
 /**
  * Edit one discount code.
@@ -22,13 +31,19 @@ import { Badge, ErrorState, PageHeader } from "@/components/admin/primitives";
  * Everything else renders an error panel with TRANSLATED copy. The thrown
  * `AdminApiError.message` is the API's own English, written for a log, and this
  * page never shows it.
+ *
+ * THE LIST CAN EDIT A CODE INLINE, and this route is still here on purpose: it
+ * is the linkable, bookmarkable URL a freshly created code lands on, and it is
+ * the only place the read-only usage figures fit. Both render the SAME
+ * `DiscountEditor`, so there is one form in the product, in two placements.
  */
 export default async function EditDiscountPage({
   params,
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  const { id } = await params;
+  const { locale: rawLocale, id } = await params;
+  const locale = asLocale(rawLocale);
   const t = await getTranslations("admin.discounts");
 
   const http = createAdminHttp(await createServerApiClient());
@@ -41,67 +56,75 @@ export default async function EditDiscountPage({
       notFound();
     }
     return (
-      <>
-        <PageHeader title={t("title")} />
-        <ErrorState title={t("detailErrorTitle")} message={t("loadErrorBody")} />
-      </>
+      <PageTemplate title={t("title")} width="admin">
+        <AdminErrorState cause={cause} title={t("detailErrorTitle")} />
+      </PageTemplate>
     );
   }
 
+  const archived = discount.deletedAt !== null;
+
   return (
-    <>
-      <PageHeader
-        title={t("editTitle", { code: discount.code })}
-        description={t("editDescription")}
-        actions={
-          <div className="flex items-center gap-2">
-            <Badge tone={discount.deletedAt === null ? "positive" : "danger"}>
-              {t(discount.deletedAt === null ? "state.ACTIVE" : "state.ARCHIVED")}
-            </Badge>
-            <Link
-              href="/admin/discounts"
-              className="rounded border border-zinc-300 px-3 py-1.5 text-sm"
-            >
-              {t("back")}
-            </Link>
-          </div>
-        }
-      />
-
-      {discount.deletedAt !== null && (
-        <div className="mb-6 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          {t("archivedNotice")}
-        </div>
-      )}
-
-      {/* Usage, shown before the form: how much of a code's allowance is spent
-          is the first thing an operator opening it wants to know, and it is the
-          one thing on this screen that is read-only by construction. */}
-      <dl className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label={t("stats.timesRedeemed")} value={String(discount.timesRedeemed)} />
-        <Stat
-          label={t("stats.remaining")}
-          value={
-            discount.remainingRedemptions === null
-              ? t("unlimited")
-              : String(discount.remainingRedemptions)
-          }
+    <PageTemplate
+      title={t("editTitle", { code: discount.code })}
+      description={t("editDescription")}
+      width="admin"
+      // Inside the `<h1>`: the state qualifies the title, and a badge that
+      // qualifies a heading while sitting outside it is a floating fragment
+      // whose relationship to the heading exists only visually.
+      titleAdornment={
+        <StatusBadge
+          domain="discount"
+          value={resolveState(discount, Date.now())}
+          density="compact"
         />
-        <Stat label={t("stats.created")} value={discount.createdAt.slice(0, 10)} />
-        <Stat label={t("stats.updated")} value={discount.updatedAt.slice(0, 10)} />
-      </dl>
+      }
+      actions={
+        <Link href="/admin/discounts" className={buttonClassName({ variant: "standard" })}>
+          {t("back")}
+        </Link>
+      }
+    >
+      <div className="grid gap-4">
+        {!archived ? null : (
+          // `warning`, not `danger`: an archived code is a deliberate end state,
+          // not a failure. Nothing here needs an assertive announcement.
+          <Notice tone="warning">{t("archivedNotice")}</Notice>
+        )}
 
-      <DiscountEditor discount={discount} />
-    </>
-  );
-}
+        {/* Usage, shown before the form: how much of a code's allowance is spent
+            is the first thing an operator opening it wants to know, and it is
+            the one thing on this screen that is read-only by construction. */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <MetricTile
+            label={t("stats.timesRedeemed")}
+            value={{ kind: "text", value: String(discount.timesRedeemed) }}
+          />
+          <MetricTile
+            label={t("stats.remaining")}
+            value={{
+              kind: "text",
+              value:
+                discount.remainingRedemptions === null
+                  ? t("unlimited")
+                  : String(discount.remainingRedemptions),
+            }}
+          />
+          <MetricTile
+            label={t("stats.created")}
+            value={{ kind: "text", value: formatDate(discount.createdAt, locale) }}
+          />
+          <MetricTile
+            label={t("stats.updated")}
+            value={{ kind: "text", value: formatDate(discount.updatedAt, locale) }}
+          />
+        </div>
 
-function Stat({ label, value }: { readonly label: string; readonly value: string }) {
-  return (
-    <div className="rounded-lg border border-zinc-200 p-3">
-      <dt className="text-xs font-medium text-zinc-600">{label}</dt>
-      <dd className="mt-1 font-mono text-lg tabular-nums">{value}</dd>
-    </div>
+        <Card>
+          <DiscountEditor discount={discount} />
+        </Card>
+      </div>
+    </PageTemplate>
   );
 }
 

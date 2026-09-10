@@ -16,7 +16,7 @@ import type { StockState } from "@/lib/admin/inventory-display";
  * value in the dashboard.
  *
  * It replaces six ad-hoc tone maps that had drifted into disagreement:
- * `admin/primitives.tsx` had one palette, `account/status-badge.tsx` had another
+ * the admin primitives module had one palette, `account/status-badge.tsx` had another
  * with three hardcoded hex values, and `order-status.ts`, `email-display.ts`,
  * `job-display.ts`, `discount-display.ts` and `inventory-display.ts` each
  * carried a partial copy. A PAID order was one green in the account area and a
@@ -46,7 +46,7 @@ import type { StockState } from "@/lib/admin/inventory-display";
  */
 
 /**
- * The six tones. Note the rename from the superseded `admin/primitives.tsx`
+ * The six tones. Note the rename from the superseded admin primitives
  * `Tone`, which was `neutral | progress | positive | warning | danger`:
  * `positive` is spelled `success` here, matching the `--success-*` token
  * family, and `attention` is new.

@@ -1,6 +1,8 @@
-import type { CurrencyCode } from "@nexum/contracts";
+import { getTranslations } from "next-intl/server";
+
 import { ProductEditor } from "@/components/admin/product-editor";
-import { PageHeader } from "@/components/admin/primitives";
+import { PageTemplate } from "@/components/shell/page-template";
+import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
 
 /**
  * Create a product.
@@ -10,19 +12,20 @@ import { PageHeader } from "@/components/admin/primitives";
  * variant and at least one translation), so the two-step flow is not a UI
  * preference — it is what stops a half-entered product appearing in the
  * storefront the instant someone hits save.
+ *
+ * THE STORE'S BASE CURRENCY comes from `DEFAULT_CURRENCY`, which is where the
+ * assumption and its TODO now live in exactly ONE place: that constant's own
+ * note says it belongs in a settings endpoint, and it named this page's former
+ * `"EUR" as CurrencyCode` cast as the last duplicate of it. EUR is correct for
+ * every current market; a wrong assumption threaded through the form in two
+ * spellings would not be.
  */
-export default function NewProductPage() {
+export default async function NewProductPage() {
+  const t = await getTranslations("admin.productForm");
+
   return (
-    <>
-      <PageHeader
-        title="New product"
-        description="Created as a draft. Publish it once the copy and pricing are right."
-      />
-      {/* TODO (followUps): the store's base currency belongs in a settings
-          endpoint rather than being fixed here. EUR is correct for every
-          current market, and hardcoding it in ONE place beats threading a
-          wrong assumption through the form. */}
-      <ProductEditor currency={"EUR" as CurrencyCode} />
-    </>
+    <PageTemplate title={t("newTitle")} description={t("newDescription")} width="admin">
+      <ProductEditor currency={DEFAULT_CURRENCY} />
+    </PageTemplate>
   );
 }

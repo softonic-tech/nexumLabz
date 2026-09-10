@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { jobStateSchema } from "@nexum/contracts";
 
-import { JOB_STATE_TONE, canRetryJob, topicNeedsAttention } from "./job-display";
+import { STATUS_TONE } from "@/lib/status";
+import { canRetryJob, topicNeedsAttention } from "./job-display";
 
 /**
  * The signals an operator scans on the jobs page.
@@ -48,17 +49,23 @@ describe("canRetryJob", () => {
   });
 });
 
-describe("JOB_STATE_TONE", () => {
+describe("the job tone table", () => {
+  /*
+   * `JOB_STATE_TONE` moved to `lib/status` under the `job` domain. The
+   * assertions are kept rather than deleted: they are the reason `canRetryJob`
+   * above splits DEAD and RETRYING the way it does, and reading the two rules
+   * beside each other is what makes either of them checkable.
+   */
   it("covers every state, so a new one cannot render unstyled", () => {
     for (const state of jobStateSchema.options) {
-      expect(JOB_STATE_TONE[state]).toBeTypeOf("string");
+      expect(STATUS_TONE.job[state]).toBeTypeOf("string");
     }
   });
 
   it("distinguishes DEAD from RETRYING", () => {
     // They need different reactions: a retrying job may still succeed on its
     // own; a dead one never will without an operator.
-    expect(JOB_STATE_TONE.DEAD).toBe("danger");
-    expect(JOB_STATE_TONE.RETRYING).toBe("warning");
+    expect(STATUS_TONE.job.DEAD).toBe("danger");
+    expect(STATUS_TONE.job.RETRYING).toBe("warning");
   });
 });

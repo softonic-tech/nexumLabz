@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import {
   createProductSchema,
   type CreateProduct,
@@ -8,17 +9,21 @@ import {
   type Locale,
   type Product,
 } from "@nexum/contracts";
+
+import { Button } from "@/components/ui/button";
+import { MoneyField, PopupButton, TextArea, TextField } from "@/components/ui/field";
+import { Notice } from "@/components/ui/notice";
+import { Checkbox } from "@/components/ui/toggle";
 import {
-  MONEY_INPUT_MESSAGES,
   formatMinorAsInput,
   parseMajorUnitInput,
+  type MoneyInputError,
 } from "@/lib/admin/money-input";
-import { Field } from "./primitives";
 
 /**
- * Create/edit form for a product and its variants.
+ * Create/edit form for a product and its variants — the largest form in the app.
  *
- * TWO RULES GOVERN THIS FILE.
+ * THREE RULES GOVERN THIS FILE.
  *
  * 1. It validates against `createProductSchema` from @nexum/contracts — the SAME
  *    schema the API parses the request with. Not a hand-written mirror of it.
@@ -31,15 +36,42 @@ import { Field } from "./primitives";
  *    must never be one: see money-input.ts for why the float route silently
  *    loses cents.
  *
+ * 3. EVERY `Panel` IS A `<fieldset disabled={submitting}>` WITH A `<legend>`,
+ *    and that is a mechanism rather than a paint choice. `disabled` on a
+ *    fieldset disables every control inside it, which is how the whole form
+ *    freezes during a submit without threading a prop through forty inputs; the
+ *    legend is the group name a screen reader announces before each field.
+ *    Rewriting a panel as a `<div>` with an `<h2>` looks identical, silently
+ *    un-freezes the form, and removes the group name — so the freeze is now
+ *    asserted directly in `product-form.test.tsx` rather than left to review.
+ *
  * Client-side validation is a COURTESY, never a control. The API re-validates
  * everything with the same schema plus `.strict()`, and recomputes every price
  * server-side. Nothing here is load-bearing for security.
+ *
+ * WHAT THE REDESIGN CHANGED. The three stacked copy panels became the drawn
+ * LOCALE PAIR — Spanish and English side by side, each carrying a live count of
+ * its own empty fields, so "the English is behind" is visible without clicking
+ * anything. The bare inputs became the kit's `TextField`/`MoneyField`/
+ * `PopupButton`, which is what brings the `aria-describedby`/`aria-invalid`
+ * wiring this file used to hand-roll. And the save bar gained an unsaved-changes
+ * dot. There is NO sync column and no sync anything: the catalog mirror is
+ * deleted, and under Whop an unmirrored variant is not a thing that exists.
  */
 
 /** Form-local variant state. Every field is a string: that is what an input holds. */
 interface VariantDraft {
   readonly key: string;
   readonly sku: string;
+  /**
+   * The variant's per-locale name — CARRIED, NOT SHOWN.
+   *
+   * There is no input for it, and that is deliberate rather than an omission:
+   * the value round-trips through `toFormValues` → `buildVariantName` so that
+   * saving an untouched form cannot erase a name the form never displayed. The
+   * artboard draws a "Nombre" column for it; the message catalogue has no label
+   * for one, so the input is a follow-up and the erasure is not.
+   */
   readonly nameEs: string;
   readonly nameEn: string;
   /** MAJOR units as typed, e.g. "49.99". Converted on submit, never on keystroke. */
@@ -67,8 +99,25 @@ export interface ProductFormValues {
   readonly variants: readonly VariantDraft[];
 }
 
+/**
+ * The translated copy `buildPayload` needs, passed IN rather than looked up.
+ *
+ * `buildPayload` is a pure function with its own tests, so it cannot call a
+ * hook — and it must not fall back to an English default either, because a
+ * default that works is a default nobody replaces. The component assembles this
+ * from `admin.common.moneyErrors` (a total `Record` over the parser's closed
+ * failure union) and `admin.productForm.fieldErrors`, so a new failure mode is
+ * a compile error here rather than a blank message beside a mispriced product.
+ */
+export interface ProductFormMessages {
+  readonly money: Readonly<Record<MoneyInputError, string>>;
+  readonly compareAtTooLow: string;
+  readonly notAWholeNumber: string;
+  readonly notWholeGrams: string;
+}
+
 export interface ProductFormProps {
-  /** Absent for create. Present for edit, and pins each variant's `version`. */
+  /** Absent for create. Present for edit, and seeds every field. */
   readonly product?: Product;
   readonly currency: CurrencyCode;
   /**
@@ -78,7 +127,7 @@ export interface ProductFormProps {
   readonly onSubmit: (value: CreateProduct) => Promise<void>;
   readonly submitLabel: string;
   /**
-   * The images control, rendered at the TOP of the main column.
+   * The images control, rendered under the variants.
    *
    * A SLOT rather than a built-in, because the two callers need different
    * behaviour: creating stages files until the product has an id, editing
@@ -86,7 +135,7 @@ export interface ProductFormProps {
    * images sit; it does not own how they are stored.
    */
   readonly mediaSlot?: ReactNode;
-  /** Shown beside the save button — a reminder of what saving will do. */
+  /** Shown in the save bar — a reminder of what saving will do. */
   readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
   readonly formError?: string | undefined;
@@ -94,6 +143,31 @@ export interface ProductFormProps {
 
 /** Field-path → message. Keyed by the same dotted path zod reports. */
 type FieldErrors = Readonly<Record<string, string>>;
+
+/**
+ * A language is named in its own language, here and in the drawn artboard.
+ *
+ * NOT translated, and not a message key: "Español" is "Español" to an English
+ * reader picking which column to fill in, exactly as a language switcher never
+ * says "Spanish / Inglés". The FIELD labels inside each column stay in the
+ * operator's own locale — they describe the form, not the content.
+ */
+const LANGUAGE_NAME: Readonly<Record<Locale, string>> = {
+  es: "Español",
+  en: "English",
+};
+
+const PRODUCT_STATUSES: readonly ProductFormValues["status"][] = [
+  "DRAFT",
+  "ACTIVE",
+  "ARCHIVED",
+];
+
+const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
+  "STANDARD",
+  "REDUCED",
+  "ZERO_RATED",
+];
 
 export function ProductForm({
   mediaSlot,
@@ -104,14 +178,43 @@ export function ProductForm({
   submitLabel,
   formError,
 }: ProductFormProps) {
+  const t = useTranslations("admin.productForm");
+  const tCommon = useTranslations("admin.common");
+  const tStatus = useTranslations("status");
+  const tUi = useTranslations("ui");
   const formId = useId();
-  const [values, setValues] = useState<ProductFormValues>(() =>
-    toFormValues(product, currency),
-  );
+
+  /**
+   * The values the form OPENED with, kept so the save bar can say whether
+   * anything has actually changed. Seeded once by the state initialiser: a prop
+   * that arrives again after a server re-render must not silently redefine what
+   * "unsaved" means while the operator is typing.
+   */
+  const [initial] = useState<ProductFormValues>(() => toFormValues(product, currency));
+  const [values, setValues] = useState<ProductFormValues>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   /** Fallback for a rejecting `onSubmit` the parent did not surface itself. */
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const messages: ProductFormMessages = {
+    // Spelled out rather than derived from a key map, because a total `Record`
+    // over `MoneyInputError` is the thing that fails to compile when the parser
+    // grows a seventh failure mode.
+    money: {
+      EMPTY: tCommon("moneyErrors.EMPTY"),
+      NOT_A_NUMBER: tCommon("moneyErrors.NOT_A_NUMBER"),
+      GROUPING_SEPARATOR: tCommon("moneyErrors.GROUPING_SEPARATOR"),
+      NEGATIVE: tCommon("moneyErrors.NEGATIVE"),
+      TOO_MANY_DECIMALS: tCommon("moneyErrors.TOO_MANY_DECIMALS"),
+      TOO_LARGE: tCommon("moneyErrors.TOO_LARGE"),
+    },
+    compareAtTooLow: t("fieldErrors.COMPARE_AT_TOO_LOW"),
+    notAWholeNumber: t("fieldErrors.NOT_A_WHOLE_NUMBER"),
+    notWholeGrams: t("fieldErrors.NOT_WHOLE_GRAMS"),
+  };
+
+  const dirty = !sameValues(values, initial);
 
   function updateVariant(key: string, patch: Partial<VariantDraft>): void {
     setValues((current) => ({
@@ -156,7 +259,7 @@ export function ProductForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    const built = buildPayload(values);
+    const built = buildPayload(values, messages);
     if (!built.ok) {
       setErrors(built.errors);
       return;
@@ -174,9 +277,7 @@ export function ProductForm({
       // nothing, and the form looks like it saved. Surfacing it locally means a
       // parent that already renders `formError` still works, and one that
       // forgets to catch does not silently lose the failure.
-      setSubmitError(
-        cause instanceof Error ? cause.message : "The product could not be saved.",
-      );
+      setSubmitError(cause instanceof Error ? cause.message : t("saveFailed"));
     } finally {
       // Reset even on failure: leaving the button disabled would strand the
       // operator with no way to retry.
@@ -184,355 +285,374 @@ export function ProductForm({
     }
   }
 
+  const shownError = formError ?? submitError ?? undefined;
+
   return (
     <form onSubmit={handleSubmit} noValidate aria-describedby={`${formId}-error`}>
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* MAIN COLUMN. Images first: an operator recognises a product by its
-            photo long before its slug, and burying the picker under three
-            fieldsets made it look optional. Copy and pricing follow in the order
-            the work actually happens. */}
-        <div className="space-y-6 lg:col-span-2">
+      <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
+        {/* MAIN COLUMN, in the order the work happens and the order Part 5 draws:
+            the copy, then what each size costs, then the pictures. Images are no
+            longer first — the uploader now carries its own heading, empty state
+            and alt-text editor, so it no longer has to lead to be found. */}
+        <div className="grid min-w-0 gap-4 lg:col-span-2">
+          {/* THE LOCALE PAIR. Two panels side by side rather than stacked, so a
+              half-translated product is visible at a glance instead of after a
+              scroll — which is the whole reason the empty-field count exists. */}
+          <div className="grid gap-4 md:grid-cols-2">
+            {values.translations.map((translation) => {
+              const empty = emptyFieldCount(translation);
+              // The count is the panel's DESCRIPTION rather than a badge in its
+              // legend: a legend's text is the group's accessible name, and
+              // folding a changing count into it would rename the group on every
+              // keystroke. A complete non-default locale says nothing at all.
+              const annotation =
+                empty > 0
+                  ? t("emptyFields", { count: empty })
+                  : translation.locale === "es"
+                    ? t("defaultLocale")
+                    : undefined;
+
+              return (
+                <Panel
+                  key={translation.locale}
+                  title={t("sectionCopy", { language: LANGUAGE_NAME[translation.locale] })}
+                  {...(annotation === undefined ? {} : { description: annotation })}
+                  tone={empty > 0 ? "danger" : "secondary"}
+                  disabled={submitting}
+                >
+                  <div className="grid gap-3">
+                    <TextField
+                      label={t("nameLabel")}
+                      name={`name-${translation.locale}`}
+                      value={translation.name}
+                      onChange={(value) => updateTranslation(translation.locale, { name: value })}
+                      {...optionalError(errors[`translations.${translation.locale}.name`])}
+                    />
+                    <TextField
+                      label={t("summaryLabel")}
+                      name={`summary-${translation.locale}`}
+                      value={translation.shortDescription}
+                      onChange={(value) =>
+                        updateTranslation(translation.locale, { shortDescription: value })
+                      }
+                      {...optionalError(
+                        errors[`translations.${translation.locale}.shortDescription`],
+                      )}
+                    />
+                    <TextArea
+                      label={t("descriptionLabel")}
+                      name={`description-${translation.locale}`}
+                      rows={4}
+                      value={translation.description}
+                      onChange={(value) =>
+                        updateTranslation(translation.locale, { description: value })
+                      }
+                      {...optionalError(errors[`translations.${translation.locale}.description`])}
+                    />
+                  </div>
+                </Panel>
+              );
+            })}
+          </div>
+
+          <Panel
+            title={t("variantsTitle")}
+            description={t("variantsHint")}
+            disabled={submitting}
+          >
+            {/* NOT a `<table>`, though the artboard draws one. A variant carries
+                nine editable fields and the drawing has room for six columns —
+                so a table would either drop compare-at, weight and backorder
+                (fields the create endpoint accepts and an operator needs) or
+                wrap every cell onto two lines, which is a table in name only.
+                Rows of labelled fields say the same thing and survive 400px. */}
+            <div className="grid gap-4">
+              {values.variants.map((variant, index) => (
+                <div
+                  key={variant.key}
+                  // KEPT. Every variant assertion in the suite counts these, and
+                  // there is no accessible name that distinguishes "the second
+                  // variant" from "the second SKU field".
+                  data-testid="variant-row"
+                  className="grid gap-3 border-t border-[var(--separator-weak)] pt-4 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="m-0 text-[13px] font-semibold text-[var(--label)]">
+                      {t("variantHeading", { index: index + 1 })}
+                    </h3>
+                    {values.variants.length > 1 && (
+                      <Button
+                        variant="destructivePlain"
+                        size="compact"
+                        onClick={() => removeVariant(variant.key)}
+                      >
+                        {t("removeVariant")}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField
+                      label={t("skuLabel")}
+                      name={`sku-${variant.key}`}
+                      value={variant.sku}
+                      onChange={(value) => updateVariant(variant.key, { sku: value })}
+                      // A SKU is compared character by character against a label
+                      // on a tub, which is what the mono face is for.
+                      mono
+                      {...optionalError(errors[`variants.${index}.sku`])}
+                    />
+                    <MoneyField
+                      label={t("priceLabel", { currency })}
+                      name={`price-${variant.key}`}
+                      value={variant.priceGross}
+                      currency={currency}
+                      hint={t("priceHint")}
+                      // `MoneyField` is `inputMode="decimal"`, never
+                      // `type="number"`: a number input's spinner and locale
+                      // coercion fight the string parsing this form depends on,
+                      // and Safari silently drops a trailing separator
+                      // mid-typing.
+                      onChange={(next) => updateVariant(variant.key, { priceGross: next.raw })}
+                      errorMessages={messages.money}
+                      {...optionalError(errors[`variants.${index}.priceGross`])}
+                    />
+                    <MoneyField
+                      label={t("compareAtLabel")}
+                      name={`compare-${variant.key}`}
+                      value={variant.compareAtGross}
+                      currency={currency}
+                      hint={t("compareAtHint")}
+                      onChange={(next) => updateVariant(variant.key, { compareAtGross: next.raw })}
+                      errorMessages={messages.money}
+                      {...optionalError(errors[`variants.${index}.compareAtGross`])}
+                    />
+                    <TextField
+                      label={t("weightLabel")}
+                      name={`weight-${variant.key}`}
+                      value={variant.weightGrams}
+                      inputMode="numeric"
+                      onChange={(value) => updateVariant(variant.key, { weightGrams: value })}
+                      {...optionalError(errors[`variants.${index}.weightGrams`])}
+                    />
+                    <TextField
+                      label={t("initialStockLabel")}
+                      name={`stock-${variant.key}`}
+                      value={variant.initialStock}
+                      inputMode="numeric"
+                      onChange={(value) => updateVariant(variant.key, { initialStock: value })}
+                      {...optionalError(errors[`variants.${index}.initialStock`])}
+                    />
+                    <TextField
+                      label={t("thresholdLabel")}
+                      name={`threshold-${variant.key}`}
+                      value={variant.lowStockThreshold}
+                      inputMode="numeric"
+                      onChange={(value) =>
+                        updateVariant(variant.key, { lowStockThreshold: value })
+                      }
+                      {...optionalError(errors[`variants.${index}.lowStockThreshold`])}
+                    />
+                  </div>
+
+                  <Checkbox
+                    label={t("allowBackorder")}
+                    checked={variant.allowBackorder}
+                    onChange={(checked) =>
+                      updateVariant(variant.key, { allowBackorder: checked })
+                    }
+                    name={`backorder-${variant.key}`}
+                  />
+                </div>
+              ))}
+
+              <Button variant="standard" size="compact" icon="plus" onClick={addVariant}>
+                {t("addVariant")}
+              </Button>
+            </div>
+          </Panel>
+
           {mediaSlot !== undefined && (
-            <Panel
-              title="Images"
-              description="The first image is the one the storefront shows."
-              disabled={submitting}
-            >
+            <Panel title={t("imagesTitle")} description={t("imagesHint")} disabled={submitting}>
               {mediaSlot}
             </Panel>
           )}
-
-      {values.translations.map((translation) => (
-        <Panel
-          key={translation.locale}
-          title={`Copy — ${translation.locale === "es" ? "Español" : "English"}`}
-          disabled={submitting}
-        >
-
-          <Field
-            label="Name"
-            htmlFor={`${formId}-name-${translation.locale}`}
-            error={errors[`translations.${translation.locale}.name`]}
-          >
-            <input
-              id={`${formId}-name-${translation.locale}`}
-              value={translation.name}
-              onChange={(event) =>
-                updateTranslation(translation.locale, { name: event.target.value })
-              }
-              className="w-full rounded border border-zinc-300 px-2 py-1.5"
-            />
-          </Field>
-
-          <Field
-            label="Short description"
-            htmlFor={`${formId}-short-${translation.locale}`}
-            error={errors[`translations.${translation.locale}.shortDescription`]}
-          >
-            <input
-              id={`${formId}-short-${translation.locale}`}
-              value={translation.shortDescription}
-              onChange={(event) =>
-                updateTranslation(translation.locale, {
-                  shortDescription: event.target.value,
-                })
-              }
-              className="w-full rounded border border-zinc-300 px-2 py-1.5"
-            />
-          </Field>
-
-          <Field
-            label="Description"
-            htmlFor={`${formId}-desc-${translation.locale}`}
-            error={errors[`translations.${translation.locale}.description`]}
-          >
-            <textarea
-              id={`${formId}-desc-${translation.locale}`}
-              value={translation.description}
-              rows={4}
-              onChange={(event) =>
-                updateTranslation(translation.locale, {
-                  description: event.target.value,
-                })
-              }
-              className="w-full rounded border border-zinc-300 px-2 py-1.5"
-            />
-          </Field>
-        </Panel>
-      ))}
-
-        <Panel title="Variants" description="At least one. A product with two sizes has no single price, so each is priced on its own." disabled={submitting}>
-
-        {values.variants.map((variant, index) => (
-          <div
-            key={variant.key}
-            className="mb-4 rounded-lg border border-zinc-200 p-4"
-            data-testid="variant-row"
-          >
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-medium">Variant {index + 1}</h3>
-              {values.variants.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removeVariant(variant.key)}
-                  className="text-xs text-red-700 underline"
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-
-            <Field
-              label="SKU"
-              htmlFor={`${formId}-sku-${variant.key}`}
-              error={errors[`variants.${index}.sku`]}
-            >
-              <input
-                id={`${formId}-sku-${variant.key}`}
-                value={variant.sku}
-                onChange={(event) =>
-                  updateVariant(variant.key, { sku: event.target.value })
-                }
-                className="w-full rounded border border-zinc-300 px-2 py-1.5"
-              />
-            </Field>
-
-            <Field
-              label={`Price (${currency}, incl. VAT)`}
-              htmlFor={`${formId}-price-${variant.key}`}
-              hint="What the customer pays. Net and tax are derived by the API."
-              error={errors[`variants.${index}.priceGross`]}
-            >
-              <input
-                id={`${formId}-price-${variant.key}`}
-                // `inputMode` rather than `type="number"`: a number input's
-                // browser-native spinner and locale coercion fight the string
-                // parsing this form depends on, and Safari silently drops a
-                // trailing separator mid-typing.
-                inputMode="decimal"
-                value={variant.priceGross}
-                onChange={(event) =>
-                  updateVariant(variant.key, { priceGross: event.target.value })
-                }
-                className="w-40 rounded border border-zinc-300 px-2 py-1.5 font-mono"
-                aria-invalid={errors[`variants.${index}.priceGross`] !== undefined}
-              />
-            </Field>
-
-            <Field
-              label="Compare-at price (optional)"
-              htmlFor={`${formId}-compare-${variant.key}`}
-              hint="The pre-discount reference price. Must be at or above the selling price."
-              error={errors[`variants.${index}.compareAtGross`]}
-            >
-              <input
-                id={`${formId}-compare-${variant.key}`}
-                inputMode="decimal"
-                value={variant.compareAtGross}
-                onChange={(event) =>
-                  updateVariant(variant.key, { compareAtGross: event.target.value })
-                }
-                className="w-40 rounded border border-zinc-300 px-2 py-1.5 font-mono"
-              />
-            </Field>
-
-            <Field
-              label="Weight (grams)"
-              htmlFor={`${formId}-weight-${variant.key}`}
-              error={errors[`variants.${index}.weightGrams`]}
-            >
-              <input
-                id={`${formId}-weight-${variant.key}`}
-                inputMode="numeric"
-                value={variant.weightGrams}
-                onChange={(event) =>
-                  updateVariant(variant.key, { weightGrams: event.target.value })
-                }
-                className="w-32 rounded border border-zinc-300 px-2 py-1.5 font-mono"
-              />
-            </Field>
-
-            <Field
-              label="Initial stock"
-              htmlFor={`${formId}-stock-${variant.key}`}
-              error={errors[`variants.${index}.initialStock`]}
-            >
-              <input
-                id={`${formId}-stock-${variant.key}`}
-                inputMode="numeric"
-                value={variant.initialStock}
-                onChange={(event) =>
-                  updateVariant(variant.key, { initialStock: event.target.value })
-                }
-                className="w-32 rounded border border-zinc-300 px-2 py-1.5 font-mono"
-              />
-            </Field>
-
-            <Field
-              label="Low-stock threshold"
-              htmlFor={`${formId}-threshold-${variant.key}`}
-              error={errors[`variants.${index}.lowStockThreshold`]}
-            >
-              <input
-                id={`${formId}-threshold-${variant.key}`}
-                inputMode="numeric"
-                value={variant.lowStockThreshold}
-                onChange={(event) =>
-                  updateVariant(variant.key, { lowStockThreshold: event.target.value })
-                }
-                className="w-32 rounded border border-zinc-300 px-2 py-1.5 font-mono"
-              />
-            </Field>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={variant.allowBackorder}
-                onChange={(event) =>
-                  updateVariant(variant.key, { allowBackorder: event.target.checked })
-                }
-              />
-              Allow backorder
-            </label>
-          </div>
-        ))}
-
-        <button
-          type="button"
-          onClick={addVariant}
-          className="rounded border border-zinc-300 px-3 py-1.5 text-sm"
-        >
-          Add variant
-        </button>
-        </Panel>
         </div>
 
         {/* SIDEBAR. Slug, status and tax class are set once and rarely revisited;
             keeping them out of the main flow stops them competing with the copy
             and pricing an operator is actually here to write. */}
-        <aside className="space-y-6">
-        <Panel title="Product" disabled={submitting}>
+        <aside className="grid min-w-0 gap-4">
+          <Panel title={t("productTitle")} disabled={submitting}>
+            <div className="grid gap-3">
+              <TextField
+                label={t("slugLabel")}
+                name="slug"
+                value={values.slug}
+                hint={t("slugHint")}
+                mono
+                onChange={(value) => setValues((current) => ({ ...current, slug: value }))}
+                {...optionalError(errors["slug"])}
+              />
 
-        <Field
-          label="Slug"
-          htmlFor={`${formId}-slug`}
-          hint="Lowercase kebab-case. Appears in the storefront URL."
-          error={errors["slug"]}
-        >
-          <input
-            id={`${formId}-slug`}
-            name="slug"
-            value={values.slug}
-            onChange={(event) =>
-              setValues((current) => ({ ...current, slug: event.target.value }))
-            }
-            className="w-full rounded border border-zinc-300 px-2 py-1.5"
-            aria-invalid={errors["slug"] !== undefined}
-          />
-        </Field>
+              {/* `PopupButton` hands back the option's own literal type — it
+                  looks the selected value up among the options it rendered
+                  rather than casting the DOM's `string` — so no narrowing
+                  helper is needed and a renamed option is a compile error. */}
+              <PopupButton
+                label={t("statusLabel")}
+                name="status"
+                value={values.status}
+                options={PRODUCT_STATUSES.map((status) => ({
+                  value: status,
+                  label: tStatus(`product.${status}`),
+                }))}
+                onChange={(status) => setValues((current) => ({ ...current, status }))}
+                {...optionalError(errors["status"])}
+              />
 
-        <Field label="Status" htmlFor={`${formId}-status`} error={errors["status"]}>
-          <select
-            id={`${formId}-status`}
-            name="status"
-            value={values.status}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                status: asStatus(event.target.value),
-              }))
-            }
-            className="rounded border border-zinc-300 px-2 py-1.5"
-          >
-            <option value="DRAFT">Draft</option>
-            <option value="ACTIVE">Active</option>
-            <option value="ARCHIVED">Archived</option>
-          </select>
-        </Field>
-
-        <Field
-          label="Tax class"
-          htmlFor={`${formId}-taxClass`}
-          hint="Supplements are reduced-rate in some member states and standard in others."
-          error={errors["taxClass"]}
-        >
-          <select
-            id={`${formId}-taxClass`}
-            name="taxClass"
-            value={values.taxClass}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                taxClass: asTaxClass(event.target.value),
-              }))
-            }
-            className="rounded border border-zinc-300 px-2 py-1.5"
-          >
-            <option value="STANDARD">Standard</option>
-            <option value="REDUCED">Reduced</option>
-            <option value="ZERO_RATED">Zero-rated</option>
-          </select>
-        </Field>
-        </Panel>
+              <PopupButton
+                label={t("taxClassLabel")}
+                name="taxClass"
+                value={values.taxClass}
+                hint={t("taxClassHint")}
+                options={TAX_CLASSES.map((taxClass) => ({
+                  value: taxClass,
+                  label: t(`taxClasses.${taxClass}`),
+                }))}
+                onChange={(taxClass) => setValues((current) => ({ ...current, taxClass }))}
+                {...optionalError(errors["taxClass"])}
+              />
+            </div>
+          </Panel>
         </aside>
       </div>
 
-      {(formError ?? submitError) !== null &&
-        (formError ?? submitError) !== undefined && (
-          <p
-            id={`${formId}-error`}
-            role="alert"
-            className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
-          >
-            {formError ?? submitError}
-          </p>
+      {/* The id is referenced by the form's `aria-describedby`, so it sits on a
+          wrapper: `Notice` owns its own `role="alert"` and takes no id. */}
+      <div id={`${formId}-error`} className="mt-4 empty:hidden">
+        {shownError === undefined ? null : (
+          <Notice tone="danger" placement="inline">
+            {shownError}
+          </Notice>
         )}
+      </div>
 
-      {/* STICKY. This form is long enough to scroll well past the save button,
-          and an operator who cannot see it assumes their work is unsaved. */}
-      <div className="sticky bottom-0 -mx-1 mt-6 flex items-center justify-end gap-3 border-t border-zinc-200 bg-white/95 px-1 py-3 backdrop-blur">
-        <span className="mr-auto text-xs text-zinc-500">{helperText}</span>
-        <button
+      {/* STICKY, AND GLASS. This form is long enough to scroll well past the save
+          button, and an operator who cannot see it assumes their work is unsaved.
+          The negative gutter margins let the bar span the page's full width while
+          the form keeps its own measure.
+
+          ONE BUTTON, not the three the artboard draws. "Guardar y publicar" would
+          fold two operations the API keeps apart — publishing has its own rules
+          and its own error naming the missing variant or translation, and it
+          lives on `ProductEditor` beside Unpublish. "Descartar" is the browser's
+          back button plus an unsaved-changes prompt, which is a guard this form
+          does not yet install; shipping the button without the guard would make
+          it a one-click way to lose the work the dot beside it is warning about. */}
+      <div className="sticky bottom-0 z-10 -mx-[var(--gutter)] mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--separator-weak)] bg-[var(--glass-fill-strong)] px-[var(--gutter)] py-2.5 backdrop-blur-[24px]">
+        {dirty && (
+          <span className="flex items-center gap-1.5 text-[12px] text-[var(--label-secondary)]">
+            {/* The dot is decorative; the sentence beside it is what carries the
+                state, so nothing is said in colour alone. */}
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full bg-[var(--warning)]"
+            />
+            {t("unsavedChanges")}
+          </span>
+        )}
+        {helperText === "" ? null : (
+          <span className="text-[12px] text-[var(--label-secondary)]">{helperText}</span>
+        )}
+        <Button
           type="submit"
+          variant="prominent"
+          size="compact"
+          className="ms-auto"
+          pending={submitting}
+          // The kit's shared "Guardando…", not a product-form copy of it: the
+          // in-flight label is the same sentence on every form in the product.
+          pendingLabel={tUi("saving")}
           disabled={submitting}
-          className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
-          {submitting ? "Saving…" : submitLabel}
-        </button>
+          {submitLabel}
+        </Button>
       </div>
     </form>
   );
 }
 
 /**
- * One card in the form.
+ * Spread onto a control only when there IS an error.
  *
- * A `<fieldset>` rather than a `<div>`: `disabled` on a fieldset disables every
- * control inside it, which is how the whole form freezes during a submit without
- * threading a prop through forty inputs. The legend is the accessible group name
- * screen readers announce before each field.
+ * `exactOptionalPropertyTypes` makes `error={undefined}` a type error rather
+ * than a no-op, and the alternative — `error={x ?? ""}` — renders an empty
+ * error region and sets `aria-invalid` on a field nobody has touched.
  */
-function Panel({
-  title,
-  description,
-  disabled,
-  children,
-}: {
+function optionalError(message: string | undefined): { readonly error?: string } {
+  return message === undefined ? {} : { error: message };
+}
+
+/** How much of one locale's copy is still blank. Drives the drawn red count. */
+function emptyFieldCount(translation: TranslationDraft): number {
+  return [translation.name, translation.shortDescription, translation.description].filter(
+    (value) => value.trim() === "",
+  ).length;
+}
+
+/**
+ * Whether the form still holds exactly what it opened with.
+ *
+ * Structural rather than field-by-field: every value in `ProductFormValues` is a
+ * string, a boolean or an array of those, both sides are built by the same two
+ * code paths (`toFormValues` and `emptyVariant`), so key order is stable and
+ * `JSON.stringify` is a sound equality here. It is also the only comparison that
+ * does not need updating when a field is added — which is exactly the kind of
+ * omission that makes an unsaved-changes indicator lie.
+ */
+function sameValues(a: ProductFormValues, b: ProductFormValues): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+interface PanelProps {
   readonly title: string;
   readonly description?: string;
+  /** `danger` for the empty-field count. Never for a heading. */
+  readonly tone?: "secondary" | "danger";
   readonly disabled: boolean;
   readonly children: ReactNode;
-}) {
+}
+
+/**
+ * One card in the form — and a `<fieldset>`, never a `<div>`.
+ *
+ * See rule 3 in the file header for why. `ui/card`'s `Card` draws the same
+ * surface and cannot be used here: it renders a `<section>`, which has no
+ * `disabled` and no group name, so composing it would trade the freeze for a
+ * shared import.
+ */
+function Panel({ title, description, tone = "secondary", disabled, children }: PanelProps) {
   return (
     <fieldset
       disabled={disabled}
-      className="rounded-lg border border-zinc-200 bg-white p-5 disabled:opacity-60"
+      className="m-0 min-w-0 rounded-[var(--r-card)] border-0 bg-[var(--bg-grouped-secondary)] p-[var(--card-p)] shadow-[var(--e-0)] disabled:opacity-60"
     >
-      <legend className="px-1 text-sm font-semibold text-zinc-900">{title}</legend>
+      <legend className="float-none p-0 text-[15px] leading-5 font-semibold tracking-[-0.23px] text-[var(--label)]">
+        {title}
+      </legend>
       {description !== undefined && (
-        <p className="mb-4 mt-1 text-xs text-zinc-500">{description}</p>
+        <p
+          className={`mt-1 mb-3 text-[11px] leading-4 ${
+            tone === "danger"
+              ? "font-semibold text-[var(--danger-text)]"
+              : "text-[var(--label-secondary)]"
+          }`}
+        >
+          {description}
+        </p>
       )}
-      {children}
+      {description === undefined ? <div className="mt-3">{children}</div> : children}
     </fieldset>
   );
 }
@@ -556,14 +676,24 @@ export type BuildResult =
  * Everything else is left to `createProductSchema.safeParse` — the SAME schema
  * the API uses. Re-implementing "slug must be kebab-case" here would be a second
  * copy of a rule that already exists.
+ *
+ * THE ONE PLACE ENGLISH STILL REACHES AN OPERATOR is a zod issue's own
+ * `issue.message` ("String must contain at most 200 character(s)"), and it is
+ * the deliberate remaining debt: those messages belong to the contract, the
+ * catalogue authors no keys for them, and inventing a per-issue message table
+ * here would be a third copy of rules that already live in the schema. Every
+ * message this file DECIDES on is translated and arrives through `messages`.
  */
-export function buildPayload(values: ProductFormValues): BuildResult {
+export function buildPayload(
+  values: ProductFormValues,
+  messages: ProductFormMessages,
+): BuildResult {
   const errors: Record<string, string> = {};
 
   const variants = values.variants.map((variant, index) => {
     const price = parseMajorUnitInput(variant.priceGross, values.currency);
     if (!price.ok) {
-      errors[`variants.${index}.priceGross`] = MONEY_INPUT_MESSAGES[price.error];
+      errors[`variants.${index}.priceGross`] = messages.money[price.error];
     }
 
     // An empty compare-at is legitimately "no sale price", not an error.
@@ -574,7 +704,7 @@ export function buildPayload(values: ProductFormValues): BuildResult {
       if (parsed.ok) {
         compareAt = parsed.value;
       } else {
-        errors[`variants.${index}.compareAtGross`] = MONEY_INPUT_MESSAGES[parsed.error];
+        errors[`variants.${index}.compareAtGross`] = messages.money[parsed.error];
       }
     }
 
@@ -582,23 +712,22 @@ export function buildPayload(values: ProductFormValues): BuildResult {
       // A compare-at below the selling price renders as a negative discount and
       // is an unlawful price display in several EU jurisdictions. The API
       // rejects it too; catching it here names the field.
-      errors[`variants.${index}.compareAtGross`] =
-        "The compare-at price must be at or above the selling price.";
+      errors[`variants.${index}.compareAtGross`] = messages.compareAtTooLow;
     }
 
     const weight = parseOptionalInteger(variant.weightGrams);
     if (weight === "invalid") {
-      errors[`variants.${index}.weightGrams`] = "Enter a whole number of grams.";
+      errors[`variants.${index}.weightGrams`] = messages.notWholeGrams;
     }
 
     const stock = parseOptionalInteger(variant.initialStock);
     if (stock === "invalid") {
-      errors[`variants.${index}.initialStock`] = "Enter a whole number.";
+      errors[`variants.${index}.initialStock`] = messages.notAWholeNumber;
     }
 
     const threshold = parseOptionalInteger(variant.lowStockThreshold);
     if (threshold === "invalid") {
-      errors[`variants.${index}.lowStockThreshold`] = "Enter a whole number.";
+      errors[`variants.${index}.lowStockThreshold`] = messages.notAWholeNumber;
     }
 
     return {
@@ -773,15 +902,4 @@ function emptyVariant(): VariantDraft {
     lowStockThreshold: "5",
     allowBackorder: false,
   };
-}
-
-function asStatus(value: string): "DRAFT" | "ACTIVE" | "ARCHIVED" {
-  // Narrowed rather than cast. A <select> can only emit its own option values,
-  // but the DOM types say `string`, and a cast here would let a renamed option
-  // reach the schema as an invalid enum member with no compile-time warning.
-  return value === "ACTIVE" ? "ACTIVE" : value === "ARCHIVED" ? "ARCHIVED" : "DRAFT";
-}
-
-function asTaxClass(value: string): "STANDARD" | "REDUCED" | "ZERO_RATED" {
-  return value === "REDUCED" ? "REDUCED" : value === "ZERO_RATED" ? "ZERO_RATED" : "STANDARD";
 }

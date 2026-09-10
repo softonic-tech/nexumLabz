@@ -1,7 +1,10 @@
 import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+
 import { DiscountEditor } from "@/components/admin/discount-editor";
-import { PageHeader } from "@/components/admin/primitives";
+import { PageTemplate } from "@/components/shell/page-template";
+import { buttonClassName } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Link } from "@/i18n/navigation";
 
 /**
  * Create a discount code.
@@ -19,21 +22,20 @@ export default async function NewDiscountPage() {
   const t = await getTranslations("admin.discounts");
 
   return (
-    <>
-      <PageHeader
-        title={t("newTitle")}
-        description={t("newDescription")}
-        actions={
-          <Link
-            href="/admin/discounts"
-            className="rounded border border-zinc-300 px-3 py-1.5 text-sm"
-          >
-            {t("back")}
-          </Link>
-        }
-      />
-      <DiscountEditor />
-    </>
+    <PageTemplate
+      title={t("newTitle")}
+      description={t("newDescription")}
+      width="admin"
+      actions={
+        <Link href="/admin/discounts" className={buttonClassName({ variant: "standard" })}>
+          {t("back")}
+        </Link>
+      }
+    >
+      <Card>
+        <DiscountEditor />
+      </Card>
+    </PageTemplate>
   );
 }
 

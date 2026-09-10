@@ -1,5 +1,4 @@
 import type { EmailStatus } from "@nexum/contracts";
-import type { Tone } from "@/components/admin/primitives";
 
 /**
  * Display rules for the delivery log.
@@ -7,26 +6,16 @@ import type { Tone } from "@/components/admin/primitives";
  * Pure, and outside the route module for the usual reason: `page.tsx` reaches
  * `createServerApiClient` → `lib/session/server.ts`, which throws when pulled
  * into client code, so anything defined beside it cannot be unit-tested.
- */
-
-/**
- * Tones, chosen so the two statuses that mean "this person did not get the mail
- * and may never again" are unmistakable.
  *
- * BOUNCED and COMPLAINED are `danger` rather than `warning` on purpose: a
- * complaint is a spam report, which damages sending reputation for every other
- * customer, and a hard bounce usually means the address is dead. Neither is a
- * transient problem an operator can ignore, unlike FAILED — which is our own
- * send erroring and is retryable.
+ * TONES ARE NOT HERE ANY MORE — they live in `lib/status` under the `email`
+ * domain, carrying the argument this file used to make: BOUNCED and COMPLAINED
+ * are `danger` while FAILED is only `warning`, and the asymmetry is deliberate.
+ * A complaint is a spam report, which damages sending reputation for every
+ * other customer, and a hard bounce usually means the address is dead. Neither
+ * is a transient problem an operator can ignore, unlike FAILED — which is our
+ * own send erroring and is retryable. That is the same split `canRetry` below
+ * acts on, from the other side.
  */
-export const EMAIL_STATUS_TONE: Readonly<Record<EmailStatus, Tone>> = {
-  QUEUED: "neutral",
-  SENT: "progress",
-  DELIVERED: "positive",
-  BOUNCED: "danger",
-  COMPLAINED: "danger",
-  FAILED: "warning",
-};
 
 /**
  * Whether a retry is offered.

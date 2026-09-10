@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import type { CreateProduct, CurrencyCode, Product } from "@nexum/contracts";
+
+import { useRouter } from "@/i18n/navigation";
+
+import { Button } from "@/components/ui/button";
+import type { StagedImage } from "@/components/ui/media-uploader";
 import {
   addProductMediaAction,
   createMediaUploadUrlAction,
@@ -10,22 +16,26 @@ import {
   publishProductAction,
   unpublishProductAction,
   updateProductAction,
+  type ActionErrorCode,
+  type ActionResult,
 } from "@/lib/admin/actions";
-import { ProductForm } from "./product-form";
-import { DeleteProductButton } from "./delete-product-button";
-import { StagedImagePicker, type StagedImage } from "./staged-image-picker";
 import { uploadProductImage } from "@/lib/admin/upload-product-image";
+
+import { ConfirmActionError } from "./type-to-confirm-button";
+import { DeleteProductButton } from "./delete-product-button";
+import { ProductForm } from "./product-form";
+import { StagedProductMedia } from "./product-media";
 
 export interface ProductEditorProps {
   /** Absent when creating. */
   readonly product?: Product;
   readonly currency: CurrencyCode;
   /**
-   * The media manager for an EXISTING product, supplied by the page.
+   * The media control for an EXISTING product, supplied by the page.
    *
    * Passed in rather than built here because it needs server actions bound to a
    * product that already exists; when creating, this component supplies its own
-   * staged picker instead.
+   * staged uploader instead.
    */
   readonly mediaSlot?: ReactNode;
 }
@@ -35,7 +45,7 @@ export interface ProductEditorProps {
  *
  * Exists so the page itself stays a server component: it holds the submit/error
  * state and calls the server actions, while every read (the product, its
- * variants, its sync status) happens server-side. `fetch high, render pure`.
+ * variants, its media) happens server-side. `fetch high, render pure`.
  *
  * Publish and unpublish are SEPARATE actions rather than a status dropdown save,
  * because the API treats them as separate operations with their own rules —
@@ -43,16 +53,65 @@ export interface ProductEditorProps {
  * and it returns a specific error naming whichever is missing. Folding them into
  * a generic PATCH would replace that message with a validation failure against a
  * field the operator did not touch.
+ *
+ * THE GRANDFATHERED EXCEPTION ENDS HERE. `lib/admin/actions.ts` names this
+ * component as the caller that still read `result.message` — "the API's own
+ * English written for a log" — and its own note says new surfaces render `code`
+ * instead. This is now a new surface: every failure is translated from the
+ * CLOSED `ActionErrorCode`, and `message` is never read. That also removes the
+ * `throw new Error(result.message)` that pushed a server string through the
+ * form's generic catch and out to an operator.
+ *
+ * THE DELETE AFFORDANCE IS NO LONGER INSIDE THE EDITOR. It sat one tab-stop
+ * from Save; it is now `ProductDangerZone` at the bottom of this file, which the
+ * edit page renders in its own hairlined panel beside the sentence about
+ * unpublishing every variant. It stays in THIS module because a destructive
+ * server action needs a client closure to call it and a translated reason to
+ * throw — and the code→copy map those need already lives here.
  */
+
+/**
+ * Every failure code, mapped onto the shared `errors` namespace.
+ *
+ * TOTAL over `ActionErrorCode`, so adding an `ErrorCode` to @nexum/contracts
+ * fails to compile here until somebody decides what the operator is told.
+ * `UNPARSEABLE_RESPONSE` is this client's own sentinel rather than a platform
+ * code and has no leaf of its own, so it folds into `generic` — the same call
+ * `admin-error-state.tsx` makes about the same sentinel.
+ */
+const ACTION_ERROR_KEYS: Readonly<Record<ActionErrorCode, string>> = {
+  VALIDATION_FAILED: "VALIDATION_FAILED",
+  UNAUTHENTICATED: "UNAUTHENTICATED",
+  FORBIDDEN: "FORBIDDEN",
+  NOT_FOUND: "NOT_FOUND",
+  CONFLICT: "CONFLICT",
+  IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
+  RATE_LIMITED: "RATE_LIMITED",
+  PAYMENT_FAILED: "PAYMENT_FAILED",
+  OUT_OF_STOCK: "OUT_OF_STOCK",
+  PRICE_CHANGED: "PRICE_CHANGED",
+  ILLEGAL_STATE_TRANSITION: "ILLEGAL_STATE_TRANSITION",
+  INTERNAL_ERROR: "INTERNAL_ERROR",
+  UNPARSEABLE_RESPONSE: "generic",
+};
+
 export function ProductEditor({ product, currency, mediaSlot }: ProductEditorProps) {
+  const t = useTranslations("admin.productForm");
+  const tErrors = useTranslations("errors");
+
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   /**
    * Images chosen before the product exists. Only meaningful while CREATING —
-   * an existing product uses the media manager on its own page, which uploads
+   * an existing product uses the live uploader on its own page, which uploads
    * immediately because it already has an id.
    */
   const [staged, setStaged] = useState<readonly StagedImage[]>([]);
+
+  /** `null` means the throw was not an API failure, so there is no code to map. */
+  function messageFor(code: ActionErrorCode | null): string {
+    return code === null ? t("actionFailed") : tErrors(ACTION_ERROR_KEYS[code]);
+  }
 
   async function handleSubmit(value: CreateProduct): Promise<void> {
     setError(undefined);
@@ -63,9 +122,12 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
         : await updateProductAction(product.id, value);
 
     if (!result.ok) {
-      // Thrown so the form's own catch surfaces it, keeping one error path
-      // rather than two competing ones.
-      throw new Error(result.message);
+      // Handed DOWN as `formError` rather than thrown. `ProductForm` already
+      // owns an alert region wired to the form's `aria-describedby`; throwing
+      // would trip its generic catch as well, so the operator would read a
+      // specific message stacked on a fallback that says nothing.
+      setError(messageFor(result.code));
+      return;
     }
 
     if (product === undefined) {
@@ -97,12 +159,15 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
       }
 
       // A created product has a new id, so the edit page is a different URL.
+      // A HARD assign rather than the router: the id did not exist when this
+      // page was rendered, so there is no client cache entry to soft-navigate
+      // into and the freshly created product must be read from the API.
       window.location.assign(`/admin/products/${productId}`);
     }
   }
 
   async function runLifecycle(
-    action: (id: string) => Promise<{ ok: boolean; message?: string }>,
+    action: (id: string) => Promise<ActionResult<unknown>>,
   ): Promise<void> {
     if (product === undefined) {
       return;
@@ -113,7 +178,7 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
     try {
       const result = await action(product.id);
       if (!result.ok) {
-        setError(result.message ?? "The action failed.");
+        setError(messageFor(result.code));
       }
     } finally {
       setBusy(false);
@@ -121,73 +186,117 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
   }
 
   return (
-    <div>
+    <div className="grid gap-4">
       {product !== undefined && (
-        <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {product.status === "ACTIVE" ? (
-            <button
-              type="button"
+            <Button
+              variant="standard"
+              size="compact"
               disabled={busy}
-              onClick={() => runLifecycle(unpublishProductAction)}
-              className="rounded border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-40"
+              onClick={() => void runLifecycle(unpublishProductAction)}
             >
-              Unpublish
-            </button>
+              {t("unpublish")}
+            </Button>
           ) : (
-            <button
-              type="button"
+            // `prominent`, not a filled green: publishing is the page's default
+            // action, and the emerald button it replaces was a colour this
+            // system does not have.
+            <Button
+              variant="prominent"
+              size="compact"
               disabled={busy}
-              onClick={() => runLifecycle(publishProductAction)}
-              className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+              onClick={() => void runLifecycle(publishProductAction)}
             >
-              Publish
-            </button>
+              {t("publish")}
+            </Button>
           )}
-
-          <DeleteProductButton
-            productSlug={product.slug}
-            onConfirm={async () => {
-              const result = await deleteProductAction(product.id);
-              if (!result.ok) {
-                throw new Error(result.message);
-              }
-              window.location.assign("/admin/products");
-            }}
-          />
         </div>
-      )}
-
-      {error !== undefined && (
-        <p
-          role="alert"
-          className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
-        >
-          {error}
-        </p>
       )}
 
       <ProductForm
         {...(product === undefined ? {} : { product })}
         currency={currency}
         onSubmit={handleSubmit}
-        submitLabel={product === undefined ? "Create product" : "Save changes"}
+        submitLabel={product === undefined ? t("submitCreate") : t("submitSave")}
+        {...(error === undefined ? {} : { formError: error })}
         helperText={
           product === undefined && staged.length > 0
-            ? `${staged.length} image${staged.length === 1 ? "" : "s"} will upload after the product is created`
+            ? t("stagedImages", { count: staged.length })
             : ""
         }
-        // The images control, rendered at the top of the form's main column.
-        // Creating STAGES files until there is an id to presign against; editing
-        // hands over the manager that uploads immediately. Same position, two
-        // behaviours — which is exactly why the form takes a slot.
+        // The images control. Creating STAGES files until there is an id to
+        // presign against; editing hands over the live uploader, which uploads
+        // immediately. Same position, two behaviours — which is exactly why the
+        // form takes a slot.
         mediaSlot={
           product === undefined ? (
-            <StagedImagePicker images={staged} onChange={setStaged} disabled={busy} />
+            <StagedProductMedia images={staged} onChange={setStaged} disabled={busy} />
           ) : (
             mediaSlot
           )
         }
       />
     </div>
+  );
+}
+
+/**
+ * The danger zone: the drawn `--danger-ring` panel and the delete it guards.
+ *
+ * A CLIENT COMPONENT, and it has to be. `DeleteProductButton` takes an
+ * `onConfirm` closure, and a closure cannot be handed from a server component to
+ * a client one — only a server action can cross, and a server action that throws
+ * reaches the browser as an opaque digest rather than as the translated reason
+ * the dialog is supposed to show. So the page renders this, and this calls the
+ * action.
+ *
+ * The trigger is a STANDARD button with red ink (`destructivePlain`), not a
+ * filled red one: the confirmation is what makes the action safe, and a solid
+ * red button beside a form nobody has touched is the loudest thing on the page
+ * for no reason.
+ */
+export interface ProductDangerZoneProps {
+  readonly productId: string;
+  /** The phrase the operator has to type. */
+  readonly productSlug: string;
+}
+
+export function ProductDangerZone({ productId, productSlug }: ProductDangerZoneProps) {
+  const t = useTranslations("admin.productForm");
+  const tErrors = useTranslations("errors");
+  const router = useRouter();
+
+  return (
+    <section className="grid gap-2 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-[var(--card-p)] shadow-[0_0_0_1px_var(--danger-ring)]">
+      <h2 className="m-0 text-[13px] font-semibold text-[var(--danger-text)]">
+        {t("dangerZone")}
+      </h2>
+      {/* The consequence, stated where the button is rather than only inside the
+          dialog: deleting unpublishes every variant, and an operator deciding
+          whether to press it should not have to open it to find that out. */}
+      <p className="m-0 text-[12px] leading-4 text-[var(--label)]">{t("dangerZoneBody")}</p>
+      <div className="justify-self-start">
+        <DeleteProductButton
+          productSlug={productSlug}
+          onConfirm={async () => {
+            const result = await deleteProductAction(productId);
+            if (!result.ok) {
+              // A code we can name becomes a specific, translated reason. A
+              // failure with no code has nothing to add beyond the dialog's own
+              // fallback, so it throws a plain Error — which the dialog swaps
+              // for `fallbackError` rather than rendering. Either way the API's
+              // English never reaches the operator.
+              if (result.code === null) {
+                throw new Error("product delete failed");
+              }
+              throw new ConfirmActionError(tErrors(ACTION_ERROR_KEYS[result.code]));
+            }
+            router.push("/admin/products");
+            router.refresh();
+          }}
+        />
+      </div>
+    </section>
   );
 }

@@ -1,6 +1,5 @@
 import { isMinor, type Locale } from "@nexum/contracts";
 import { formatMoney } from "@nexum/money";
-import type { Tone } from "@/components/admin/primitives";
 import { DEFAULT_CURRENCY, type AdminDiscount } from "@/lib/admin/schemas";
 
 /**
@@ -12,6 +11,13 @@ import { DEFAULT_CURRENCY, type AdminDiscount } from "@/lib/admin/schemas";
  * functions untestable from jsdom: importing the page to unit-test `resolveState`
  * trips the server-only guard. Splitting the pure half out is what makes the
  * precedence chain and the basis-points/minor-units split provable.
+ *
+ * TONES ARE NOT HERE ANY MORE. `DiscountState` is still DECLARED here, beside
+ * the resolver that derives it, but the tone it badges with lives in
+ * `lib/status` under the `discount` domain — one table for all twelve badged
+ * vocabularies, so a coupon and an order cannot disagree about what green
+ * means. Note the rename that came with it: the old local `positive` is spelled
+ * `success` there, matching the `--success-*` token family.
  */
 
 /**
@@ -20,14 +26,6 @@ import { DEFAULT_CURRENCY, type AdminDiscount } from "@/lib/admin/schemas";
  * three columns the reader has to combine mentally.
  */
 export type DiscountState = "ACTIVE" | "SCHEDULED" | "EXPIRED" | "EXHAUSTED" | "ARCHIVED";
-
-export const STATE_TONE: Readonly<Record<DiscountState, Tone>> = {
-  ACTIVE: "positive",
-  SCHEDULED: "progress",
-  EXPIRED: "neutral",
-  EXHAUSTED: "warning",
-  ARCHIVED: "danger",
-};
 
 export function resolveState(discount: AdminDiscount, now: number): DiscountState {
   if (discount.deletedAt !== null) {

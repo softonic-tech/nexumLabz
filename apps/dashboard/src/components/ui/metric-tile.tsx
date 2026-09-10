@@ -46,12 +46,13 @@ import { Skeleton } from "./states";
  * `money` goes through `AggregateMoney`, NEVER `Money`. Admin aggregates are
  * deliberately unbranded `z.number().int()` (schemas.ts:200-209) because a
  * lifetime revenue sum legitimately exceeds `MINOR_MAX`, and both ways of
- * forcing one down the branded path are defects that are live in the current
- * code: `toMinor` THROWS above the cap (admin/page.tsx brands five aggregates
- * that way), and the `isMinor(x) ? formatMoney(x) : String(x)` fallback at
- * admin/metrics/page.tsx:60 prints a bare `2400000000` for exactly the figures
- * it is guarding. Taking a structured value rather than a `ReactNode` is what
- * makes that unreachable through this component.
+ * forcing one down the branded path were defects in the superseded code:
+ * `toMinor` THROWS above the cap (the old admin/page.tsx branded five
+ * aggregates that way), and the `isMinor(x) ? formatMoney(x) : String(x)`
+ * fallback at admin/metrics/page.tsx:60 — a route this redesign deleted —
+ * printed a bare `2400000000` for exactly the figures it was guarding. Taking a
+ * structured value rather than a `ReactNode` is what makes that unreachable
+ * through this component.
  */
 export type MetricValue =
   | {

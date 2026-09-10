@@ -141,9 +141,10 @@ describe("<MetricTile />", () => {
   });
 
   it("renders money through AggregateMoney, so a figure above MINOR_MAX is still a euro amount", () => {
-    // The defect this replaces is live at admin/metrics/page.tsx:60, where the
-    // `isMinor(x) ? formatMoney(x) : String(x)` fallback prints a bare
-    // `2400000000` for exactly the aggregates it is guarding.
+    // The defect this replaces was at admin/metrics/page.tsx:60 — a route this
+    // redesign deleted — where the `isMinor(x) ? formatMoney(x) : String(x)`
+    // fallback printed a bare `2400000000` for exactly the aggregates it was
+    // guarding.
     const { container } = renderTile(
       <MetricTile
         label="Ingresos totales"

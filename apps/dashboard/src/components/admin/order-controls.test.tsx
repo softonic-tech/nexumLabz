@@ -1,17 +1,61 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CurrencyCode, OrderStatus } from "@nexum/contracts";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { toMinor, type CurrencyCode, type Minor, type OrderStatus } from "@nexum/contracts";
+
+import type { OrderMutationOutcome } from "./order-actions";
 import { OrderStatusControl } from "./order-status-control";
 import { RefundForm } from "./refund-form";
-import { DeleteProductButton } from "./delete-product-button";
-import { ConfirmActionError } from "./type-to-confirm-button";
+import esMessages from "../../../messages/es.json";
+
+/**
+ * The two mutating controls on an order.
+ *
+ * WHAT THESE TESTS ARE FOR, in one line each:
+ *
+ *  - PAID is never offered, from any status, because an order becomes PAID only
+ *    through a signature-verified provider webhook. A clickable PAID makes "did
+ *    the money arrive" forgeable by anyone with a staff session. Two tests walk
+ *    `getAllByRole("option")` for it, which is why the control has to stay a
+ *    real `<select>`.
+ *  - The failure paragraph renders the CATALOGUE's copy for the error code and
+ *    never the API's English. `lib/admin/actions.ts` says `message` is "written
+ *    for a log"; only `code` crosses the boundary now, so the server's sentence
+ *    cannot be rendered even by accident.
+ *  - The idempotency key is minted once, HELD across a failure and rotated only
+ *    after a success. That is the difference between one refund and three.
+ */
 
 const EUR = "EUR" as CurrencyCode;
 
+/** 100,00 € — the balance most of the refund tests work against. */
+const REFUNDABLE: Minor = toMinor(10_000);
+const NOTHING_REFUNDED: Minor = toMinor(0);
+
+/** What the API would have written to a log, and what must never be rendered. */
+const SERVER_ENGLISH = "Illegal order status transition PAID -> DELIVERED";
+
+function renderWithMessages(ui: ReactNode): void {
+  render(
+    <NextIntlClientProvider locale="es" messages={esMessages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
+
+const OK: OrderMutationOutcome = { ok: true };
+
 describe("<OrderStatusControl />", () => {
   it("offers only operator-assignable, legal transitions", () => {
-    render(<OrderStatusControl current="PAID" onTransition={async () => {}} />);
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="PAID"
+        onTransition={async () => OK}
+      />,
+    );
 
     const options = screen
       .getAllByRole("option")
@@ -31,12 +75,19 @@ describe("<OrderStatusControl />", () => {
       "PENDING",
       "AWAITING_PAYMENT",
       "PAID",
+      "PAYMENT_MISMATCH",
       "FULFILLING",
       "SHIPPED",
       "DELIVERED",
     ] as OrderStatus[]) {
       const { unmount } = render(
-        <OrderStatusControl current={status} onTransition={async () => {}} />,
+        <NextIntlClientProvider locale="es" messages={esMessages}>
+          <OrderStatusControl
+            orderNumber="NX-2026-000411"
+            current={status}
+            onTransition={async () => OK}
+          />
+        </NextIntlClientProvider>,
       );
 
       const values = screen
@@ -47,8 +98,35 @@ describe("<OrderStatusControl />", () => {
     }
   });
 
+  it("keeps the panel live in PAYMENT_MISMATCH, offering CANCELLED", () => {
+    // The artboard captions this panel "con un importe no coincidente, ninguna".
+    // It is wrong: `adminTransitionOptions("PAYMENT_MISMATCH")` is ["CANCELLED"],
+    // and cancelling is one of the two resolutions the code actually offers.
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="PAYMENT_MISMATCH"
+        onTransition={async () => OK}
+      />,
+    );
+
+    const options = screen
+      .getAllByRole("option")
+      .map((option) => (option as HTMLOptionElement).value)
+      .filter((value) => value !== "");
+
+    expect(options).toEqual(["CANCELLED"]);
+    expect(screen.queryByTestId("no-transitions")).toBeNull();
+  });
+
   it("renders no control at all from a terminal status", () => {
-    render(<OrderStatusControl current="REFUNDED" onTransition={async () => {}} />);
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="REFUNDED"
+        onTransition={async () => OK}
+      />,
+    );
 
     // Hidden, not disabled: a greyed-out dropdown invites the operator to hunt
     // for a permission that does not exist.
@@ -58,97 +136,179 @@ describe("<OrderStatusControl />", () => {
 
   it("submits the chosen status with a trimmed internal note", async () => {
     const user = userEvent.setup();
-    const onTransition =
-      vi.fn<(status: OrderStatus, note: string | undefined) => Promise<void>>(
-        async () => {},
-      );
+    const onTransition = vi.fn<
+      (status: OrderStatus, note: string | undefined) => Promise<OrderMutationOutcome>
+    >(async () => OK);
 
-    render(<OrderStatusControl current="PAID" onTransition={onTransition} />);
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="PAID"
+        onTransition={onTransition}
+      />,
+    );
 
-    await user.selectOptions(screen.getByLabelText("Change status"), "FULFILLING");
-    await user.type(screen.getByLabelText("Internal note (optional)"), "  picking  ");
-    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await user.selectOptions(screen.getByLabelText("Nuevo estado"), "FULFILLING");
+    await user.type(screen.getByLabelText("Nota interna (opcional)"), "  picking  ");
+    await user.click(screen.getByRole("button", { name: "Aplicar cambio…" }));
 
     await waitFor(() => expect(onTransition).toHaveBeenCalledWith("FULFILLING", "picking"));
   });
 
   it("sends undefined rather than an empty note", async () => {
     const user = userEvent.setup();
-    const onTransition =
-      vi.fn<(status: OrderStatus, note: string | undefined) => Promise<void>>(
-        async () => {},
-      );
+    const onTransition = vi.fn<
+      (status: OrderStatus, note: string | undefined) => Promise<OrderMutationOutcome>
+    >(async () => OK);
 
-    render(<OrderStatusControl current="PAID" onTransition={onTransition} />);
-
-    await user.selectOptions(screen.getByLabelText("Change status"), "FULFILLING");
-    await user.click(screen.getByRole("button", { name: "Apply" }));
-
-    await waitFor(() =>
-      expect(onTransition).toHaveBeenCalledWith("FULFILLING", undefined),
-    );
-  });
-
-  it("surfaces the API's rejection reason", async () => {
-    const user = userEvent.setup();
-
-    render(
+    renderWithMessages(
       <OrderStatusControl
+        orderNumber="NX-2026-000411"
         current="PAID"
-        onTransition={async () => {
-          throw new Error("Illegal order status transition PAID -> DELIVERED");
-        }}
+        onTransition={onTransition}
       />,
     );
 
-    await user.selectOptions(screen.getByLabelText("Change status"), "FULFILLING");
-    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await user.selectOptions(screen.getByLabelText("Nuevo estado"), "FULFILLING");
+    await user.click(screen.getByRole("button", { name: "Aplicar cambio…" }));
 
-    // The server is the enforcement point and can still refuse — a concurrent
-    // edit may have moved the order since this page rendered.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Illegal order status");
+    await waitFor(() => expect(onTransition).toHaveBeenCalledWith("FULFILLING", undefined));
+  });
+
+  it("renders the catalogue's copy for the refusal, never the server's English", async () => {
+    const user = userEvent.setup();
+
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="PAID"
+        onTransition={async () => ({ ok: false, code: "ILLEGAL_STATE_TRANSITION" })}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Nuevo estado"), "FULFILLING");
+    await user.click(screen.getByRole("button", { name: "Aplicar cambio…" }));
+
+    // The server is still the enforcement point and can refuse — a concurrent
+    // edit may have moved the order since this page rendered. What the operator
+    // reads is the CODE looked up in the catalogue, with the refused transition
+    // named from the client-side machine.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Ese cambio de estado no está permitido");
+    expect(alert).toHaveTextContent("de Pagado a Preparando");
+    // The negative half, mirroring discount-editor.test.tsx: `result.message` is
+    // the API's own English and this surface must never reach for it. It no
+    // longer even crosses the boundary — only `code` does.
+    expect(alert).not.toHaveTextContent(SERVER_ENGLISH);
+  });
+
+  it("confirms a dispatch before mutating", async () => {
+    const user = userEvent.setup();
+    const onTransition = vi.fn<
+      (status: OrderStatus, note: string | undefined) => Promise<OrderMutationOutcome>
+    >(async () => OK);
+
+    renderWithMessages(
+      <OrderStatusControl
+        orderNumber="NX-2026-000411"
+        current="FULFILLING"
+        onTransition={onTransition}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Nuevo estado"), "SHIPPED");
+    await user.click(screen.getByRole("button", { name: "Aplicar cambio…" }));
+
+    // SHIPPED emails the customer to say the parcel is on its way. That is not
+    // reversible by picking another option afterwards, so it is gated.
+    expect(onTransition).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("NX-2026-000411");
+
+    await user.click(screen.getByRole("button", { name: "Cambiar estado" }));
+    await waitFor(() => expect(onTransition).toHaveBeenCalledWith("SHIPPED", undefined));
   });
 });
 
 describe("<RefundForm />", () => {
-  it("omits the amount for a full refund", async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<void>>(async () => {});
-
-    render(
+  function renderForm(options: {
+    readonly remainingRefundable?: Minor;
+    readonly onSubmit: (body: unknown, key: string) => Promise<OrderMutationOutcome>;
+    readonly generateKey?: () => string;
+  }): void {
+    renderWithMessages(
       <RefundForm
         currency={EUR}
         locale="es"
-        remainingRefundable={10_000}
-        onSubmit={onSubmit}
-        generateKey={() => "key-1"}
+        remainingRefundable={options.remainingRefundable ?? REFUNDABLE}
+        refundedTotal={NOTHING_REFUNDED}
+        onSubmit={options.onSubmit}
+        {...(options.generateKey === undefined ? {} : { generateKey: options.generateKey })}
       />,
     );
+  }
 
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+  /** Open the type-to-confirm sheet, type the amount it asks for, confirm. */
+  async function confirmRefund(
+    user: ReturnType<typeof userEvent.setup>,
+    phrase: string,
+  ): Promise<void> {
+    await user.click(screen.getByRole("button", { name: "Reembolsar…" }));
+    await user.type(screen.getByLabelText(/Escribe/), phrase);
+    await user.click(screen.getByRole("button", { name: "Reembolsar" }));
+  }
+
+  it("offers the EU right of withdrawal and no reason without an enum member", () => {
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => OK,
+    );
+    renderForm({ onSubmit });
+
+    const reasons = screen
+      .getAllByRole("option")
+      .map((option) => (option as HTMLOptionElement).value);
+
+    // WITHDRAWAL_RIGHT is the 14-day right an EU shop refunds under most often
+    // and the artboard omits it; the artboard's own first option ("Cobro
+    // incorrecto del proveedor") has no member in `refundReasonSchema` at all,
+    // so it maps to OTHER plus the free-text note.
+    expect(reasons).toContain("WITHDRAWAL_RIGHT");
+    expect(reasons).toEqual([
+      "REQUESTED_BY_CUSTOMER",
+      "WITHDRAWAL_RIGHT",
+      "DAMAGED",
+      "DUPLICATE",
+      "FRAUDULENT",
+      "OTHER",
+    ]);
+  });
+
+  it("omits the amount for a full refund", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => OK,
+    );
+
+    renderForm({ onSubmit, generateKey: () => "key-1" });
+    await confirmRefund(user, "100.00");
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     // Absent means "the full remaining balance, resolved server-side". Sending
-    // an explicit 0 or null would mean something else entirely.
+    // an explicit 0 or null would mean something else entirely, and
+    // `createRefundSchema` is `.strict()`.
     expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("amount");
   });
 
   it("converts a partial refund amount to integer minor units", async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<void>>(async () => {});
-
-    render(
-      <RefundForm
-        currency={EUR}
-        locale="es"
-        remainingRefundable={10_000}
-        onSubmit={onSubmit}
-        generateKey={() => "key-1"}
-      />,
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => OK,
     );
 
-    await user.type(screen.getByLabelText("Amount (EUR)"), "25.50");
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+    renderForm({ onSubmit, generateKey: () => "key-1" });
+
+    await user.type(screen.getByLabelText("Importe (EUR)"), "25.50");
+    await confirmRefund(user, "25.50");
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: 2550 });
@@ -156,50 +316,41 @@ describe("<RefundForm />", () => {
 
   it("refuses an amount above the refundable balance", async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<void>>(async () => {});
-
-    render(
-      <RefundForm
-        currency={EUR}
-        locale="es"
-        remainingRefundable={5_000}
-        onSubmit={onSubmit}
-        generateKey={() => "key-1"}
-      />,
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => OK,
     );
 
-    await user.type(screen.getByLabelText("Amount (EUR)"), "75.00");
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+    renderForm({ remainingRefundable: toMinor(5_000), onSubmit, generateKey: () => "key-1" });
 
+    await user.type(screen.getByLabelText("Importe (EUR)"), "75.00");
+    await user.click(screen.getByRole("button", { name: "Reembolsar…" }));
+
+    // The confirmation never opens: its phrase IS the amount, and there is no
+    // amount to confirm.
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent(/still refundable/i);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/quedan por reembolsar/i);
   });
 
   it("reuses the idempotency key across a retry of the same attempt", async () => {
     const user = userEvent.setup();
     let attempt = 0;
-    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<void>>(async () => {
-      attempt += 1;
-      if (attempt === 1) {
-        throw new Error("Network timeout");
-      }
-    });
-
-    let counter = 0;
-    render(
-      <RefundForm
-        currency={EUR}
-        locale="es"
-        remainingRefundable={10_000}
-        onSubmit={onSubmit}
-        generateKey={() => `key-${(counter += 1)}`}
-      />,
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => {
+        attempt += 1;
+        return attempt === 1 ? { ok: false, code: "INTERNAL_ERROR" } : OK;
+      },
     );
 
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
-    await screen.findByRole("alert");
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+    let counter = 0;
+    renderForm({ onSubmit, generateKey: () => `key-${(counter += 1)}` });
 
+    await confirmRefund(user, "100.00");
+    await screen.findByRole("alert");
+
+    // The dialog stays OPEN on failure — closing it looks exactly like success —
+    // so the retry is a second press of the same confirm button.
+    await user.click(screen.getByRole("button", { name: "Reembolsar" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
 
     // THE point of the key: if the first request actually reached the API and
@@ -211,25 +362,19 @@ describe("<RefundForm />", () => {
 
   it("rotates the idempotency key after a success", async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<void>>(async () => {});
-
-    let counter = 0;
-    render(
-      <RefundForm
-        currency={EUR}
-        locale="es"
-        remainingRefundable={10_000}
-        onSubmit={onSubmit}
-        generateKey={() => `key-${(counter += 1)}`}
-      />,
+    const onSubmit = vi.fn<(body: unknown, key: string) => Promise<OrderMutationOutcome>>(
+      async () => OK,
     );
 
-    await user.type(screen.getByLabelText("Amount (EUR)"), "10.00");
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+    let counter = 0;
+    renderForm({ onSubmit, generateKey: () => `key-${(counter += 1)}` });
+
+    await user.type(screen.getByLabelText("Importe (EUR)"), "10.00");
+    await confirmRefund(user, "10.00");
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 
-    await user.type(screen.getByLabelText("Amount (EUR)"), "15.00");
-    await user.click(screen.getByRole("button", { name: "Record refund" }));
+    await user.type(screen.getByLabelText("Importe (EUR)"), "15.00");
+    await confirmRefund(user, "15.00");
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
 
     // A second partial refund is a genuinely DIFFERENT operation. Holding the
@@ -239,113 +384,8 @@ describe("<RefundForm />", () => {
   });
 
   it("disables the control when nothing is refundable", () => {
-    render(
-      <RefundForm
-        currency={EUR}
-        locale="es"
-        remainingRefundable={0}
-        onSubmit={async () => {}}
-      />,
-    );
+    renderForm({ remainingRefundable: toMinor(0), onSubmit: async () => OK });
 
-    expect(screen.getByRole("button", { name: "Record refund" })).toBeDisabled();
-  });
-});
-
-describe("<DeleteProductButton />", () => {
-  it("requires the slug to be typed before deleting", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn<() => Promise<void>>(async () => {});
-
-    render(<DeleteProductButton productSlug="bpc-157" onConfirm={onConfirm} />);
-
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-
-    const confirm = screen.getByRole("button", { name: "Delete product" });
-    expect(confirm).toBeDisabled();
-
-    // The safety property: typing the slug forces the operator to read WHICH
-    // product they are on. The likeliest mistake is the right-looking row on the
-    // wrong page, and an OK/Cancel dialog is dismissed by muscle memory.
-    await user.type(screen.getByLabelText(/Type/), "wrong-slug");
-    expect(screen.getByRole("button", { name: "Delete product" })).toBeDisabled();
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
-  it("deletes once the slug matches", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn<() => Promise<void>>(async () => {});
-
-    render(<DeleteProductButton productSlug="bpc-157" onConfirm={onConfirm} />);
-
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-    await user.type(screen.getByLabelText(/Type/), "bpc-157");
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-  });
-
-  it("keeps the dialog open and does NOT leak the server's English when the delete fails", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <DeleteProductButton
-        productSlug="bpc-157"
-        onConfirm={async () => {
-          // What ProductEditor actually throws: `new Error(result.message)`,
-          // where `message` is documented in lib/admin/actions.ts as
-          // "Server-authored English — do NOT render it to an operator".
-          throw new Error("Admin role required");
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-    await user.type(screen.getByLabelText(/Type/), "bpc-157");
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-
-    // A failed delete that closes the dialog is indistinguishable from a
-    // successful one until the next page load, so the dialog stays open and an
-    // alert appears...
-    const alert = await screen.findByRole("alert");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    // ...but it carries the caller's own copy, NOT the raw thrown message. This
-    // assertion was previously inverted — it required the API's English to be
-    // rendered verbatim, encoding the very rule the repo forbids.
-    expect(alert).toHaveTextContent("The product was not deleted.");
-    expect(alert).not.toHaveTextContent("Admin role required");
-  });
-
-  it("shows a message the caller has explicitly marked as translated", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <DeleteProductButton
-        productSlug="bpc-157"
-        onConfirm={async () => {
-          throw new ConfirmActionError("Ese código ya no existe.");
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-    await user.type(screen.getByLabelText(/Type/), "bpc-157");
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-
-    // Opting in is what distinguishes "already translated" from "server prose",
-    // so a specific reason is still reachable — it just has to be declared.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Ese código ya no existe.");
-  });
-
-  it("says the delete is reversible, because it is", async () => {
-    const user = userEvent.setup();
-    render(<DeleteProductButton productSlug="bpc-157" onConfirm={async () => {}} />);
-
-    await user.click(screen.getByRole("button", { name: "Delete product" }));
-
-    // The API soft-deletes; orders and invoices reference products forever.
-    // Copy implying permanence would send an operator asking for a restore that
-    // they could have done themselves.
-    expect(screen.getByRole("dialog")).toHaveTextContent(/restore it afterwards/i);
+    expect(screen.getByRole("button", { name: "Reembolsar…" })).toBeDisabled();
   });
 });

@@ -12,8 +12,8 @@ import { Icon, type IconName } from "./icon";
  * it is coming.
  *
  * ONE OF EACH, AND THE COUNT IS THE POINT. Before this file the dashboard held
- * two empty states (`account/states.tsx`, `admin/primitives.tsx`) and three
- * error states (those two plus `admin/admin-error-state.tsx`), each with its
+ * two empty states (`account/states.tsx` and the admin primitives module) and
+ * three error states (those two plus `admin/admin-error-state.tsx`), each with its
  * own padding, its own red and its own opinion about whether a request id is
  * worth showing. A customer who fails on their orders page and an operator who
  * fails on the products table were looking at two different products.

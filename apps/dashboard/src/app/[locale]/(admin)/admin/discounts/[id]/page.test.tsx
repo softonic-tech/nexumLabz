@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { AdminApiError } from "@/lib/admin/http";
+import esMessages from "../../../../../../../messages/es.json";
 
 /**
  * The edit page's 404 branch.
@@ -60,6 +62,21 @@ function params() {
   return Promise.resolve({ locale: "es", id: DISCOUNT_ID });
 }
 
+/**
+ * `next-intl/server` is mocked to an identity translator, so everything the
+ * PAGE says is its own message KEY. The kit components it now composes —
+ * `StatusBadge`, `Notice`, `ErrorState` — reach the CLIENT translator instead,
+ * which needs a real provider; they get the real catalogue rather than a second
+ * mock, so a badge that asks for a key nobody wrote fails here too.
+ */
+function renderPage(page: ReactNode) {
+  render(
+    <NextIntlClientProvider locale="es" messages={esMessages}>
+      {page}
+    </NextIntlClientProvider>,
+  );
+}
+
 function apiError(code: AdminApiError["code"], status: number): AdminApiError {
   return new AdminApiError({ code, status, message: "server-authored english" });
 }
@@ -87,7 +104,7 @@ describe("EditDiscountPage", () => {
     getDiscount.mockRejectedValue(apiError("INTERNAL_ERROR", 404));
 
     const page = await EditDiscountPage({ params: params() });
-    render(page);
+    renderPage(page);
 
     expect(notFound).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("detailErrorTitle");
@@ -97,12 +114,13 @@ describe("EditDiscountPage", () => {
     getDiscount.mockRejectedValue(apiError("FORBIDDEN", 403));
 
     const page = await EditDiscountPage({ params: params() });
-    render(page);
+    renderPage(page);
 
     expect(notFound).not.toHaveBeenCalled();
-    // The message shown is a KEY from the catalogue, never the API's own
+    // The panel says what failed in the page's own words (a KEY here) and
+    // explains it from the closed `ErrorCode`, never from the API's own
     // "server-authored english" — that string must not reach an operator.
-    expect(screen.getByRole("alert")).toHaveTextContent("loadErrorBody");
+    expect(screen.getByRole("alert")).toHaveTextContent("detailErrorTitle");
     expect(screen.queryByText(/server-authored english/)).toBeNull();
   });
 
@@ -127,10 +145,13 @@ describe("EditDiscountPage", () => {
     });
 
     const page = await EditDiscountPage({ params: params() });
-    render(page);
+    renderPage(page);
 
     expect(notFound).not.toHaveBeenCalled();
     expect(screen.getByTestId("discount-editor")).toBeInTheDocument();
+    // The state badge reads from the shared `status` vocabulary, so an operator
+    // never meets a raw enum member: ARCHIVED would say "Archivado" here.
+    expect(screen.getByText("Activo")).toBeInTheDocument();
     // Usage is the first thing an operator opening a coupon wants to know.
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByText("unlimited")).toBeInTheDocument();

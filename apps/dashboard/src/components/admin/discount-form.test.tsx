@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -306,6 +307,9 @@ function submitSpy() {
 function renderForm(options: {
   discount?: AdminDiscount;
   onSubmit?: ReturnType<typeof submitSpy>;
+  /** The footer's destructive slot. Absent unless a test is about it. */
+  dangerAction?: ReactNode;
+  cancelHref?: string;
 }) {
   const onSubmit = options.onSubmit ?? submitSpy();
 
@@ -313,6 +317,8 @@ function renderForm(options: {
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <DiscountForm
         {...(options.discount === undefined ? {} : { discount: options.discount })}
+        {...(options.dangerAction === undefined ? {} : { dangerAction: options.dangerAction })}
+        {...(options.cancelHref === undefined ? {} : { cancelHref: options.cancelHref })}
         onSubmit={onSubmit}
       />
     </NextIntlClientProvider>,
@@ -375,6 +381,37 @@ describe("<DiscountForm />", () => {
 
     expect(screen.getByLabelText("Código")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+  });
+
+  it("puts the destructive action at the opposite end of the footer from Guardar", () => {
+    // PLACEMENT IS THE SAFETY PROPERTY. X-23 drew archiving as a red panel of
+    // its own; here it is the same row as Save with the whole card between
+    // them, so the irreversible control is never the neighbour of the one an
+    // operator presses every day. DOM order is what a keyboard walks, so it is
+    // the order this asserts — not a class name.
+    renderForm({
+      discount: buildDiscount(),
+      dangerAction: <button type="button">Archivar código</button>,
+      cancelHref: "/admin/discounts",
+    });
+
+    const danger = screen.getByRole("button", { name: "Archivar código" });
+    const save = screen.getByRole("button", { name: "Guardar cambios" });
+
+    expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/admin/discounts"),
+    );
+    expect(danger.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("offers neither slot unless the caller fills it", () => {
+    // A new code has nothing to archive, and a form with nowhere to go back to
+    // must not draw a Cancel that leads nowhere. Both are the caller's call.
+    renderForm({});
+
+    expect(screen.queryByRole("link", { name: "Cancelar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archivar código" })).toBeNull();
   });
 
   it("hides the value box entirely for free shipping", async () => {

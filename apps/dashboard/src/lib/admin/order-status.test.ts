@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ORDER_STATUS_TRANSITIONS, type OrderStatus } from "@nexum/contracts";
+import { STATUS_TONE } from "@/lib/status";
 import {
   ADMIN_ASSIGNABLE_STATUSES,
-  ORDER_STATUS_TONE,
   adminTransitionOptions,
   canRefund,
   isTerminalStatus,
@@ -138,12 +138,28 @@ describe("canRefund", () => {
   });
 });
 
-describe("ORDER_STATUS_TONE", () => {
-  it("covers every status in the enum", () => {
-    // Total map: a new OrderStatus is a compile error here, not an unstyled
-    // badge discovered in production.
+describe("the order tone table", () => {
+  /*
+   * The map itself moved to `lib/status`, where `index.test.ts` is now its
+   * primary guard. This block stays because it asks a question that file
+   * cannot: that the tone table covers every status THE TRANSITION MACHINE
+   * knows about. `lib/status` walks `orderStatusSchema`; this walks the keys of
+   * `ORDER_STATUS_TRANSITIONS`, which is what actually drives the dropdown
+   * below — so a status reachable by a transition but absent from the badge
+   * table fails here even if the two enums ever drift.
+   */
+  it("covers every status the transition machine can reach", () => {
     for (const status of Object.keys(ORDER_STATUS_TRANSITIONS) as OrderStatus[]) {
-      expect(ORDER_STATUS_TONE[status]).toBeDefined();
+      expect(STATUS_TONE.order[status]).toBeDefined();
     }
+  });
+
+  it("gives PAYMENT_MISMATCH the loudest treatment in the product", () => {
+    // Was `danger` when this map lived beside the transition rules, sharing a
+    // tone with REFUNDED and FAILED. `attention` is the redesign's answer: a
+    // frozen order with money possibly moved for the wrong amount is the one
+    // row an operator must rule on before anything else on the page.
+    expect(STATUS_TONE.order.PAYMENT_MISMATCH).toBe("attention");
+    expect(STATUS_TONE.order.AWAITING_PAYMENT).not.toBe("attention");
   });
 });
