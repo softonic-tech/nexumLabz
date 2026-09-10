@@ -485,23 +485,31 @@ export const serverEnvSchema = serverEnvShape
       });
     }
 
-    // A SECRET, NOT THE SITE KEY. The rule above is satisfied by any non-blank
-    // string, and the likeliest way to satisfy it wrongly is to paste the SITE
-    // key — which is public, sits in the frontend bundle, and would leave every
-    // guarded endpoint exactly as open as having no secret at all, while
-    // reporting a clean boot. Cloudflare secret keys begin "0x".
+    // A KEY, NOT A PLACEHOLDER. The rule above is satisfied by any non-blank
+    // string, so "changeme" or a half-pasted value would report a clean boot
+    // while leaving every guarded endpoint exactly as open as no secret at all.
+    //
+    // WHAT THIS CANNOT DO is tell a secret key from a site key: Cloudflare
+    // issues both as `0x…`, so the shapes are identical and only Cloudflare can
+    // reject the wrong one (it will, on every siteverify call). The prefix set
+    // below is deliberately wide — `0x` is production, and `1x`/`2x`/`3x` are
+    // Cloudflare's documented ALWAYS-PASS / ALWAYS-FAIL / FORCE-CHALLENGE test
+    // keys, which local development and CI are supposed to use. A stricter
+    // check would refuse exactly the values the docs tell you to develop with.
     const turnstileSecret = (env.TURNSTILE_SECRET_KEY ?? "").trim();
-    if (turnstileSecret.length > 0 && !turnstileSecret.startsWith("0x")) {
+    if (turnstileSecret.length > 0 && !/^[0-3]x/.test(turnstileSecret)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["TURNSTILE_SECRET_KEY"],
         message:
-          `TURNSTILE_SECRET_KEY does not look like a Cloudflare secret key ` +
-          `(they begin "0x"). This is almost always the SITE key pasted by ` +
-          `mistake — that one is public and belongs in ` +
-          `NEXT_PUBLIC_TURNSTILE_SITE_KEY. A site key here verifies nothing ` +
-          `and leaves register, resend-verification and password-reset as ` +
-          `open as no secret at all.`,
+          `TURNSTILE_SECRET_KEY does not look like a Cloudflare key. Real ` +
+          `ones begin "0x"; the documented test keys begin "1x", "2x" or ` +
+          `"3x". A placeholder here reports a clean boot while leaving ` +
+          `register, resend-verification and password-reset exactly as open ` +
+          `as no secret at all. NOTE: this cannot tell a secret key from a ` +
+          `site key — both are "0x…" — so check you pasted the SECRET half; ` +
+          `the site key is public and belongs in ` +
+          `NEXT_PUBLIC_TURNSTILE_SITE_KEY.`,
       });
     }
 
