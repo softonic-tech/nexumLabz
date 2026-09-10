@@ -329,7 +329,18 @@ export interface TextFieldProps {
   readonly type?: TextFieldType;
   readonly placeholder?: string;
   readonly autoComplete?: string;
-  readonly inputMode?: "text" | "email" | "numeric" | "tel" | "url" | "search";
+  readonly inputMode?:
+    | "text"
+    | "email"
+    // A quantity that can carry a fraction — a size of 2.5 g, the same
+    // keyboard `MoneyField` already asks for below. "numeric" offers no
+    // decimal separator on iOS, so it is the wrong keyboard for a number
+    // that is allowed one.
+    | "decimal"
+    | "numeric"
+    | "tel"
+    | "url"
+    | "search";
   readonly maxLength?: number;
   readonly required?: boolean;
   readonly disabled?: boolean;

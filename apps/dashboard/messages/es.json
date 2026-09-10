@@ -686,6 +686,11 @@
         "weight": "Peso (g)",
         "backorder": "Bajo pedido"
       },
+      "sizeAmountLabel": "Tamaño",
+      "sizeUnitLabel": "Unidad",
+      "sizeUnitNone": "Sin unidad",
+      "addSizes": "Este producto tiene varios tamaños",
+      "hideSizes": "Es de un único tamaño",
       "variantHeading": "Variante {index}",
       "removeVariant": "Quitar",
       "addVariant": "Añadir variante",
@@ -722,7 +727,10 @@
       "fieldErrors": {
         "COMPARE_AT_TOO_LOW": "El precio anterior debe ser igual o superior al de venta.",
         "NOT_A_WHOLE_NUMBER": "Introduce un número entero.",
-        "NOT_WHOLE_GRAMS": "Introduce un número entero de gramos."
+        "NOT_WHOLE_GRAMS": "Introduce un número entero de gramos.",
+        "SIZE_REQUIRED": "Indica el tamaño de esta variante.",
+        "SIZE_DUPLICATE": "Ya hay otra variante con este tamaño.",
+        "SIZE_NOT_A_NUMBER": "Introduce una cantidad, por ejemplo 5 o 2,5."
       },
       "variantsTableTitle": "Variantes e inventario",
       "variantsTableHint": "Los precios y las existencias se editan variante a variante, así que un cambio simultáneo de otro operador se rechaza en lugar de sobrescribirse en silencio.",

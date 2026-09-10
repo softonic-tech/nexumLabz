@@ -99,6 +99,21 @@ interface VariantDraft {
    */
   readonly nameEs: string;
   readonly nameEn: string;
+  /**
+   * The size on the label — "5" + "mg", "300" + "g" — as typed.
+   *
+   * THIS IS WHAT MAKES A VARIANT PICKER APPEAR. The storefront hides the picker
+   * when every variant label is null (`product-purchase-panel.tsx`), and the
+   * label comes from `variant.name`, which this form never had an input for. So
+   * every product built here shipped with unnamed variants and no way to choose
+   * between them. Size fills that name, in both locales, on submit.
+   *
+   * NOT `weightGrams`, three fields below. That is the SHIPPING weight and it
+   * feeds shipping-bracket selection; a 5 mg vial still posts as ~20 g of glass
+   * and packaging. One number goes on the product page, the other buys postage.
+   */
+  readonly sizeAmount: string;
+  readonly sizeUnit: SizeUnit | "";
   /** MAJOR units as typed, e.g. "49.99". Converted on submit, never on keystroke. */
   readonly priceGross: string;
   readonly compareAtGross: string;
@@ -158,6 +173,9 @@ export interface ProductFormMessages {
   readonly compareAtTooLow: string;
   readonly notAWholeNumber: string;
   readonly notWholeGrams: string;
+  readonly sizeRequired: string;
+  readonly sizeDuplicate: string;
+  readonly sizeNotANumber: string;
 }
 
 /** One locale's product copy — the three fields the copy panel edits. */
@@ -318,6 +336,41 @@ const LANGUAGE_NAME: Readonly<Record<Locale, string>> = {
   en: "English",
 };
 
+/**
+ * The units a variant's size may be given in. Mass, volume and count, because a
+ * peptide is dosed in mg, a solvent in ml and a supplement in capsules.
+ */
+export const SIZE_UNITS = [
+  "mg", "g", "kg", "ml", "l", "lb", "oz", "capsules", "servings",
+] as const;
+export type SizeUnit = (typeof SIZE_UNITS)[number];
+
+/**
+ * How each unit is written, per locale — a module constant and NOT a message
+ * lookup, and that distinction is load-bearing.
+ *
+ * `useTranslations` resolves the OPERATOR's locale, and this label is not chrome
+ * for the operator: it is written into `variant.name` for BOTH locales at once,
+ * so a shopper on the Spanish site reads "60 cápsulas" and one on the English
+ * site reads "60 capsules" from the same save. A message lookup can only produce
+ * whichever language the operator happened to be using. Same shape and same
+ * reasoning as `LANGUAGE_NAME` above.
+ *
+ * The SI symbols are deliberately identical in both: "mg" is "mg" everywhere,
+ * and translating a unit symbol would be a bug wearing a localisation.
+ */
+const UNIT_LABEL: Readonly<Record<SizeUnit, Readonly<Record<Locale, string>>>> = {
+  mg: { es: "mg", en: "mg" },
+  g: { es: "g", en: "g" },
+  kg: { es: "kg", en: "kg" },
+  ml: { es: "ml", en: "ml" },
+  l: { es: "l", en: "l" },
+  lb: { es: "lb", en: "lb" },
+  oz: { es: "oz", en: "oz" },
+  capsules: { es: "cápsulas", en: "capsules" },
+  servings: { es: "raciones", en: "servings" },
+};
+
 /** Spanish first, because it is the storefront's default and the source copy. */
 const LOCALE_ORDER: readonly Locale[] = ["es", "en"];
 
@@ -351,10 +404,6 @@ const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
 const LISTING_MODES = ["LISTED", "ADDON"] as const;
 type ListingMode = (typeof LISTING_MODES)[number];
 
-/** Table chrome, named once so a header and its cells cannot drift apart. */
-const TH_BASE =
-  "px-[4px] pb-[5px] text-start align-bottom text-[11px] font-semibold text-[var(--label-secondary)]";
-const TD_BASE = "px-[4px] py-[3px] align-top";
 
 export function ProductForm({
   mediaSlot,
@@ -382,6 +431,20 @@ export function ProductForm({
    */
   const [initial] = useState<ProductFormValues>(() => toFormValues(product, currency));
   const [values, setValues] = useState<ProductFormValues>(initial);
+  /**
+   * Whether the size fields and the add-a-variant control are on screen.
+   *
+   * HELD OUTSIDE `values`, exactly as `activeLocale` is, and for the same
+   * reason: `dirty` is a structural compare of `values`, so a disclosure kept in
+   * there would light the "Cambios sin guardar" dot for merely looking at the
+   * panel. This is a view of variant 1, never a second model of it — collapsed
+   * and expanded bind the same fields, so nothing is copied and nothing is
+   * synthesised on submit.
+   */
+  const [variantsExpanded, setVariantsExpanded] = useState(() =>
+    shouldOpenVariants(initial),
+  );
+  const variantsRegionId = useId();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   /** Fallback for a rejecting `onSubmit` the parent did not surface itself. */
@@ -417,7 +480,16 @@ export function ProductForm({
     compareAtTooLow: t("fieldErrors.COMPARE_AT_TOO_LOW"),
     notAWholeNumber: t("fieldErrors.NOT_A_WHOLE_NUMBER"),
     notWholeGrams: t("fieldErrors.NOT_WHOLE_GRAMS"),
+    sizeRequired: t("fieldErrors.SIZE_REQUIRED"),
+    sizeDuplicate: t("fieldErrors.SIZE_DUPLICATE"),
+    sizeNotANumber: t("fieldErrors.SIZE_NOT_A_NUMBER"),
   };
+
+  // More than one variant means the sizes are what tell them apart, so they are
+  // never hidden; the collapse is only ever offered to a single-variant product.
+  // Hiding a filled field is how data is lost.
+  const multiVariant = values.variants.length > 1;
+  const sizesShown = variantsExpanded || multiVariant;
 
   const dirty = !sameValues(values, initial);
   const activeCopy = translationFor(values, activeLocale);
@@ -651,18 +723,6 @@ export function ProductForm({
   }
 
   const shownError = formError ?? submitError ?? undefined;
-  const imageColumn = variantImages !== undefined;
-  const columns = {
-    image: t("columns.image"),
-    variant: t("columns.variant"),
-    sku: t("columns.sku"),
-    price: t("columns.price"),
-    compareAt: t("columns.compareAt"),
-    stock: t("columns.stock"),
-    lowStock: t("columns.lowStock"),
-    weight: t("columns.weight"),
-    backorder: t("columns.backorder"),
-  };
 
   return (
     <form onSubmit={handleSubmit} noValidate aria-describedby={`${formId}-error`}>
@@ -836,223 +896,184 @@ export function ProductForm({
             </div>
           </Panel>
 
-          <Panel title={t("variantsTitle")} description={t("variantsHint")} disabled={submitting}>
-            {/* A REAL TABLE, and not the kit's `DataTable`.
-                `DataTable` is built for READ-ONLY lists — zebra stripes, hover
-                fills, a sticky header, skeleton rows and URL-driven expansion —
-                and its cells are padded to `--cell-px`/`--row-h` for text, which
-                is most of the height this pass is here to remove. Bending it
-                would mean disabling four of its features and overriding its
-                padding, which is a fork wearing an import.
-
-                The horizontal scroller IS borrowed from it, and for its reason:
-                a wide table must scroll inside its own box, never take the page
-                sideways with it. */}
-            <div className="overflow-x-auto">
-              <table
-                className={`w-full ${
-                  imageColumn ? "min-w-[700px]" : "min-w-[660px]"
-                } border-collapse text-[var(--font-body)]`}
-              >
-                <caption className="sr-only">{t("variantsTitle")}</caption>
-                <thead>
-                  <tr className="border-b border-[var(--separator-weak)]">
-                    <th scope="col" className={`${TH_BASE} w-[1%]`}>
-                      {/* The row-number column. Named for a screen reader,
-                          silent on screen: "Variante" printed over a column of
-                          1, 2, 3 is chrome nobody reads. */}
-                      <span className="sr-only">{columns.variant}</span>
-                    </th>
-                    {imageColumn && (
-                      // Narrow on purpose: the cell holds a 24px affordance, and
-                      // a fat image column would undo the density that makes a
-                      // one-variant product cost about 150px.
-                      <th scope="col" className={`${TH_BASE} w-[1%] text-center`}>
-                        {columns.image}
-                      </th>
-                    )}
-                    <th scope="col" className={`${TH_BASE} w-[19%]`}>
-                      {columns.sku}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[16%] text-end`}>
-                      {columns.price}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[16%] text-end`}>
-                      {columns.compareAt}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
-                      {columns.stock}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
-                      {columns.lowStock}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
-                      {columns.weight}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[1%] text-center`}>
-                      {columns.backorder}
-                    </th>
-                    <th scope="col" className={`${TH_BASE} w-[1%]`}>
-                      <span className="sr-only">{tUi("actions")}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {values.variants.map((variant, index) => (
-                    <tr
-                      key={variant.key}
-                      // KEPT. Every variant assertion in the suite counts these,
-                      // and there is no accessible name that distinguishes "the
-                      // second variant" from "the second SKU field".
-                      data-testid="variant-row"
+          <Panel
+            title={t("variantsTitle")}
+            description={t("variantsHint")}
+            disabled={submitting}
+            {...(multiVariant
+              ? {}
+              : {
+                  actions: (
+                    <Button
+                      variant="standard"
+                      size="compact"
+                      icon={variantsExpanded ? "chevron-down" : "chevron-right"}
+                      aria-expanded={variantsExpanded}
+                      aria-controls={variantsRegionId}
+                      onClick={() => setVariantsExpanded((open) => !open)}
                     >
-                      <th
-                        scope="row"
-                        // The row header, which is what a screen reader reads
-                        // BEFORE the column header when moving cell by cell —
-                        // the pairing that says "Variante 2, Precio" without
-                        // stuffing the index into forty labels.
-                        className={`${TD_BASE} pt-[9px] text-[11px] font-medium text-[var(--label-tertiary)] tabular-nums`}
-                      >
-                        <span aria-hidden="true">{index + 1}</span>
-                        <span className="sr-only">
-                          {t("variantHeading", { index: index + 1 })}
-                        </span>
-                      </th>
-                      {imageColumn && (
-                        <td className={`${TD_BASE} pt-[7px] text-center`}>
-                          {variantImageCell(variant, index)}
-                        </td>
+                      {variantsExpanded ? t("hideSizes") : t("addSizes")}
+                    </Button>
+                  ),
+                })}
+          >
+            {/* CARDS, NOT A TABLE, and the width is the whole reason.
+                Eight controls needed `min-w-[700px]`, which overflowed the panel
+                on any laptop, and the size pair would have added two more columns
+                to a row already scrolling. A card per variant lets the fields
+                REFLOW instead of scroll, and lets every label be visible rather
+                than `labelHidden` under a column header that no longer exists.
+
+                EACH CARD IS A NESTED <fieldset> WITH A <legend>. That keeps this
+                file's opening rule true twice over: the nested fieldset inherits
+                `disabled` from the Panel, so the submit freeze still applies with
+                no prop threading, and the legend names the group the way
+                <th scope="row"> used to. */}
+            <ul id={variantsRegionId} className="grid gap-3">
+              {values.variants.map((variant, index) => (
+                <li key={variant.key} data-testid="variant-row">
+                  <fieldset className="m-0 min-w-0 rounded-[var(--r-control)] border border-[var(--separator-weak)] p-3">
+                    <legend className="px-1 text-[11px] font-semibold text-[var(--label-secondary)]">
+                      {t("variantHeading", { index: index + 1 })}
+                    </legend>
+
+                    <div className="flex items-start gap-2">
+                      {variantImageCell(variant, index)}
+                      {values.variants.length > 1 && (
+                        <IconButton
+                          label={t("removeVariant")}
+                          icon="trash-2"
+                          variant="destructivePlain"
+                          size="mini"
+                          className="ms-auto"
+                          onClick={() => removeVariant(variant.key)}
+                        />
                       )}
-                      <td className={TD_BASE}>
-                        <TextField
-                          label={t("skuLabel")}
-                          labelHidden
-                          name={`sku-${variant.key}`}
-                          value={variant.sku}
-                          onChange={(value) => updateVariant(variant.key, { sku: value })}
-                          // A SKU is compared character by character against a
-                          // label on a tub, which is what the mono face is for.
-                          mono
-                          {...optionalError(errors[`variants.${index}.sku`])}
-                        />
-                      </td>
-                      <td className={TD_BASE}>
-                        <MoneyField
-                          label={t("priceLabel", { currency })}
-                          labelHidden
-                          name={`price-${variant.key}`}
-                          value={variant.priceGross}
-                          currency={currency}
-                          // `MoneyField` is `inputMode="decimal"`, never
-                          // `type="number"`: a number input's spinner and locale
-                          // coercion fight the string parsing this form depends
-                          // on, and Safari silently drops a trailing separator
-                          // mid-typing.
-                          onChange={(next) =>
-                            updateVariant(variant.key, { priceGross: next.raw })
-                          }
-                          errorMessages={messages.money}
-                          {...optionalError(errors[`variants.${index}.priceGross`])}
-                        />
-                      </td>
-                      <td className={TD_BASE}>
-                        <MoneyField
-                          label={t("compareAtLabel")}
-                          labelHidden
-                          name={`compare-${variant.key}`}
-                          value={variant.compareAtGross}
-                          currency={currency}
-                          onChange={(next) =>
-                            updateVariant(variant.key, { compareAtGross: next.raw })
-                          }
-                          errorMessages={messages.money}
-                          {...optionalError(errors[`variants.${index}.compareAtGross`])}
-                        />
-                      </td>
-                      <td className={TD_BASE}>
-                        <TextField
-                          label={t("initialStockLabel")}
-                          labelHidden
-                          name={`stock-${variant.key}`}
-                          value={variant.initialStock}
-                          inputMode="numeric"
-                          onChange={(value) =>
-                            updateVariant(variant.key, { initialStock: value })
-                          }
-                          {...optionalError(errors[`variants.${index}.initialStock`])}
-                        />
-                      </td>
-                      <td className={TD_BASE}>
-                        <TextField
-                          label={t("thresholdLabel")}
-                          labelHidden
-                          name={`threshold-${variant.key}`}
-                          value={variant.lowStockThreshold}
-                          inputMode="numeric"
-                          onChange={(value) =>
-                            updateVariant(variant.key, { lowStockThreshold: value })
-                          }
-                          {...optionalError(errors[`variants.${index}.lowStockThreshold`])}
-                        />
-                      </td>
-                      <td className={TD_BASE}>
-                        <TextField
-                          label={t("weightLabel")}
-                          labelHidden
-                          name={`weight-${variant.key}`}
-                          value={variant.weightGrams}
-                          inputMode="numeric"
-                          onChange={(value) =>
-                            updateVariant(variant.key, { weightGrams: value })
-                          }
-                          {...optionalError(errors[`variants.${index}.weightGrams`])}
-                        />
-                      </td>
-                      <td className={`${TD_BASE} pt-[7px] text-center`}>
-                        <Checkbox
-                          label={t("allowBackorder")}
-                          labelHidden
-                          checked={variant.allowBackorder}
-                          onChange={(checked) =>
-                            updateVariant(variant.key, { allowBackorder: checked })
-                          }
-                          name={`backorder-${variant.key}`}
-                        />
-                      </td>
-                      <td className={`${TD_BASE} pt-[5px] text-end`}>
-                        {values.variants.length > 1 && (
-                          // The accessible name is the bare verb, matching the
-                          // button the stacked layout shipped. It is not
-                          // ambiguous the way three identical buttons in a list
-                          // would be: this one sits in a table cell whose row
-                          // header names the variant, so assistive tech reads
-                          // "Variante 2 … Quitar".
-                          <IconButton
-                            label={t("removeVariant")}
-                            icon="trash-2"
-                            variant="destructivePlain"
-                            size="mini"
-                            onClick={() => removeVariant(variant.key)}
+                    </div>
+
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {sizesShown && (
+                        <>
+                          <TextField
+                            label={t("sizeAmountLabel")}
+                        name={`size-amount-${variant.key}`}
+                        value={variant.sizeAmount}
+                        inputMode="decimal"
+                        onChange={(value) =>
+                          updateVariant(variant.key, { sizeAmount: value })
+                        }
+                        {...optionalError(errors[`variants.${index}.sizeAmount`])}
+                      />
+                      <PopupButton<SizeUnit | "">
+                        label={t("sizeUnitLabel")}
+                        name={`size-unit-${variant.key}`}
+                        value={variant.sizeUnit}
+                        options={[
+                          { value: "", label: t("sizeUnitNone") },
+                          ...SIZE_UNITS.map((unit) => ({
+                            value: unit,
+                            // The word the SHOPPER will read, in the language
+                            // currently being edited — "cápsulas" while the
+                            // Spanish copy is on screen. The unit is shared by
+                            // both locales; only its spelling differs.
+                            label: UNIT_LABEL[unit][activeLocale],
+                          })),
+                        ]}
+                            onChange={(unit) =>
+                              updateVariant(variant.key, { sizeUnit: unit })
+                            }
+                            {...optionalError(errors[`variants.${index}.sizeUnit`])}
                           />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    {/* The footer row, spanning the table: "add" belongs at the
-                        end of the rows it adds to, not floating beside them. */}
-                    <td colSpan={imageColumn ? 10 : 9} className="px-[4px] pt-[6px]">
-                      <Button variant="standard" size="compact" icon="plus" onClick={addVariant}>
-                        {t("addVariant")}
-                      </Button>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                        </>
+                      )}
+                      <TextField
+                        label={t("skuLabel")}
+                        name={`sku-${variant.key}`}
+                        value={variant.sku}
+                        onChange={(value) => updateVariant(variant.key, { sku: value })}
+                        mono
+                        {...optionalError(errors[`variants.${index}.sku`])}
+                      />
+                      <MoneyField
+                        label={t("priceLabel", { currency })}
+                        name={`price-${variant.key}`}
+                        value={variant.priceGross}
+                        currency={currency}
+                        onChange={(next) =>
+                          updateVariant(variant.key, { priceGross: next.raw })
+                        }
+                        errorMessages={messages.money}
+                        {...optionalError(errors[`variants.${index}.priceGross`])}
+                      />
+                      <MoneyField
+                        label={t("compareAtLabel")}
+                        name={`compare-${variant.key}`}
+                        value={variant.compareAtGross}
+                        currency={currency}
+                        onChange={(next) =>
+                          updateVariant(variant.key, { compareAtGross: next.raw })
+                        }
+                        errorMessages={messages.money}
+                        {...optionalError(errors[`variants.${index}.compareAtGross`])}
+                      />
+                      <TextField
+                        label={t("initialStockLabel")}
+                        name={`stock-${variant.key}`}
+                        value={variant.initialStock}
+                        inputMode="numeric"
+                        onChange={(value) =>
+                          updateVariant(variant.key, { initialStock: value })
+                        }
+                        {...optionalError(errors[`variants.${index}.initialStock`])}
+                      />
+                      <TextField
+                        label={t("thresholdLabel")}
+                        name={`threshold-${variant.key}`}
+                        value={variant.lowStockThreshold}
+                        inputMode="numeric"
+                        onChange={(value) =>
+                          updateVariant(variant.key, { lowStockThreshold: value })
+                        }
+                        {...optionalError(errors[`variants.${index}.lowStockThreshold`])}
+                      />
+                      <TextField
+                        label={t("weightLabel")}
+                        name={`weight-${variant.key}`}
+                        value={variant.weightGrams}
+                        inputMode="numeric"
+                        onChange={(value) =>
+                          updateVariant(variant.key, { weightGrams: value })
+                        }
+                        {...optionalError(errors[`variants.${index}.weightGrams`])}
+                      />
+                    </div>
+
+                    <div className="mt-2">
+                      <Checkbox
+                        label={t("allowBackorder")}
+                        checked={variant.allowBackorder}
+                        onChange={(checked) =>
+                          updateVariant(variant.key, { allowBackorder: checked })
+                        }
+                        name={`backorder-${variant.key}`}
+                      />
+                    </div>
+                  </fieldset>
+                </li>
+              ))}
+              {sizesShown && (
+                <li>
+                  <Button
+                    variant="standard"
+                    size="compact"
+                    icon="plus"
+                    onClick={addVariant}
+                  >
+                    {t("addVariant")}
+                  </Button>
+                </li>
+              )}
+            </ul>
           </Panel>
         </div>
 
@@ -1517,10 +1538,50 @@ export function buildPayload(
       errors[`variants.${index}.lowStockThreshold`] = messages.notAWholeNumber;
     }
 
+    const size = variantSize(variant);
+    const amountTyped = variant.sizeAmount.trim().length > 0;
+
+    if (amountTyped && !/^\d+(?:[.,]\d+)?$/.test(variant.sizeAmount.trim())) {
+      errors[`variants.${index}.sizeAmount`] = messages.sizeNotANumber;
+    } else if (amountTyped && variant.sizeUnit === "") {
+      errors[`variants.${index}.sizeUnit`] = messages.sizeRequired;
+    } else if (values.variants.length > 1 && size === null) {
+      // ONLY WHEN THERE IS MORE THAN ONE. A single variant needs no label — the
+      // storefront shows no picker for it and falls back to the product name —
+      // so demanding a size from a plain product would be the form inventing a
+      // requirement the shop does not have.
+      errors[`variants.${index}.sizeAmount`] = messages.sizeRequired;
+    }
+
+    if (size !== null) {
+      // Two variants of one product may not share a size. This is the operator's
+      // own words for a constraint the DATABASE enforces as
+      // `product_variant_options_unique`, which would otherwise surface as an
+      // unexplained CONFLICT after the save round-trips.
+      const token = buildSizeLabel(size.amount, size.unit, "en");
+      const first = values.variants.findIndex((other) => {
+        const otherSize = variantSize(other);
+        return (
+          otherSize !== null &&
+          buildSizeLabel(otherSize.amount, otherSize.unit, "en") === token
+        );
+      });
+      if (first !== index) {
+        errors[`variants.${index}.sizeAmount`] = messages.sizeDuplicate;
+      }
+    }
+
     return {
       sku: variant.sku.trim(),
       name: buildVariantName(variant),
-      options: {},
+      // THE OPTION SET, AND IT MUST NOT BE EMPTY FOR A SECOND VARIANT.
+      // `20260720000100/migration.sql:113` puts a UNIQUE index on
+      // ("productId", "options") for live rows, so two variants both sending {}
+      // collide and the second insert fails as an opaque CONFLICT. This form
+      // sent {} unconditionally, which is why a two-variant product could not be
+      // created here at all. The size is what makes the rows distinct — the same
+      // shape the seed already stores, e.g. {"size": "300 g"}.
+      options: size === null ? {} : { size: buildSizeLabel(size.amount, size.unit, "en") },
       priceGross: price.ok ? price.value : 0,
       compareAtGross: compareAt,
       currency: values.currency,
@@ -1616,9 +1677,72 @@ function parseOptionalInteger(raw: string): number | null | "invalid" {
   return Number.isSafeInteger(parsed) ? parsed : "invalid";
 }
 
+/**
+ * The size as one locale writes it: "5 mg", "0,5 g" in Spanish, "0.5 g" in
+ * English. The separator follows the locale because this string is customer-
+ * facing copy, not a serialisation.
+ */
+function buildSizeLabel(amount: string, unit: SizeUnit, locale: Locale): string {
+  const trimmed = amount.trim().replace(",", ".");
+  const shown = locale === "es" ? trimmed.replace(".", ",") : trimmed;
+  return `${shown} ${UNIT_LABEL[unit][locale]}`;
+}
+
+/**
+ * Read a stored variant name back into the size fields, or decline.
+ *
+ * DECLINING IS THE IMPORTANT HALF. A legacy name the size grammar cannot express
+ * — "Pack de inicio" — must survive an edit untouched, so a name that does not
+ * parse leaves the size blank and keeps being carried verbatim.
+ */
+function parseSizeLabel(label: string): { amount: string; unit: SizeUnit } | null {
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(.+?)\s*$/.exec(label);
+  if (match === null) {
+    return null;
+  }
+  const [, rawAmount = "", rawUnit = ""] = match;
+  const unit = SIZE_UNITS.find((candidate) =>
+    LOCALE_ORDER.some(
+      (locale) => UNIT_LABEL[candidate][locale].toLowerCase() === rawUnit.toLowerCase(),
+    ),
+  );
+  return unit === undefined ? null : { amount: rawAmount.replace(",", "."), unit };
+}
+
+/** The size fields, when both are filled. Null when the variant has no size. */
+function variantSize(variant: VariantDraft): { amount: string; unit: SizeUnit } | null {
+  const amount = variant.sizeAmount.trim();
+  return amount.length === 0 || variant.sizeUnit === ""
+    ? null
+    : { amount, unit: variant.sizeUnit };
+}
+
+/**
+ * Should the size fields be on screen from the start?
+ *
+ * A product that already sells in sizes, or that has more than one variant, is
+ * one an operator opened this form to edit — so it opens expanded. A new plain
+ * product opens collapsed and asks for a price, not a taxonomy.
+ */
+function shouldOpenVariants(values: ProductFormValues): boolean {
+  const [first] = values.variants;
+  return (
+    values.variants.length > 1 || (first !== undefined && variantSize(first) !== null)
+  );
+}
+
 function buildVariantName(
   variant: VariantDraft,
 ): Partial<Record<Locale, string>> | null {
+  const size = variantSize(variant);
+  if (size !== null) {
+    // A size OVERRIDES the carried name, because the operator just typed it and
+    // the carried value is whatever was stored before they did.
+    return {
+      es: buildSizeLabel(size.amount, size.unit, "es"),
+      en: buildSizeLabel(size.amount, size.unit, "en"),
+    };
+  }
   const name: Partial<Record<Locale, string>> = {};
   if (variant.nameEs.trim().length > 0) {
     name.es = variant.nameEs.trim();
@@ -1679,6 +1803,11 @@ export function toFormValues(
       sku: variant.sku,
       nameEs: variant.name?.es ?? "",
       nameEn: variant.name?.en ?? "",
+      // Read the size back out of the stored name when it is one. A name that is
+      // not a size ("Pack de inicio") leaves these blank and keeps being carried
+      // by `buildVariantName`, so an untouched save cannot erase it.
+      sizeAmount: parseSizeLabel(variant.name?.en ?? variant.name?.es ?? "")?.amount ?? "",
+      sizeUnit: parseSizeLabel(variant.name?.en ?? variant.name?.es ?? "")?.unit ?? "",
       // Round-trips exactly: formatMinorAsInput is the inverse of
       // parseMajorUnitInput, pinned by a property test in money-input.test.ts.
       // Saving an untouched form must not change the price by a cent.
@@ -1708,6 +1837,8 @@ function emptyVariant(): VariantDraft {
     sku: "",
     nameEs: "",
     nameEn: "",
+    sizeAmount: "",
+    sizeUnit: "",
     priceGross: "",
     compareAtGross: "",
     weightGrams: "",

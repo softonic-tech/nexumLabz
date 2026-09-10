@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   translateRequestSchema,
+  updateProductSchema,
   type CreateProduct,
   type ErrorCode,
   type OrderStatus,
@@ -154,14 +155,26 @@ export async function updateProductAction(
 
     // `updateProduct` takes the partial shape; variants are edited through their
     // own endpoint because each carries an optimistic-concurrency `version`.
-    const product = await api.updateProduct(http, id, {
-      slug: input.slug,
-      status: input.status,
-      taxClass: input.taxClass,
-      translations: input.translations,
-      categoryIds: input.categoryIds,
-      restrictedCountries: input.restrictedCountries,
-    });
+    //
+    // DERIVED FROM THE SCHEMA, NOT RESTATED. This was a hand-written list of six
+    // keys, and it silently omitted `listed` — so the sidebar's storefront-
+    // visibility control did nothing at all on an existing product, and an
+    // add-on could be created but never un-made. Parsing instead means a field
+    // added to `createProductSchema` reaches the PATCH on its own, and one the
+    // update shape does not accept fails loudly here rather than vanishing.
+    //
+    // `variants` is DELETED rather than destructured away, and rather than set to
+    // undefined. `updateProductSchema` is `.strict()`, so the key is rejected
+    // even carrying `undefined` — and a rest-sibling binding for a value nobody
+    // reads is an unused variable the linter is right to flag.
+    const updatable: Record<string, unknown> = { ...input };
+    delete updatable["variants"];
+
+    const product = await api.updateProduct(
+      http,
+      id,
+      updateProductSchema.parse(updatable),
+    );
 
     revalidatePath("/admin/products");
     revalidatePath(`/admin/products/${id}`);

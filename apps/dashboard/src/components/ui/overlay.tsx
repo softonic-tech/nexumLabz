@@ -267,6 +267,14 @@ export function Popover({
 
 export type DialogSurface = "opaque" | "glass";
 export type DialogPlacement = "center" | "start";
+/**
+ * How wide a CENTRED dialog may grow.
+ *
+ * A width and not a `className`: the panel's `max-w` is set here, and a caller
+ * passing a competing one would leave two arbitrary utilities in the same
+ * layer to be resolved by source order — which is a coin toss, not a decision.
+ */
+export type DialogWidth = "regular" | "wide";
 
 interface DialogBaseProps {
   readonly open: boolean;
@@ -276,6 +284,8 @@ interface DialogBaseProps {
   readonly role?: "dialog" | "alertdialog";
   readonly surface?: DialogSurface;
   readonly placement?: DialogPlacement;
+  /** Ignored for `start`: a side sheet's width is its placement. */
+  readonly width?: DialogWidth;
   readonly initialFocus?: RefObject<HTMLElement | null>;
   /** Extra classes on the PANEL. It carries no padding of its own by design. */
   readonly className?: string;
@@ -297,9 +307,19 @@ const DIALOG_CONTAINER_CLASS: Readonly<Record<DialogPlacement, string>> = {
   start: "items-stretch justify-start",
 };
 
-const DIALOG_PANEL_CLASS: Readonly<Record<DialogPlacement, string>> = {
-  center: "max-h-full w-full max-w-[420px] overflow-y-auto rounded-[var(--r-sheet)]",
-  start: "h-full w-[300px] max-w-[86vw] overflow-y-auto rounded-e-[var(--r-sheet)]",
+const DIALOG_PANEL_CLASS: Readonly<
+  Record<DialogPlacement, Readonly<Record<DialogWidth, string>>>
+> = {
+  center: {
+    regular: "max-h-full w-full max-w-[420px] overflow-y-auto rounded-[var(--r-sheet)]",
+    // Wide enough to re-render a product page's two columns without pretending
+    // to be the page. Still `w-full` below the cap, so a phone is unaffected.
+    wide: "max-h-full w-full max-w-[760px] overflow-y-auto rounded-[var(--r-sheet)]",
+  },
+  start: {
+    regular: "h-full w-[300px] max-w-[86vw] overflow-y-auto rounded-e-[var(--r-sheet)]",
+    wide: "h-full w-[300px] max-w-[86vw] overflow-y-auto rounded-e-[var(--r-sheet)]",
+  },
 };
 
 const DIALOG_SURFACE_CLASS: Readonly<Record<DialogSurface, string>> = {
@@ -331,6 +351,7 @@ export function Dialog({
   role = "dialog",
   surface = "opaque",
   placement = "center",
+  width = "regular",
   initialFocus,
   className,
   label,
@@ -383,7 +404,7 @@ export function Dialog({
         aria-modal="true"
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className={`shadow-[var(--e-2)] focus:outline-none ${DIALOG_PANEL_CLASS[placement]} ${
+        className={`shadow-[var(--e-2)] focus:outline-none ${DIALOG_PANEL_CLASS[placement][width]} ${
           DIALOG_SURFACE_CLASS[surface]
         }${className === undefined ? "" : ` ${className}`}`}
         {...(label === undefined ? {} : { "aria-label": label })}

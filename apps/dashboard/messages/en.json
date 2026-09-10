@@ -686,6 +686,11 @@
         "weight": "Weight (g)",
         "backorder": "Backorder"
       },
+      "sizeAmountLabel": "Size",
+      "sizeUnitLabel": "Unit",
+      "sizeUnitNone": "No unit",
+      "addSizes": "This product has several sizes",
+      "hideSizes": "It is a single size",
       "variantHeading": "Variant {index}",
       "removeVariant": "Remove",
       "addVariant": "Add Variant",
@@ -722,7 +727,10 @@
       "fieldErrors": {
         "COMPARE_AT_TOO_LOW": "The compare-at price must be at or above the selling price.",
         "NOT_A_WHOLE_NUMBER": "Enter a whole number.",
-        "NOT_WHOLE_GRAMS": "Enter a whole number of grams."
+        "NOT_WHOLE_GRAMS": "Enter a whole number of grams.",
+        "SIZE_REQUIRED": "Give this variant a size.",
+        "SIZE_DUPLICATE": "Another variant already has this size.",
+        "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5."
       },
       "variantsTableTitle": "Variants & inventory",
       "variantsTableHint": "Variant pricing and stock are edited per variant, so a concurrent change by another operator is rejected rather than silently overwritten.",

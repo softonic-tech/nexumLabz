@@ -17,6 +17,7 @@ import {
   type ProductCopyDraft,
   type ProductFormMessages,
   type TranslateCopyRequest,
+  type SizeUnit,
 } from "./product-form";
 import esMessages from "../../../messages/es.json";
 
@@ -49,6 +50,9 @@ const messages: ProductFormMessages = {
   compareAtTooLow: form.fieldErrors.COMPARE_AT_TOO_LOW,
   notAWholeNumber: form.fieldErrors.NOT_A_WHOLE_NUMBER,
   notWholeGrams: form.fieldErrors.NOT_WHOLE_GRAMS,
+  sizeRequired: "size required",
+  sizeDuplicate: "size duplicate",
+  sizeNotANumber: "size not a number",
 };
 
 function buildProduct(): Product {
@@ -152,6 +156,13 @@ function validValues() {
         sku: "NX-BPC-10",
         nameEs: "10 mg",
         nameEn: "10 mg",
+        // BLANK ON PURPOSE. A filled size overrides the carried name, so seeding
+        // one here would quietly rewrite `nameEs`/`nameEn` for every test in the
+        // file — including the one that clears them to assert a null name.
+        // Annotated for the same reason `stagedImage` is: a bare "" infers as
+        // `string`, which is not assignable to `SizeUnit | ""`.
+        sizeAmount: "",
+        sizeUnit: "" as SizeUnit | "",
         priceGross: "49.99",
         compareAtGross: "",
         weightGrams: "20",
@@ -558,9 +569,13 @@ describe("<ProductForm />", () => {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
 
-    // And the row itself is named, so "the second variant" is answerable.
+    // And the card itself is named, so "the second variant" is answerable.
+    // The variants are a list of nested <fieldset>s now rather than table rows,
+    // so the name is carried by each card's <legend> — role "group". The Panel
+    // around them is also a group, but it is named "Variantes", so this query
+    // cannot match it by accident.
     expect(
-      screen.getByRole("rowheader", { name: form.variantHeading.replace("{index}", "1") }),
+      screen.getByRole("group", { name: form.variantHeading.replace("{index}", "1") }),
     ).toBeInTheDocument();
   });
 
@@ -659,8 +674,11 @@ describe("<ProductForm />", () => {
       </ToastProvider>,
     );
 
+    // There is no image COLUMN any more — the control sits at the head of its
+    // own card — so what has to be true is that the card is named, which is what
+    // makes the button names below distinguishable.
     expect(
-      screen.getByRole("columnheader", { name: form.columns.image }),
+      screen.getByRole("group", { name: form.variantHeading.replace("{index}", "1") }),
     ).toBeInTheDocument();
 
     // Before there is a SKU the row heading is the only thing that tells two of
@@ -1255,5 +1273,180 @@ describe("<ProductForm />", () => {
     // DEGRADED, NOT BROKEN: the rest of the form is untouched.
     expect(screen.getByRole("button", { name: form.submitSave })).toBeEnabled();
     expect(screen.getByLabelText(form.slugLabel)).toBeEnabled();
+  });
+});
+
+/**
+ * Two variants of one product, so the size rules have something to be about.
+ * `withVariant` only reaches the first one.
+ */
+function twoVariants(
+  first: Partial<ReturnType<typeof validValues>["variants"][number]>,
+  second: Partial<ReturnType<typeof validValues>["variants"][number]>,
+) {
+  const values = validValues();
+  const [variant] = values.variants;
+  if (variant === undefined) {
+    throw new Error("validValues() must define at least one variant");
+  }
+  return {
+    ...values,
+    variants: [
+      { ...variant, ...first },
+      { ...variant, key: "v2", sku: "NX-BPC-20", ...second },
+    ],
+  };
+}
+
+describe("variant size", () => {
+  it("names a sized variant in BOTH locales, not just the one on screen", () => {
+    // The name is what the storefront renders as the picker's label, and it
+    // renders per shopper — so a save has to write both languages at once. An
+    // operator editing Spanish copy cannot be asked to switch tabs to make the
+    // English shop work.
+    const result = buildPayload(
+      withVariant({ sizeAmount: "5", sizeUnit: "mg" }),
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.name).toEqual({ es: "5 mg", en: "5 mg" });
+  });
+
+  it("writes the size into options, which is what keeps two variants distinct", () => {
+    // `product_variant_options_unique` is a UNIQUE index on (productId, options)
+    // for live rows. This form used to send {} for every variant, so a second
+    // one collided and the insert failed as an opaque CONFLICT. The size is what
+    // makes the rows differ.
+    const result = buildPayload(
+      twoVariants({ sizeAmount: "5", sizeUnit: "mg" }, { sizeAmount: "10", sizeUnit: "mg" }),
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.options).toEqual({ size: "5 mg" });
+    expect(result.value.variants[1]?.options).toEqual({ size: "10 mg" });
+  });
+
+  it("refuses two variants that share a size, in the operator's own words", () => {
+    const result = buildPayload(
+      twoVariants({ sizeAmount: "5", sizeUnit: "mg" }, { sizeAmount: "5", sizeUnit: "mg" }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.1.sizeAmount"]).toBe(messages.sizeDuplicate);
+  });
+
+  it("asks for a size only once there is more than one variant", () => {
+    const many = buildPayload(twoVariants({}, {}), messages);
+
+    expect(many.ok).toBe(false);
+    if (many.ok) return;
+    expect(many.errors["variants.0.sizeAmount"]).toBe(messages.sizeRequired);
+
+    // A plain product has no picker to label, so demanding a size from it would
+    // be the form inventing a requirement the shop does not have.
+    const one = buildPayload(validValues(), messages);
+    expect(one.ok).toBe(true);
+  });
+
+  it("rejects an amount that is not a number", () => {
+    const result = buildPayload(
+      withVariant({ sizeAmount: "grande", sizeUnit: "g" }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.sizeAmount"]).toBe(messages.sizeNotANumber);
+  });
+
+  it("reads a stored size back into the fields", () => {
+    const values = toFormValues(buildProduct(), EUR);
+
+    expect(values.variants[0]?.sizeAmount).toBe("10");
+    expect(values.variants[0]?.sizeUnit).toBe("mg");
+  });
+
+  it("carries a name the size grammar cannot express, rather than erasing it", () => {
+    // The guarantee that matters on an edit: a legacy label survives a save by
+    // an operator who never looked at the variant.
+    const product = buildProduct();
+    const [variant] = product.variants;
+    if (variant === undefined) {
+      throw new Error("buildProduct() must define a variant");
+    }
+    const legacy: Product = {
+      ...product,
+      variants: [{ ...variant, name: { es: "Pack de inicio", en: "Starter pack" } }],
+    };
+
+    const values = toFormValues(legacy, EUR);
+    expect(values.variants[0]?.sizeAmount).toBe("");
+
+    const result = buildPayload(values, messages);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.name).toEqual({
+      es: "Pack de inicio",
+      en: "Starter pack",
+    });
+  });
+});
+
+describe("<ProductForm /> simple-product mode", () => {
+  it("opens collapsed for a new product, and expanding reveals the size fields", async () => {
+    const user = userEvent.setup();
+    renderForm(
+      <ProductForm
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitCreate}
+      />,
+    );
+
+    // A plain product is priced, not classified.
+    expect(screen.queryByLabelText(form.sizeAmountLabel)).not.toBeInTheDocument();
+    // …but its price and stock are reachable without expanding anything.
+    expect(screen.getByLabelText(form.skuLabel)).toBeInTheDocument();
+    expect(screen.getByLabelText(form.initialStockLabel)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: form.addSizes }));
+
+    expect(screen.getByLabelText(form.sizeAmountLabel)).toBeInTheDocument();
+  });
+
+  it("does not count expanding the sizes as an unsaved change", async () => {
+    // `variantsExpanded` lives outside `values` precisely so that looking at the
+    // panel cannot light the unsaved-changes dot.
+    const user = userEvent.setup();
+    renderForm(
+      <ProductForm
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitCreate}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: form.addSizes }));
+
+    expect(screen.queryByText(form.unsavedChanges)).not.toBeInTheDocument();
+  });
+
+  it("opens expanded for a product whose variant already has a size", () => {
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.getByLabelText(form.sizeAmountLabel)).toBeInTheDocument();
   });
 });
