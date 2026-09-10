@@ -23,8 +23,8 @@ import { Icon } from "./icon";
  * shell. The two heights below ARE `--badge-h`'s two values; they are inlined
  * so the four numbers cannot disagree, not because the token is wrong.
  *
- * None of the three is interactive. The artboard's one focusable badge was the
- * TagadaPay sync popover, and the catalog mirror is deleted — so there is no
+ * None of the three is interactive. The artboard's one focusable badge belonged
+ * to the provider-sync surface the plan's audit lists as dropped, so there is no
  * `:focus-visible` treatment here on purpose. A badge that grows an action
  * becomes a Button wearing badge geometry, not a badge with an onClick.
  */

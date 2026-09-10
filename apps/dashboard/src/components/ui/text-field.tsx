@@ -1,15 +1,39 @@
-"use client";
-
 import type { HTMLInputTypeAttribute } from "react";
 
+import { TextField as KitTextField, type TextFieldType } from "./field";
+
 /**
- * A labelled text input.
+ * A labelled text input — now a COMPATIBILITY ADAPTER over `ui/field.tsx`.
  *
- * The accessibility wiring is the reason this is a component rather than raw
- * markup repeated per form: `htmlFor`/`id`, `aria-describedby` pointing at both
- * hint and error, and `aria-invalid` are easy to get right once and easy to
- * forget in the fifth form. Getting them wrong means a screen-reader user hears
- * "edit text, blank" and never learns why their submission failed.
+ * WHY THIS FILE STILL EXISTS. Its five callers are the auth screens, which are
+ * out of scope for the redesign: sign-in (including the second factor),
+ * sign-up, forgot-password and reset-password. Re-pointing them at
+ * `ui/field.tsx` would mean editing five files that nothing in this change is
+ * supposed to touch — and auth is the one surface where a mistake locks
+ * everybody out rather than looking wrong. So the PROP API is kept
+ * byte-for-byte and the body is replaced. Zero auth files change; the fields
+ * they render come from the one field implementation like everything else.
+ *
+ * WHAT IS DELIBERATELY PRESERVED, because a caller depends on each of them:
+ *   - `id` is REQUIRED and is passed straight through, so `${id}-hint` and
+ *     `${id}-error` keep the exact spelling the previous implementation shipped.
+ *   - `name` is the submitted field name and the hook every password manager
+ *     keys off. Dropping it would not fail a test and would quietly break
+ *     autofill on all five screens.
+ *   - `inputClassName` reaches the INPUT, not the wrapper — sign-in's TOTP
+ *     field passes `input--code`, whose letter-spacing must not reach the label.
+ *   - `autoFocus`, used only on the first field of a single-purpose auth form.
+ *
+ * WHAT CHANGES ON PURPOSE. `aria-invalid` is now present-or-absent rather than
+ * always emitted: `aria-invalid="false"` tells a screen reader the field is
+ * VALID, which is a claim we cannot make about one the user has not filled in
+ * yet. And the field's error is announced (`role="alert"` inside `Field`) where
+ * before it was merely shown in red, which on these screens is the difference
+ * between hearing why a submission failed and not.
+ *
+ * NO `"use client"`. `ui/field.tsx` declares it, so the boundary is already
+ * drawn one import away; this module holds no state and no browser API of its
+ * own. Every caller is a client component regardless.
  */
 
 export interface TextFieldProps {
@@ -32,6 +56,36 @@ export interface TextFieldProps {
   readonly inputClassName?: string;
 }
 
+/**
+ * The types the kit's text control actually paints.
+ *
+ * Kept as data rather than as a second exported union: this list only exists to
+ * narrow the WIDE `HTMLInputTypeAttribute` the old prop type promised, which
+ * has to stay wide or the five call sites stop compiling.
+ */
+const PAINTED_TYPES: readonly TextFieldType[] = [
+  "text",
+  "email",
+  "password",
+  "tel",
+  "url",
+  "search",
+  "date",
+];
+
+/**
+ * Narrows by LOOKUP rather than by assertion — `candidate === type` compares a
+ * `TextFieldType` against a `string`, which is legal, so no cast is spent.
+ *
+ * Anything outside the list falls back to `text`. `checkbox`, `file`, `range`
+ * and friends are different controls with different affordances; rendering one
+ * inside a text field's box would be a worse answer than the honest fallback.
+ * No caller passes one — the auth screens use `text`, `email` and `password`.
+ */
+function paintedType(type: HTMLInputTypeAttribute): TextFieldType {
+  return PAINTED_TYPES.find((candidate) => candidate === type) ?? "text";
+}
+
 export function TextField({
   id,
   name,
@@ -49,51 +103,30 @@ export function TextField({
   autoFocus = false,
   inputClassName,
 }: TextFieldProps) {
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-
-  // Only ids that actually exist in the DOM may be referenced: a dangling
-  // aria-describedby is silently ignored by some screen readers and read as an
-  // empty string by others.
-  const describedBy = [hint === undefined ? null : hintId, error === undefined ? null : errorId]
-    .filter((entry): entry is string => entry !== null)
-    .join(" ");
-
   return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        className={inputClassName === undefined ? "input" : `input ${inputClassName}`}
-        id={id}
-        name={name}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        required={required}
-        disabled={disabled}
-        aria-invalid={error !== undefined}
-        {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
-        {...(autoComplete === undefined ? {} : { autoComplete })}
-        {...(inputMode === undefined ? {} : { inputMode })}
-        {...(maxLength === undefined ? {} : { maxLength })}
-        // Focusing the first field of a single-purpose auth form is what the
-        // user came to do. Used ONLY on the first field of an auth screen —
-        // autofocus partway down a content page steals focus from a screen
-        // reader mid-sentence.
-        autoFocus={autoFocus}
-      />
-      {hint === undefined ? null : (
-        <span className="field__hint" id={hintId}>
-          {hint}
-        </span>
-      )}
-      {error === undefined ? null : (
-        <span className="field__error" id={errorId}>
-          {error}
-        </span>
-      )}
-    </div>
+    <KitTextField
+      id={id}
+      name={name}
+      label={label}
+      value={value}
+      onChange={onChange}
+      type={paintedType(type)}
+      required={required}
+      disabled={disabled}
+      autoFocus={autoFocus}
+      // The rhythm of the auth forms lived in `.field { margin-bottom: 16px }`,
+      // and the kit's Field owns no outer spacing — a stack there is spaced by
+      // its container. The auth screens have no such container: sign-up's
+      // `.grid-2` sets `gap: 0 14px`, ROW gap zero, precisely because each field
+      // used to bring its own. Restoring it here keeps five out-of-scope
+      // screens laid out exactly as drawn.
+      className="mb-4"
+      {...(autoComplete === undefined ? {} : { autoComplete })}
+      {...(inputMode === undefined ? {} : { inputMode })}
+      {...(maxLength === undefined ? {} : { maxLength })}
+      {...(hint === undefined ? {} : { hint })}
+      {...(error === undefined ? {} : { error })}
+      {...(inputClassName === undefined ? {} : { inputClassName })}
+    />
   );
 }

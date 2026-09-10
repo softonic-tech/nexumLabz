@@ -346,6 +346,17 @@ export interface TextFieldProps {
   readonly labelHidden?: boolean;
   readonly layout?: FieldLayout;
   readonly className?: string;
+  /**
+   * Extra classes on the INPUT rather than on the wrapper.
+   *
+   * The one escape hatch, and it exists for one drawn control: the sign-in
+   * screen's TOTP field, which is `.input--code` — a 20px monospaced,
+   * centred, wide-tracked box that reads as six separate digits. `mono` cannot
+   * express it (that is 12px, left-aligned, for identifiers in a table), and
+   * `className` lands on the Field wrapper, where a letter-spacing rule would
+   * reach the label as well as the box.
+   */
+  readonly inputClassName?: string;
 }
 
 export function TextField({
@@ -371,6 +382,7 @@ export function TextField({
   labelHidden = false,
   layout = "stacked",
   className,
+  inputClassName,
 }: TextFieldProps) {
   const validation = useBlurValidation(value, error, validate);
   const isRow = layout === "row";
@@ -394,7 +406,9 @@ export function TextField({
       autoFocus={autoFocus}
       className={`${BARE_INPUT} ${
         isRow ? "px-0 text-left" : "px-[var(--control-px)]"
-      }${mono ? " font-mono text-[12px]" : ""}`}
+      }${mono ? " font-mono text-[12px]" : ""}${
+        inputClassName === undefined ? "" : ` ${inputClassName}`
+      }`}
       {...(placeholder === undefined ? {} : { placeholder })}
       {...(autoComplete === undefined ? {} : { autoComplete })}
       {...(inputMode === undefined ? {} : { inputMode })}
