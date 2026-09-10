@@ -216,6 +216,7 @@ model Customer {
   carts         Cart[]
   orders        Order[]
   authTokens    AuthToken[]
+  emailOtp      EmailOtp?
   returns       ReturnRequest[]
 
   @@index([createdAt])
@@ -305,6 +306,36 @@ model AuthToken {
   @@index([customerId, purpose])
   @@index([expiresAt])
   @@map("auth_token")
+}
+
+/// An emailed one-time sign-in code.
+///
+/// DELIBERATELY NOT AN `AuthToken`. That table's `tokenHash` is GLOBALLY
+/// unique, which is safe for a 256-bit token and a collision waiting to happen
+/// across a 10^6 code space; and it is looked up BY HASH ALONE, which for a
+/// short code is an authentication bypass rather than a bug. Here the digest is
+/// SHA-256 over `customerId:code`, so a code is bound to its account, and the
+/// lookup is by customer.
+///
+/// ONE LIVE CODE PER CUSTOMER, enforced by the primary key rather than by an
+/// application "invalidate the old one first", which races with a concurrent
+/// request. Issuing is an upsert.
+model EmailOtp {
+  /// The customer IS the key: a second live code cannot exist.
+  customerId String    @id @db.Uuid
+  /// SHA-256 hex of `${customerId}:${code}`.
+  codeHash   String    @db.Char(64)
+  /// Bounds brute force against ONE issued code; the verifier burns the code
+  /// when it is exhausted, so guesses are per-issuance, not per source address.
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("email_otp")
 }
 
 model Address {
@@ -1135,13 +1166,22 @@ model EmailEvent {
   error             String? @db.VarChar(1000)
   attempts          Int     @default(0)
 
+  /// Widens the idempotency key beyond (order, template). "" means the whole
+  /// order, which is the right scope for every template that fires once per
+  /// order; a shipment id scopes a per-parcel send. NOT NULL on purpose —
+  /// NULLs are DISTINCT for uniqueness in Postgres, so a nullable scope would
+  /// quietly let duplicate order confirmations through.
+  dedupeScope       String  @default("") @db.VarChar(64)
+
   sentAt    DateTime?
   createdAt DateTime  @default(now())
 
-  /// THE idempotency guarantee: one send per (order, template). This unique
-  /// constraint is what stops a provider webhook retry mailing three order
-  /// confirmations. Enforced in the DB because application-level checks race.
-  @@unique([orderId, templateKey])
+  /// THE idempotency guarantee: one send per (order, template, scope). This is
+  /// what stops a provider webhook retry mailing three order confirmations.
+  /// Enforced in the DB because application-level checks race. `dedupeScope`
+  /// defaults to "", so an order-scoped template behaves exactly as it did
+  /// under the old two-column key.
+  @@unique([orderId, templateKey, dedupeScope])
   @@index([recipient])
   @@index([status, createdAt])
   @@map("email_event")
