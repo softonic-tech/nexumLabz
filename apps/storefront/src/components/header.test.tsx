@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import { toMinor } from "@nexum/money";
 import { Header } from "@/components/header";
 import { CartProvider } from "@/components/cart-provider";
 import esMessages from "../../messages/es.json";
+import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
 
 // next-intl navigation needs a Next router at runtime; stub it for jsdom.
 vi.mock("@/i18n/navigation", () => ({
@@ -40,10 +41,30 @@ function renderHeader(viewer: { firstName: string | null; email: string } | null
   );
 }
 
+/**
+ * Answer `GET /api/auth/session` with a given viewer.
+ *
+ * The header resolves the identity itself now, because the catalogue is served
+ * from a shared ISR cache and a layout-resolved viewer was baked into HTML that
+ * every visitor received. Stubbing the endpoint is what makes the anonymous case
+ * deterministic instead of "whatever an unstubbed fetch does in jsdom".
+ */
+function stubSession(viewer: { firstName: string | null; email: string } | null): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ viewer }), { status: 200 })),
+  );
+}
+
 describe("Header", () => {
+  beforeEach(() => {
+    stubSession(null);
+  });
+
   afterEach(() => {
     vi.mocked(api.readStoredCartToken).mockReset().mockReturnValue(null);
     vi.mocked(api.fetchCart).mockReset();
+    vi.unstubAllGlobals();
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
   });
 
@@ -55,17 +76,85 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
   });
 
-  it("offers sign-in on THIS origin, with or without a dashboard configured", () => {
+  it("offers sign-in on THIS origin, with or without a dashboard configured", async () => {
     // The sign-in link used to point at the dashboard, so an unset
     // NEXT_PUBLIC_ACCOUNT_URL removed it entirely. It is now a storefront route
     // backed by this app's own BFF, so it no longer depends on that variable —
     // a store with no dashboard configured can still sign a customer in.
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
     renderHeader();
-    expect(screen.getByRole("link", { name: "Iniciar sesión" })).toHaveAttribute(
+    // `find`, not `get`: the identity is resolved after hydration, so the
+    // control is deliberately absent for one tick rather than guessing.
+    expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toHaveAttribute(
       "href",
       "/sign-in",
     );
+  });
+
+  it("RESOLVES a signed-in customer from the session endpoint, not from the cached HTML", async () => {
+    // THE REGRESSION TEST FOR THE REPORTED BUG. The layout used to resolve the
+    // viewer, and every catalogue route is ISR — so the anonymous header was
+    // rendered once at build time and served to signed-in customers forever.
+    // Here the header is given NO viewer, exactly as the cached document does,
+    // and must still end up greeting Ana.
+    stubSession({ firstName: "Ana", email: "ana@example.test" });
+    process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://app.example.test";
+
+    renderHeader(null);
+
+    expect(await screen.findByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
+    expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
+  });
+
+  it("RE-RESOLVES when told the session changed — the sign-in path", async () => {
+    // THE OTHER HALF OF THE REPORTED BUG. The header lives in the layout, which
+    // SURVIVES the client-side navigation sign-in performs, so it never
+    // remounts and its effect never re-runs. `router.refresh()` cannot help:
+    // it re-renders server components, and this state is the client's. Without
+    // the explicit signal the greeting only appears after a full page load.
+    renderHeader(null);
+    expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toBeInTheDocument();
+
+    stubSession({ firstName: "Ana", email: "ana@example.test" });
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
+    });
+
+    expect(await screen.findByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
+    expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
+  });
+
+  it("RE-RESOLVES back to anonymous — the sign-out path", async () => {
+    // A greeting that outlives the session it names is the same class of defect
+    // pointing the other way.
+    stubSession({ firstName: "Ana", email: "ana@example.test" });
+    renderHeader(null);
+    expect(await screen.findByTestId("account-viewer")).toBeInTheDocument();
+
+    stubSession(null);
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
+    });
+
+    expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(screen.queryByTestId("account-viewer")).not.toBeInTheDocument();
+  });
+
+  it("shows NEITHER state while the identity is still unknown", async () => {
+    // A placeholder, not "Sign in". Rendering the anonymous control during the
+    // fetch would show every signed-in customer the wrong answer — the same
+    // defect as the bug, just briefer.
+    let release: (value: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
+
+    renderHeader(null);
+
+    expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("account-viewer")).not.toBeInTheDocument();
+    expect(screen.getByTestId("account-pending")).toBeInTheDocument();
+
+    release(new Response(JSON.stringify({ viewer: null }), { status: 200 }));
+    expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toBeInTheDocument();
   });
 
   it("greets a signed-in customer by name and offers a way out", () => {

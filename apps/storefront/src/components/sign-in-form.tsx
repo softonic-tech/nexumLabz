@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ErrorCode } from "@nexum/contracts";
 import { CSRF_COOKIE_NAME } from "@nexum/session";
 import { useRouter } from "@/i18n/navigation";
+import { notifySessionChanged } from "@/lib/session/session-changed";
 
 /**
  * Storefront sign-in.
@@ -113,9 +114,11 @@ export function SignInForm() {
         return;
       }
 
-      // The header is rendered by the layout from a SERVER-read cookie, so a
-      // client-side state change alone would leave it still saying "Sign in".
-      // Only a server round trip reflects the new session.
+      // The header resolves the viewer on the CLIENT (the catalogue is cached,
+      // so a server-rendered identity would be shared by every visitor) and it
+      // lives in the layout, which survives this navigation. `router.refresh()`
+      // re-renders server components and cannot reset it, so it is told directly.
+      notifySessionChanged();
       router.push("/");
       router.refresh();
     } catch {

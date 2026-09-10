@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
@@ -9,13 +9,33 @@ import { useCart } from "@/components/cart-provider";
 import { accountUrl } from "@/lib/account";
 import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { asArray } from "@/lib/messages";
+import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
+
+/**
+ * `GET /api/auth/session`, validated at the boundary.
+ *
+ * `.nullable()` on `viewer` is the anonymous answer and is a real, expected
+ * value — not a parse failure.
+ */
+const sessionResponseSchema = z.object({
+  viewer: z
+    .object({ firstName: z.string().nullable(), email: z.string() })
+    .nullable(),
+});
 
 export interface HeaderProps {
   /**
-   * The signed-in customer, or null. Resolved by the LAYOUT from the sealed
-   * httpOnly cookie and passed down: this component is a client component and
-   * cannot read the session itself, which is the point — the cookie is not
-   * readable by browser JavaScript.
+   * The signed-in customer, when a caller already knows.
+   *
+   * NOT SUPPLIED BY THE LAYOUT ANY MORE, and that is the fix for a real bug
+   * rather than a tidy-up. Every catalogue route is ISR, so the layout's render
+   * is produced once and served to everyone — a viewer resolved there was baked
+   * into shared HTML, which is why a signed-in customer kept seeing "Sign in".
+   * Worse, the reverse could cache one customer's name for strangers.
+   *
+   * It survives as an optional prop because tests and any future
+   * genuinely-per-request route can still pass a known viewer and skip the
+   * round trip below.
    */
   readonly viewer?: StoreViewer | null;
 }
@@ -28,6 +48,75 @@ export function Header({ viewer = null }: HeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  /**
+   * The session, resolved on the CLIENT because the document is cached.
+   *
+   * `undefined` is a third state and it is load-bearing: it means "not asked
+   * yet", and it is what the cached HTML renders. Collapsing it into `null`
+   * would make every page flash "Sign in" at a signed-in customer before
+   * correcting itself, which is the same wrong answer as the bug, just briefer.
+   *
+   * A caller that already knows (a test, a dynamic route) passes `viewer` and
+   * this never runs.
+   */
+  const [fetched, setFetched] = useState<StoreViewer | null | undefined>(
+    viewer === null ? undefined : viewer,
+  );
+
+  const resolve = useCallback(
+    async (signal: AbortSignal): Promise<StoreViewer | null> => {
+      const response = await fetch("/api/auth/session", {
+        credentials: "same-origin",
+        signal,
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      // PARSED, NOT ASSERTED. `response.json()` is typed `any`, and this is a
+      // browser-facing boundary like any other — the shape has to be earned at
+      // runtime rather than claimed. A malformed body degrades to anonymous.
+      const parsed = sessionResponseSchema.safeParse(await response.json());
+      return parsed.success ? parsed.data.viewer : null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (viewer !== null) {
+      return;
+    }
+
+    // The cookie is httpOnly, so the identity can only come from the server.
+    const controller = new AbortController();
+
+    const run = (): void => {
+      void resolve(controller.signal)
+        .then(setFetched)
+        // An unreachable session endpoint means "we could not tell", and the
+        // honest render for that is the anonymous one — never a stale identity.
+        .catch(() => {
+          setFetched(null);
+        });
+    };
+
+    run();
+
+    // Signing in or out changes the identity without unmounting this component —
+    // the header lives in the layout, which survives client-side navigation — so
+    // it has to be told. See `@/lib/session/session-changed`.
+    window.addEventListener(SESSION_CHANGED_EVENT, run);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener(SESSION_CHANGED_EVENT, run);
+    };
+  }, [viewer, resolve]);
+
+  const resolvedViewer = fetched ?? null;
+  const viewerPending = fetched === undefined;
 
   // Null when no dashboard origin is configured, in which case the control is
   // not rendered at all — see `@/lib/account`.
@@ -105,7 +194,12 @@ export function Header({ viewer = null }: HeaderProps) {
               >
                 {otherLocaleUpper}
               </button>
-              <AccountControl viewer={viewer} accountHref={account} onNavigate={close} />
+              <AccountControl
+                viewer={resolvedViewer}
+                pending={viewerPending}
+                accountHref={account}
+                onNavigate={close}
+              />
             </div>
           </nav>
 

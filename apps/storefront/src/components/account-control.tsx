@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
+import { notifySessionChanged } from "@/lib/session/session-changed";
 import { CSRF_COOKIE_NAME } from "@nexum/session";
 
 /**
@@ -10,8 +11,12 @@ import { CSRF_COOKIE_NAME } from "@nexum/session";
  *
  * A PURE DISPLAY COMPONENT — it receives the viewer as a prop and never reads a
  * session itself. It cannot: the session lives in an httpOnly cookie that only
- * the server can decrypt, so the layout resolves it and passes it down. That is
- * the same "fetch high, render pure" split the product components use.
+ * the server can decrypt. `Header` resolves it and passes it down, which keeps
+ * the "fetch high, render pure" split the product components use.
+ *
+ * The fetch moved from the LAYOUT to the header for a reason worth knowing: the
+ * catalogue is ISR, so a layout-resolved viewer was baked into HTML shared by
+ * every visitor. See `app/api/auth/session/route.ts`.
  */
 
 export interface StoreViewer {
@@ -23,6 +28,18 @@ export interface StoreViewer {
 
 export interface AccountControlProps {
   readonly viewer: StoreViewer | null;
+  /**
+   * True while the viewer is still being resolved.
+   *
+   * A THIRD STATE, distinct from `viewer === null`, because the two mean
+   * different things and the wrong one is visible. The catalogue is served from
+   * a shared ISR cache, so the identity is fetched after hydration; rendering
+   * "Sign in" during that window shows every signed-in customer the exact wrong
+   * answer, just briefly. A placeholder of the same footprint says "not yet"
+   * without claiming anything and without the row reflowing when the answer
+   * arrives.
+   */
+  readonly pending?: boolean;
   /** Absolute origin of the account dashboard, or null when unconfigured. */
   readonly accountHref: string | null;
   readonly onNavigate?: () => void;
@@ -53,10 +70,30 @@ export function viewerLabel(viewer: StoreViewer): string {
   return local === undefined || local === "" ? viewer.email : local;
 }
 
-export function AccountControl({ viewer, accountHref, onNavigate }: AccountControlProps) {
+export function AccountControl({
+  viewer,
+  pending = false,
+  accountHref,
+  onNavigate,
+}: AccountControlProps) {
   const t = useTranslations("common.account");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+
+  if (pending) {
+    // `aria-hidden` and no text: a screen reader should hear the real control
+    // once it exists, not an empty one now. Sized to the sign-in button so the
+    // header does not jump when the answer lands.
+    return (
+      <span
+        aria-hidden="true"
+        data-testid="account-pending"
+        className="btn btn--ghost btn--sm invisible"
+      >
+        {t("signIn")}
+      </span>
+    );
+  }
 
   if (viewer === null) {
     return (
@@ -93,6 +130,9 @@ export function AccountControl({ viewer, accountHref, onNavigate }: AccountContr
       // keep claiming the visitor is signed in.
       setBusy(false);
       onNavigate?.();
+      // Same reason as sign-in: the header owns this state now and does not
+      // remount here. Without this the greeting outlives the session it names.
+      notifySessionChanged();
       router.refresh();
     }
   }

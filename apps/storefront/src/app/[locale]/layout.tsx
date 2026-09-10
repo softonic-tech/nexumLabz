@@ -6,7 +6,6 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { Footer } from "@/components/footer";
-import { getSession } from "@/lib/session/server";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import "../globals.css";
@@ -59,15 +58,17 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
 
   setRequestLocale(locale);
 
-  // Resolved HERE, in a server component, because the session lives in a sealed
-  // httpOnly cookie that browser JavaScript cannot read. Only the display
-  // identity crosses into the client — never the tokens.
-  const session = await getSession();
-  const viewer =
-    session === null
-      ? null
-      : { firstName: session.firstName ?? null, email: session.email };
-
+  // THE SESSION IS DELIBERATELY NOT RESOLVED HERE, and this is load-bearing.
+  //
+  // Every catalogue route is ISR (`export const revalidate = 60`), so whatever
+  // this layout renders is produced once and served to every visitor until the
+  // cache is purged. A viewer resolved here was therefore baked into shared
+  // HTML: signed-in customers kept seeing "Sign in", and the reverse would have
+  // cached one customer's name for strangers.
+  //
+  // `Header` fetches the identity after hydration instead. See
+  // `app/api/auth/session/route.ts` for why that is preferable to making this
+  // layout dynamic, which would work and would cost the storefront its ISR.
   return (
     <html
       lang={locale}
@@ -76,7 +77,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
           <CartProvider>
-            <Header viewer={viewer} />
+            <Header />
             <main className="min-h-screen">{children}</main>
             <Footer />
           </CartProvider>
