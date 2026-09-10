@@ -423,6 +423,13 @@ model Product {
   categories   ProductCategory[]
   slugHistory  ProductSlugHistory[]
 
+  /// The add-ons THIS product's page offers.
+  addOns         ProductAddOn[] @relation("ProductAddOnHost")
+  /// The pages that offer THIS product as an add-on. Needed because both sides
+  /// of `ProductAddOn` point at Product, and Prisma cannot tell two relations to
+  /// the same model apart without naming them.
+  offeredAsAddOn ProductAddOn[] @relation("ProductAddOnOffered")
+
   @@index([status, deletedAt])
   @@index([createdAt])
   @@map("product")
@@ -680,6 +687,33 @@ model Category {
   products ProductCategory[]
 
   @@map("category")
+}
+
+/// Which products a product page offers alongside itself.
+///
+/// ORTHOGONAL TO `Product.listed`, and the two are easy to confuse. `listed`
+/// decides whether a product is merchandised on /products at all — a property
+/// of the product. This decides which products a given page offers — a property
+/// of the PAIR. Attaching a product here never changes its own `listed` flag.
+model ProductAddOn {
+  /// The product whose page offers the add-on.
+  productId String @db.Uuid
+  /// The product being offered. A product like any other: it has a slug, a
+  /// detail page, variants and a price.
+  addOnId   String @db.Uuid
+  /// The operator's merchandising order, on the edge — the same place
+  /// `ProductCategory` keeps it, because the same product can sit differently
+  /// on two different pages.
+  sortOrder Int    @default(0)
+
+  product Product @relation("ProductAddOnHost", fields: [productId], references: [id], onDelete: Cascade)
+  addOn   Product @relation("ProductAddOnOffered", fields: [addOnId], references: [id], onDelete: Cascade)
+
+  @@id([productId, addOnId])
+  /// For the addOnId cascade only. `sortOrder` orders add-ons within one host,
+  /// so grouped by add-on it would sort nothing.
+  @@index([addOnId])
+  @@map("product_add_on")
 }
 
 model ProductCategory {
@@ -1188,7 +1222,7 @@ model EmailEvent {
   /// order; a shipment id scopes a per-parcel send. NOT NULL on purpose —
   /// NULLs are DISTINCT for uniqueness in Postgres, so a nullable scope would
   /// quietly let duplicate order confirmations through.
-  dedupeScope       String  @default("") @db.VarChar(64)
+  dedupeScope String @default("") @db.VarChar(64)
 
   sentAt    DateTime?
   createdAt DateTime  @default(now())

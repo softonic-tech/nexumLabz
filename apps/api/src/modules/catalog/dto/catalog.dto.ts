@@ -191,6 +191,30 @@ export const setCategoriesSchema = z
 
 export type SetCategories = z.infer<typeof setCategoriesSchema>;
 
+/**
+ * Which products a product page offers as add-ons. Full replacement, not a
+ * patch — ordering is part of the value being set, exactly as it is for
+ * categories.
+ *
+ * CAPPED AT 20, not the 50 categories allow: the storefront strip renders four,
+ * and twenty leaves room to rotate without letting one save attach the
+ * catalogue to a page.
+ *
+ * THE UNIQUENESS REFINE IS DELIBERATE and is a small improvement on the
+ * categories precedent, which would meet a duplicate as an opaque constraint
+ * violation from `createMany`. Named here, it is a 400 an operator can read.
+ */
+export const setAddOnsSchema = z
+  .object({
+    addOnIds: z
+      .array(idSchema)
+      .max(20)
+      .refine((ids) => new Set(ids).size === ids.length, "An add-on may appear only once"),
+  })
+  .strict();
+
+export type SetAddOns = z.infer<typeof setAddOnsSchema>;
+
 // ---------------------------------------------------------------------------
 // Admin listing
 // ---------------------------------------------------------------------------

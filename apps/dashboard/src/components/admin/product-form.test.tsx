@@ -101,6 +101,7 @@ function buildProduct(): Product {
     ],
     media: [],
     categories: [],
+    addOns: [],
     restrictedCountries: [],
     listed: true,
     createdAt: ISO,

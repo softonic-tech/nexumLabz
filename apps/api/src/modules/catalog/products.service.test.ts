@@ -225,6 +225,7 @@ describe("ProductsService.create", () => {
           translations: [],
           media: [],
           categories: [],
+          addOns: [],
           variants: [],
         })),
       },
@@ -399,6 +400,7 @@ describe("ProductsService.setPublished", () => {
           translations: [],
           media: [],
           categories: [],
+          addOns: [],
           variants: [],
         })),
       },
@@ -485,6 +487,7 @@ describe("ProductsService.updateVariant", () => {
       translations: [],
       media: [],
       categories: [],
+      addOns: [],
       variants: [
         {
           id: VARIANT_ID,
@@ -700,6 +703,7 @@ describe("ProductsService.getBySlugPublic", () => {
       translations: [],
       media: [],
       categories: [],
+      addOns: [],
       variants: [
         {
           id: VARIANT_ID,
@@ -817,6 +821,7 @@ describe("ProductsService.listPublic", () => {
             translations: [],
             media: [],
             categories: [],
+            addOns: [],
             variants: [
               {
                 id: VARIANT_ID,
@@ -883,6 +888,7 @@ function hydratedProduct() {
     translations: [],
     media: [],
     categories: [],
+    addOns: [],
     variants: [],
   };
 }
@@ -1105,6 +1111,7 @@ function addOnHydratedProduct() {
     translations: [],
     media: [],
     categories: [],
+    addOns: [],
     variants: [
       {
         id: VARIANT_ID,

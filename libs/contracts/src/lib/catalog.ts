@@ -228,6 +228,30 @@ export type ProductVariant = z.infer<typeof productVariantSchema>;
  * routes serve — the split exists because this one carries inventory figures
  * that must never reach a browser bundle.
  */
+/**
+ * An add-on a product's page offers, as an EDGE rather than an entity.
+ *
+ * IT NAMES A PRODUCT; IT IS NOT ONE. That is what keeps `productSchema`
+ * non-recursive. Embedding the add-on's full shape would need `z.lazy` plus a
+ * hand-written type annotation — breaking the rule that the type is `z.infer` of
+ * the schema — and would let an add-on that has its own add-ons expand a single
+ * product payload into a tree. `GET /v1/products` returns up to 100 products, so
+ * that tree would be paid for on every catalogue read.
+ *
+ * `slug` rather than a resolved name because a slug needs no locale, is unique,
+ * is already what the storefront falls back to for a product with no
+ * translation, and is enough for an operator to recognise a row.
+ */
+export const productAddOnRefSchema = z
+  .object({
+    id: idSchema,
+    slug: slugSchema,
+    sortOrder: z.number().int().min(0),
+  })
+  .strict();
+
+export type ProductAddOnRef = z.infer<typeof productAddOnRefSchema>;
+
 export const productSchema = z
   .object({
     id: idSchema,
@@ -238,6 +262,21 @@ export const productSchema = z
     variants: z.array(productVariantSchema).min(1),
     media: z.array(mediaAssetSchema),
     categories: z.array(categorySchema),
+    /**
+     * The add-ons THIS product's page offers, in the operator's order.
+     *
+     * REFERENCES, NOT PRODUCTS — see `productAddOnRefSchema`. The storefront
+     * resolves them in one call to `GET /v1/products/:slug/add-ons`; the
+     * presence of the list is what tells it whether to make that call at all,
+     * so the overwhelming majority of products that offer none cost no request.
+     *
+     * DEFAULTED FOR THE ROLLOUT REASON `listed` GIVES BELOW, and the argument is
+     * identical: this is a response schema, the apps deploy separately from the
+     * API, and migrations run outside the app container. Absent must mean what
+     * it meant before the table existed — no add-ons — or every product fails
+     * `.strict()` parsing for the length of a deploy.
+     */
+    addOns: z.array(productAddOnRefSchema).default([]),
     /** ISO country codes this product may NOT ship to. Enforced in cart validation. */
     restrictedCountries: z.array(countryCodeSchema),
     /**

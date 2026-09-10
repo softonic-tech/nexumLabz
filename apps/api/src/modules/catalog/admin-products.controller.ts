@@ -38,6 +38,7 @@ import {
   addVariantSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
+  setAddOnsSchema,
   setCategoriesSchema,
   setInventoryPolicySchema,
   setRestrictionsSchema,
@@ -45,6 +46,7 @@ import {
   type AddMedia,
   type AdjustInventory,
   type AdminProductListQuery,
+  type SetAddOns,
   type SetCategories,
   type SetInventoryPolicy,
   type SetRestrictions,
@@ -284,6 +286,14 @@ export class AdminProductsController {
     @Body(new ZodValidationPipe(setCategoriesSchema)) body: SetCategories,
   ): Promise<Product> {
     return this.products.setCategories(id, body);
+  }
+
+  @Put(":id/add-ons")
+  async setAddOns(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+    @Body(new ZodValidationPipe(setAddOnsSchema)) body: SetAddOns,
+  ): Promise<Product> {
+    return this.products.setAddOns(id, body);
   }
 
   @Put(":id/restrictions")

@@ -84,6 +84,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     restrictedCountries: ["US"],
     hygieneExempt: true,
     listed: true,
+    addOns: [],
     createdAt: CREATED,
     updatedAt: CREATED,
     deletedAt: null,
@@ -334,5 +335,45 @@ describe("mapVariant", () => {
     // null means "single-variant product, no size label" — semantically
     // different from "a label exists but is empty".
     expect(mapVariant(variantFixture({ name: null })).name).toBeNull();
+  });
+});
+
+describe("mapProduct — add-ons", () => {
+  it("maps the edge to a reference, in the operator's order", () => {
+    // EXERCISED WITH DATA, not just with []. Every other fixture in this file
+    // carries an empty list, so without this the mapping branch would never run
+    // and a wrong field name would pass the whole suite — the same shape of gap
+    // that let the storefront's add-on strip ship returning nothing.
+    const product = productFixture({
+      addOns: [
+        {
+          productId: PRODUCT_ID,
+          addOnId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          sortOrder: 0,
+          addOn: {
+            id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            slug: "agua-bacteriostatica",
+          },
+        },
+      ],
+    });
+
+    const mapped = mapProduct(product, { activeVariantsOnly: false });
+
+    expect(mapped.addOns).toEqual([
+      {
+        id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        slug: "agua-bacteriostatica",
+        sortOrder: 0,
+      },
+    ]);
+  });
+
+  it("reports no add-ons as an empty list, never as undefined", () => {
+    // The contract defaults the field, so a product with no add-ons must still
+    // arrive as [] — a storefront that received undefined would fail `.strict()`.
+    const mapped = mapProduct(productFixture(), { activeVariantsOnly: false });
+
+    expect(mapped.addOns).toEqual([]);
   });
 });

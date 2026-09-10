@@ -82,6 +82,19 @@ export const productInclude = {
   // someone forgetting a `.filter()` downstream.
   media: { where: { variantId: null }, orderBy: { sortOrder: "asc" } },
   categories: { include: { category: true }, orderBy: { sortOrder: "asc" } },
+  // The add-ons this product's page offers, in the operator's order.
+  //
+  // SOFT-DELETED TARGETS ARE FILTERED HERE; STATUS IS NOT. A deleted product is
+  // gone and an edge pointing at one is a row the mapper would need an opinion
+  // about on every read. `status` is deliberately left alone: it changes without
+  // anyone touching the edge, and a reference that resolves to nothing should
+  // shorten the strip at resolution time rather than silently rewrite what the
+  // operator chose.
+  addOns: {
+    where: { addOn: { deletedAt: null } },
+    orderBy: { sortOrder: "asc" },
+    include: { addOn: { select: { id: true, slug: true } } },
+  },
   variants: {
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
@@ -307,6 +320,11 @@ export function mapProduct(
     variants: variants.map(mapVariant),
     media: product.media.map(mapMedia),
     categories: product.categories.map(mapCategory),
+    addOns: product.addOns.map((edge) => ({
+      id: edge.addOn.id,
+      slug: edge.addOn.slug,
+      sortOrder: edge.sortOrder,
+    })),
     restrictedCountries: product.restrictedCountries,
     listed: product.listed,
     createdAt: toIso(product.createdAt),

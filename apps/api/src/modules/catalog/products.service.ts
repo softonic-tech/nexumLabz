@@ -35,6 +35,7 @@ import type {
   AddMedia,
   AdminProductListQuery,
   PublicAddOnListQuery,
+  SetAddOns,
   SetCategories,
   SetRestrictions,
   UpdateVariant,
@@ -890,6 +891,66 @@ export class ProductsService {
   // -------------------------------------------------------------------------
   // Internals
   // -------------------------------------------------------------------------
+
+  /**
+   * Replace the add-ons this product's page offers.
+   *
+   * TWO CHECKS THE SCHEMA CANNOT MAKE, so they live here — the same split
+   * `addMediaSchema.variantId` already uses. A self-reference is rejected by
+   * name rather than left to the table's CHECK, and an id that names no live
+   * product is a 404 rather than an opaque foreign-key violation surfacing as a
+   * 409.
+   *
+   * IT NEVER TOUCHES `listed`. Attaching a product here says "this page offers
+   * it", not "hide it from the grid" — the two axes are orthogonal, and a write
+   * that quietly unlisted a product on the operator's behalf would be a
+   * merchandising decision nobody made.
+   */
+  async setAddOns(productId: string, input: SetAddOns): Promise<Product> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    if (input.addOnIds.includes(productId)) {
+      throw CatalogError.validation("A product cannot offer itself as an add-on");
+    }
+
+    if (input.addOnIds.length > 0) {
+      const live = await this.prisma.product.findMany({
+        where: { id: { in: [...input.addOnIds] }, deletedAt: null },
+        select: { id: true },
+      });
+
+      if (live.length !== input.addOnIds.length) {
+        throw CatalogError.notFound("Product");
+      }
+    }
+
+    await this.runWrite(
+      async (tx) => this.replaceAddOns(tx, productId, input.addOnIds),
+      "AddOn",
+    );
+
+    return this.getByIdAdmin(productId);
+  }
+
+  private async replaceAddOns(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    addOnIds: readonly string[],
+  ): Promise<void> {
+    // Delete-then-recreate inside the transaction, so the array's position IS
+    // the sort order — the shape `replaceCategories` below already uses.
+    await tx.productAddOn.deleteMany({ where: { productId } });
+    await tx.productAddOn.createMany({
+      data: addOnIds.map((addOnId, index) => ({ productId, addOnId, sortOrder: index })),
+    });
+  }
 
   private async replaceCategories(
     tx: Prisma.TransactionClient,

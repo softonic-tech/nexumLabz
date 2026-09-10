@@ -231,3 +231,42 @@ describe("publicProductSchema variant image", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("publicProductSchema.addOns", () => {
+  it("defaults to NO ADD-ONS when the field is absent", () => {
+    // THE ROLLOUT PROPERTY, PINNED — the same one `listed` and the variant image
+    // document above. `PRODUCT` carries no `addOns` key, which is exactly the
+    // response an API that predates the product_add_on table sends. If this ever
+    // became required, every product on the site would fail `.strict()` parsing
+    // for the length of a deploy.
+    const parsed = publicProductSchema.parse(PRODUCT);
+
+    expect(parsed.addOns).toEqual([]);
+  });
+
+  it("carries the operator's order through", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      addOns: [
+        { id: "55555555-5555-4555-8555-555555555555", slug: "agua-bacteriostatica", sortOrder: 0 },
+        { id: "66666666-6666-4666-8666-666666666666", slug: "viales-vacios", sortOrder: 1 },
+      ],
+    });
+
+    expect(parsed.addOns.map((ref) => ref.slug)).toEqual([
+      "agua-bacteriostatica",
+      "viales-vacios",
+    ]);
+  });
+
+  it("refuses a nested product where a reference belongs", () => {
+    // The shape is deliberately an edge, not an entity: a product embedding
+    // products is a tree, and `.strict()` is what stops one growing here.
+    const result = publicProductSchema.safeParse({
+      ...PRODUCT,
+      addOns: [{ ...PRODUCT, sortOrder: 0 }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
