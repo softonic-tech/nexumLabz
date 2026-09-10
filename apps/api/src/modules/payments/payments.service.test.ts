@@ -140,6 +140,48 @@ describe("PaymentsService.startCheckout", () => {
     expect(params?.productId).toBe("prod_test_1");
   });
 
+  it("collapses a MULTI-LINE cart into one correct figure", async () => {
+    // THE QUESTION THIS ANSWERS: a cart still holds as many products as it likes.
+    // Whop is told one number, not a basket — it has no per-line concept at all —
+    // so the arithmetic that turns several lines, shipping and a discount into
+    // that single figure is the whole correctness surface, and every other test
+    // in this file happens to use a single line.
+    //
+    // 4999x2 + 2450x1 + 1200x3 = 16048; +595 shipping; -1500 discount = 15143.
+    const order = orderSnapshot({
+      grandTotal: toMinor(15_143),
+      shippingTotal: toMinor(595),
+      discountTotal: toMinor(1500),
+    });
+    repository.seedOrder(order, [
+      orderLine({ id: "line-1", sku: "NX-CRE-500", quantity: 2, unitPriceGross: toMinor(4999) }),
+      orderLine({ id: "line-2", sku: "NX-WHE-1000", quantity: 1, unitPriceGross: toMinor(2450) }),
+      orderLine({ id: "line-3", sku: "NX-BCAA-200", quantity: 3, unitPriceGross: toMinor(1200) }),
+    ]);
+
+    await service.startCheckout(order.id);
+
+    expect(whop.checkoutConfigurations[0]?.params.initialPrice).toBe(151.43);
+  });
+
+  it("REFUSES the checkout when one line of a multi-line cart disagrees with the total", async () => {
+    // The guard that makes the figure above trustworthy. Under TagadaPay this
+    // could only prove our row was self-consistent, because the provider priced
+    // from its own catalogue; now it predicts exactly what the customer pays, so
+    // an inconsistent row must never reach a payment page.
+    const order = orderSnapshot({ grandTotal: toMinor(15_143) });
+    repository.seedOrder(order, [
+      orderLine({ id: "line-1", quantity: 2, unitPriceGross: toMinor(4999) }),
+      // 2450 -> 2451: one cent of drift on one line of three.
+      orderLine({ id: "line-2", quantity: 1, unitPriceGross: toMinor(2451) }),
+      orderLine({ id: "line-3", quantity: 3, unitPriceGross: toMinor(1200) }),
+    ]);
+
+    await expect(service.startCheckout(order.id)).rejects.toThrow(CheckoutTotalMismatchError);
+    expect(whop.checkoutConfigurations).toHaveLength(0);
+    expect(repository.orders.get(order.id)?.status).toBe("PENDING");
+  });
+
   it("sends the currency LOWERCASED, because Whop's enum is lowercase", async () => {
     // `CurrencyCode` is uppercase throughout our system and Whop's currency enum
     // is `"eur"`. Getting this backwards is a rejected request, not a silent
