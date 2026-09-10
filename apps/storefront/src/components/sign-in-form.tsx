@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ErrorCode } from "@nexum/contracts";
 import { CSRF_COOKIE_NAME } from "@nexum/session";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { notifySessionChanged } from "@/lib/session/session-changed";
 
 /**
@@ -16,13 +16,22 @@ import { notifySessionChanged } from "@/lib/session/session-changed";
  * "must never be forwarded to a browser". The handler keeps the pair in a sealed
  * httpOnly cookie and answers with the customer only.
  *
- * TWO STAGES, because the API is stateless between them: credentials first, and
- * if the account has TOTP enrolled the same credentials are re-sent with the
- * code. Nothing is stored between the legs beyond what is in this component's
- * state, and no session exists until the second one succeeds.
+ * THREE STAGES: email, then password, then — if the account has TOTP enrolled —
+ * the code. The API is stateless between the last two, so the credentials are
+ * re-sent with the code; nothing is stored between legs beyond this component's
+ * state, and no session exists until the final one succeeds.
+ *
+ * STAGE ONE MAKES NO NETWORK CALL, AND THAT IS THE WHOLE POINT OF SPLITTING IT.
+ * The email step is pure client state. The obvious "look up the address and
+ * decide what to show next" is exactly the account-existence oracle that the
+ * API's identical `invalidCredentials()` for both "no such account" and "wrong
+ * password" — and the dummy scrypt burn that equalises the timing behind it —
+ * exist to remove. It would be a shame to hand it back from the client for the
+ * sake of a nicer screen. The stage buys layout and an obvious place for the
+ * email-code affordance, and buys the attacker nothing.
  */
 
-type Stage = "credentials" | "two-factor";
+type Stage = "email" | "credentials" | "two-factor";
 
 /**
  * API error codes mapped to a key under `signIn.errors`.
@@ -32,8 +41,14 @@ type Stage = "credentials" | "two-factor";
  * is never rendered — it is English written for a log, and for the credentials
  * failure it is deliberately identical for "no such account" and "wrong
  * password" so as not to leak which accounts exist.
+ *
+ * EXPORTED FOR THE i18n GATE. These keys are read back through a template
+ * literal (`t(\`errors.${errorKey}\`)`), which no static scan can resolve — so
+ * `src/i18n/messages.test.ts` walks this map and asserts every value exists in
+ * both catalogues. Without that, a key present here and missing from the JSON
+ * renders its own path to a customer at the moment they are locked out.
  */
-const SIGN_IN_ERROR_KEY = {
+export const SIGN_IN_ERROR_KEY = {
   UNAUTHENTICATED: "credentials",
   VALIDATION_FAILED: "credentials",
   FORBIDDEN: "forbidden",
@@ -69,12 +84,20 @@ export function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  const [stage, setStage] = useState<Stage>("credentials");
+  const [stage, setStage] = useState<Stage>("email");
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+
+    // Stage one: advance locally. No request, by design — see the note above.
+    if (stage === "email") {
+      setStage("credentials");
+      setErrorKey(null);
+      return;
+    }
+
     setBusy(true);
     setErrorKey(null);
 
@@ -128,6 +151,14 @@ export function SignInForm() {
     }
   }
 
+  /** Back to stage one. The password is dropped rather than kept for a retry. */
+  function changeEmail(): void {
+    setPassword("");
+    setTotpCode("");
+    setErrorKey(null);
+    setStage("email");
+  }
+
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="mt-8 space-y-4">
       {errorKey !== null && (
@@ -136,8 +167,9 @@ export function SignInForm() {
         </p>
       )}
 
-      {stage === "credentials" ? (
+      {stage === "email" && (
         <>
+          <p className="text-sm text-muted">{t("emailLede")}</p>
           <div>
             <label htmlFor="email" className="block text-sm text-muted">
               {t("email")}
@@ -146,12 +178,31 @@ export function SignInForm() {
               id="email"
               name="email"
               type="email"
+              inputMode="email"
               autoComplete="email"
               required
+              autoFocus
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className="mt-1 w-full rounded border border-line bg-base p-3"
             />
+          </div>
+        </>
+      )}
+
+      {stage === "credentials" && (
+        <>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-sm text-muted">{t("usingEmail", { email })}</p>
+            {/* type="button": inside a form, the default is submit, and this
+                would sign the customer in instead of taking them back. */}
+            <button
+              type="button"
+              onClick={changeEmail}
+              className="text-sm text-accent underline"
+            >
+              {t("changeEmail")}
+            </button>
           </div>
           <div>
             <label htmlFor="password" className="block text-sm text-muted">
@@ -163,13 +214,16 @@ export function SignInForm() {
               type="password"
               autoComplete="current-password"
               required
+              autoFocus
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               className="mt-1 w-full rounded border border-line bg-base p-3"
             />
           </div>
         </>
-      ) : (
+      )}
+
+      {stage === "two-factor" && (
         <div>
           <p className="text-sm text-muted">{t("twoFactorLede")}</p>
           <label htmlFor="totpCode" className="mt-3 block text-sm text-muted">
@@ -193,8 +247,34 @@ export function SignInForm() {
         disabled={busy}
         className="w-full rounded bg-accent px-6 py-3 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
       >
-        {busy ? t("busy") : t("submit")}
+        {stage === "email" ? t("continue") : busy ? t("busy") : t("submit")}
       </button>
+
+      {stage === "credentials" && (
+        /* DISABLED, NOT ABSENT, and not a live control either. The email-OTP
+           endpoints land in a later wave; a button that 404s reads as a broken
+           product, while a hidden one means this has to be designed again from
+           scratch when they arrive. Disabled with copy says "not yet" — and
+           `disabled` is what keeps it out of the tab order and off a screen
+           reader's list of things you can do. */
+        <p className="text-center text-sm">
+          <button
+            type="button"
+            disabled
+            className="text-accent underline disabled:no-underline disabled:opacity-50"
+          >
+            {t("emailCode")}
+          </button>{" "}
+          <span className="text-muted">{t("emailCodeSoon")}</span>
+        </p>
+      )}
+
+      <p className="text-sm text-muted">
+        {t("noAccount")}{" "}
+        <Link href="/sign-up" className="text-accent underline">
+          {t("createAccount")}
+        </Link>
+      </p>
     </form>
   );
 }

@@ -331,6 +331,56 @@ const renderResetPassword: TemplateRenderer<"reset-password"> = (payload, locale
   };
 };
 
+/**
+ * NO BUTTON, ON PURPOSE.
+ *
+ * Every other credential mail in this file ends in a link, because a link is the
+ * only way to carry a 256-bit token. A six-digit code does not need one, and a
+ * one-click sign-in link is the single most phishable thing a store sends: it
+ * survives forwarding, it renders as a domain the recipient never reads, and it
+ * trains customers to click their way into a session. The code is typed into the
+ * tab that asked for it, so this mail is inert — a test asserts the rendered
+ * HTML contains no anchor at all.
+ */
+const renderLoginCode: TemplateRenderer<"login-code"> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `${payload.code} es tu código de acceso`,
+        preheader: "Tu código de un solo uso para entrar en Nexum Labs.",
+        greeting: `Hola ${payload.firstName},`,
+        body: "Escribe este código en la pestaña donde lo has pedido:",
+        label: "Código de acceso",
+        expiry: `El código caduca en ${payload.expiresInMinutes} minutos y solo puede usarse una vez.`,
+        ignore:
+          "Si no has intentado entrar, ignora este mensaje y no compartas el código con nadie. Nunca te lo pediremos por teléfono ni por correo.",
+      },
+      en: {
+        subject: `${payload.code} is your sign-in code`,
+        preheader: "Your one-time code for Nexum Labs.",
+        greeting: `Hi ${payload.firstName},`,
+        body: "Enter this code in the tab where you asked for it:",
+        label: "Sign-in code",
+        expiry: `The code expires in ${payload.expiresInMinutes} minutes and can be used only once.`,
+        ignore:
+          "If you did not try to sign in, ignore this message and do not share the code with anyone. We will never ask you for it by phone or email.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      { kind: "keyValue", rows: [{ label: copy.label, value: payload.code, strong: true }] },
+      { kind: "note", text: `${copy.expiry} ${copy.ignore}` },
+    ],
+  };
+};
+
 const renderOrderConfirmation: TemplateRenderer<"order-confirmation"> = (
   payload,
   locale,
@@ -488,48 +538,69 @@ const renderShippingConfirmation: TemplateRenderer<"shipping-confirmation"> = (
   payload,
   locale,
 ) => {
+  const tracked = payload.trackingNumber !== undefined;
   const copy = pick(
     {
       es: {
         subject: `Tu pedido ${payload.orderNumber} está en camino`,
-        preheader: `Enviado con ${payload.carrier} — seguimiento ${payload.trackingNumber}.`,
+        preheader: tracked
+          ? `Enviado con ${payload.carrier} — seguimiento ${payload.trackingNumber}.`
+          : `Enviado con ${payload.carrier}.`,
         greeting: `Hola ${payload.firstName},`,
         body: `Tu pedido salió de nuestro almacén el ${formatDate(payload.shippedAt, locale)}.`,
         carrier: "Transportista",
         tracking: "Nº de seguimiento",
-        button: "Seguir el envío",
+        track: "Seguir el envío",
+        viewOrder: "Ver pedido",
+        untracked:
+          "Este envío no lleva seguimiento. Si no llega en los próximos días hábiles, responde a este correo y lo revisamos.",
       },
       en: {
         subject: `Your order ${payload.orderNumber} is on its way`,
-        preheader: `Shipped with ${payload.carrier} — tracking ${payload.trackingNumber}.`,
+        preheader: tracked
+          ? `Shipped with ${payload.carrier} — tracking ${payload.trackingNumber}.`
+          : `Shipped with ${payload.carrier}.`,
         greeting: `Hi ${payload.firstName},`,
         body: `Your order left our warehouse on ${formatDate(payload.shippedAt, locale)}.`,
         carrier: "Carrier",
         tracking: "Tracking number",
-        button: "Track shipment",
+        track: "Track shipment",
+        viewOrder: "View order",
+        untracked:
+          "This parcel ships without tracking. If it has not arrived within a few business days, reply to this email and we will look into it.",
       },
     },
     locale,
   );
 
-  return {
-    subject: copy.subject,
-    preheader: copy.preheader,
-    blocks: [
-      { kind: "heading", text: copy.subject },
-      { kind: "paragraph", text: copy.greeting },
-      { kind: "paragraph", text: copy.body },
-      {
-        kind: "keyValue",
-        rows: [
-          { label: copy.carrier, value: payload.carrier },
-          { label: copy.tracking, value: payload.trackingNumber },
-        ],
-      },
-      { kind: "lineItems", items: payload.lines },
-      { kind: "button", label: copy.button, url: payload.trackingUrl },
-    ],
-  };
+  const rows: { label: string; value: string }[] = [
+    { label: copy.carrier, value: payload.carrier },
+  ];
+  if (payload.trackingNumber !== undefined) {
+    rows.push({ label: copy.tracking, value: payload.trackingNumber });
+  }
+
+  // There is ALWAYS a button: with a tracking URL it goes to the carrier, and
+  // without one it goes to the order. A shipping mail whose only call to action
+  // silently disappears for untracked parcels is worse than one extra link.
+  const button: Block =
+    payload.trackingUrl === undefined
+      ? { kind: "button", label: copy.viewOrder, url: payload.orderUrl }
+      : { kind: "button", label: copy.track, url: payload.trackingUrl };
+
+  const blocks: Block[] = [
+    { kind: "heading", text: copy.subject },
+    { kind: "paragraph", text: copy.greeting },
+    { kind: "paragraph", text: copy.body },
+    { kind: "keyValue", rows },
+    { kind: "lineItems", items: payload.lines },
+    button,
+  ];
+  if (!tracked) {
+    blocks.push({ kind: "note", text: copy.untracked });
+  }
+
+  return { subject: copy.subject, preheader: copy.preheader, blocks };
 };
 
 const renderDeliveryConfirmation: TemplateRenderer<"delivery-confirmation"> = (
@@ -820,6 +891,7 @@ const renderContactReceived: TemplateRenderer<"contact-received"> = (
 const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
   "verify-email": renderVerifyEmail,
   "reset-password": renderResetPassword,
+  "login-code": renderLoginCode,
   "order-confirmation": renderOrderConfirmation,
   "payment-receipt": renderPaymentReceipt,
   "payment-failed": renderPaymentFailed,

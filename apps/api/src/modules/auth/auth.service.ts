@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import type { Customer, Role } from "@nexum/contracts";
 import { LOGGER } from "../observability/logger.module";
@@ -79,6 +79,14 @@ export const REFRESH_TOKEN_TTL_MS = Symbol("REFRESH_TOKEN_TTL_MS");
  * authenticate on a password alone. STAFF is intentionally not here: the spec
  * mandates 2FA for ADMIN, and the admin surface's fresh-assertion gate already
  * blocks an un-enrolled STAFF from anything privileged.
+ *
+ * THAT ARGUMENT ASSUMED A PASSWORD WAS ALWAYS REQUIRED, and emailed sign-in
+ * codes broke the assumption: mailbox access alone would have minted a STAFF
+ * session — no password, and nothing the victim notices (a password reset is
+ * loud; this is silent). Rather than widen this set, `issueEmailOtp` and
+ * `consumeEmailOtp` refuse ANY role but CUSTOMER, so a role added later is
+ * excluded by default instead of inheriting a passwordless route. Codes are a
+ * shopper convenience; staff sign in with a password.
  */
 const ROLES_REQUIRING_TWO_FACTOR: readonly Role[] = ["ADMIN"];
 
@@ -331,9 +339,18 @@ export class AuthService {
     };
   }
 
+  /**
+   * Narrower than `LoginBody` on purpose: the emailed-code path needs this same
+   * gate and has no password to hand it. Typing the parameter as the two fields
+   * it actually reads keeps both callers honest and keeps the 2FA rule in ONE
+   * place — a second copy of it is how a sign-in route ends up skipping it.
+   */
   private async verifySecondFactor(
     customer: AuthCustomer,
-    input: LoginBody,
+    input: {
+      readonly totpCode?: string | undefined;
+      readonly recoveryCode?: string | undefined;
+    },
     now: Date,
   ): Promise<boolean> {
     if (input.recoveryCode !== undefined) {
@@ -362,6 +379,273 @@ export class AuthService {
     }
 
     return this.totp.verify(secret, input.totpCode, now).valid;
+  }
+
+  // -------------------------------------------------------------------------
+  // Emailed one-time sign-in codes
+  // -------------------------------------------------------------------------
+
+  /**
+   * Mail a six-digit sign-in code, or pretend to.
+   *
+   * NEUTRAL FOR EVERY ADDRESS, in body AND in cost. The response is the same
+   * `ACKNOWLEDGEMENT` the register and reset routes return, the budget is spent
+   * before the lookup, and an address with no account still burns the code
+   * generation, the digest and one read against `email_otp` (`burnEmailOtpTime`).
+   * Anti-enumeration in this module is structural — one `invalidCredentials()`
+   * everywhere, a dummy scrypt verify on login — and a request path that is fast
+   * for strangers and slow for customers is a new oracle bolted onto all of it.
+   *
+   * WHAT IS NOT EQUALISED, stated so nobody assumes it is: the real path also
+   * writes the row, one INSERT more than the burn. Closing that would need a
+   * dummy write, and there is no row a non-existent customer can own.
+   */
+  async issueEmailOtp(email: string): Promise<Acknowledgement> {
+    // Before the lookup, so counting cannot depend on whether the address
+    // exists — and because this route sends mail to an address the caller
+    // names, which is an email-bomb surface before it is an auth one.
+    await this.consumeEmailBudget("loginCodeRequest", email);
+
+    const customer = await this.repository.findCustomerByEmail(email);
+    const now = this.clock.now();
+
+    if (customer === null || customer.anonymisedAt !== null) {
+      await this.burnEmailOtpTime();
+      return ACKNOWLEDGEMENT;
+    }
+
+    // PRIVILEGED ACCOUNTS GET NO CODE, and are answered exactly as an unknown
+    // address is — same acknowledgement, same burnt work — so this cannot become
+    // an oracle for "which of these addresses is staff".
+    if (customer.role !== "CUSTOMER") {
+      await this.burnEmailOtpTime();
+      this.logger.warn(
+        { customerId: customer.id, role: customer.role, reason: "privileged-role" },
+        "Sign-in code refused for a privileged account",
+      );
+      return ACKNOWLEDGEMENT;
+    }
+
+    const code = generateLoginCode();
+    const expiresAt = new Date(now.getTime() + this.policy.loginCodeTtlMs);
+
+    // UPSERT keyed on the customer: the primary key is what makes "one live
+    // code" true under concurrency, and re-issuing resets the attempt counter.
+    await this.repository.upsertEmailOtp({
+      customerId: customer.id,
+      // Only the digest is stored, and it is bound to the customer. See the
+      // 20260910000300_email_otp migration for why `auth_token` was refused.
+      codeHash: hashLoginCode(customer.id, code),
+      expiresAt,
+    });
+
+    // DELIVERY. Without this the endpoint wrote a row, spent the customer's
+    // budget, answered 202 and mailed nothing — a silent dead end, and worse
+    // once combined with the upsert: a stranger posting this address would
+    // replace the code the customer was mid-way through typing.
+    await this.publish({
+      type: "auth.login_code.requested",
+      customerId: customer.id,
+      email: customer.email,
+      locale: customer.preferredLocale,
+      occurredAt: now,
+      code,
+      expiresAt,
+    });
+
+    return ACKNOWLEDGEMENT;
+  }
+
+  /**
+   * Redeem a mailed code and mint a session.
+   *
+   * Both existing gates are reproduced here, and neither is optional: an ADMIN
+   * with no enrolled TOTP gets NO session at all (a mailed code must not be a
+   * route around mandatory two-factor), and an enrolled account still has to
+   * clear the second factor afterwards. Skipping either would make this endpoint
+   * a privilege escalation rather than a convenience.
+   *
+   * The session is minted through `createSessionWithTokens`, so refresh-token
+   * families and reuse detection hold exactly as they do for a password login.
+   */
+  async consumeEmailOtp(
+    input: {
+      readonly email: string;
+      readonly loginCode: string;
+      readonly totpCode?: string | undefined;
+    },
+    context: RequestContext,
+  ): Promise<LoginResult> {
+    await this.consumeEmailBudget("loginCodeVerify", input.email);
+
+    const customer = await this.repository.findCustomerByEmail(input.email);
+    const now = this.clock.now();
+
+    // Every rejection below throws the SAME exception as a failed password.
+    if (customer === null || customer.anonymisedAt !== null) {
+      await this.burnEmailOtpTime();
+      this.logger.warn({ reason: "unknown-account" }, "Sign-in code rejected");
+      throw invalidCredentials();
+    }
+
+    // `lockedUntil` IS DELIBERATELY NOT CHECKED HERE, and that is the whole
+    // point of this route: ten bad passwords from a stranger must not cost the
+    // mailbox owner their way back in. `confirmPasswordReset` reasons the same
+    // way. The asymmetry that WOULD be wrong — arming a lockout this path then
+    // exempts itself from — is fixed at the other end, below: this route no
+    // longer calls `recordFailure` at all.
+
+    // Same refusal as issuing: a role can change between the two legs.
+    if (customer.role !== "CUSTOMER") {
+      this.logger.error(
+        { customerId: customer.id, role: customer.role, reason: "privileged-role" },
+        "Sign-in code refused for a privileged account",
+      );
+      throw invalidCredentials();
+    }
+
+    // BY CUSTOMER, never by hash: a lookup keyed on the digest of a six-digit
+    // secret authenticates whichever row happens to match it.
+    const record = await this.repository.findEmailOtp(customer.id);
+    if (
+      record === null ||
+      record.consumedAt !== null ||
+      record.expiresAt.getTime() <= now.getTime()
+    ) {
+      this.logger.warn(
+        { customerId: customer.id, reason: "no-live-code" },
+        "Sign-in code rejected",
+      );
+      throw invalidCredentials();
+    }
+
+    if (record.attempts >= this.policy.loginCodeMaxAttempts) {
+      await this.repository.deleteEmailOtp(customer.id);
+      this.logger.warn(
+        { customerId: customer.id, reason: "attempts-exhausted" },
+        "Sign-in code burnt",
+      );
+      throw invalidCredentials();
+    }
+
+    if (!digestsMatch(record.codeHash, hashLoginCode(customer.id, input.loginCode))) {
+      const attempts = await this.repository.recordEmailOtpAttempt(customer.id);
+      // Null means a concurrent request already burnt it. Either way the code
+      // is spent: guesses are bounded PER ISSUANCE, so an attacker cannot buy
+      // a fresh budget by changing source address.
+      if (attempts === null || attempts >= this.policy.loginCodeMaxAttempts) {
+        await this.repository.deleteEmailOtp(customer.id);
+      }
+      this.logger.warn(
+        { customerId: customer.id, reason: "bad-code" },
+        "Sign-in code rejected",
+      );
+      throw invalidCredentials();
+    }
+
+    // --- privileged accounts MUST have a second factor ---------------------
+    // Same rule as `login`, reached only by a caller holding the mailed code.
+    // There is no code to prompt for, so it fails closed.
+    if (
+      customer.totpEnabledAt === null &&
+      ROLES_REQUIRING_TWO_FACTOR.includes(customer.role)
+    ) {
+      this.logger.error(
+        { customerId: customer.id, role: customer.role, reason: "admin-2fa-missing" },
+        "Privileged account without an enrolled second factor was blocked from signing in",
+      );
+      throw twoFactorEnrolmentRequired();
+    }
+
+    // --- second factor -----------------------------------------------------
+    let twoFactorAssertedAt: Date | null = null;
+
+    if (customer.totpEnabledAt !== null) {
+      if (input.totpCode === undefined) {
+        // THE CODE IS DELIBERATELY NOT CONSUMED HERE. The client answers the
+        // challenge by re-posting this same code alongside the TOTP, so
+        // spending it on the challenge leg would make the second leg
+        // impossible. The attempt counter and the TTL still bound its life.
+        return { requiresTwoFactor: true };
+      }
+
+      const secondFactorValid = await this.verifySecondFactor(
+        customer,
+        { totpCode: input.totpCode },
+        now,
+      );
+      if (!secondFactorValid) {
+        // THE PER-CODE COUNTER, AND ONLY IT. Without this the mailed code
+        // bounded nothing on this leg: a holder of a valid code could spend its
+        // whole TTL guessing TOTPs at the verify budget's rate and the code
+        // would never die. The per-issuance cap is the guarantee this design
+        // leans on, so it must apply to every way a redemption fails, not only
+        // to a mistyped code.
+        //
+        // AND DELIBERATELY NOT `recordFailure`. This route ignores `lockedUntil`
+        // on purpose (see above), so arming that lockout from here would let an
+        // attacker holding a stolen code lock the real owner out of PASSWORD
+        // sign-in while this route stayed open to them — a lockout armed by a
+        // path that exempts itself from it. Guesses here are bounded by the
+        // per-issuance cap and the verify budget instead.
+        const attempts = await this.repository.recordEmailOtpAttempt(customer.id);
+        this.logger.warn(
+          { customerId: customer.id, reason: "bad-2fa", attempts },
+          "Sign-in code rejected",
+        );
+        throw invalidCredentials();
+      }
+      twoFactorAssertedAt = now;
+    }
+
+    // Conditional write. False means a concurrent request redeemed it first,
+    // which is indistinguishable from a replay and treated as one.
+    const consumed = await this.repository.consumeEmailOtp(
+      customer.id,
+      record.codeHash,
+      now,
+    );
+    if (!consumed) {
+      this.logger.warn(
+        { customerId: customer.id, reason: "code-already-consumed" },
+        "Sign-in code rejected",
+      );
+      throw invalidCredentials();
+    }
+
+    // The mailbox owner just proved themselves. Leaving the lockout armed would
+    // let an attacker hold them out of BOTH sign-in routes with ten bad
+    // passwords — the same reasoning `confirmPasswordReset` follows.
+    await this.repository.clearFailedLogins(customer.id);
+    await this.forgiveEmailBudget("loginCodeVerify", input.email);
+
+    // Receiving the code proves mailbox control exactly as redeeming a
+    // verification link does. Without this a code-only customer — the password
+    // hash is nullable — stays "unverified" for ever.
+    const emailVerifiedAt = customer.emailVerifiedAt ?? now;
+    if (customer.emailVerifiedAt === null) {
+      await this.repository.markEmailVerified(customer.id, now);
+    }
+
+    const tokens = await this.createSessionWithTokens(customer, context, twoFactorAssertedAt);
+
+    return {
+      customer: toPublicCustomer({ ...customer, emailVerifiedAt }),
+      requiresTwoFactor: false,
+      tokens: serialiseTokens(tokens),
+    };
+  }
+
+  /**
+   * The work an address with no account still pays for.
+   *
+   * One code generation, one digest and one read against `email_otp` for an id
+   * nobody owns — the same shape as the real path minus the write it cannot do.
+   */
+  private async burnEmailOtpTime(): Promise<void> {
+    const decoy = randomUUID();
+    void hashLoginCode(decoy, generateLoginCode());
+    await this.repository.findEmailOtp(decoy);
   }
 
   // -------------------------------------------------------------------------
@@ -1151,6 +1435,57 @@ export class AuthService {
       );
     }
   }
+}
+
+/** Six digits: the space the `email_otp` attempt cap is sized against. */
+const LOGIN_CODE_DIGITS = 6;
+
+/**
+ * A six-digit sign-in code.
+ *
+ * `randomInt` is the rejection-sampling CSPRNG helper — the same approach as
+ * `generateRecoveryCode`, and for the same reason. `bytes[i] % 10` is biased
+ * toward the low digits and `Math.random()` is not a CSPRNG at all; either one
+ * shrinks a 10^6 space that is already the weakest part of this credential.
+ */
+export function generateLoginCode(): string {
+  let code = "";
+  for (let index = 0; index < LOGIN_CODE_DIGITS; index += 1) {
+    code += String(randomInt(0, 10));
+  }
+  return code;
+}
+
+/**
+ * SHA-256 over `${customerId}:${code}`, and the binding is load-bearing.
+ *
+ * Plain SHA-256 is right here for the same reason it is right for refresh
+ * tokens — there is no dictionary attack worth mounting against a value an
+ * attacker can simply guess 10^6 ways, and the attempt cap is what bounds that.
+ * What the customer id buys is different: it makes two customers holding the
+ * same live code impossible to confuse, and it makes a code useless against any
+ * account but the one it was issued to, even if the digests were compared by
+ * hash alone somewhere downstream.
+ */
+export function hashLoginCode(customerId: string, code: string): string {
+  return createHash("sha256").update(`${customerId}:${code}`, "utf8").digest("hex");
+}
+
+/**
+ * Constant-time digest comparison.
+ *
+ * Both sides are our own 32-byte digests, so a byte-by-byte `===` would leak
+ * how many leading bytes matched. That is not enough to walk a code on its own,
+ * but the whole point of hashing at rest is that a comparison never becomes a
+ * side channel.
+ */
+function digestsMatch(stored: string, candidate: string): boolean {
+  const left = Buffer.from(stored, "hex");
+  const right = Buffer.from(candidate, "hex");
+  if (left.length === 0 || left.length !== right.length) {
+    return false;
+  }
+  return timingSafeEqual(left, right);
 }
 
 /**

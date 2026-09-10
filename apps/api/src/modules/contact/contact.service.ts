@@ -62,15 +62,24 @@ export class ContactService {
   async submit(request: ContactRequest, clientIp: string | null): Promise<ContactResponse> {
     const referenceId = this.mintReference();
 
-    if (request.turnstileToken !== null) {
-      const verified = await this.captcha.verify(request.turnstileToken, clientIp);
-      if (!verified) {
-        this.logger.warn(
-          { referenceId },
-          "Contact submission dropped: captcha verification failed",
-        );
-        return { sent: true };
-      }
+    // ALWAYS VERIFIED, EVEN WHEN THE TOKEN IS ABSENT. `turnstileToken` is
+    // `.nullable().default(null)` on this endpoint (unlike the auth ones, which
+    // are `.min(1)`), so guarding on `!== null` meant a caller could skip the
+    // captcha entirely by simply omitting the field — the one bypass no amount
+    // of secret-key configuration could close.
+    //
+    // Passing "" through instead of branching keeps the unconfigured case
+    // behaving exactly as before: with no secret the container binds
+    // `AlwaysAllowCaptchaVerifier`, which accepts anything, so a dev machine
+    // and today's deployment are unaffected. Once a secret IS configured, an
+    // absent token is what it always was — not a human.
+    const verified = await this.captcha.verify(request.turnstileToken ?? "", clientIp);
+    if (!verified) {
+      this.logger.warn(
+        { referenceId },
+        "Contact submission dropped: captcha verification failed",
+      );
+      return { sent: true };
     }
 
     const submittedAt = this.clock.now().toISOString();

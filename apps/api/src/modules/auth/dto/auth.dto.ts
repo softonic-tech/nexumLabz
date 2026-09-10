@@ -7,8 +7,10 @@ import {
   loginRequestSchema,
   passwordSchema,
   registerRequestSchema,
+  requestLoginCodeSchema,
   requestPasswordResetSchema,
   verifyEmailSchema,
+  verifyLoginCodeSchema,
 } from "@nexum/contracts";
 
 /**
@@ -30,9 +32,24 @@ export {
   changePasswordSchema,
   confirmPasswordResetSchema,
   registerRequestSchema,
+  requestLoginCodeSchema,
   requestPasswordResetSchema,
   verifyEmailSchema,
+  verifyLoginCodeSchema,
 };
+
+export type RequestLoginCodeBody = z.infer<typeof requestLoginCodeSchema>;
+
+/**
+ * Verifying an emailed code.
+ *
+ * NOTE what this deliberately does NOT extend, unlike `loginBodySchema`: there
+ * is no `recoveryCode`. A recovery code is the lost-device path and it already
+ * has one home, `POST /auth/login`; accepting it here too would add a second
+ * branch to a credential endpoint for no capability the customer does not
+ * already have. One second-factor input on this route, or none.
+ */
+export type VerifyLoginCodeBody = z.infer<typeof verifyLoginCodeSchema>;
 
 // ---------------------------------------------------------------------------
 // Login

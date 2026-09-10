@@ -22,6 +22,7 @@ interface SendCall {
   readonly locale: string;
   readonly data: unknown;
   readonly orderId?: string;
+  readonly dedupeScope?: string;
 }
 
 function buildOrder(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -254,5 +255,107 @@ describe("EmailOutboxHandler — result mapping and validation", () => {
   it("throws on an unrecognised payload shape", async () => {
     const { handler } = makeHandler({});
     await expect(handler.handle({ nonsense: true }, MESSAGE)).rejects.toThrow(/Unrecognised/i);
+  });
+});
+
+describe("EmailOutboxHandler — per-parcel dedupe scope", () => {
+  it("threads the producer's dedupeScope through to the send", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      {
+        templateKey: "shipping-confirmation",
+        to: "buyer@example.com",
+        locale: "es",
+        orderId: buildOrder()["id"],
+        dedupeScope: "33333333-3333-4333-8333-333333333301",
+        payload: {
+          firstName: "Marta",
+          orderNumber: "NX-2026-000123",
+          carrier: "SEUR",
+          trackingNumber: "SE1",
+          trackingUrl: "https://seur.com/track/SE1",
+          shippedAt: "2026-07-21T09:00:00.000Z",
+          orderUrl: "https://dash.nexum.test/orders/NX-2026-000123",
+          lines: [
+            {
+              name: "BPC-157",
+              quantity: 1,
+              unitPrice: { amount: 2224, currency: "EUR" },
+              lineTotal: { amount: 2224, currency: "EUR" },
+            },
+          ],
+        },
+      },
+      MESSAGE,
+    );
+
+    // Without this the second parcel's claim collides with the first and the
+    // handler treats the swallowed send as a terminal success.
+    expect(sends[0]?.dedupeScope).toBe("33333333-3333-4333-8333-333333333301");
+  });
+
+  it("leaves the scope unset for an order-scoped template", async () => {
+    const { handler, sends } = makeHandler({});
+    await handler.handle(
+      { templateKey: "order-confirmation", orderId: buildOrder()["id"], locale: "es" },
+      MESSAGE,
+    );
+    expect(sends[0]?.dedupeScope).toBeUndefined();
+  });
+});
+
+describe("EmailOutboxHandler — delivery-confirmation", () => {
+  it("builds a schema-valid payload from the order reference alone", async () => {
+    const { handler, sends } = makeHandler({
+      order: buildOrder({
+        shipments: [
+          { deliveredAt: new Date("2026-07-22T09:00:00.000Z") },
+          { deliveredAt: new Date("2026-07-23T14:30:00.000Z") },
+        ],
+      }),
+    });
+
+    await handler.handle(
+      {
+        templateKey: "delivery-confirmation",
+        orderId: buildOrder()["id"],
+        locale: "es",
+      },
+      MESSAGE,
+    );
+
+    const parsed = parseTemplatePayload("delivery-confirmation", sends[0]?.data);
+    // The LAST parcel to land is when the order was actually delivered.
+    expect(parsed.deliveredAt).toBe("2026-07-23T14:30:00.000Z");
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+    expect(sends[0]?.to).toBe("buyer@example.com");
+  });
+
+  it("falls back to the order timestamp when no parcel carries a delivery time", async () => {
+    const { handler, sends } = makeHandler({ order: buildOrder({ shipments: [] }) });
+    await handler.handle(
+      { templateKey: "delivery-confirmation", orderId: buildOrder()["id"], locale: "en" },
+      MESSAGE,
+    );
+    const parsed = parseTemplatePayload("delivery-confirmation", sends[0]?.data);
+    expect(parsed.deliveredAt).toBe("2026-07-20T10:06:00.000Z");
+  });
+});
+
+describe("EmailOutboxHandler — order-cancelled", () => {
+  it("uses the customer-facing payment.canceled event as the reason", async () => {
+    const { handler, sends } = makeHandler({
+      order: buildOrder({ cancelledAt: new Date("2026-07-21T08:00:00.000Z") }),
+      event: { message: "Cancelado a peticion del cliente." },
+    });
+
+    await handler.handle(
+      { templateKey: "order-cancelled", orderId: buildOrder()["id"], locale: "es" },
+      MESSAGE,
+    );
+
+    const parsed = parseTemplatePayload("order-cancelled", sends[0]?.data);
+    expect(parsed.reason).toBe("Cancelado a peticion del cliente.");
+    expect(parsed.cancelledAt).toBe("2026-07-21T08:00:00.000Z");
   });
 });

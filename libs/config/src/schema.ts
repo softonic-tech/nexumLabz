@@ -271,7 +271,7 @@ export const serverEnvShape = z
      * below reads it as one: a process holding this key while `EMAIL_TRANSPORT`
      * says anything but "resend" refuses to start.
      */
-    RESEND_API_KEY: z.string().optional(),
+    RESEND_API_KEY: z.string().trim().optional(),
     /**
      * Svix signing secret for the Resend webhook (`whsec_…`).
      *
@@ -332,7 +332,28 @@ export const serverEnvShape = z
     // --- Misc --------------------------------------------------------------
     /** Signed-header replacement for the leaky ?secret= query-string pattern. */
     REVALIDATE_SIGNING_SECRET: secret("REVALIDATE_SIGNING_SECRET"),
-    TURNSTILE_SECRET_KEY: z.string().optional(),
+    /**
+     * Cloudflare Turnstile secret key — the bot control on the three public
+     * endpoints that create an account or send mail (`/v1/auth/register`,
+     * `/v1/auth/password-reset/request`, `/v1/contact`).
+     *
+     * OPTIONAL, so a laptop and a not-yet-provisioned deployment still boot.
+     * Its presence is what makes the control REAL: AuthModule and ContactModule
+     * bind `TurnstileCaptchaVerifier` when it is set and
+     * `AlwaysAllowCaptchaVerifier` — which accepts any string — when it is not.
+     * The `turnstileToken` field is required by the contract either way, so
+     * without this key the field looks like a control in review and verifies
+     * nothing.
+     *
+     * `.trim()` IS LOAD-BEARING, not tidiness. `.env.example` ships a bare
+     * `TURNSTILE_SECRET_KEY=` and both module factories branch on
+     * `=== undefined || === ""`, so a value of `"   "` would slip past them and
+     * hand a blank secret to the real verifier — Cloudflare answers
+     * `invalid-input-secret` with `success:false`, and EVERY registration on the
+     * site is rejected while the variable looks correctly set. Normalising here
+     * means blank reads as absent everywhere, on both sides of the rule below.
+     */
+    TURNSTILE_SECRET_KEY: z.string().trim().optional(),
     SENTRY_DSN: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
   });
@@ -396,6 +417,94 @@ export const serverEnvSchema = serverEnvShape
       });
     }
 
+    /**
+     * NO OPEN MAIL RELAY: mail that can actually be sent requires a real captcha.
+     *
+     * `POST /v1/auth/register` takes an attacker-chosen address, creates a
+     * `customer` row and publishes `auth.customer.registered`, i.e. one
+     * verification email to an address the requester picked. Its only bot
+     * control is `turnstileToken`, and that token is only VERIFIED when this key
+     * is set — otherwise both module factories bind
+     * `AlwaysAllowCaptchaVerifier`, which returns true for any string.
+     * `/v1/auth/password-reset/request` and `/v1/contact` are the same shape.
+     *
+     * THE SIGNAL IS THE SENDING CREDENTIAL, NOT `NODE_ENV`, and for the third
+     * time in this file that distinction is the whole point. The production
+     * block below already demands this key and NEVER FIRES on this platform,
+     * because the deployed API deliberately runs `NODE_ENV=development` — the
+     * identical trap `WHOP_ENVIRONMENT` exists to escape and the
+     * `EMAIL_TRANSPORT` rule above was just fixed for.
+     *
+     * `RESEND_API_KEY` is the right signal because it is the precise condition
+     * under which the endpoint becomes a relay rather than merely noisy.
+     * Resend is the only channel by which mail leaves this system; with no key,
+     * `LoggingTransport` fabricates a message id and delivers nothing, so an
+     * abuser gets `customer` rows and no outbound mail. The moment a key is
+     * issued — against a verified `nexumlabs.eu` sending domain — the same
+     * request becomes one delivered email per attempt from our own domain, and
+     * the cost of leaving it open is the domain's sending reputation. So the
+     * guard fires at boot, in the SAME edit that provisions Resend, rather than
+     * being a control someone has to remember to turn on afterwards.
+     *
+     * Keyed this way it cannot take the running deployment down, which is the
+     * other half of the requirement: that API holds no Resend key, so the rule
+     * is inert until one is issued. It is deliberately NOT keyed on an https
+     * `CORS_ALLOWED_ORIGINS`, on live Whop, or on `PAYMENTS_ENABLED` — the
+     * deployment already has all three, so any of them would refuse the very
+     * boot this rule must never refuse.
+     *
+     * THERE IS NO ESCAPE HATCH, unlike `WHOP_BOOT_CHECK`. That flag exists so a
+     * contributor with no Whop account can boot; nobody needs to hold a live
+     * sending credential AND leave the account-creating endpoints unguarded, so
+     * there is no case worth carving out. A dev machine has neither key and is
+     * unaffected.
+     */
+    if (resendCredential.length > 0 && (env.TURNSTILE_SECRET_KEY ?? "").length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TURNSTILE_SECRET_KEY"],
+        message:
+          `RESEND_API_KEY is set, so mail can now actually be delivered — ` +
+          `TURNSTILE_SECRET_KEY is required in the SAME edit.\n\n` +
+          `DO THIS FIRST, IN THIS ORDER, or you will take sign-in down:\n` +
+          `  1. Set NEXT_PUBLIC_TURNSTILE_SITE_KEY and REBUILD BOTH Next ` +
+          `images (storefront AND dashboard). That variable is inlined by Next ` +
+          `at BUILD time, so saving it in the deployment and restarting does ` +
+          `NOT apply it — the running images keep sending the literal ` +
+          `"turnstile-not-configured".\n` +
+          `  2. Only then set TURNSTILE_SECRET_KEY here.\n` +
+          `Do it the other way round and this API starts verifying a token the ` +
+          `frontends cannot produce, so EVERY register, resend-verification ` +
+          `and password-reset returns "Bot verification failed" until the ` +
+          `rebuild lands — with a clean boot and no warning.\n\n` +
+          `WHY THE RULE EXISTS: without the secret the verifier is ` +
+          `AlwaysAllowCaptchaVerifier, which accepts any token string, and ` +
+          `POST /v1/auth/register becomes an open relay — one verification ` +
+          `email from the verified sending domain to any address an attacker ` +
+          `names, plus a customer row per attempt.`,
+      });
+    }
+
+    // A SECRET, NOT THE SITE KEY. The rule above is satisfied by any non-blank
+    // string, and the likeliest way to satisfy it wrongly is to paste the SITE
+    // key — which is public, sits in the frontend bundle, and would leave every
+    // guarded endpoint exactly as open as having no secret at all, while
+    // reporting a clean boot. Cloudflare secret keys begin "0x".
+    const turnstileSecret = (env.TURNSTILE_SECRET_KEY ?? "").trim();
+    if (turnstileSecret.length > 0 && !turnstileSecret.startsWith("0x")) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TURNSTILE_SECRET_KEY"],
+        message:
+          `TURNSTILE_SECRET_KEY does not look like a Cloudflare secret key ` +
+          `(they begin "0x"). This is almost always the SITE key pasted by ` +
+          `mistake — that one is public and belongs in ` +
+          `NEXT_PUBLIC_TURNSTILE_SITE_KEY. A site key here verifies nothing ` +
+          `and leaves register, resend-verification and password-reset as ` +
+          `open as no secret at all.`,
+      });
+    }
+
     if (env.EMAIL_TRANSPORT === "smtp" && !env.SMTP_URL) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -441,7 +550,7 @@ export const serverEnvSchema = serverEnvShape
           code: z.ZodIssueCode.custom,
           path: ["TURNSTILE_SECRET_KEY"],
           message:
-            "TURNSTILE_SECRET_KEY is required in production; register and contact endpoints are otherwise unprotected against bots",
+            "TURNSTILE_SECRET_KEY is required in production; register and contact endpoints are otherwise unprotected against bots. NOTE: this branch is inert on a deployment running NODE_ENV=development — the RESEND_API_KEY-keyed rule above is the one that actually holds.",
         });
       }
 

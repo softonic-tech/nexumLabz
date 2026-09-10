@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { emailTemplateKeySchema, type EmailTemplateKey, type Locale } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 import { escapeHtml, renderEmail, safeUrl } from "./email.renderer";
-import { parseTemplatePayload, type EmailPayloadFor } from "./email.templates";
+import {
+  SUPPRESSION_EXEMPT_TEMPLATE_KEYS,
+  parseTemplatePayload,
+  type EmailPayloadFor,
+} from "./email.templates";
 
 const LOCALES: readonly Locale[] = ["es", "en"];
 
@@ -36,6 +40,11 @@ const FIXTURES: { [K in EmailTemplateKey]: EmailPayloadFor<K> } = {
     firstName: "Marta",
     resetUrl: "https://nexumlabs.eu/reset?token=abc",
     expiresInMinutes: 30,
+  },
+  "login-code": {
+    firstName: "Marta",
+    code: "204815",
+    expiresInMinutes: 10,
   },
   "order-confirmation": {
     firstName: "Marta",
@@ -72,6 +81,7 @@ const FIXTURES: { [K in EmailTemplateKey]: EmailPayloadFor<K> } = {
     trackingNumber: "SE123456789ES",
     trackingUrl: "https://seur.com/track/SE123456789ES",
     shippedAt: "2026-07-21T09:00:00.000Z",
+    orderUrl: "https://nexumlabs.eu/orders/NX-2026-000123",
     lines: LINES,
   },
   "delivery-confirmation": {
@@ -258,5 +268,77 @@ describe("safeUrl", () => {
   it("passes http and https through unchanged", () => {
     expect(safeUrl("https://nexumlabs.eu/orders/1")).toBe("https://nexumlabs.eu/orders/1");
     expect(safeUrl("http://localhost:3000/verify")).toBe("http://localhost:3000/verify");
+  });
+});
+
+describe("renderEmail — shipping without tracking", () => {
+  /**
+   * A parcel can genuinely ship untracked, and `shipment.trackingNumber` is
+   * nullable precisely because of that. A REQUIRED trackingUrl would fail the
+   * payload schema, and a payload that fails its schema DEAD-LETTERS — so the
+   * customer would hear nothing at all about the exact shipments that are
+   * hardest to chase. Optional tracking plus a mandatory order link means the
+   * mail always sends and always has one working button.
+   */
+  const untracked: EmailPayloadFor<"shipping-confirmation"> = {
+    firstName: "Marta",
+    orderNumber: "NX-2026-000123",
+    carrier: "Correos",
+    shippedAt: "2026-07-21T09:00:00.000Z",
+    orderUrl: "https://nexumlabs.eu/orders/NX-2026-000123",
+    lines: LINES,
+  };
+
+  it("renders in both locales with no tracking number and no tracking url", () => {
+    for (const locale of LOCALES) {
+      const payload = parseTemplatePayload("shipping-confirmation", untracked);
+      const rendered = renderEmail("shipping-confirmation", locale, payload);
+
+      expect(rendered.subject.length).toBeGreaterThan(0);
+      expect(rendered.text).not.toContain("undefined");
+      expect(rendered.html).not.toContain("undefined");
+      // The button falls back to the order page rather than vanishing.
+      expect(rendered.text).toContain("https://nexumlabs.eu/orders/NX-2026-000123");
+      expect(rendered.text).toContain("Correos");
+    }
+  });
+
+  it("still shows the tracking number when there is one", () => {
+    const payload = parseTemplatePayload(
+      "shipping-confirmation",
+      FIXTURES["shipping-confirmation"],
+    );
+    const text = renderEmail("shipping-confirmation", "es", payload).text;
+    expect(text).toContain("SE123456789ES");
+    expect(text).toContain("https://seur.com/track/SE123456789ES");
+  });
+});
+
+describe("renderEmail — login-code", () => {
+  it("renders the code itself in both locales", () => {
+    for (const locale of LOCALES) {
+      const payload = parseTemplatePayload("login-code", FIXTURES["login-code"]);
+      const rendered = renderEmail("login-code", locale, payload);
+      expect(rendered.text).toContain("204815");
+      expect(rendered.html).toContain("204815");
+      expect(rendered.text).toContain("10");
+    }
+  });
+
+  it("carries NO link a phisher could repoint and no session material", () => {
+    // A sign-in mail is the single most phished message a store sends. This one
+    // deliberately has no button: the code is typed into the tab the customer
+    // already has open, so there is nothing in the mail to click.
+    const payload = parseTemplatePayload("login-code", FIXTURES["login-code"]);
+    for (const locale of LOCALES) {
+      const html = renderEmail("login-code", locale, payload).html;
+      expect(html).not.toContain("<a href");
+    }
+  });
+
+  it("is exempt from suppression, because a code is the only way back in", () => {
+    // `passwordHash` is nullable: code-only accounts are real, and a six-month
+    // old bounce entry must not lock one of them out permanently.
+    expect(SUPPRESSION_EXEMPT_TEMPLATE_KEYS.has("login-code")).toBe(true);
   });
 });

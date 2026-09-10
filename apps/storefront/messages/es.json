@@ -33,7 +33,11 @@
     "menu": "Menú",
     "addToCart": "Añadir al carrito",
     "checkout": "Finalizar compra",
-    "allCategories": "Todos"
+    "allCategories": "Todos",
+    "verifyBanner": {
+      "message": "Confirma tu correo para asegurar tu cuenta.",
+      "action": "Verificar ahora"
+    }
   },
   "footer": {
     "blurb": "Péptidos de grado investigación. Analizados por terceros. Certificados de análisis por lote. Fabricados y enviados en Europa.",
@@ -275,6 +279,9 @@
     "increase": "Aumentar cantidad",
     "decrease": "Reducir cantidad",
     "secureNote": "El pago se completa de forma segura en nuestro portal.",
+    "close": "Cerrar",
+    "loading": "Actualizando tu carrito…",
+    "viewFullCart": "Ver el carrito completo",
     "discount": {
       "label": "Código de descuento",
       "placeholder": "Introduce tu código",
@@ -300,10 +307,7 @@
       "quantityExceedsMax": "{name}: has superado la cantidad máxima por pedido.",
       "countryRestricted": "{name}: no podemos enviarlo al país de destino.",
       "unknownItem": "Un artículo de tu carrito"
-    },
-    "close": "Cerrar",
-    "loading": "Actualizando tu carrito…",
-    "viewFullCart": "Ver el carrito completo"
+    }
   },
   "checkout": {
     "processing": {
@@ -535,6 +539,53 @@
       "forbidden": "Esta cuenta no puede acceder desde la tienda.",
       "rateLimited": "Demasiados intentos. Inténtalo de nuevo en unos minutos.",
       "generic": "No hemos podido iniciar sesión. Inténtalo de nuevo."
+    },
+    "continue": "Continuar",
+    "emailLede": "Introduce tu correo para continuar.",
+    "usingEmail": "Vas a entrar como {email}.",
+    "changeEmail": "Cambiar",
+    "emailCode": "Enviarme un código por correo",
+    "emailCodeSoon": "Muy pronto.",
+    "noAccount": "¿Aún no tienes cuenta?",
+    "createAccount": "Crear cuenta"
+  },
+  "signUp": {
+    "title": "Crea tu cuenta",
+    "lede": "Guarda tus direcciones y consulta tu historial de pedidos.",
+    "firstName": "Nombre",
+    "lastName": "Apellidos",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "passwordHint": "Mínimo 12 caracteres. Una frase larga es más segura que símbolos sueltos.",
+    "marketing": "Quiero recibir novedades y ofertas por correo.",
+    "submit": "Crear cuenta",
+    "busy": "Creando cuenta…",
+    "haveAccount": "¿Ya tienes cuenta?",
+    "signInLink": "Iniciar sesión",
+    "successTitle": "Revisa tu correo",
+    "successBody": "Si esa dirección puede registrarse, te hemos enviado un enlace para confirmar tu cuenta.",
+    "errors": {
+      "validation": "Revisa los datos del formulario e inténtalo de nuevo.",
+      "captcha": "No hemos podido verificar que eres una persona. Recarga la página e inténtalo de nuevo.",
+      "rateLimited": "Demasiados intentos. Inténtalo de nuevo en unos minutos.",
+      "generic": "No hemos podido completar el registro. Inténtalo de nuevo."
     }
+  },
+  "verifyEmail": {
+    "title": "Verificando tu correo",
+    "verifying": "Un momento, estamos confirmando tu dirección…",
+    "successTitle": "Correo verificado",
+    "successBody": "Tu dirección está confirmada. Ya puedes entrar en tu cuenta.",
+    "failureTitle": "No hemos podido verificar",
+    "failureBody": "El enlace puede haber caducado o haberse usado ya. Solicita uno nuevo aquí abajo.",
+    "missingToken": "Falta el código de verificación en el enlace.",
+    "goToSignIn": "Ir al acceso",
+    "resendTitle": "¿Necesitas un enlace nuevo?",
+    "resendLede": "Te enviaremos otro enlace de confirmación.",
+    "resendEmail": "Correo electrónico",
+    "resend": "Enviar otro enlace",
+    "resendBusy": "Enviando…",
+    "resendDone": "Si esa dirección necesita confirmarse, te hemos enviado un enlace nuevo.",
+    "resendError": "No hemos podido enviar el enlace. Inténtalo de nuevo."
   }
 }

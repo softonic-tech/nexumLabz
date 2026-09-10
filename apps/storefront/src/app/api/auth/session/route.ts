@@ -37,6 +37,23 @@ import { getSession } from "@/lib/session/server";
 /** No tokens, by construction. */
 interface SessionResponseBody {
   readonly viewer: StoreViewer | null;
+  /**
+   * Whether the session's cached `emailVerified` flag is set. `null` when there
+   * is no session at all, which is a different answer from `false`.
+   *
+   * A SIBLING OF `viewer`, DELIBERATELY NOT A FIELD ON IT. `StoreViewer` is the
+   * shape `AccountControl` renders — a label and an email — and widening it
+   * would push a field into a pure display component that has no use for one.
+   * Both readers parse this body with a NON-strict schema, so each sees only
+   * what it asks for and neither breaks when the other's field is added.
+   *
+   * IT IS ADVISORY. The value is whatever was cached in the sealed cookie at the
+   * last session write, so it goes stale after a verification until the next
+   * sign-in or refresh. That is fine and is the reason it may only ever drive a
+   * PROMPT: every real decision is made by the API from the database. Do not
+   * build a gate on it — see `UnverifiedBanner`.
+   */
+  readonly emailVerified: boolean | null;
 }
 
 /**
@@ -55,7 +72,7 @@ export async function GET(): Promise<NextResponse> {
       : { firstName: session.firstName ?? null, email: session.email };
 
   return NextResponse.json<SessionResponseBody>(
-    { viewer },
+    { viewer, emailVerified: session === null ? null : session.emailVerified },
     {
       // Belt and braces against an intermediary caching an identity. The route is
       // already dynamic; this makes it un-storable by anything in between too.

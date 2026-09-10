@@ -33,7 +33,11 @@
     "menu": "Menu",
     "addToCart": "Add to cart",
     "checkout": "Proceed to checkout",
-    "allCategories": "All"
+    "allCategories": "All",
+    "verifyBanner": {
+      "message": "Confirm your email address to secure your account.",
+      "action": "Verify now"
+    }
   },
   "footer": {
     "blurb": "Research-grade peptides. Third-party tested. Batch-level certificates of analysis. Made and shipped in Europe.",
@@ -275,6 +279,9 @@
     "increase": "Increase quantity",
     "decrease": "Decrease quantity",
     "secureNote": "Checkout is completed securely on our payment portal.",
+    "close": "Close",
+    "loading": "Updating your cart…",
+    "viewFullCart": "View full cart",
     "discount": {
       "label": "Discount code",
       "placeholder": "Enter your code",
@@ -300,10 +307,7 @@
       "quantityExceedsMax": "{name}: you have exceeded the maximum quantity per order.",
       "countryRestricted": "{name}: we cannot ship it to the destination country.",
       "unknownItem": "An item in your cart"
-    },
-    "close": "Close",
-    "loading": "Updating your cart…",
-    "viewFullCart": "View full cart"
+    }
   },
   "checkout": {
     "processing": {
@@ -535,6 +539,53 @@
       "forbidden": "This account cannot sign in from the store.",
       "rateLimited": "Too many attempts. Try again in a few minutes.",
       "generic": "We could not sign you in. Please try again."
+    },
+    "continue": "Continue",
+    "emailLede": "Enter your email address to continue.",
+    "usingEmail": "Signing in as {email}.",
+    "changeEmail": "Change",
+    "emailCode": "Email me a code instead",
+    "emailCodeSoon": "Coming soon.",
+    "noAccount": "Don't have an account?",
+    "createAccount": "Create account"
+  },
+  "signUp": {
+    "title": "Create your account",
+    "lede": "Save your addresses and follow your order history.",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "email": "Email address",
+    "password": "Password",
+    "passwordHint": "At least 12 characters. A long phrase beats scattered symbols.",
+    "marketing": "Email me product news and offers.",
+    "submit": "Create account",
+    "busy": "Creating account…",
+    "haveAccount": "Already have an account?",
+    "signInLink": "Sign in",
+    "successTitle": "Check your inbox",
+    "successBody": "If that address can be registered, we have sent a link to confirm your account.",
+    "errors": {
+      "validation": "Check the details in the form and try again.",
+      "captcha": "We could not verify that you are human. Reload the page and try again.",
+      "rateLimited": "Too many attempts. Try again in a few minutes.",
+      "generic": "We could not complete your registration. Please try again."
     }
+  },
+  "verifyEmail": {
+    "title": "Verifying your email",
+    "verifying": "One moment, we are confirming your address…",
+    "successTitle": "Email verified",
+    "successBody": "Your address is confirmed. You can now sign in.",
+    "failureTitle": "We could not verify",
+    "failureBody": "The link may have expired or already been used. Request a new one below.",
+    "missingToken": "The verification code is missing from the link.",
+    "goToSignIn": "Go to sign in",
+    "resendTitle": "Need a new link?",
+    "resendLede": "We will send you another confirmation link.",
+    "resendEmail": "Email address",
+    "resend": "Send another link",
+    "resendBusy": "Sending…",
+    "resendDone": "If that address needs confirming, we have sent a new link.",
+    "resendError": "We could not send the link. Please try again."
   }
 }

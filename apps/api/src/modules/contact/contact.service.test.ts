@@ -185,7 +185,18 @@ describe("ContactService.submit", () => {
     expect(JSON.stringify(warnings)).not.toContain("NX-CRE-300");
   });
 
-  it("skips verification entirely when the client sent no token", async () => {
+  it("VERIFIES even when the client sent no token, so omitting it is not a bypass", async () => {
+    // THIS TEST USED TO ASSERT THE OPPOSITE, and the behaviour it pinned was a
+    // hole. `contactRequestSchema` models the token as `.nullable().default(null)`
+    // — unlike the auth schemas, which demand `.min(1)` — so skipping the check
+    // whenever it was null meant any caller could evade the captcha completely by
+    // simply not sending the field. No amount of configuring TURNSTILE_SECRET_KEY
+    // could close that; the endpoint mails an autoreply to a caller-chosen
+    // address, so it is the one that matters most.
+    //
+    // Nothing changes where no secret is configured: the container binds
+    // `AlwaysAllowCaptchaVerifier`, which accepts the empty token, so a dev
+    // machine and the current deployment behave exactly as before.
     const captcha = new FakeCaptcha(false);
     const noToken = contactRequestSchema.parse({
       name: "Marta",
@@ -195,8 +206,11 @@ describe("ContactService.submit", () => {
 
     await serviceWith(captcha).submit(noToken, null);
 
-    expect(captcha.seen).toHaveLength(0);
-    expect(prisma.batches).toHaveLength(1);
+    expect(captcha.seen).toHaveLength(1);
+    expect(captcha.seen[0]?.token).toBe("");
+    // Dropped, and reported as `{ sent: true }` — an automated submitter learns
+    // nothing from the response, exactly as for a rejected token.
+    expect(prisma.batches).toHaveLength(0);
   });
 });
 

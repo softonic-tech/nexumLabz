@@ -16,6 +16,8 @@ import type {
  * a followUp — that lib belongs to another agent this pass.
  */
 type PrismaAuthToken = Prisma.AuthTokenGetPayload<Record<string, never>>;
+/** Same story as `AuthToken`: `libs/db` does not re-export `EmailOtp` yet. */
+type PrismaEmailOtp = Prisma.EmailOtpGetPayload<Record<string, never>>;
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthRepository } from "./auth.repository";
 import { DuplicateEmailError } from "./auth.errors";
@@ -24,12 +26,16 @@ import {
   type AuthCustomer,
   type AuthTokenPurpose,
   type AuthTokenRecord,
+  type EmailOtpRecord,
   type RefreshTokenRecord,
   type SessionRecord,
 } from "./auth.types";
 
 /** Prisma's unique-constraint violation. */
 const UNIQUE_VIOLATION = "P2002";
+
+/** Prisma's "an update matched no row". */
+const RECORD_NOT_FOUND = "P2025";
 
 /**
  * `AuthToken.purpose` is a VarChar, not a Prisma enum, so a value read back
@@ -61,6 +67,17 @@ function toAuthCustomer(row: PrismaCustomer): AuthCustomer {
     marketingConsentAt: row.marketingConsentAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+function toEmailOtpRecord(row: PrismaEmailOtp): EmailOtpRecord {
+  return {
+    customerId: row.customerId,
+    codeHash: row.codeHash,
+    attempts: row.attempts,
+    consumedAt: row.consumedAt,
+    expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
   };
 }
 
@@ -412,5 +429,88 @@ export class PrismaAuthRepository implements AuthRepository {
 
   async countUnusedRecoveryCodes(customerId: string): Promise<number> {
     return this.prisma.recoveryCode.count({ where: { customerId, usedAt: null } });
+  }
+
+  // --- emailed one-time sign-in codes --------------------------------------
+
+  async upsertEmailOtp(input: {
+    readonly customerId: string;
+    readonly codeHash: string;
+    readonly expiresAt: Date;
+  }): Promise<EmailOtpRecord> {
+    // UPSERT on the primary key. The update branch resets `attempts` and
+    // `consumedAt`: a re-issued code must start with a full guess budget, and a
+    // row left holding the previous code's spent attempts would burn the new
+    // code on its first wrong guess.
+    const row = await this.prisma.emailOtp.upsert({
+      where: { customerId: input.customerId },
+      create: {
+        customerId: input.customerId,
+        codeHash: input.codeHash,
+        expiresAt: input.expiresAt,
+      },
+      update: {
+        codeHash: input.codeHash,
+        expiresAt: input.expiresAt,
+        attempts: 0,
+        consumedAt: null,
+        createdAt: new Date(),
+      },
+    });
+    return toEmailOtpRecord(row);
+  }
+
+  async findEmailOtp(customerId: string): Promise<EmailOtpRecord | null> {
+    const row = await this.prisma.emailOtp.findUnique({ where: { customerId } });
+    return row === null ? null : toEmailOtpRecord(row);
+  }
+
+  async consumeEmailOtp(
+    customerId: string,
+    codeHash: string,
+    consumedAt: Date,
+  ): Promise<boolean> {
+    // THE conditional write. Expiry is in the WHERE clause too, so a code that
+    // lapses between the read and this statement cannot be redeemed by the
+    // request that read it a millisecond earlier.
+    const result = await this.prisma.emailOtp.updateMany({
+      where: {
+        customerId,
+        codeHash,
+        consumedAt: null,
+        expiresAt: { gt: consumedAt },
+      },
+      data: { consumedAt },
+    });
+    return result.count === 1;
+  }
+
+  async recordEmailOtpAttempt(customerId: string): Promise<number | null> {
+    try {
+      const row = await this.prisma.emailOtp.update({
+        where: { customerId },
+        // `increment`, never read-modify-write: two parallel guesses must both
+        // count against the cap.
+        data: { attempts: { increment: 1 } },
+        select: { attempts: true },
+      });
+      return row.attempts;
+    } catch (error: unknown) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === RECORD_NOT_FOUND
+      ) {
+        // A concurrent request already burnt the code. Null says "no live code",
+        // which the service treats exactly as an exhausted one.
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async deleteEmailOtp(customerId: string): Promise<void> {
+    // deleteMany, not delete: burning an already-burnt code is a no-op rather
+    // than a thrown P2025.
+    await this.prisma.emailOtp.deleteMany({ where: { customerId } });
   }
 }

@@ -24,11 +24,36 @@ import type { Locale } from "@nexum/contracts";
  * material crosses a module boundary — which is why `token` must never be
  * logged, and why the outbox row holding it should be pruned once dispatched.
  */
+/**
+ * WHICH FRONT-END THE ACTION CAME FROM.
+ *
+ * The only consumer is the link a token-bearing email carries. Auth used to
+ * live exclusively in the dashboard, so `OutboxAuthEventPublisher` hard-coded
+ * `DASHBOARD_URL` — which meant a customer who registered on the STOREFRONT was
+ * mailed an `app.nexumlabs.eu` link and bounced out of the shop they were in.
+ *
+ * It is OPTIONAL, and the publisher defaults an absent value to the dashboard,
+ * so every existing emitter keeps its current behaviour without being touched.
+ * A closed union rather than a URL: an origin supplied by a request is
+ * attacker-controlled, and a raw base URL on this event would be an open-redirect
+ * planted in an email we send. Two names that the server resolves against its
+ * own config cannot be one.
+ *
+ * NOTE FOR WHOEVER WIRES THE STOREFRONT END. The verification token is
+ * SINGLE-USE. Once both apps host `/verify-email`, a mail-client prefetch or a
+ * customer opening the link twice redeems it once and shows "link expired" the
+ * second time — which is why the page POSTs the token rather than redeeming it
+ * on GET, and why only ONE app should be named as the origin per event.
+ */
+export type AuthEventOrigin = "storefront" | "dashboard";
+
 export interface AuthEventBase {
   readonly customerId: string;
   readonly email: string;
   readonly locale: Locale;
   readonly occurredAt: Date;
+  /** Absent means the dashboard — see `AuthEventOrigin`. */
+  readonly origin?: AuthEventOrigin;
 }
 
 export type AuthDomainEvent =
@@ -66,6 +91,18 @@ export type AuthDomainEvent =
       readonly familyId: string;
     })
   | (AuthEventBase & { readonly type: "auth.account.locked"; readonly lockedUntil: Date })
+  | (AuthEventBase & {
+      readonly type: "auth.login_code.requested";
+      /**
+       * The code itself, in clear, because the mail IS the delivery channel —
+       * only its digest is stored, so there is nothing to re-read later. It is
+       * never logged. The outbox row holding it is a live credential until the
+       * retention sweep prunes it (see followUps), which is the same exposure
+       * the verification and reset tokens already carry.
+       */
+      readonly code: string;
+      readonly expiresAt: Date;
+    })
   | (AuthEventBase & { readonly type: "auth.two_factor.enabled" })
   | (AuthEventBase & { readonly type: "auth.two_factor.disabled" });
 

@@ -13,6 +13,14 @@ function verifier(): TurnstileCaptchaVerifier {
   return new TurnstileCaptchaVerifier({ secretKey: "test-secret", timeoutMs: 1_000 }, logger);
 }
 
+/** The opt-in availability trade, for the one call site that ever wants it. */
+function failOpenVerifier(): TurnstileCaptchaVerifier {
+  return new TurnstileCaptchaVerifier(
+    { secretKey: "test-secret", timeoutMs: 1_000, failOpen: true },
+    logger,
+  );
+}
+
 function siteverify(success: boolean, status = 200): Response {
   return new Response(JSON.stringify({ success }), { status });
 }
@@ -76,18 +84,58 @@ describe("TurnstileCaptchaVerifier", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("fails open on a transport error", async () => {
+  /**
+   * THE FAILURE POLICY, REVERSED — and the reasoning is one specific fact.
+   *
+   * The old default admitted the request whenever siteverify was unreachable,
+   * on the argument that captcha is abuse mitigation and must not couple
+   * registration to Cloudflare's uptime. That argument does not survive contact
+   * with the URLs involved: the widget script the browser loads is
+   * `https://challenges.cloudflare.com/turnstile/v0/api.js` and siteverify is
+   * `https://challenges.cloudflare.com/turnstile/v0/siteverify` — THE SAME HOST.
+   * When that host is down, a legitimate customer cannot obtain a token in the
+   * first place, so failing open buys them nothing. The only party still able to
+   * submit is the one sending an arbitrary string, who never loaded the widget.
+   * Fail-open therefore inverts precisely when it matters: it admits nobody but
+   * the attacker, and it does so on the endpoint that mails an address of that
+   * attacker's choosing.
+   *
+   * A one-sided outage (our egress broken, the customer's browser fine) is the
+   * case fail-open genuinely serves, and `failOpen: true` keeps it reachable —
+   * an explicit availability trade a call site opts into, not the default that
+   * every call site silently inherits.
+   */
+  it("fails CLOSED on a transport error by default", async () => {
     fetchMock.mockRejectedValue(new Error("network down"));
-    await expect(verifier().verify("good-token", null)).resolves.toBe(true);
+    await expect(verifier().verify("good-token", null)).resolves.toBe(false);
   });
 
-  it("fails open on a non-2xx siteverify response", async () => {
+  it("fails CLOSED on a non-2xx siteverify response by default", async () => {
     fetchMock.mockResolvedValue(siteverify(false, 503));
-    await expect(verifier().verify("good-token", null)).resolves.toBe(true);
+    await expect(verifier().verify("good-token", null)).resolves.toBe(false);
   });
 
-  it("fails open when the siteverify body is not the expected shape", async () => {
+  it("fails CLOSED when the siteverify body is not the expected shape", async () => {
+    // An unreadable verdict is not a verdict. Reading it as "human" is the same
+    // mistake the Whop webhook rule forbids: a total we cannot read exactly is a
+    // total we must not agree with.
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
-    await expect(verifier().verify("good-token", null)).resolves.toBe(true);
+    await expect(verifier().verify("good-token", null)).resolves.toBe(false);
+  });
+
+  it("fails OPEN on a transport error only when explicitly told to", async () => {
+    fetchMock.mockRejectedValue(new Error("network down"));
+    await expect(failOpenVerifier().verify("good-token", null)).resolves.toBe(true);
+
+    fetchMock.mockResolvedValue(siteverify(false, 503));
+    await expect(failOpenVerifier().verify("good-token", null)).resolves.toBe(true);
+  });
+
+  it("still honours an explicit Cloudflare rejection when failing open", async () => {
+    // The escape hatch is about REACHABILITY, never about a verdict. A verified
+    // `success:false` is the abuse traffic the control exists to stop, and no
+    // option may admit it.
+    fetchMock.mockResolvedValue(siteverify(false));
+    await expect(failOpenVerifier().verify("forged-token", null)).resolves.toBe(false);
   });
 });

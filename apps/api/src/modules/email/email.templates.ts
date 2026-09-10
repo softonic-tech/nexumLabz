@@ -99,6 +99,40 @@ export const resetPasswordPayloadSchema = z
   })
   .strict();
 
+/**
+ * AN EMAILED ONE-TIME SIGN-IN CODE.
+ *
+ * WHAT IS DELIBERATELY NOT IN HERE, and why:
+ *
+ *  - No customer id, no email address, no session id. The recipient is already
+ *    the `to:`; repeating an identifier inside the body only widens what a
+ *    forwarded mail discloses.
+ *  - NO SIGN-IN LINK. A one-click link in a sign-in mail is a bearer credential
+ *    that survives forwarding, appears in mail-scanner logs and is the single
+ *    most phishable thing a store can send. The code is typed into the tab the
+ *    customer already has open, so this mail has nothing to click at all — the
+ *    renderer emits no anchor, and a test pins that.
+ *  - No `codeHash`, no attempt counter, no expiry TIMESTAMP. Only a relative
+ *    "expires in N minutes", so the mail carries no absolute clock to correlate
+ *    against the `email_otp` row.
+ *
+ * THE CODE ITSELF IS STILL A LIVE CREDENTIAL WHILE IT LASTS. This payload is
+ * written into `outbox_message.payload`, and nothing sweeps that table — see
+ * the note in the outbox handler and the follow-up recorded with this change.
+ */
+export const loginCodePayloadSchema = z
+  .object({
+    firstName: firstNameSchema,
+    /**
+     * Six digits, as a STRING. A number would drop a leading zero, and "04815"
+     * rendered as "4815" is a code the customer cannot use and cannot diagnose.
+     */
+    code: z.string().regex(/^\d{6}$/, "A sign-in code is exactly six digits"),
+    /** Short by design. The upper bound is a cap on how wrong a producer can be. */
+    expiresInMinutes: z.number().int().min(1).max(60),
+  })
+  .strict();
+
 export const orderConfirmationPayloadSchema = z
   .object({
     firstName: firstNameSchema,
@@ -143,14 +177,41 @@ export const paymentFailedPayloadSchema = z
   })
   .strict();
 
+/**
+ * ONE PARCEL. Not one order — `Shipment` exists precisely so an order can go out
+ * in several, and each one gets its own mail (deduped by shipment id through
+ * `email_event.dedupeScope`).
+ *
+ * TRACKING IS OPTIONAL, AND THAT IS THE LOAD-BEARING DECISION HERE.
+ * `shipment.trackingNumber` is nullable because parcels genuinely ship
+ * untracked, and `shipment.trackingUrl` is a column nothing currently writes.
+ * Required, either one would fail this schema — and a payload that fails its
+ * schema is `rejected`, which DEAD-LETTERS rather than degrading. The customer
+ * would then hear nothing at all about exactly the parcels that are hardest to
+ * chase, while /admin/jobs filled with red for a shipment that was fine.
+ *
+ * `orderUrl` is REQUIRED in exchange: there is always one working button, so
+ * dropping the tracking link costs a link, never the mail.
+ *
+ * No carrier URL is synthesised from the tracking number. A per-carrier URL
+ * template is fulfilment's job, and a link that resolves to the wrong parcel is
+ * worse than no link.
+ */
 export const shippingConfirmationPayloadSchema = z
   .object({
     firstName: firstNameSchema,
     orderNumber: orderNumberSchema,
     carrier: z.string().min(1).max(80),
-    trackingNumber: z.string().min(1).max(80),
-    trackingUrl: urlSchema,
+    // 128 TO MATCH THE COLUMN, not 80. `shipment.trackingNumber` is
+    // `VarChar(128)` and the create DTO allows the same, so an 81-character
+    // number is storable, shippable — and, at max(80), unmailable: the payload
+    // is rejected and the row dead-letters after the parcel has gone out. Three
+    // bounds on one value must agree, and the column is the one that decides.
+    trackingNumber: z.string().min(1).max(128).optional(),
+    trackingUrl: urlSchema.optional(),
     shippedAt: isoDateTimeSchema,
+    orderUrl: urlSchema,
+    /** The contents of THIS parcel, priced by the quantity actually shipped. */
     lines: z.array(emailOrderLineSchema).min(1).max(200),
   })
   .strict();
@@ -238,6 +299,7 @@ export const contactReceivedPayloadSchema = z
 export const EMAIL_TEMPLATE_PAYLOADS = {
   "verify-email": verifyEmailPayloadSchema,
   "reset-password": resetPasswordPayloadSchema,
+  "login-code": loginCodePayloadSchema,
   "order-confirmation": orderConfirmationPayloadSchema,
   "payment-receipt": paymentReceiptPayloadSchema,
   "payment-failed": paymentFailedPayloadSchema,
@@ -278,7 +340,25 @@ export const INTERNAL_TEMPLATE_KEYS: ReadonlySet<EmailTemplateKey> = new Set<
  * and a bounce list entry from six months ago must not lock them out.
  */
 export const SUPPRESSION_EXEMPT_TEMPLATE_KEYS: ReadonlySet<EmailTemplateKey> =
-  new Set<EmailTemplateKey>(["verify-email", "reset-password"]);
+  new Set<EmailTemplateKey>(["verify-email", "reset-password", "login-code"]);
+
+/**
+ * Templates that fire more than once per order, and what widens their
+ * idempotency key.
+ *
+ * `email_event` is unique on (orderId, templateKey, dedupeScope). The scope
+ * defaults to '' — "the whole order" — which is right for every template that
+ * fires once. `shipping-confirmation` is the exception: it fires once per
+ * PARCEL, so it must carry a shipment id, or the second parcel's claim collides
+ * with the first, `send` reports `duplicate`, and the outbox handler counts
+ * `duplicate` as terminal SUCCESS. Nothing anywhere records a failure and the
+ * customer is never told about parcel two.
+ *
+ * Membership here makes an unscoped send a LOUD `rejected` instead of that
+ * silent swallow. It is enforced in EmailService.send.
+ */
+export const PER_PARCEL_TEMPLATE_KEYS: ReadonlySet<EmailTemplateKey> =
+  new Set<EmailTemplateKey>(["shipping-confirmation"]);
 
 type PayloadParser<K extends EmailTemplateKey> = (input: unknown) => EmailPayloadFor<K>;
 
@@ -295,6 +375,7 @@ type PayloadParser<K extends EmailTemplateKey> = (input: unknown) => EmailPayloa
 const PAYLOAD_PARSERS: { [K in EmailTemplateKey]: PayloadParser<K> } = {
   "verify-email": (input) => verifyEmailPayloadSchema.parse(input),
   "reset-password": (input) => resetPasswordPayloadSchema.parse(input),
+  "login-code": (input) => loginCodePayloadSchema.parse(input),
   "order-confirmation": (input) => orderConfirmationPayloadSchema.parse(input),
   "payment-receipt": (input) => paymentReceiptPayloadSchema.parse(input),
   "payment-failed": (input) => paymentFailedPayloadSchema.parse(input),

@@ -7,10 +7,21 @@ import type { Logger } from "@nexum/observability";
 import { SERVER_CONFIG } from "../../config/config.module";
 import { LOGGER } from "../../observability/logger.module";
 import { PrismaService } from "../../prisma/prisma.service";
-import type { AuthDomainEvent, AuthEventPublisher } from "./auth-events.port";
+import type { AuthDomainEvent, AuthEventOrigin, AuthEventPublisher } from "./auth-events.port";
 
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+
+/**
+ * The timing window an emitted event describes, plus which app should host the
+ * link built from it. `origin` is optional and defaults to the dashboard — see
+ * `authBase`.
+ */
+interface EventWindow {
+  readonly occurredAt: Date;
+  readonly expiresAt: Date;
+  readonly origin?: AuthEventOrigin | undefined;
+}
 
 /** Clamp a positive integer into an inclusive range, so a schema bound cannot be violated. */
 function clamp(value: number, min: number, max: number): number {
@@ -65,6 +76,15 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
         await this.enqueueVerifyEmail(event.email, event.locale, event.verificationToken, {
           occurredAt: event.occurredAt,
           expiresAt: event.expiresAt,
+          origin: event.origin,
+        });
+        return;
+
+      case "auth.login_code.requested":
+        await this.enqueueLoginCode(event.email, event.locale, event.code, {
+          occurredAt: event.occurredAt,
+          expiresAt: event.expiresAt,
+          origin: event.origin,
         });
         return;
 
@@ -72,6 +92,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
         await this.enqueueResetPassword(event.email, event.locale, event.resetToken, {
           occurredAt: event.occurredAt,
           expiresAt: event.expiresAt,
+          origin: event.origin,
         });
         return;
 
@@ -91,7 +112,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     email: string,
     locale: Locale,
     token: string,
-    window: { readonly occurredAt: Date; readonly expiresAt: Date },
+    window: EventWindow,
   ): Promise<void> {
     const expiresInHours = clamp(
       (window.expiresAt.getTime() - window.occurredAt.getTime()) / HOUR_MS,
@@ -100,7 +121,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     );
     await this.enqueue("verify-email", email, locale, {
       firstName: this.greetingName(email),
-      verifyUrl: `${this.authBase(locale)}/verify-email?token=${encodeURIComponent(token)}`,
+      verifyUrl: `${this.authBase(locale, window.origin)}/verify-email?token=${encodeURIComponent(token)}`,
       expiresInHours,
     });
   }
@@ -109,7 +130,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     email: string,
     locale: Locale,
     token: string,
-    window: { readonly occurredAt: Date; readonly expiresAt: Date },
+    window: EventWindow,
   ): Promise<void> {
     const expiresInMinutes = clamp(
       (window.expiresAt.getTime() - window.occurredAt.getTime()) / MINUTE_MS,
@@ -118,13 +139,41 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     );
     await this.enqueue("reset-password", email, locale, {
       firstName: this.greetingName(email),
-      resetUrl: `${this.authBase(locale)}/reset-password?token=${encodeURIComponent(token)}`,
+      resetUrl: `${this.authBase(locale, window.origin)}/reset-password?token=${encodeURIComponent(token)}`,
+      expiresInMinutes,
+    });
+  }
+
+  /**
+   * The mailed sign-in code.
+   *
+   * NO URL, and that is the whole point. `enqueueVerifyEmail` and
+   * `enqueueResetPassword` both build a link because a link is what they
+   * deliver; a one-click link in a SIGN-IN mail is a bearer credential that
+   * survives forwarding, and it is the most phishable thing a shop can send.
+   * The code is typed back into the tab that asked for it, so possession of the
+   * mail alone is not a session.
+   */
+  private async enqueueLoginCode(
+    email: string,
+    locale: Locale,
+    code: string,
+    window: EventWindow,
+  ): Promise<void> {
+    const expiresInMinutes = clamp(
+      (window.expiresAt.getTime() - window.occurredAt.getTime()) / MINUTE_MS,
+      1,
+      60,
+    );
+    await this.enqueue("login-code", email, locale, {
+      firstName: this.greetingName(email),
+      code,
       expiresInMinutes,
     });
   }
 
   private async enqueue(
-    templateKey: "verify-email" | "reset-password",
+    templateKey: "verify-email" | "reset-password" | "login-code",
     to: string,
     locale: Locale,
     payload: Record<string, string | number>,
@@ -141,9 +190,26 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     );
   }
 
-  /** Auth lives in the dashboard (spec §8); `en` is prefixed, `es` is the root. */
-  private authBase(locale: Locale): string {
-    const base = baseUrl(this.config.DASHBOARD_URL);
+  /**
+   * The app whose `/verify-email` or `/reset-password` page the mailed link
+   * opens. `en` is prefixed, `es` is the root — the storefront and the dashboard
+   * share that rule (`STOREFRONT_LOCALE_PREFIX` in `@nexum/i18n`).
+   *
+   * Spec §8 said "auth lives in the dashboard" and this was hard-coded to
+   * DASHBOARD_URL. It no longer does: the storefront hosts sign-up and
+   * verification too, and mailing a shopper an `app.` link sent them out of the
+   * shop to confirm an address. The event now names its origin.
+   *
+   * ABSENT ORIGIN MEANS DASHBOARD, deliberately: every emitter in `AuthService`
+   * omits it today, so the default is what keeps this change behaviour-preserving
+   * for all of them. The origin is a closed union resolved against OUR OWN config
+   * here — never a URL carried on the event, which would be an attacker-supplied
+   * open redirect planted inside an email we sign our name to.
+   */
+  private authBase(locale: Locale, origin: AuthEventOrigin | undefined): string {
+    const base = baseUrl(
+      origin === "storefront" ? this.config.STOREFRONT_URL : this.config.DASHBOARD_URL,
+    );
     return locale === "en" ? `${base}/en` : base;
   }
 

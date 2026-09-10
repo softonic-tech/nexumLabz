@@ -3,6 +3,7 @@ import type {
   AuthCustomer,
   AuthTokenPurpose,
   AuthTokenRecord,
+  EmailOtpRecord,
   RefreshTokenRecord,
   SessionRecord,
 } from "./auth.types";
@@ -149,6 +150,57 @@ export interface AuthRepository {
   ): Promise<boolean>;
 
   countUnusedRecoveryCodes(customerId: string): Promise<number>;
+
+  // --- emailed one-time sign-in codes --------------------------------------
+
+  /**
+   * Issue a code, REPLACING any live one.
+   *
+   * An UPSERT keyed on the customer, never an insert: `email_otp` has the
+   * customer id as its primary key precisely so "one live code per customer" is
+   * enforced by the key. A delete-then-insert pair would race with a concurrent
+   * request and could leave two valid codes, or none.
+   */
+  upsertEmailOtp(input: {
+    readonly customerId: string;
+    readonly codeHash: string;
+    readonly expiresAt: Date;
+  }): Promise<EmailOtpRecord>;
+
+  /**
+   * Look the code up BY CUSTOMER, never by hash.
+   *
+   * `findAuthTokenByHash` is the wrong shape for a short secret: a hash-only
+   * lookup over a 10^6 space authenticates whichever row happens to match. The
+   * digest is customer-bound and so is this read.
+   */
+  findEmailOtp(customerId: string): Promise<EmailOtpRecord | null>;
+
+  /**
+   * CONDITIONAL write, same rule as `consumeRefreshToken`. Must be a single
+   * statement equivalent to `UPDATE ... SET "consumedAt" = $1 WHERE
+   * "customerId" = $2 AND "codeHash" = $3 AND "consumedAt" IS NULL AND
+   * "expiresAt" > $1`, returning whether a row was affected. Two tabs
+   * submitting the same code must not both obtain a session.
+   */
+  consumeEmailOtp(
+    customerId: string,
+    codeHash: string,
+    consumedAt: Date,
+  ): Promise<boolean>;
+
+  /**
+   * Atomic increment. Returns the NEW attempt count, or null when no live code
+   * row exists (a concurrent burn won).
+   *
+   * `increment`, not read-modify-write: parallel guesses must each count, and a
+   * lost update here raises the effective cap under exactly the conditions the
+   * cap exists to bound.
+   */
+  recordEmailOtpAttempt(customerId: string): Promise<number | null>;
+
+  /** Burn the code outright. Idempotent. */
+  deleteEmailOtp(customerId: string): Promise<void>;
 }
 
 export const AUTH_REPOSITORY = Symbol("AUTH_REPOSITORY");

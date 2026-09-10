@@ -30,6 +30,13 @@ const hydratedEnvelopeSchema = z.object({
   locale: localeSchema,
   payload: z.record(z.string(), z.unknown()),
   orderId: z.string().uuid().optional(),
+  /**
+   * Widens the idempotency claim within an order — see `email_event`. The
+   * PRODUCER decides it, because only the producer knows what "one of these"
+   * means: for `shipping-confirmation` it is the shipment id, so parcel two is
+   * a distinct row instead of a swallowed duplicate.
+   */
+  dedupeScope: z.string().max(64).optional(),
 });
 
 /**
@@ -100,12 +107,13 @@ export class EmailOutboxHandler implements OutboxHandler {
   async handle(payload: unknown, message: OutboxMessage): Promise<void> {
     const hydrated = hydratedEnvelopeSchema.safeParse(payload);
     if (hydrated.success) {
-      const { templateKey, to, locale, orderId } = hydrated.data;
+      const { templateKey, to, locale, orderId, dedupeScope } = hydrated.data;
       await this.deliver(templateKey, {
         to,
         locale,
         data: hydrated.data.payload,
         ...(orderId === undefined ? {} : { orderId }),
+        ...(dedupeScope === undefined ? {} : { dedupeScope }),
       });
       return;
     }
@@ -126,7 +134,13 @@ export class EmailOutboxHandler implements OutboxHandler {
 
   private async deliver(
     templateKey: EmailTemplateKey,
-    input: { readonly to: string; readonly locale: Locale; readonly data: Record<string, unknown>; readonly orderId?: string },
+    input: {
+      readonly to: string;
+      readonly locale: Locale;
+      readonly data: Record<string, unknown>;
+      readonly orderId?: string;
+      readonly dedupeScope?: string;
+    },
   ): Promise<void> {
     const result: EmailDispatchResult = await this.emails.sendChecked({
       templateKey,
@@ -134,6 +148,7 @@ export class EmailOutboxHandler implements OutboxHandler {
       locale: input.locale,
       data: input.data,
       ...(input.orderId === undefined ? {} : { orderId: input.orderId }),
+      ...(input.dedupeScope === undefined ? {} : { dedupeScope: input.dedupeScope }),
     });
 
     switch (result.status) {
@@ -161,7 +176,13 @@ export class EmailOutboxHandler implements OutboxHandler {
   private async hydrate(reference: ReferenceEnvelope): Promise<HydratedEmail> {
     const order = await this.prisma.order.findUnique({
       where: { id: reference.orderId },
-      include: { items: { orderBy: { id: "asc" } }, customer: true },
+      include: {
+        items: { orderBy: { id: "asc" } },
+        customer: true,
+        // Only `delivery-confirmation` reads these, and it needs the LAST
+        // parcel's timestamp — "delivered" is when the final one landed.
+        shipments: { select: { deliveredAt: true } },
+      },
     });
 
     if (order === null) {
@@ -267,6 +288,35 @@ export class EmailOutboxHandler implements OutboxHandler {
           },
         };
 
+      case "delivery-confirmation": {
+        // Both fields are derivable from the live order, so this is a REFERENCE
+        // row: the mail reflects the order as it stands when it is actually
+        // sent, not a snapshot frozen into the queue.
+        const lastDelivery = order.shipments.reduce<Date | null>((latest, shipment) => {
+          if (shipment.deliveredAt === null) {
+            return latest;
+          }
+          return latest === null || shipment.deliveredAt > latest
+            ? shipment.deliveredAt
+            : latest;
+        }, null);
+
+        return {
+          to: order.email,
+          locale,
+          orderId: order.id,
+          data: {
+            firstName,
+            orderNumber: order.orderNumber,
+            // `updatedAt` is the fallback and not the primary: it moves on any
+            // later write, so a mail retried after an unrelated edit would
+            // otherwise tell the customer the wrong delivery date.
+            deliveredAt: (lastDelivery ?? order.updatedAt).toISOString(),
+            orderUrl: `${base}/orders/${order.orderNumber}`,
+          },
+        };
+      }
+
       case "refund-confirmation": {
         if (reference.amount === undefined) {
           throw new Error(
@@ -315,12 +365,18 @@ export class EmailOutboxHandler implements OutboxHandler {
 
       case "verify-email":
       case "reset-password":
+      case "login-code":
       case "shipping-confirmation":
-      case "delivery-confirmation":
       case "contact-autoreply":
       case "contact-received":
-        // verify/reset/contact arrive fully hydrated, never as references;
-        // shipping/delivery need carrier + tracking data owned by FulfilmentModule.
+        // verify/reset/login-code/contact arrive fully hydrated, never as
+        // references — the token or code exists only at emit time.
+        //
+        // `shipping-confirmation` is hydrated for a different reason: an order
+        // reference names an order, and an order can hold several parcels, so
+        // there is no way to tell WHICH one this mail is about. The producer
+        // (OrdersService.createShipment) knows, builds the payload inside the
+        // same transaction as the shipment, and scopes the claim by shipment id.
         throw new Error(
           `Template "${reference.templateKey}" cannot be built from an order reference`,
         );

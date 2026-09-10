@@ -28,6 +28,21 @@ export interface AuthPolicy {
    */
   readonly sessionTouchIntervalMs: number;
   readonly recoveryCodeCount: number;
+  /**
+   * Life of an emailed sign-in code. Short by the same argument as the reset
+   * link, and shorter still: the code is only six digits, so its window IS its
+   * strength. Ten minutes is long enough for a mail to arrive and be typed.
+   */
+  readonly loginCodeTtlMs: number;
+  /**
+   * Guesses allowed against ONE issued code before it is burnt.
+   *
+   * The cap is per ISSUANCE, not per source address, which is the only version
+   * that bounds anything: an attacker walking 10^6 codes from rotating IPs
+   * defeats an address-keyed budget and cannot defeat this one. Five guesses
+   * out of a million leaves a 1-in-200,000 chance per issuance.
+   */
+  readonly loginCodeMaxAttempts: number;
 }
 
 export const AUTH_POLICY = Symbol("AUTH_POLICY");
@@ -41,6 +56,8 @@ export const DEFAULT_AUTH_POLICY: AuthPolicy = {
   twoFactorFreshnessMs: 15 * 60 * 1000,
   sessionTouchIntervalMs: 60 * 1000,
   recoveryCodeCount: 10,
+  loginCodeTtlMs: 10 * 60 * 1000,
+  loginCodeMaxAttempts: 5,
 };
 
 /**
@@ -87,6 +104,14 @@ export const AUTH_RATE_LIMITS = {
   refresh: { limit: 60, windowMs: 15 * 60 * 1000 },
   // 6 digits is 10^6; this budget makes online brute force hopeless.
   totp: { limit: 10, windowMs: 15 * 60 * 1000 },
+  // An emailed code is mail sent to an address the CALLER names, so this is an
+  // email-bomb surface before it is an auth one — same budget as the reset link.
+  loginCodeRequest: { limit: 5, windowMs: 60 * 60 * 1000 },
+  // Deliberately NOT the only bound on guessing: the per-issuance attempt cap in
+  // `loginCodeMaxAttempts` is what survives an attacker rotating source
+  // addresses, because this budget is keyed on the address in the body. This one
+  // stops a single caller hammering one account.
+  loginCodeVerify: { limit: 10, windowMs: 15 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type AuthRateLimitBucket = keyof typeof AUTH_RATE_LIMITS;

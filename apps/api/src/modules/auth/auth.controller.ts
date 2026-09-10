@@ -33,9 +33,11 @@ import {
   logoutBodySchema,
   refreshBodySchema,
   registerRequestSchema,
+  requestLoginCodeSchema,
   requestPasswordResetSchema,
   resendVerificationSchema,
   verifyEmailSchema,
+  verifyLoginCodeSchema,
   type Acknowledgement,
   type AuthTokens,
   type ConfirmTotpBody,
@@ -44,7 +46,9 @@ import {
   type LoginResult,
   type LogoutBody,
   type RefreshBody,
+  type RequestLoginCodeBody,
   type ResendVerificationBody,
+  type VerifyLoginCodeBody,
 } from "./dto/auth.dto";
 import type { z } from "zod";
 
@@ -147,6 +151,48 @@ export class AuthController {
     @Req() request: unknown,
   ): Promise<LoginResult> {
     return this.auth.login(body, requestContext(request));
+  }
+
+  /**
+   * EMAILED SIGN-IN CODES — two legs, both public.
+   *
+   * Note the absence of `@RateLimit`: that decorator feeds `AuthRateLimitGuard`,
+   * which keys on the socket address, and every customer reaches this API
+   * through the Next BFF — so it would put the whole user base in one bucket and
+   * turn a spent budget into a platform-wide sign-in outage. Both routes are
+   * throttled per ADDRESS inside `AuthService` instead
+   * (`AUTH_RATE_LIMITS.loginCodeRequest` / `.loginCodeVerify`), which is the only
+   * key here that cannot lock everyone out at once. See auth.policy.ts.
+   */
+  @Public()
+  @Post("login-code/request")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: "Mail a one-time sign-in code (neutral response)",
+    description:
+      "Returns the same acknowledgement whether or not the address has an account, and spends comparable work either way. A distinguishable response — or a distinguishable latency — would make this an account-existence oracle.",
+  })
+  async requestLoginCode(
+    @Body(new ZodValidationPipe(requestLoginCodeSchema)) body: RequestLoginCodeBody,
+    @Req() request: unknown,
+  ): Promise<Acknowledgement> {
+    await this.assertHuman(body.turnstileToken, request);
+    return this.auth.issueEmailOtp(body.email);
+  }
+
+  @Public()
+  @Post("login-code/verify")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Redeem a one-time sign-in code",
+    description:
+      "Returns the SAME shape as POST /auth/login — either a token pair for the BFF to hold server-side, or `requiresTwoFactor: true` when the account has TOTP enrolled, in which case the client re-posts `loginCode` together with `totpCode`. An ADMIN that has never enrolled a second factor is refused outright.",
+  })
+  async verifyLoginCode(
+    @Body(new ZodValidationPipe(verifyLoginCodeSchema)) body: VerifyLoginCodeBody,
+    @Req() request: unknown,
+  ): Promise<LoginResult> {
+    return this.auth.consumeEmailOtp(body, requestContext(request));
   }
 
   @Public()

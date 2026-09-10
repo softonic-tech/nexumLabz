@@ -34,6 +34,21 @@ function envelope(code: string) {
   );
 }
 
+/**
+ * THREE STAGES NOW: email, then password, then (if enrolled) the second factor.
+ *
+ * The first stage MAKES NO NETWORK CALL. That is the whole design constraint and
+ * it is asserted below: any server response that varies by address — "we don't
+ * know that email", a different next screen, even a different latency — is the
+ * account-existence oracle that the API's identical `invalidCredentials()` and
+ * its dummy-scrypt burn exist to remove. Splitting the form must not put one
+ * back in the client.
+ */
+async function enterEmail(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Correo electrónico"), "ana@example.test");
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+}
+
 function renderForm() {
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
@@ -44,8 +59,8 @@ function renderForm() {
 
 async function submit(user: ReturnType<typeof userEvent.setup>) {
   renderForm();
-  await user.type(screen.getByLabelText("Correo electrónico"), "ana@example.test");
-  await user.type(screen.getByLabelText("Contraseña"), "hunter2hunter2");
+  await enterEmail(user);
+  await user.type(await screen.findByLabelText("Contraseña"), "hunter2hunter2");
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
 }
 
@@ -140,5 +155,70 @@ describe("<SignInForm />", () => {
     await submit(userEvent.setup());
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+});
+
+describe("<SignInForm /> — the email stage", () => {
+  beforeEach(() => {
+    document.cookie = `${CSRF_COOKIE_NAME}=csrf-token-value`;
+    push.mockReset();
+    refresh.mockReset();
+  });
+
+  afterEach(() => {
+    document.cookie = `${CSRF_COOKIE_NAME}=; max-age=0`;
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for the email first and does NOT show the password yet", () => {
+    renderForm();
+    expect(screen.getByLabelText("Correo electrónico")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Contraseña")).not.toBeInTheDocument();
+  });
+
+  it("makes NO network call to advance past the email — no account oracle", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderForm();
+    await enterEmail(userEvent.setup());
+
+    // Step one is pure client state. Asking the server anything here would let a
+    // caller enumerate which addresses have accounts, one request at a time.
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText("Contraseña")).toBeInTheDocument();
+  });
+
+  it("shows the address it is about to sign in with, and a way back", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderForm();
+    const user = userEvent.setup();
+    await enterEmail(user);
+
+    expect(screen.getByText(/ana@example\.test/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cambiar" }));
+    expect(await screen.findByLabelText("Correo electrónico")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Contraseña")).not.toBeInTheDocument();
+  });
+
+  it("offers the email-code affordance as INERT, not as a broken button", async () => {
+    // The OTP endpoints land in a later wave. A disabled control with copy says
+    // "not yet"; a live one that 404s says "this product is broken".
+    vi.stubGlobal("fetch", vi.fn());
+    renderForm();
+    await enterEmail(userEvent.setup());
+
+    const otp = screen.getByRole("button", { name: /Enviarme un código por correo/ });
+    expect(otp).toBeDisabled();
+    expect(screen.getByText("Muy pronto.")).toBeInTheDocument();
+  });
+
+  it("links to registration in translated copy", () => {
+    renderForm();
+    expect(screen.getByRole("link", { name: "Crear cuenta" })).toHaveAttribute(
+      "href",
+      "/sign-up",
+    );
   });
 });

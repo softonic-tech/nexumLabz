@@ -199,6 +199,90 @@ describe("cross-field rules", () => {
     ).not.toThrow();
   });
 
+  it("REFUSES an unguarded register endpoint once mail can actually be sent", () => {
+    // THE DEFECT. `POST /v1/auth/register` takes an attacker-chosen address and
+    // enqueues a verification email to it, and its only bot control is a
+    // `turnstileToken` that is verified ONLY when TURNSTILE_SECRET_KEY is set —
+    // otherwise AuthModule binds AlwaysAllowCaptchaVerifier, which accepts any
+    // string. The existing guard lives inside `if (NODE_ENV === "production")`
+    // and this deployment deliberately runs NODE_ENV=development, so it never
+    // fires: the identical trap WHOP_ENVIRONMENT exists to escape and that the
+    // EMAIL_TRANSPORT rule above was just fixed for.
+    //
+    // The signal is the SAME CREDENTIAL, and that is the whole design: register
+    // is a mail relay only when mail can actually leave. RESEND_API_KEY is the
+    // only channel by which it can, so its presence is the exact moment the
+    // relay opens — and the rule fires at boot, in the same edit that provisions
+    // it, rather than being a control someone must remember to switch on.
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "development",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live_a_real_key_that_can_send_mail",
+        }),
+      ),
+    ).toThrow(/TURNSTILE_SECRET_KEY/);
+  });
+
+  it("accepts a Resend credential once the captcha secret is supplied alongside it", () => {
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "development",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live_a_real_key_that_can_send_mail",
+          TURNSTILE_SECRET_KEY: "0x4AAAAAAA_secret",
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it("STILL BOOTS the deployed shape: development, no Resend key, no captcha key", () => {
+    // THE HARD CONSTRAINT, locked as a test — the same one the EMAIL_TRANSPORT
+    // rule above is bound by. The deployed API holds no Resend key yet and no
+    // Turnstile secret; a rule that demanded the captcha unconditionally, or on
+    // any signal this environment already has (an https origin, live Whop,
+    // PAYMENTS_ENABLED), would take the live API down on its next deploy. Mail
+    // is discarded by LoggingTransport today, so there is no relay to close yet.
+    const env = validEnv({
+      NODE_ENV: "development",
+      WHOP_ENVIRONMENT: "live",
+      PAYMENTS_ENABLED: "true",
+      EMAIL_TRANSPORT: "smtp",
+      SMTP_URL: "smtp://nexum-mailpit-7urpbe:1025",
+      CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu,https://app.nexumlabs.eu",
+    });
+    delete env["RESEND_API_KEY"];
+    delete env["TURNSTILE_SECRET_KEY"];
+
+    expect(() => parseServerEnv(env)).not.toThrow();
+  });
+
+  it("treats a whitespace-only TURNSTILE_SECRET_KEY as absent, not as a key", () => {
+    // `.env.example` ships a bare `TURNSTILE_SECRET_KEY=` and the deployment's
+    // env string was seeded from it, so blank must read as "not issued yet" on
+    // BOTH sides. It matters twice over: AuthModule and ContactModule branch on
+    // `=== undefined || === ""` and would otherwise hand a blank secret to the
+    // real verifier, which Cloudflare answers `success:false` for — every
+    // registration on the site rejected, with the key looking present.
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_live_a_real_key_that_can_send_mail",
+          TURNSTILE_SECRET_KEY: "   ",
+        }),
+      ),
+    ).toThrow(/TURNSTILE_SECRET_KEY/);
+
+    // And it is normalised, so the module factories see "" rather than "   ".
+    expect(
+      parseServerEnv(validEnv({ TURNSTILE_SECRET_KEY: "  0x4AAA_secret  " }))
+        .TURNSTILE_SECRET_KEY,
+    ).toBe("0x4AAA_secret");
+  });
+
   it("refuses production with the Whop boot check disabled", () => {
     // WHOP_BOOT_CHECK=false exists so the stack can run locally without a Whop
     // account. If it could reach production it would silently remove the only
@@ -211,7 +295,7 @@ describe("cross-field rules", () => {
           WHOP_BOOT_CHECK: "false",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
-          TURNSTILE_SECRET_KEY: "ts",
+          TURNSTILE_SECRET_KEY: "0x4AAAAAAA_test_secret",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
         }),
       ),
@@ -238,7 +322,7 @@ describe("cross-field rules", () => {
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          TURNSTILE_SECRET_KEY: "ts",
+          TURNSTILE_SECRET_KEY: "0x4AAAAAAA_test_secret",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
         }),
       ),
@@ -252,7 +336,7 @@ describe("cross-field rules", () => {
           NODE_ENV: "production",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
-          TURNSTILE_SECRET_KEY: "ts",
+          TURNSTILE_SECRET_KEY: "0x4AAAAAAA_test_secret",
           CORS_ALLOWED_ORIGINS: "http://insecure.example.com",
         }),
       ),
@@ -346,7 +430,7 @@ describe("cross-field rules", () => {
         NODE_ENV: "production",
         EMAIL_TRANSPORT: "resend",
         RESEND_API_KEY: "re_live",
-        TURNSTILE_SECRET_KEY: "ts",
+        TURNSTILE_SECRET_KEY: "0x4AAAAAAA_test_secret",
         CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
       }),
     );

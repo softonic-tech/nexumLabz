@@ -21,6 +21,9 @@ import type { Prisma } from "@nexum/db";
 import { ZERO, allocate, multiply, sum, toMinor } from "@nexum/money";
 import { z } from "zod";
 
+import type { ServerEnv } from "@nexum/config";
+
+import { SERVER_CONFIG } from "../config/config.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductInventoryService } from "../catalog/product-inventory.service";
 import { DiscountError } from "../discounts/discounts.errors";
@@ -174,7 +177,14 @@ export class OrdersService {
     private readonly destinationTax: DestinationTaxResolverPort,
     private readonly inventory: ProductInventoryService,
     private readonly discounts: DiscountsService,
+    // Customer mail carries a link back to the order, which is a dashboard URL.
+    @Inject(SERVER_CONFIG) private readonly config: ServerEnv,
   ) {}
+
+  /** The customer-facing order page. Trailing slash trimmed so no `//` appears. */
+  private customerOrderUrl(orderNumber: string): string {
+    return `${this.config.DASHBOARD_URL.replace(/\/+$/, "")}/orders/${orderNumber}`;
+  }
 
   // -------------------------------------------------------------------------
   // Creation
@@ -561,6 +571,42 @@ export class OrdersService {
         },
       });
 
+      // A cancellation is the ONE operator transition the customer must hear
+      // about, and it needs a reason line the customer can read.
+      //
+      // The reason the mail renders comes from a `payment.canceled` OrderEvent —
+      // and NOTHING in the platform ever wrote one, so every cancellation mail
+      // would have fallen back to a contentless generic string. This writes it.
+      //
+      // Deliberately NOT `body.note`: that is written for a colleague
+      // ("suspected reseller", "duplicate of NX-2026-000118") and it is exactly
+      // why the STATUS_CHANGED event above is internal. A second, customer-safe
+      // event is the honest way to have both.
+      if (body.status === "CANCELLED") {
+        await tx.orderEvent.create({
+          data: {
+            orderId: order.id,
+            type: "payment.canceled",
+            message: cancellationReason(order.locale),
+            isInternal: false,
+            actorId: actor.customerId,
+          },
+        });
+
+        await tx.outboxMessage.create({
+          data: {
+            topic: "email",
+            payload: {
+              templateKey: "order-cancelled",
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              locale: order.locale,
+              recipient: order.email,
+            },
+          },
+        });
+      }
+
       return this.reloadForAdmin(tx, order.id);
     });
   }
@@ -686,6 +732,7 @@ export class OrdersService {
         );
       }
 
+      const orderItemById = new Map(order.items.map((item) => [item.id, item]));
       const orderedByItemId = new Map(order.items.map((item) => [item.id, item.quantity]));
       const shippedByItemId = new Map<string, number>();
       for (const shipment of order.shipments) {
@@ -784,6 +831,81 @@ export class OrdersService {
         },
       });
 
+      // ONE MAIL PER PARCEL, enqueued in the SAME transaction as the shipment.
+      //
+      // HYDRATED, not a reference: an order reference names an order, and an
+      // order can hold several parcels, so nothing downstream could tell WHICH
+      // one a reference row meant. The payload is also the honest snapshot —
+      // "these items left the building today" is a fact about this moment, and
+      // a later edit to the shipment must not rewrite a mail already sent.
+      //
+      // `dedupeScope` is the shipment id. Without it the claim collides with
+      // parcel one's, `send` reports `duplicate`, the handler counts that as
+      // terminal success, and the customer is never told about parcel two.
+      await tx.outboxMessage.create({
+        data: {
+          topic: "email",
+          payload: {
+            templateKey: "shipping-confirmation",
+            to: order.email,
+            locale: order.locale,
+            orderId: order.id,
+            dedupeScope: shipment.id,
+            payload: {
+              // The ship-to name, not the account holder's: it is who the
+              // parcel is addressed to, and it is always present on the order.
+              firstName: order.shipFirstName,
+              orderNumber: order.orderNumber,
+              carrier: shipment.carrier,
+              // OMITTED rather than null when absent — the payload schema makes
+              // both optional so an untracked parcel still mails. A null would
+              // fail `.strict()` and dead-letter the mail instead.
+              //
+              // EMPTY IS ABSENT TOO. The DTO is `z.string().max(128).nullable()`
+              // with no `.min(1)`, so "" and "   " reach this column, while the
+              // payload requires `.min(1)` — a `=== null` test alone therefore
+              // forwards a blank number, the payload is rejected, and the mail
+              // dead-letters. That is precisely the silent failure the optional
+              // fields were introduced to remove, and it strikes the parcels
+              // whose tracking was fumbled at entry.
+              ...(shipment.trackingNumber === null || shipment.trackingNumber.trim() === ""
+                ? {}
+                : { trackingNumber: shipment.trackingNumber.trim() }),
+              ...(shipment.trackingUrl === null
+                ? {}
+                : { trackingUrl: shipment.trackingUrl }),
+              shippedAt: (shipment.shippedAt ?? new Date()).toISOString(),
+              orderUrl: this.customerOrderUrl(order.orderNumber),
+              lines: body.items.map((line) => {
+                const item = orderItemById.get(line.orderItemId);
+                if (item === undefined) {
+                  // Unreachable: the loop above rejects an unknown item id.
+                  // Narrowed rather than silenced with `!`, so a future
+                  // reordering of these blocks fails loudly instead of
+                  // mailing a line with `undefined` in it.
+                  throw new RecordNotFoundError("Order item");
+                }
+                return {
+                  name: item.productName,
+                  ...(item.variantName === null
+                    ? {}
+                    : { variantName: item.variantName }),
+                  quantity: line.quantity,
+                  unitPrice: { amount: item.unitPriceGross, currency: order.currency },
+                  // Priced by what is IN THIS PARCEL. Quoting the order line
+                  // total on a partial shipment tells the customer the whole
+                  // order is on its way when half of it is still on a shelf.
+                  lineTotal: {
+                    amount: multiply(toMinor(item.unitPriceGross), line.quantity),
+                    currency: order.currency,
+                  },
+                };
+              }),
+            },
+          },
+        },
+      });
+
       return toShipmentDto(shipment);
     });
   }
@@ -835,6 +957,24 @@ export class OrdersService {
             message: "All parcels delivered.",
             isInternal: false,
             actorId: actor.customerId,
+          },
+        });
+
+        // A REFERENCE row, unlike the shipping mail: the delivery payload is
+        // only a timestamp and a link, both derivable from the live order, so
+        // there is nothing to freeze into the queue. Enqueued only inside this
+        // branch — "your order was delivered" while another parcel is still on
+        // a van is worse than silence, because the customer stops watching.
+        await tx.outboxMessage.create({
+          data: {
+            topic: "email",
+            payload: {
+              templateKey: "delivery-confirmation",
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              locale: order.locale,
+              recipient: order.email,
+            },
           },
         });
       }
@@ -1051,6 +1191,22 @@ interface ApplyStatusInput {
  * overwriting the winner. Here the loser updates zero rows and gets a 409, which
  * makes the provider retry against fresh state.
  */
+/**
+ * The customer-facing cancellation line.
+ *
+ * Written in the ORDER's locale because that is the locale the cancellation
+ * mail renders in and the locale the customer reads their timeline in.
+ *
+ * It says WHO cancelled and offers a way back, which is as specific as this
+ * path can honestly be: `transitionByAdmin` is operator-driven, and the only
+ * other thing it knows is `body.note`, which is internal by construction.
+ */
+function cancellationReason(locale: Locale): string {
+  return locale === "es"
+    ? "Cancelado por nuestro equipo. Si no lo esperabas, responde a este correo y lo revisamos."
+    : "Cancelled by our team. If you were not expecting this, reply to this email and we will look into it.";
+}
+
 async function applyStatus(
   tx: Prisma.TransactionClient,
   input: ApplyStatusInput,

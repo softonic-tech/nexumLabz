@@ -82,6 +82,27 @@ export interface AuthTokenRecord {
 }
 
 /**
+ * A live emailed sign-in code.
+ *
+ * The customer id is the PRIMARY KEY, so one live code per customer is a
+ * database guarantee rather than an application "invalidate the old one first"
+ * that two concurrent requests can interleave with. `codeHash` is SHA-256 over
+ * `${customerId}:${code}` — customer-BOUND, which is what makes a six-digit
+ * secret storable at all: the bare digest of a code drawn from 10^6 values
+ * collides across customers, and a lookup by hash alone would let a code issued
+ * to one account authenticate another.
+ */
+export interface EmailOtpRecord {
+  readonly customerId: string;
+  readonly codeHash: string;
+  /** Guesses spent against THIS issuance. The verifier burns the code at the cap. */
+  readonly attempts: number;
+  readonly consumedAt: Date | null;
+  readonly expiresAt: Date;
+  readonly createdAt: Date;
+}
+
+/**
  * The principal attached to an authenticated request.
  *
  * `role` here is ALWAYS the value read from the database on this request, never

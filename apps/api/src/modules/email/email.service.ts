@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import {
   emailSchema,
   emailTemplateKeySchema,
@@ -31,10 +31,21 @@ import {
 import { renderEmail } from "./email.renderer";
 import {
   INTERNAL_TEMPLATE_KEYS,
+  PER_PARCEL_TEMPLATE_KEYS,
   SUPPRESSION_EXEMPT_TEMPLATE_KEYS,
   parseTemplatePayload,
   type EmailPayloadFor,
 } from "./email.templates";
+
+/**
+ * `email_event.dedupeScope` is VARCHAR(64) NOT NULL. Parsed rather than trusted:
+ * an over-long scope would be a driver error thrown from inside the claim, and
+ * `send()` promises never to throw.
+ */
+const dedupeScopeSchema = z.string().max(64);
+
+/** "The whole order" — the scope every once-per-order template keeps. */
+const ORDER_SCOPE = "";
 
 /** `email_event.error` is VarChar(1000); truncate before the driver rejects the row. */
 const MAX_ERROR_LENGTH = 1000;
@@ -46,9 +57,16 @@ export interface SendEmailRequest<K extends EmailTemplateKey> {
   readonly payload: EmailPayloadFor<K>;
   /**
    * Present for every order-related mail. Its presence is what activates the
-   * `(orderId, templateKey)` uniqueness — see `send()`.
+   * `(orderId, templateKey, dedupeScope)` uniqueness — see `send()`.
    */
   readonly orderId?: string;
+  /**
+   * Widens the idempotency key WITHIN an order. Defaults to "" — the whole
+   * order — which is what every template that fires once per order wants.
+   * `shipping-confirmation` fires once per PARCEL and must pass the shipment
+   * id; sending it unscoped is refused rather than silently deduped.
+   */
+  readonly dedupeScope?: string;
 }
 
 /**
@@ -149,9 +167,11 @@ export class EmailService {
     // --- 1. Validate our own inputs ----------------------------------------
     let recipient: string;
     let payload: EmailPayloadFor<K>;
+    let dedupeScope: string;
     try {
       recipient = emailSchema.parse(request.to);
       payload = parseTemplatePayload(request.templateKey, request.payload);
+      dedupeScope = dedupeScopeSchema.parse(request.dedupeScope ?? ORDER_SCOPE);
     } catch (error) {
       const description =
         error instanceof ZodError
@@ -167,6 +187,29 @@ export class EmailService {
       return { status: "rejected", error: description.slice(0, MAX_ERROR_LENGTH) };
     }
 
+    // --- 1b. A per-parcel template MUST carry a scope ------------------------
+    //
+    // Unscoped, its claim lands on the same (orderId, templateKey, '') row as
+    // the first parcel's, `claim` reports `duplicate`, and the outbox handler
+    // treats `duplicate` as a terminal SUCCESS — so parcel two is never mailed
+    // and nothing anywhere records that it wasn't. Refusing turns that silent
+    // data loss into a dead-letter an operator can see.
+    if (
+      orderId !== null &&
+      dedupeScope === ORDER_SCOPE &&
+      PER_PARCEL_TEMPLATE_KEYS.has(request.templateKey)
+    ) {
+      const description =
+        `Template "${request.templateKey}" fires once per parcel and must carry a ` +
+        `dedupeScope (the shipment id). Sending it order-scoped would silently ` +
+        `swallow every parcel after the first.`;
+      this.logger.error(
+        { templateKey: request.templateKey, orderId },
+        "Refusing an order-scoped send for a per-parcel template",
+      );
+      return { status: "rejected", error: description.slice(0, MAX_ERROR_LENGTH) };
+    }
+
     // --- 2. Suppression ----------------------------------------------------
     const suppression = await this.checkSuppression(request.templateKey, recipient);
     if (suppression !== null) {
@@ -178,12 +221,18 @@ export class EmailService {
     }
 
     // --- 3. Claim idempotency BEFORE calling the provider -------------------
-    const claim = await this.claim(request.templateKey, recipient, request.locale, orderId);
+    const claim = await this.claim(
+      request.templateKey,
+      recipient,
+      request.locale,
+      orderId,
+      dedupeScope,
+    );
 
     if (claim.kind === "duplicate") {
       this.logger.info(
-        { templateKey: request.templateKey, orderId },
-        "Email already sent for this order and template; skipping duplicate",
+        { templateKey: request.templateKey, orderId, dedupeScope },
+        "Email already sent for this order, template and scope; skipping duplicate",
       );
       return { status: "duplicate", templateKey: request.templateKey };
     }
@@ -291,6 +340,7 @@ export class EmailService {
     readonly locale: Locale;
     readonly data: unknown;
     readonly orderId?: string;
+    readonly dedupeScope?: string;
   }): Promise<EmailDispatchResult> {
     let payload: EmailPayloadFor<EmailTemplateKey>;
     try {
@@ -315,6 +365,7 @@ export class EmailService {
       locale: input.locale,
       payload,
       ...(input.orderId === undefined ? {} : { orderId: input.orderId }),
+      ...(input.dedupeScope === undefined ? {} : { dedupeScope: input.dedupeScope }),
     });
   }
 
@@ -429,7 +480,8 @@ export class EmailService {
   }
 
   /**
-   * Insert the QUEUED event row, claiming the `(orderId, templateKey)` pair.
+   * Insert the QUEUED event row, claiming the
+   * `(orderId, templateKey, dedupeScope)` triple.
    *
    * SUBTLE AND IMPORTANT: in Postgres a UNIQUE index does not collide on NULL,
    * so this deduplicates only when `orderId` is non-null. That is the correct
@@ -446,6 +498,7 @@ export class EmailService {
     recipient: string,
     locale: Locale,
     orderId: string | null,
+    dedupeScope: string,
   ): Promise<
     | { kind: "claimed"; id: string }
     | { kind: "duplicate" }
@@ -458,6 +511,7 @@ export class EmailService {
           templateKey,
           locale,
           orderId,
+          dedupeScope,
           status: "QUEUED",
           attempts: 0,
         },

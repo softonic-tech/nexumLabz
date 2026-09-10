@@ -183,6 +183,45 @@ export const loginResponseSchema = z
 
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
 
+/**
+ * EMAILED ONE-TIME SIGN-IN CODES.
+ *
+ * Two shapes rather than one, because the two legs have nothing in common but
+ * the address: requesting a code sends mail (so it is captcha-gated like every
+ * other mail-sending route) and answers neutrally; verifying one is an
+ * authentication attempt that returns a session.
+ */
+export const requestLoginCodeSchema = z
+  .object({
+    email: emailSchema,
+    /** Bot protection: this route sends mail to an address the caller names. */
+    turnstileToken: z.string().min(1),
+  })
+  .strict();
+
+export type RequestLoginCode = z.infer<typeof requestLoginCodeSchema>;
+
+/**
+ * THE FIELD IS `loginCode`, NEVER `code`.
+ *
+ * `totpCode` above is already `z.string().length(6)`, and an account with TOTP
+ * enrolled has to send BOTH in this one body. Two six-digit fields of identical
+ * shape called `code` and `totpCode` is a confusion hazard for the UI, for the
+ * server branch that reads them and for anyone reading a log line — and the two
+ * are not interchangeable: one is a mailed bearer credential, the other proves
+ * possession of a device.
+ */
+export const verifyLoginCodeSchema = z
+  .object({
+    email: emailSchema,
+    loginCode: z.string().regex(/^\d{6}$/, "A sign-in code is exactly six digits"),
+    /** Present only when the account has TOTP enrolled — the gate still applies. */
+    totpCode: z.string().length(6).optional(),
+  })
+  .strict();
+
+export type VerifyLoginCode = z.infer<typeof verifyLoginCodeSchema>;
+
 export const requestPasswordResetSchema = z
   .object({
     email: emailSchema,

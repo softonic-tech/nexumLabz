@@ -8,6 +8,7 @@ import { routing } from "@/i18n/routing";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
+import { UnverifiedBanner } from "@/components/unverified-banner";
 import "../globals.css";
 
 const schibsted = Schibsted_Grotesk({
@@ -78,6 +79,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         <NextIntlClientProvider>
           <CartProvider>
             <Header />
+            {/* A PROMPT, NOT A GATE, and it resolves the session on the CLIENT
+                for the same reason the header does — see the note above about
+                ISR. It renders nothing at all unless the viewer is signed in
+                with an unconfirmed address, so it costs a cached page nothing. */}
+            <UnverifiedBanner />
             <main className="min-h-screen">{children}</main>
             <Footer />
           </CartProvider>

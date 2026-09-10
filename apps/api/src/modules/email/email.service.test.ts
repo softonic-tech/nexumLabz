@@ -30,6 +30,7 @@ interface StoredEvent {
   status: string;
   providerMessageId: string | null;
   orderId: string | null;
+  dedupeScope: string;
   error: string | null;
   attempts: number;
   sentAt: Date | null;
@@ -42,6 +43,12 @@ interface CreateArgs {
     templateKey: string;
     locale: string;
     orderId: string | null;
+    /**
+     * NOT NULL in the DB with a '' default. Typed as a required string here so
+     * a service that forgets to pass it is a COMPILE error in this fake, rather
+     * than an undefined that silently reproduces the old two-column key.
+     */
+    dedupeScope: string;
     status: string;
     attempts: number;
   };
@@ -79,12 +86,15 @@ class FakePrisma {
       }
 
       // Postgres: a UNIQUE index does NOT collide on NULL. Reproduced exactly,
-      // because the service's documented behaviour depends on it.
+      // because the service's documented behaviour depends on it. The key is
+      // the THREE-column one now — (orderId, templateKey, dedupeScope) — so a
+      // per-parcel scope is genuinely a distinct row here too.
       if (args.data.orderId !== null) {
         const clash = this.events.some(
           (event) =>
             event.orderId === args.data.orderId &&
-            event.templateKey === args.data.templateKey,
+            event.templateKey === args.data.templateKey &&
+            event.dedupeScope === args.data.dedupeScope,
         );
         if (clash) {
           throw new UniqueViolation("Unique constraint failed");
@@ -101,6 +111,7 @@ class FakePrisma {
         status: args.data.status,
         providerMessageId: null,
         orderId: args.data.orderId,
+        dedupeScope: args.data.dedupeScope,
         error: null,
         attempts: args.data.attempts,
         sentAt: null,
@@ -216,6 +227,19 @@ function orderConfirmation(): EmailPayloadFor<"order-confirmation"> {
   };
 }
 
+function shippingConfirmation(): EmailPayloadFor<"shipping-confirmation"> {
+  return {
+    firstName: "Marta",
+    orderNumber: "NX-2026-000123",
+    carrier: "SEUR",
+    trackingNumber: "SE123456789ES",
+    trackingUrl: "https://seur.com/track/SE123456789ES",
+    shippedAt: "2026-07-21T09:00:00.000Z",
+    orderUrl: "https://nexumlabs.eu/orders/NX-2026-000123",
+    lines: orderConfirmation().lines,
+  };
+}
+
 function resetPassword(): EmailPayloadFor<"reset-password"> {
   return {
     firstName: "Marta",
@@ -225,6 +249,9 @@ function resetPassword(): EmailPayloadFor<"reset-password"> {
 }
 
 const LOCALE: Locale = "es";
+const ORDER_ID = "11111111-1111-4111-8111-111111111111";
+const SHIPMENT_A = "22222222-2222-4222-8222-222222222201";
+const SHIPMENT_B = "22222222-2222-4222-8222-222222222202";
 
 describe("EmailService — idempotency", () => {
   let harness: Harness;
@@ -305,16 +332,9 @@ describe("EmailService — idempotency", () => {
       templateKey: "shipping-confirmation",
       to: "marta@example.com",
       locale: LOCALE,
-      payload: {
-        firstName: "Marta",
-        orderNumber: "NX-2026-000123",
-        carrier: "SEUR",
-        trackingNumber: "SE123456789ES",
-        trackingUrl: "https://seur.com/track/SE123456789ES",
-        shippedAt: "2026-07-21T09:00:00.000Z",
-        lines: orderConfirmation().lines,
-      },
+      payload: shippingConfirmation(),
       orderId,
+      dedupeScope: SHIPMENT_A,
     });
 
     expect(confirmation.status).toBe("sent");
@@ -741,5 +761,104 @@ describe("EmailService — admin retry", () => {
 
     expect(result.status).toBe("suppressed");
     expect(harness.transport.messages).toHaveLength(0);
+  });
+});
+
+/**
+ * PER-PARCEL DEDUPE.
+ *
+ * `email_event` used to be unique on (orderId, templateKey), which reads as an
+ * idempotency guarantee and is one — for every template that fires once per
+ * order. For `shipping-confirmation` it is a DATA-LOSS bug: an order can ship in
+ * several parcels, the second claim collides, `send` reports `duplicate`, and
+ * the outbox handler counts `duplicate` as terminal SUCCESS. The customer is
+ * never told about parcel two and nothing anywhere records a failure.
+ *
+ * The key is now (orderId, templateKey, dedupeScope) with a NOT NULL ''
+ * sentinel. These tests pin BOTH halves: a scoped send is a distinct row, and an
+ * unscoped one behaves exactly as it did before.
+ */
+describe("EmailService — per-parcel dedupe scope", () => {
+  let harness: Harness;
+
+  beforeEach(async () => {
+    harness = await buildHarness();
+  });
+
+  it("sends one shipping confirmation PER PARCEL when each carries its shipment id", async () => {
+    const first = await harness.service.send({
+      templateKey: "shipping-confirmation",
+      to: "marta@example.com",
+      locale: LOCALE,
+      payload: shippingConfirmation(),
+      orderId: ORDER_ID,
+      dedupeScope: SHIPMENT_A,
+    });
+    const second = await harness.service.send({
+      templateKey: "shipping-confirmation",
+      to: "marta@example.com",
+      locale: LOCALE,
+      payload: shippingConfirmation(),
+      orderId: ORDER_ID,
+      dedupeScope: SHIPMENT_B,
+    });
+
+    expect(first.status).toBe("sent");
+    expect(second.status).toBe("sent");
+    // THE regression this column exists for: parcel two actually arrives.
+    expect(harness.transport.messages).toHaveLength(2);
+    expect(harness.prisma.events.map((event) => event.dedupeScope)).toEqual([
+      SHIPMENT_A,
+      SHIPMENT_B,
+    ]);
+  });
+
+  it("still dedupes a redelivery of the SAME parcel", async () => {
+    const request = {
+      templateKey: "shipping-confirmation",
+      to: "marta@example.com",
+      locale: LOCALE,
+      payload: shippingConfirmation(),
+      orderId: ORDER_ID,
+      dedupeScope: SHIPMENT_A,
+    } as const;
+
+    expect((await harness.service.send(request)).status).toBe("sent");
+    expect((await harness.service.send(request)).status).toBe("duplicate");
+    expect(harness.transport.messages).toHaveLength(1);
+  });
+
+  it("keeps every other template on the '' scope, bit-for-bit as before", async () => {
+    const request = {
+      templateKey: "order-confirmation",
+      to: "marta@example.com",
+      locale: LOCALE,
+      payload: orderConfirmation(),
+      orderId: ORDER_ID,
+    } as const;
+
+    expect((await harness.service.send(request)).status).toBe("sent");
+    expect((await harness.service.send(request)).status).toBe("duplicate");
+    // NOT null: NULLs are DISTINCT for uniqueness in Postgres, so a nullable
+    // scope would quietly let a second order confirmation through.
+    expect(harness.prisma.events[0]?.dedupeScope).toBe("");
+  });
+
+  it("REFUSES an order-scoped shipping confirmation instead of swallowing parcel two", async () => {
+    // Without this guard a producer that forgets the scope gets the OLD
+    // behaviour back — silently, and only for orders that ship in two parcels.
+    // Rejecting makes the handler throw, so it dead-letters visibly at
+    // /admin/jobs rather than looking like a successful dedupe.
+    const result = await harness.service.send({
+      templateKey: "shipping-confirmation",
+      to: "marta@example.com",
+      locale: LOCALE,
+      payload: shippingConfirmation(),
+      orderId: ORDER_ID,
+    });
+
+    expect(result.status).toBe("rejected");
+    expect(harness.transport.messages).toHaveLength(0);
+    expect(harness.prisma.events).toHaveLength(0);
   });
 });

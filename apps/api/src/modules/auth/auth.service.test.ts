@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { HttpException } from "@nestjs/common";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AUTH_TOKEN_PURPOSES } from "./auth.types";
@@ -8,6 +8,7 @@ import type {
   AuthLogger,
   AuthTokenPurpose,
   AuthTokenRecord,
+  EmailOtpRecord,
   RefreshTokenRecord,
   RequestContext,
   SessionRecord,
@@ -79,7 +80,17 @@ class InMemoryAuthRepository implements AuthRepository {
   readonly sessions = new Map<string, SessionRecord>();
   readonly refreshTokens = new Map<string, RefreshTokenRecord>();
   readonly authTokens = new Map<string, AuthTokenRecord>();
+  readonly emailOtps = new Map<string, EmailOtpRecord>();
   recoveryCodes: RecoveryCodeRow[] = [];
+
+  /**
+   * Every customer id `findEmailOtp` was called with.
+   *
+   * This is how the anti-enumeration test observes the BURN: an unknown address
+   * must still cost one read against `email_otp`, or the request path is
+   * measurably faster for addresses that do not exist.
+   */
+  readonly emailOtpReads: string[] = [];
 
   constructor(private readonly clock: Clock) {}
 
@@ -415,6 +426,68 @@ class InMemoryAuthRepository implements AuthRepository {
         (row) => row.customerId === customerId && row.usedAt === null,
       ).length,
     );
+  }
+
+  // --- emailed one-time sign-in codes --------------------------------------
+
+  upsertEmailOtp(input: {
+    readonly customerId: string;
+    readonly codeHash: string;
+    readonly expiresAt: Date;
+  }): Promise<EmailOtpRecord> {
+    // The PRIMARY KEY is the customer, so this replaces rather than inserts —
+    // one live code per customer, with no application-level "delete the old one
+    // first" that a concurrent request could interleave with.
+    const record: EmailOtpRecord = {
+      customerId: input.customerId,
+      codeHash: input.codeHash,
+      attempts: 0,
+      consumedAt: null,
+      expiresAt: input.expiresAt,
+      createdAt: this.clock.now(),
+    };
+    this.emailOtps.set(record.customerId, record);
+    return Promise.resolve(record);
+  }
+
+  findEmailOtp(customerId: string): Promise<EmailOtpRecord | null> {
+    this.emailOtpReads.push(customerId);
+    return Promise.resolve(this.emailOtps.get(customerId) ?? null);
+  }
+
+  consumeEmailOtp(
+    customerId: string,
+    codeHash: string,
+    consumedAt: Date,
+  ): Promise<boolean> {
+    const record = this.emailOtps.get(customerId);
+    // The conditional write, matching `UPDATE ... WHERE "codeHash" = $1 AND
+    // "consumedAt" IS NULL AND "expiresAt" > $2`.
+    if (
+      record === undefined ||
+      record.codeHash !== codeHash ||
+      record.consumedAt !== null ||
+      record.expiresAt.getTime() <= consumedAt.getTime()
+    ) {
+      return Promise.resolve(false);
+    }
+    this.emailOtps.set(customerId, { ...record, consumedAt });
+    return Promise.resolve(true);
+  }
+
+  recordEmailOtpAttempt(customerId: string): Promise<number | null> {
+    const record = this.emailOtps.get(customerId);
+    if (record === undefined) {
+      return Promise.resolve(null);
+    }
+    const attempts = record.attempts + 1;
+    this.emailOtps.set(customerId, { ...record, attempts });
+    return Promise.resolve(attempts);
+  }
+
+  deleteEmailOtp(customerId: string): Promise<void> {
+    this.emailOtps.delete(customerId);
+    return Promise.resolve();
   }
 }
 
@@ -1782,5 +1855,490 @@ describe("per-email rate limiting", () => {
     await expect(
       harness.service.register({ ...input, email: "distinto@nexumlabs.eu" }),
     ).resolves.toEqual({ status: "accepted" });
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Emailed one-time sign-in codes
+// ---------------------------------------------------------------------------
+
+/**
+ * The mailed code is a CREDENTIAL, not a convenience, so every test below is
+ * about a property that must not regress:
+ *
+ *   - the stored digest is customer-bound, so a code cannot be redeemed against
+ *     another account and two customers cannot collide;
+ *   - an unknown address is answered identically AND costs comparable work;
+ *   - guesses are bounded PER ISSUANCE and the code is burnt when they run out;
+ *   - both existing 2FA gates still hold — an un-enrolled ADMIN gets no session
+ *     at all, and an enrolled account still has to clear the second factor.
+ */
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+/**
+ * Recover the issued code from the stored digest by walking the six-digit space.
+ *
+ * The service deliberately returns only the neutral acknowledgement and the raw
+ * code exists nowhere but the mail, so this is the only way a test can hold the
+ * real code. Walking 10^6 candidates is also the assertion itself: it proves the
+ * digest is exactly SHA-256 over `${customerId}:${code}` and that the code is
+ * drawn from the full six-digit space.
+ */
+function recoverLoginCode(customerId: string, codeHash: string): string {
+  for (let candidate = 0; candidate < 1_000_000; candidate += 1) {
+    const code = String(candidate).padStart(6, "0");
+    if (sha256Hex(`${customerId}:${code}`) === codeHash) {
+      return code;
+    }
+  }
+  throw new Error("no six-digit code hashes to the stored digest");
+}
+
+function issuedCode(harness: Harness, customerId: string): string {
+  const row = harness.repository.emailOtps.get(customerId);
+  if (row === undefined) {
+    throw new Error("no email_otp row was written");
+  }
+  return recoverLoginCode(customerId, row.codeHash);
+}
+
+/** A six-digit code that is definitely NOT the issued one. */
+function wrongCode(actual: string): string {
+  return actual === "000000" ? "111111" : "000000";
+}
+
+describe("email sign-in codes — issuing", () => {
+  let harness: Harness;
+  let customer: AuthCustomer;
+
+  beforeEach(() => {
+    harness = buildHarness();
+    customer = harness.repository.seedCustomer({ email: "codigo@nexumlabs.eu" });
+  });
+
+  it("stores only a SHA-256 over `${customerId}:${code}`, never the code", async () => {
+    await harness.service.issueEmailOtp(customer.email);
+
+    const row = harness.repository.emailOtps.get(customer.id);
+    expect(row?.codeHash).toHaveLength(64);
+
+    const code = recoverLoginCode(customer.id, row?.codeHash ?? "");
+    expect(code).toMatch(/^\d{6}$/);
+    expect(row?.codeHash).toBe(sha256Hex(`${customer.id}:${code}`));
+    // THE property `auth_token` could not provide. A digest over the bare code
+    // collides across customers (10^6 values, a UNIQUE column) and can be
+    // redeemed by whichever row it happens to match.
+    expect(row?.codeHash).not.toBe(sha256Hex(code));
+    expect(row?.codeHash).not.toContain(code);
+  });
+
+  it("keeps ONE live code per customer and resets the attempt counter", async () => {
+    await harness.service.issueEmailOtp(customer.email);
+    const first = harness.repository.emailOtps.get(customer.id);
+    expect(first).toBeDefined();
+    await harness.repository.recordEmailOtpAttempt(customer.id);
+    await harness.repository.recordEmailOtpAttempt(customer.id);
+
+    await harness.service.issueEmailOtp(customer.email);
+
+    // The primary key is the customer id, so a re-issue REPLACES: two live
+    // codes for one account cannot exist, and the new code starts with a full
+    // attempt budget rather than inheriting the old one's spent guesses.
+    expect(harness.repository.emailOtps.size).toBe(1);
+    expect(harness.repository.emailOtps.get(customer.id)?.attempts).toBe(0);
+    expect(harness.repository.emailOtps.get(customer.id)?.consumedAt).toBeNull();
+  });
+
+  it("expires the code on the policy TTL", async () => {
+    await harness.service.issueEmailOtp(customer.email);
+    const row = harness.repository.emailOtps.get(customer.id);
+    expect(row?.expiresAt.getTime()).toBe(
+      START.getTime() + DEFAULT_AUTH_POLICY.loginCodeTtlMs,
+    );
+  });
+
+  it("pins the LITERAL values that are the security argument", () => {
+    // THESE ASSERTIONS EXIST BECAUSE THE ONES ABOVE CANNOT FAIL. Comparing a
+    // computed expiry against `DEFAULT_AUTH_POLICY.loginCodeTtlMs`, or looping
+    // `AUTH_RATE_LIMITS.loginCodeRequest.limit` times, compares the policy with
+    // itself: the TTL could be raised to thirty days and the budget to 5000 and
+    // every one of those tests would stay green.
+    //
+    // The numbers ARE the argument. A six-digit code has 10^6 values, so its
+    // window is its strength — ten minutes against a 10-per-15-minute verify
+    // budget is the trade. And the request budget is the mail-bomb bound on an
+    // endpoint an unauthenticated caller can aim at any address. A constant
+    // whose value is the security case needs a test that fails when it changes.
+    expect(DEFAULT_AUTH_POLICY.loginCodeTtlMs).toBe(10 * 60 * 1000);
+    expect(DEFAULT_AUTH_POLICY.loginCodeMaxAttempts).toBe(5);
+    expect(AUTH_RATE_LIMITS.loginCodeRequest).toEqual({
+      limit: 5,
+      windowMs: 60 * 60 * 1000,
+    });
+    expect(AUTH_RATE_LIMITS.loginCodeVerify).toEqual({
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+  });
+
+  it("answers an unknown address with the IDENTICAL acknowledgement", async () => {
+    const known = await harness.service.issueEmailOtp(customer.email);
+    const unknown = await harness.service.issueEmailOtp("nadie@nexumlabs.eu");
+
+    expect(unknown).toEqual(known);
+    expect(harness.repository.emailOtps.size).toBe(1);
+  });
+
+  it("burns comparable work for an unknown address so latency does not enumerate", async () => {
+    harness.repository.emailOtpReads.length = 0;
+    await harness.service.issueEmailOtp("nadie@nexumlabs.eu");
+
+    // A short-circuit `return ACKNOWLEDGEMENT` would leave this at 0, making an
+    // unknown address measurably faster than a real one — a brand-new oracle on
+    // top of the identical response body.
+    expect(harness.repository.emailOtpReads).toHaveLength(1);
+    expect(harness.repository.emailOtpReads[0]).not.toBe(customer.id);
+  });
+
+  it("spends the per-email budget for an unknown address exactly as for a known one", async () => {
+    const budget = AUTH_RATE_LIMITS.loginCodeRequest.limit;
+
+    for (let attempt = 0; attempt < budget; attempt += 1) {
+      await harness.service.issueEmailOtp("existe@nexumlabs.eu");
+      await harness.service.issueEmailOtp("nadie@nexumlabs.eu");
+    }
+
+    // A budget that only counted for real accounts would answer 429 for one and
+    // 202 for the other, which is a working account-existence oracle.
+    await expect(harness.service.issueEmailOtp("existe@nexumlabs.eu")).rejects.toSatisfy(
+      (error: unknown) => statusOf(error) === 429,
+    );
+    await expect(harness.service.issueEmailOtp("nadie@nexumlabs.eu")).rejects.toSatisfy(
+      (error: unknown) => statusOf(error) === 429,
+    );
+    // ...and a third address is untouched: the bucket is per-address, never one
+    // shared bucket for the whole user base.
+    await expect(
+      harness.service.issueEmailOtp("otra@nexumlabs.eu"),
+    ).resolves.toEqual({ status: "accepted" });
+  });
+
+  it("issues nothing to an anonymised account", async () => {
+    const erased = harness.repository.seedCustomer({
+      email: "borrado@nexumlabs.eu",
+      anonymisedAt: new Date(START),
+    });
+
+    await expect(harness.service.issueEmailOtp(erased.email)).resolves.toEqual({
+      status: "accepted",
+    });
+    expect(harness.repository.emailOtps.has(erased.id)).toBe(false);
+  });
+});
+
+describe("email sign-in codes — verifying", () => {
+  let harness: Harness;
+  let customer: AuthCustomer;
+
+  beforeEach(() => {
+    harness = buildHarness();
+    customer = harness.repository.seedCustomer({
+      email: "codigo@nexumlabs.eu",
+      emailVerifiedAt: null,
+    });
+  });
+
+  async function issue(): Promise<string> {
+    await harness.service.issueEmailOtp(customer.email);
+    return issuedCode(harness, customer.id);
+  }
+
+  it("mints a session through the existing token machinery", async () => {
+    const code = await issue();
+
+    const result = await harness.service.consumeEmailOtp(
+      { email: customer.email, loginCode: code },
+      CONTEXT,
+    );
+
+    if (result.requiresTwoFactor) {
+      throw new Error("expected a completed sign-in");
+    }
+    expect(result.customer.id).toBe(customer.id);
+    expect(result.tokens.refreshToken).toBeTruthy();
+    expect(harness.repository.sessions.size).toBe(1);
+
+    // The refresh token is stored hashed, in a family, exactly as a password
+    // login stores it — reuse detection must still hold for a code sign-in.
+    const [stored] = [...harness.repository.refreshTokens.values()];
+    expect(stored?.tokenHash).toHaveLength(64);
+    expect(stored?.tokenHash).not.toBe(result.tokens.refreshToken);
+    expect(stored?.familyId).toBeTruthy();
+  });
+
+  it("marks the address verified — receiving the code proves mailbox control", async () => {
+    const code = await issue();
+    await harness.service.consumeEmailOtp(
+      { email: customer.email, loginCode: code },
+      CONTEXT,
+    );
+
+    // Without this a code-only customer stays "unverified" for ever, exactly as
+    // confirmPasswordReset avoids for the reset link.
+    const stored = await harness.repository.findCustomerById(customer.id);
+    expect(stored?.emailVerifiedAt).not.toBeNull();
+  });
+
+  it("is single-use", async () => {
+    const code = await issue();
+    await harness.service.consumeEmailOtp(
+      { email: customer.email, loginCode: code },
+      CONTEXT,
+    );
+
+    await expect(
+      harness.service.consumeEmailOtp({ email: customer.email, loginCode: code }, CONTEXT),
+    ).rejects.toThrow();
+    expect(harness.repository.sessions.size).toBe(1);
+  });
+
+  it("refuses a code past its TTL", async () => {
+    const code = await issue();
+    harness.advance(DEFAULT_AUTH_POLICY.loginCodeTtlMs + 1);
+
+    await expect(
+      harness.service.consumeEmailOtp({ email: customer.email, loginCode: code }, CONTEXT),
+    ).rejects.toThrow();
+    expect(harness.repository.sessions.size).toBe(0);
+  });
+
+  it("rejects a wrong code and an unknown address IDENTICALLY", async () => {
+    const code = await issue();
+
+    const badCode = await harness.service
+      .consumeEmailOtp({ email: customer.email, loginCode: wrongCode(code) }, CONTEXT)
+      .catch((error: unknown) => error);
+    const unknownAccount = await harness.service
+      .consumeEmailOtp({ email: "nadie@nexumlabs.eu", loginCode: code }, CONTEXT)
+      .catch((error: unknown) => error);
+
+    expect((badCode as Error).message).toBe((unknownAccount as Error).message);
+    expect((badCode as Error).constructor).toBe((unknownAccount as Error).constructor);
+  });
+
+  it("burns comparable work for an unknown address", async () => {
+    harness.repository.emailOtpReads.length = 0;
+    await harness.service
+      .consumeEmailOtp({ email: "nadie@nexumlabs.eu", loginCode: "123456" }, CONTEXT)
+      .catch(() => undefined);
+
+    expect(harness.repository.emailOtpReads).toHaveLength(1);
+    expect(harness.repository.emailOtpReads[0]).not.toBe(customer.id);
+  });
+
+  it("BURNS the code once the per-issuance attempt cap is exhausted", async () => {
+    const code = await issue();
+    const cap = DEFAULT_AUTH_POLICY.loginCodeMaxAttempts;
+
+    for (let attempt = 0; attempt < cap; attempt += 1) {
+      await expect(
+        harness.service.consumeEmailOtp(
+          { email: customer.email, loginCode: wrongCode(code) },
+          CONTEXT,
+        ),
+      ).rejects.toThrow();
+    }
+
+    // Burnt, not merely counted: guesses are bounded PER ISSUANCE, so an
+    // attacker cannot walk one live code from a fresh source address. The
+    // CORRECT code is dead too — that is the point.
+    expect(harness.repository.emailOtps.has(customer.id)).toBe(false);
+    await expect(
+      harness.service.consumeEmailOtp({ email: customer.email, loginCode: code }, CONTEXT),
+    ).rejects.toThrow();
+    expect(harness.repository.sessions.size).toBe(0);
+  });
+
+  it("rate-limits verification per address, leaving another address untouched", async () => {
+    const budget = AUTH_RATE_LIMITS.loginCodeVerify.limit;
+
+    for (let attempt = 0; attempt < budget; attempt += 1) {
+      await harness.service
+        .consumeEmailOtp({ email: "victima@nexumlabs.eu", loginCode: "000000" }, CONTEXT)
+        .catch(() => undefined);
+    }
+
+    await expect(
+      harness.service.consumeEmailOtp(
+        { email: "victima@nexumlabs.eu", loginCode: "000000" },
+        CONTEXT,
+      ),
+    ).rejects.toSatisfy((error: unknown) => statusOf(error) === 429);
+
+    // If this is 429 the whole user base shares one bucket and nobody can sign
+    // in the moment one address is throttled.
+    await expect(
+      harness.service.consumeEmailOtp(
+        { email: "otra@nexumlabs.eu", loginCode: "000000" },
+        CONTEXT,
+      ),
+    ).rejects.toSatisfy((error: unknown) => statusOf(error) === 401);
+  });
+
+  it("lifts the durable lockout on a successful code sign-in", async () => {
+    harness.repository.seedCustomer({
+      email: "bloqueado@nexumlabs.eu",
+      failedLoginCount: 9,
+      lockedUntil: new Date(START.getTime() + 60_000),
+    });
+    const locked = await harness.repository.findCustomerByEmail("bloqueado@nexumlabs.eu");
+    await harness.service.issueEmailOtp("bloqueado@nexumlabs.eu");
+    const code = issuedCode(harness, locked?.id ?? "");
+
+    const result = await harness.service.consumeEmailOtp(
+      { email: "bloqueado@nexumlabs.eu", loginCode: code },
+      CONTEXT,
+    );
+
+    // Same call the reset link makes: the mailbox owner just proved themselves,
+    // and leaving the lockout armed would let an attacker deny them BOTH
+    // routes back into the account with ten bad passwords.
+    expect(result.requiresTwoFactor).toBe(false);
+    const stored = await harness.repository.findCustomerById(locked?.id ?? "");
+    expect(stored?.failedLoginCount).toBe(0);
+    expect(stored?.lockedUntil).toBeNull();
+  });
+
+  it("refuses an anonymised account", async () => {
+    const erased = harness.repository.seedCustomer({
+      email: "borrado@nexumlabs.eu",
+      anonymisedAt: new Date(START),
+    });
+    await harness.repository.upsertEmailOtp({
+      customerId: erased.id,
+      codeHash: sha256Hex(`${erased.id}:123456`),
+      expiresAt: new Date(START.getTime() + 600_000),
+    });
+
+    await expect(
+      harness.service.consumeEmailOtp(
+        { email: erased.email, loginCode: "123456" },
+        CONTEXT,
+      ),
+    ).rejects.toThrow();
+  });
+});
+
+describe("email sign-in codes — the two-factor gates still hold", () => {
+  let harness: Harness;
+  const SECRET = base32Encode(Buffer.from("12345678901234567890", "ascii"));
+
+  beforeEach(() => {
+    harness = buildHarness();
+  });
+
+  it("NEVER ISSUES A CODE to a privileged account, and tells nobody it did not", async () => {
+    const admin = harness.repository.seedCustomer({
+      email: "admin@nexumlabs.eu",
+      role: "ADMIN",
+      totpEnabledAt: null,
+    });
+
+    // STRONGER THAN THE GATE THIS REPLACES. That one let an ADMIN be issued a
+    // code and refused it at redemption. But a mailed code plus a role that
+    // never enrolled TOTP is a passwordless route into a privileged account —
+    // and unlike a password reset, which is loud and locks the victim out
+    // visibly, reading a code leaves the real owner no signal at all. So no
+    // code exists in the first place, for any role but CUSTOMER, which also
+    // means a role added later is excluded by default.
+    const unknown = await harness.service.issueEmailOtp("nadie@nexumlabs.eu");
+    const forAdmin = await harness.service.issueEmailOtp(admin.email);
+
+    expect(harness.repository.emailOtps.has(admin.id)).toBe(false);
+    // Byte-identical to the answer an address with no account gets, so this is
+    // not an oracle for "which of these addresses belongs to staff".
+    expect(forAdmin).toEqual(unknown);
+    expect(harness.repository.sessions.size).toBe(0);
+    expect(harness.repository.refreshTokens.size).toBe(0);
+  });
+
+  it("still demands the second factor from an enrolled account", async () => {
+    const customer = harness.repository.seedCustomer({
+      email: "doble@nexumlabs.eu",
+      totpSecret: seal(SECRET, deriveEncryptionKey(ROOT_SECRET)),
+      totpEnabledAt: new Date(START),
+    });
+    await harness.service.issueEmailOtp(customer.email);
+    const code = issuedCode(harness, customer.id);
+
+    const challenge = await harness.service.consumeEmailOtp(
+      { email: customer.email, loginCode: code },
+      CONTEXT,
+    );
+
+    expect(challenge.requiresTwoFactor).toBe(true);
+    expect(harness.repository.sessions.size).toBe(0);
+    expect(harness.repository.refreshTokens.size).toBe(0);
+    // The challenge must NOT spend the code, or the second leg — which has to
+    // resend it alongside the TOTP — would always be rejected.
+    expect(harness.repository.emailOtps.get(customer.id)?.consumedAt).toBeNull();
+  });
+
+  it("completes with a valid TOTP and marks the session asserted", async () => {
+    const customer = harness.repository.seedCustomer({
+      email: "doble@nexumlabs.eu",
+      totpSecret: seal(SECRET, deriveEncryptionKey(ROOT_SECRET)),
+      totpEnabledAt: new Date(START),
+    });
+    await harness.service.issueEmailOtp(customer.email);
+    const code = issuedCode(harness, customer.id);
+    const totpCode = harness.totp.generate(SECRET, new Date(START)) ?? "";
+
+    const result = await harness.service.consumeEmailOtp(
+      { email: customer.email, loginCode: code, totpCode },
+      CONTEXT,
+    );
+
+    expect(result.requiresTwoFactor).toBe(false);
+    const [session] = [...harness.repository.sessions.values()];
+    expect(session?.twoFactorAssertedAt).not.toBeNull();
+    expect(harness.repository.emailOtps.get(customer.id)?.consumedAt).not.toBeNull();
+  });
+
+  it("spends the CODE's budget on a wrong TOTP, and refuses to arm the durable lockout", async () => {
+    const customer = harness.repository.seedCustomer({
+      email: "doble@nexumlabs.eu",
+      totpSecret: seal(SECRET, deriveEncryptionKey(ROOT_SECRET)),
+      totpEnabledAt: new Date(START),
+    });
+    await harness.service.issueEmailOtp(customer.email);
+    const code = issuedCode(harness, customer.id);
+
+    await expect(
+      harness.service.consumeEmailOtp(
+        { email: customer.email, loginCode: code, totpCode: "000000" },
+        CONTEXT,
+      ),
+    ).rejects.toThrow();
+
+    // THE PER-ISSUANCE CAP BINDS ON THIS LEG TOO. Without it the mailed code
+    // bounded nothing here: whoever held a valid code could guess TOTPs for its
+    // entire life at the verify budget's rate, and the code would never die.
+    expect(harness.repository.emailOtps.get(customer.id)?.attempts).toBe(1);
+
+    // AND THE DURABLE LOCKOUT IS NOT ARMED FROM HERE — this assertion replaces
+    // one demanding the opposite. This route ignores `lockedUntil` on purpose,
+    // so that it stays the way back in after ten bad passwords from a stranger.
+    // A route that arms a lockout it exempts itself from is a tool for holding
+    // the real owner out of PASSWORD sign-in while remaining open to whoever
+    // holds the code. Guesses here are bounded by the cap above and the verify
+    // budget instead.
+    const stored = await harness.repository.findCustomerById(customer.id);
+    expect(stored?.failedLoginCount).toBe(0);
+    expect(stored?.lockedUntil).toBeNull();
+    expect(harness.repository.sessions.size).toBe(0);
   });
 });

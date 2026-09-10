@@ -260,6 +260,16 @@ export type TaxClass = z.infer<typeof taxClassSchema>;
 export const emailTemplateKeySchema = z.enum([
   "verify-email",
   "reset-password",
+  /**
+   * An emailed one-time sign-in code.
+   *
+   * Distinct from `verify-email`, which proves an address at registration. This
+   * one IS the credential: `customer.passwordHash` is nullable, so an account
+   * whose ONLY sign-in route is a mailed code is a real account — which is why
+   * this key is suppression-exempt (see SUPPRESSION_EXEMPT_TEMPLATE_KEYS). A
+   * hard bounce from six months ago must not lock someone out permanently.
+   */
+  "login-code",
   "order-confirmation",
   "payment-receipt",
   "payment-failed",

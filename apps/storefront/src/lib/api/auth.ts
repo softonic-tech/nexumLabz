@@ -1,19 +1,54 @@
 import { z } from "zod";
-import { customerSchema, type Customer } from "@nexum/contracts";
-import { loginResultSchema, type LoginResult } from "@nexum/session";
+import {
+  customerSchema,
+  emailSchema,
+  registerRequestSchema,
+  verifyEmailSchema,
+  type Customer,
+  type Locale,
+} from "@nexum/contracts";
+import { acknowledgementSchema, loginResultSchema, type Acknowledgement, type LoginResult } from "@nexum/session";
 import { apiRequest } from "./http";
 
 /**
- * The API's auth endpoints, as called by the storefront's BFF route handlers.
+ * Mirrors `resendVerificationSchema` in `apps/api/src/modules/auth/dto/auth.dto.ts`.
  *
- * SERVER-SIDE ONLY. Every function here either receives or returns token
- * material, which is exactly what must not reach the browser. They are called
- * from `src/app/api/auth/**`, never from a component.
+ * Restated rather than imported because that file lives on the SERVER side of the
+ * Nx boundary (`scope:server`) and a `scope:web` app may not depend on it — the
+ * same boundary that keeps Prisma out of this bundle. It is the only auth request
+ * shape @nexum/contracts does not carry; `registerRequestSchema` and
+ * `verifyEmailSchema` both do and are imported above rather than copied.
+ */
+const resendVerificationRequestSchema = z
+  .object({ email: emailSchema, turnstileToken: z.string().min(1) })
+  .strict();
+
+/**
+ * The API's auth endpoints.
+ *
+ * THIS FILE HAS TWO HALVES AND THE LINE BETWEEN THEM IS A SECURITY BOUNDARY.
+ *
+ * 1. SERVER-ONLY (`login`, `logout`, `fetchCurrentCustomer`). Each one either
+ *    receives or returns TOKEN MATERIAL, which is exactly what must not reach a
+ *    browser. They are called from `src/app/api/auth/**` — the BFF route
+ *    handlers that hold the token pair in a sealed httpOnly cookie — and never
+ *    from a component.
+ *
+ * 2. PUBLIC (`registerCustomer`, `verifyEmailToken`, `resendVerificationEmail`).
+ *    None of these can return a token: all three answer with the same neutral
+ *    `{ status: "accepted" }` acknowledgement. They are therefore called
+ *    DIRECTLY FROM THE BROWSER, like the cart and the contact form, and the
+ *    absence of a route handler in front of them is a deliberate decision — see
+ *    the note on the public section below.
  *
  * The shapes come from `@nexum/session` rather than being redeclared, because
  * the dashboard's BFF parses the same responses and two copies of a token schema
  * is two things to keep in step.
  */
+
+// ---------------------------------------------------------------------------
+// 1. Server-only — these carry tokens.
+// ---------------------------------------------------------------------------
 
 export interface LoginCredentials {
   readonly email: string;
@@ -74,4 +109,108 @@ export async function fetchCurrentCustomer(accessToken: string): Promise<Custome
     cache: "no-store",
   });
   return response.data;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Public — browser-callable. No tokens cross any of these.
+// ---------------------------------------------------------------------------
+
+/**
+ * WHY THESE THREE POST STRAIGHT TO THE API AND NOT THROUGH A ROUTE HANDLER.
+ *
+ * The dashboard proxies its equivalents (`/api/auth/register` and friends)
+ * because everything it does is server-side anyway. Copying that here would
+ * break rate limiting in a way that is invisible until it bites: the API's
+ * throttle guard derives the client IP from `req.ip` / `socket.remoteAddress`
+ * and DELIBERATELY does not trust `X-Forwarded-For` (a header any client can
+ * forge, which would make the limiter bypassable). Behind a Next proxy every
+ * registration in the world would arrive from ONE address — the storefront
+ * container's — and `AUTH_RATE_LIMITS.register` would become a SITE-WIDE budget
+ * that a single bot could exhaust for every real customer. `lib/api/contact.ts`
+ * records the same reasoning for the same reason.
+ *
+ * The rule the storefront follows is therefore narrow: a route handler exists
+ * ONLY for an endpoint that returns token material. `POST /v1/auth/login` does;
+ * these do not.
+ *
+ * ALL THREE RETURN THE SAME NEUTRAL ACKNOWLEDGEMENT whether or not the address
+ * exists. That uniformity IS the anti-enumeration control, and it is why nothing
+ * downstream may branch on "already registered" — there is no such answer to
+ * branch on, and inventing one in the UI would rebuild the oracle the API was
+ * designed to remove.
+ */
+
+/**
+ * What a caller supplies to register.
+ *
+ * Deliberately NOT `z.input<typeof registerRequestSchema>`: `preferredLocale`
+ * and `marketingConsent` carry contract defaults and would become optional,
+ * which is the wrong shape for a form that always knows both. `turnstileToken`
+ * is required and must be NON-EMPTY — see `readTurnstileToken`.
+ */
+export interface RegistrationInput {
+  readonly email: string;
+  readonly password: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly preferredLocale: Locale;
+  readonly turnstileToken: string;
+  readonly marketingConsent: boolean;
+}
+
+/**
+ * Create an account.
+ *
+ * The body is validated by `registerRequestSchema` BEFORE the request leaves, so
+ * a too-short password fails locally instead of spending one of the caller's
+ * rate-limited attempts to be told the same thing. Throws `ApiError` on failure;
+ * callers branch on `code`, never on the message.
+ */
+export async function registerCustomer(
+  input: RegistrationInput,
+): Promise<Acknowledgement> {
+  const { data } = await apiRequest({
+    method: "POST",
+    path: "/auth/register",
+    schema: acknowledgementSchema,
+    body: registerRequestSchema.parse(input),
+    // Never cached, and not merely because it is a POST: this request carries a
+    // password.
+    cache: "no-store",
+  });
+  return data;
+}
+
+/**
+ * Redeem an email-verification token.
+ *
+ * POST, never a GET landing page that redeems on load. Mail clients and
+ * corporate link scanners PREFETCH links, and a GET that consumed the single-use
+ * token would be spent by the scanner before the recipient ever clicked — they
+ * would be shown "this link has expired" on a link they never opened.
+ */
+export async function verifyEmailToken(token: string): Promise<Acknowledgement> {
+  const { data } = await apiRequest({
+    method: "POST",
+    path: "/auth/verify-email",
+    schema: acknowledgementSchema,
+    body: verifyEmailSchema.parse({ token }),
+    cache: "no-store",
+  });
+  return data;
+}
+
+/** Re-send the verification link. Neutral acknowledgement, same as register. */
+export async function resendVerificationEmail(input: {
+  readonly email: string;
+  readonly turnstileToken: string;
+}): Promise<Acknowledgement> {
+  const { data } = await apiRequest({
+    method: "POST",
+    path: "/auth/resend-verification",
+    schema: acknowledgementSchema,
+    body: resendVerificationRequestSchema.parse(input),
+    cache: "no-store",
+  });
+  return data;
 }

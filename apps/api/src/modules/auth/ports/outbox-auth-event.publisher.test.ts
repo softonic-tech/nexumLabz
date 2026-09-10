@@ -8,7 +8,10 @@ import type { AuthDomainEvent } from "./auth-events.port";
 import type { PrismaService } from "../../prisma/prisma.service";
 import { parseTemplatePayload } from "../../email/email.templates";
 
-const CONFIG = { DASHBOARD_URL: "https://dash.nexum.test/" } as unknown as ServerEnv;
+const CONFIG = {
+  DASHBOARD_URL: "https://dash.nexum.test/",
+  STOREFRONT_URL: "https://shop.nexum.test/",
+} as unknown as ServerEnv;
 
 interface CreateArgs {
   readonly data: {
@@ -135,5 +138,106 @@ describe("OutboxAuthEventPublisher — non-templated events", () => {
     });
     const serialized = JSON.stringify(logCalls);
     expect(serialized).not.toContain("super-secret-token");
+  });
+});
+
+/**
+ * WHERE THE EMAILED LINK POINTS.
+ *
+ * `authBase` was hard-coded to DASHBOARD_URL ("auth lives in the dashboard"), so
+ * a customer who registered in the SHOP was mailed an `app.` link and left the
+ * shop to confirm an address. The event now names its origin, and an absent one
+ * still means the dashboard so no existing emitter changes behaviour.
+ */
+describe("OutboxAuthEventPublisher — link origin", () => {
+  it("points a storefront registration at STOREFRONT_URL", async () => {
+    const { publisher, create } = build();
+    await publisher.publish({
+      type: "auth.customer.registered",
+      customerId: "c-1",
+      email: "buyer@example.com",
+      locale: "es",
+      origin: "storefront",
+      occurredAt: OCCURRED,
+      verificationToken: "shop-token",
+      expiresAt: new Date(OCCURRED.getTime() + 24 * 60 * 60 * 1000),
+    });
+
+    const args = create.mock.calls[0]?.[0] as CreateArgs;
+    const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
+    expect(parsed.verifyUrl).toBe("https://shop.nexum.test/verify-email?token=shop-token");
+  });
+
+  it("keeps the locale prefix rule on the storefront origin too", async () => {
+    const { publisher, create } = build();
+    await publisher.publish({
+      type: "auth.email_verification.requested",
+      customerId: "c-1",
+      email: "buyer@example.com",
+      locale: "en",
+      origin: "storefront",
+      occurredAt: OCCURRED,
+      verificationToken: "t3",
+      expiresAt: new Date(OCCURRED.getTime() + 60 * 60 * 1000),
+    });
+
+    const args = create.mock.calls[0]?.[0] as CreateArgs;
+    const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
+    expect(parsed.verifyUrl).toBe("https://shop.nexum.test/en/verify-email?token=t3");
+  });
+
+  it("sends a storefront password reset to the storefront as well", async () => {
+    const { publisher, create } = build();
+    await publisher.publish({
+      type: "auth.password_reset.requested",
+      customerId: "c-1",
+      email: "buyer@example.com",
+      locale: "es",
+      origin: "storefront",
+      occurredAt: OCCURRED,
+      resetToken: "r1",
+      expiresAt: new Date(OCCURRED.getTime() + 30 * 60 * 1000),
+    });
+
+    const args = create.mock.calls[0]?.[0] as CreateArgs;
+    const parsed = parseTemplatePayload("reset-password", args.data.payload.payload);
+    expect(parsed.resetUrl).toBe("https://shop.nexum.test/reset-password?token=r1");
+  });
+
+  it("DEFAULTS an origin-less event to the dashboard, unchanged", async () => {
+    // Every emitter in AuthService today omits `origin`. This is the assertion
+    // that says adding the field changed nothing for them.
+    const { publisher, create } = build();
+    await publisher.publish({
+      type: "auth.customer.registered",
+      customerId: "c-1",
+      email: "buyer@example.com",
+      locale: "es",
+      occurredAt: OCCURRED,
+      verificationToken: "legacy",
+      expiresAt: new Date(OCCURRED.getTime() + 24 * 60 * 60 * 1000),
+    });
+
+    const args = create.mock.calls[0]?.[0] as CreateArgs;
+    const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
+    expect(parsed.verifyUrl).toBe("https://dash.nexum.test/verify-email?token=legacy");
+  });
+
+  it("names an explicit dashboard origin at DASHBOARD_URL", async () => {
+    const { publisher, create } = build();
+    await publisher.publish({
+      type: "auth.email_verification.requested",
+      customerId: "c-1",
+      email: "buyer@example.com",
+      locale: "es",
+      origin: "dashboard",
+      occurredAt: OCCURRED,
+      verificationToken: "d1",
+      expiresAt: new Date(OCCURRED.getTime() + 60 * 60 * 1000),
+    });
+
+    const args = create.mock.calls[0]?.[0] as CreateArgs;
+    const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
+    expect(parsed.verifyUrl).toBe("https://dash.nexum.test/verify-email?token=d1");
   });
 });
