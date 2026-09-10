@@ -308,6 +308,7 @@ export function mapProduct(
     media: product.media.map(mapMedia),
     categories: product.categories.map(mapCategory),
     restrictedCountries: product.restrictedCountries,
+    listed: product.listed,
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

@@ -396,6 +396,23 @@ model Product {
   /// the 14-day withdrawal right. Per-SKU, never a blanket store policy.
   hygieneExempt Boolean @default(false)
 
+  /// Does this product appear in the /products catalogue listing?
+  ///
+  /// FALSE MAKES IT AN ADD-ON, NOT A SECRET. An unlisted product is still fully
+  /// reachable by slug, still purchasable and still indexable — it is simply
+  /// not merchandised on its own. That is the difference from `status`: DRAFT
+  /// and ARCHIVED mean "not sellable at all", while this means "sellable, but
+  /// reached from another product's page rather than from the grid".
+  ///
+  /// A BOOLEAN AND NOT AN ENUM. The question it answers is closed and binary —
+  /// "does it appear on /products?" — and the two states that an enum would add
+  /// (hidden, unpublished) are already `status`. A second enum overlapping the
+  /// first is how you end up with ACTIVE + HIDDEN and no answer to which wins.
+  ///
+  /// DEFAULTS TRUE so every product that exists keeps the behaviour it has
+  /// today with no backfill.
+  listed Boolean @default(true)
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?

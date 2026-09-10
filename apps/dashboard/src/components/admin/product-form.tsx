@@ -10,6 +10,7 @@ import {
   type Locale,
   type Product,
 } from "@nexum/contracts";
+import { sanitizeRichText } from "@nexum/rich-text";
 
 import { Button, IconButton } from "@/components/ui/button";
 import { MoneyField, PopupButton, TextArea, TextField } from "@/components/ui/field";
@@ -23,6 +24,7 @@ import {
   type MoneyInputError,
 } from "@/lib/admin/money-input";
 
+import { RichTextPreview } from "./rich-text-preview";
 import { VariantImageField, type VariantImageSupport } from "./variant-image";
 
 /**
@@ -127,6 +129,15 @@ export interface ProductFormValues {
   readonly slug: string;
   readonly status: "DRAFT" | "ACTIVE" | "ARCHIVED";
   readonly taxClass: "STANDARD" | "REDUCED" | "ZERO_RATED";
+  /**
+   * Whether the shop's product listing shows this product.
+   *
+   * A BOOLEAN, not a second status. `status` already owns DRAFT/ACTIVE/ARCHIVED,
+   * and the question here is a different, closed and binary one: an ACTIVE
+   * add-on is a real, purchasable product that simply is not in the index. Two
+   * overlapping enums would produce ACTIVE+HIDDEN with no defined winner.
+   */
+  readonly listed: boolean;
   readonly currency: CurrencyCode;
   readonly translations: readonly TranslationDraft[];
   readonly variants: readonly VariantDraft[];
@@ -323,6 +334,22 @@ const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
   "REDUCED",
   "ZERO_RATED",
 ];
+
+/**
+ * The listing choice as the sidebar spells it — which is NOT how the column
+ * spells it, and deliberately so. The operator picks between two named
+ * outcomes; nobody has to know the word `listed`.
+ *
+ * TWO NAMED OPTIONS RATHER THAN A CHECKBOX. An unchecked box called "Listed"
+ * says only what the product is not, and the state that matters here — "this is
+ * an add-on, reached from another product's page" — deserves a name an operator
+ * can read without inverting anything. `PopupButton` is generic over a string
+ * union and hands back the option's own literal rather than the DOM's `string`,
+ * so the boolean is mapped at the control and mapped back on change, in one
+ * place each.
+ */
+const LISTING_MODES = ["LISTED", "ADDON"] as const;
+type ListingMode = (typeof LISTING_MODES)[number];
 
 /** Table chrome, named once so a header and its cells cannot drift apart. */
 const TH_BASE =
@@ -782,14 +809,29 @@ export function ProductForm({
                 }
                 {...optionalError(errors[`translations.${activeLocale}.shortDescription`])}
               />
+              {/* THE DESCRIPTION IS MARKUP NOW, and there is deliberately no
+                  rich-text editor behind it: the operator types or pastes HTML.
+                  What they do need is to see what they will get, which is the
+                  preview below — rendered from the SANITISED string, so it can
+                  never be more permissive than the shop. */}
               <TextArea
                 key={`description-${activeLocale}`}
                 label={t("descriptionLabel")}
                 name={`description-${activeLocale}`}
                 rows={3}
+                hint={t("descriptionHint")}
                 value={activeCopy.description}
                 onChange={(value) => editTranslation(activeLocale, { description: value })}
                 {...optionalError(errors[`translations.${activeLocale}.description`])}
+              />
+              {/* KEYED BY LOCALE for the same reason the inputs above are: the
+                  preview belongs to the copy on screen, and a stale one after a
+                  switch would show the operator the other language's markup. */}
+              <RichTextPreview
+                key={`description-preview-${activeLocale}`}
+                html={activeCopy.description}
+                label={t("previewLabel")}
+                emptyLabel={t("previewEmpty")}
               />
             </div>
           </Panel>
@@ -1057,6 +1099,30 @@ export function ProductForm({
                 }))}
                 onChange={(taxClass) => setValues((current) => ({ ...current, taxClass }))}
                 {...optionalError(errors["taxClass"])}
+              />
+
+              {/* BESIDE STATUS AND TAX CLASS, not in the variants table: whether
+                  the shop lists a product is a fact about the PRODUCT, and a
+                  per-variant answer to it has no meaning — the listing shows one
+                  card per product.
+
+                  The hint states the consequence, because "add-on" alone does
+                  not tell an operator that the product stays purchasable: it
+                  keeps its own page and its own Add to cart, and only leaves the
+                  index. Without that sentence the safe reading is "this hides
+                  it", and nobody would ever pick it. */}
+              <PopupButton
+                label={t("listingLabel")}
+                name="listing"
+                value={values.listed ? "LISTED" : "ADDON"}
+                hint={t("listingHint")}
+                options={LISTING_MODES.map((mode) => ({
+                  value: mode,
+                  label: t(`listingModes.${mode}`),
+                }))}
+                onChange={(mode) =>
+                  setValues((current) => ({ ...current, listed: mode === "LISTED" }))
+                }
               />
             </div>
           </Panel>
@@ -1475,13 +1541,27 @@ export function buildPayload(
     slug: values.slug.trim(),
     status: values.status,
     taxClass: values.taxClass,
+    listed: values.listed,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
       .map((translation) => ({
         locale: translation.locale,
         name: translation.name.trim(),
         shortDescription: translation.shortDescription.trim(),
-        description: translation.description.trim(),
+        // SANITISED ON THE WAY OUT, with the same function the preview drew
+        // with and the API applies on write. Not because this client is
+        // trusted to be the last word — it is not, and the API sanitising
+        // again is what actually enforces the policy — but because a form
+        // that previews one string and posts another has a sanitiser in name
+        // only. `sanitizeRichText` is idempotent, so the API's own call over
+        // this value changes nothing and what the operator saw is what is
+        // stored, byte for byte.
+        //
+        // `shortDescription` is deliberately NOT put through it: the summary
+        // renders as plain text, so escaping would turn an operator's
+        // "10 < 20" into a visible "10 &lt; 20". Escaping is right for one for
+        // exactly the reason it is wrong for the other.
+        description: sanitizeRichText(translation.description.trim()),
       })),
     variants,
     categoryIds: [],
@@ -1562,6 +1642,10 @@ export function toFormValues(
       slug: "",
       status: "DRAFT",
       taxClass: "STANDARD",
+      // A new product is LISTED unless somebody says otherwise, matching both
+      // the contract's default and the column's — an add-on is the deliberate
+      // choice, never the one made by forgetting.
+      listed: true,
       currency,
       translations: LOCALE_ORDER.map((locale) => ({
         locale,
@@ -1577,6 +1661,7 @@ export function toFormValues(
     slug: product.slug,
     status: product.status,
     taxClass: product.taxClass,
+    listed: product.listed,
     currency,
     translations: LOCALE_ORDER.map((locale) => {
       const existing = product.translations.find(

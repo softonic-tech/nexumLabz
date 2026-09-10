@@ -670,6 +670,9 @@
       "nameLabel": "Name",
       "summaryLabel": "Summary",
       "descriptionLabel": "Description",
+      "descriptionHint": "Accepts simple HTML: paragraphs, headings, lists, tables and links. Any other tag is removed when you save.",
+      "previewLabel": "Preview",
+      "previewEmpty": "Write the description and you will see here how the shop renders it.",
       "variantsTitle": "Variants",
       "variantsHint": "At least one. A product with two sizes has no single price, so each is priced on its own.",
       "columns": {
@@ -705,6 +708,12 @@
         "STANDARD": "Standard",
         "REDUCED": "Reduced",
         "ZERO_RATED": "Zero-rated"
+      },
+      "listingLabel": "Storefront visibility",
+      "listingHint": "An add-on does not appear in the shop's product listing: it is reached from another product's page, and added to the cart from there.",
+      "listingModes": {
+        "LISTED": "Shown in the product listing",
+        "ADDON": "Add-on only"
       },
       "submitCreate": "Create Product",
       "submitSave": "Save Changes",

@@ -16,6 +16,7 @@ import {
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "./common/middleware/raw-body";
 import { CART_TOKEN_HEADER } from "./modules/cart/cart.constants";
+import { CONTENT_SANITIZED_HEADER } from "./modules/catalog/catalog.constants";
 import { OutboxRunner } from "./modules/outbox/outbox.runner";
 import { ScheduledJobsRunner } from "./modules/queue/scheduled-jobs.runner";
 import { createSecurityHeadersMiddleware } from "./common/middleware/security-headers";
@@ -139,6 +140,10 @@ async function bootstrap(): Promise<void> {
       // stripped from the fetch Response by the browser — present on the wire,
       // invisible to JS — so a guest could never persist their basket.
       CART_TOKEN_HEADER,
+      // Same failure mode, quieter consequences: the dashboard is a separate
+      // origin, so without this entry an admin is never told that their pasted
+      // description was rewritten on the way into the database.
+      CONTENT_SANITIZED_HEADER,
     ],
     maxAge: 86_400,
   });

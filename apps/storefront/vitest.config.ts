@@ -26,6 +26,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
       "@nexum/contracts": path.resolve(workspaceRoot, "libs/contracts/src/index.ts"),
       "@nexum/money": path.resolve(workspaceRoot, "libs/money/src/index.ts"),
+      "@nexum/rich-text": path.resolve(workspaceRoot, "libs/rich-text/src/index.ts"),
       "@nexum/config": path.resolve(workspaceRoot, "libs/config/src/index.ts"),
       "@nexum/i18n": path.resolve(workspaceRoot, "libs/i18n/src/index.ts"),
       "@nexum/session": path.resolve(workspaceRoot, "libs/session/src/index.ts"),

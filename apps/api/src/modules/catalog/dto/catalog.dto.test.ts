@@ -3,6 +3,7 @@ import {
   addMediaSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
+  publicAddOnListQuerySchema,
   publicProductListQuerySchema,
   reserveStockSchema,
   setCategoriesSchema,
@@ -297,5 +298,43 @@ describe("setCategoriesSchema", () => {
   it("rejects non-uuid ids", () => {
     expect(setCategoriesSchema.safeParse({ categoryIds: ["../../etc/passwd"] }).success)
       .toBe(false);
+  });
+});
+
+describe("publicAddOnListQuerySchema", () => {
+  it("applies the documented defaults", () => {
+    const parsed = publicAddOnListQuerySchema.parse({});
+
+    expect(parsed.locale).toBe("es");
+    expect(parsed.limit).toBe(12);
+    expect(parsed.cursor).toBeUndefined();
+  });
+
+  /**
+   * THE VISIBILITY BOUNDARY, and the reason this is a route rather than a flag.
+   *
+   * Which audience a listing serves is decided by WHICH ENDPOINT was called,
+   * never by a value in the query string. If `listed` were accepted here — or
+   * on the catalogue listing above — the endpoint's meaning would be the
+   * caller's to set, and the day `listed = false` covers more than add-ons the
+   * customer-facing surface would widen with it, silently.
+   */
+  it("has no member that lets a caller choose the audience", () => {
+    expect(publicAddOnListQuerySchema.safeParse({ listed: false }).success).toBe(false);
+    expect(publicAddOnListQuerySchema.safeParse({ listed: "false" }).success).toBe(false);
+    expect(publicProductListQuerySchema.safeParse({ listed: false }).success).toBe(false);
+  });
+
+  it("rejects the merchandising filters an add-on strip has no use for", () => {
+    expect(publicAddOnListQuerySchema.safeParse({ search: "creatina" }).success).toBe(false);
+    expect(publicAddOnListQuerySchema.safeParse({ category: "recuperacion" }).success)
+      .toBe(false);
+    // Ordering is fixed server-side so the strip does not reshuffle between loads.
+    expect(publicAddOnListQuerySchema.safeParse({ sort: "price_asc" }).success).toBe(false);
+  });
+
+  it("caps the page below the catalogue's ceiling", () => {
+    expect(publicAddOnListQuerySchema.parse({ limit: "24" }).limit).toBe(24);
+    expect(publicAddOnListQuerySchema.safeParse({ limit: 25 }).success).toBe(false);
   });
 });

@@ -158,3 +158,31 @@ describe("categoryListResponseSchema", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("publicProductSchema.listed", () => {
+  it("defaults to LISTED when the field is absent", () => {
+    // THE ROLLOUT PROPERTY, PINNED. `PRODUCT` above deliberately carries no
+    // `listed` key — it is the response an API that predates this column sends.
+    // Migrations do not run in the app container and the two apps deploy
+    // separately, so a new storefront WILL parse an old server's payload. If
+    // this ever became a required field, every product on the site would fail
+    // `.strict()` parsing for the length of a deploy.
+    const parsed = publicProductSchema.parse(PRODUCT);
+
+    expect(parsed.listed).toBe(true);
+  });
+
+  it("carries an explicit false through as an add-on", () => {
+    const parsed = publicProductSchema.parse({ ...PRODUCT, listed: false });
+
+    expect(parsed.listed).toBe(false);
+  });
+
+  it("rejects a non-boolean rather than coercing it", () => {
+    // "false" is the shape a query string or a spreadsheet import produces, and
+    // it is truthy. Coercing it would silently list every add-on.
+    expect(publicProductSchema.safeParse({ ...PRODUCT, listed: "false" }).success).toBe(
+      false,
+    );
+  });
+});

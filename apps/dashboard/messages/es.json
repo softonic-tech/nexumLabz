@@ -670,6 +670,9 @@
       "nameLabel": "Nombre",
       "summaryLabel": "Resumen",
       "descriptionLabel": "Descripción",
+      "descriptionHint": "Admite HTML sencillo: párrafos, títulos, listas, tablas y enlaces. Cualquier otra etiqueta se elimina al guardar.",
+      "previewLabel": "Vista previa",
+      "previewEmpty": "Escribe la descripción y aquí verás cómo se mostrará en la tienda.",
       "variantsTitle": "Variantes",
       "variantsHint": "Al menos una. Un producto con dos tamaños no tiene un único precio, así que cada variante se precia por separado.",
       "columns": {
@@ -705,6 +708,12 @@
         "STANDARD": "General",
         "REDUCED": "Reducido",
         "ZERO_RATED": "Exento"
+      },
+      "listingLabel": "Visibilidad en la tienda",
+      "listingHint": "Un complemento no aparece en el listado de productos de la tienda: solo se llega a él desde la página de otro producto, y desde ahí se añade al carrito.",
+      "listingModes": {
+        "LISTED": "Aparece en el listado de productos",
+        "ADDON": "Solo como complemento"
       },
       "submitCreate": "Crear producto",
       "submitSave": "Guardar cambios",

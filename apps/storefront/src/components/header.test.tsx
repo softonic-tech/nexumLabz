@@ -1,4 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import { toMinor } from "@nexum/money";
@@ -25,6 +26,8 @@ vi.mock("@/lib/api", () => ({
   addCartItem: vi.fn(),
   updateCartItemQuantity: vi.fn(),
   removeCartItem: vi.fn(),
+  applyDiscountCode: vi.fn(),
+  removeDiscountCode: vi.fn(),
 }));
 
 import * as api from "@/lib/api";
@@ -226,5 +229,31 @@ describe("Header", () => {
     });
     renderHeader();
     expect(await screen.findByRole("link", { name: "Carrito (2)" })).toBeInTheDocument();
+  });
+
+  it("OPENS THE DRAWER instead of navigating, without giving up the /cart URL", async () => {
+    // Both halves matter. The control has to still be an anchor pointing at a
+    // real page — that is what a visitor without JavaScript gets, and what a
+    // cmd-click opens in a new tab — and a plain left click has to be
+    // intercepted into the drawer rather than a navigation.
+    const user = userEvent.setup();
+    renderHeader();
+
+    const control = screen.getByRole("link", { name: "Carrito" });
+    expect(control).toHaveAttribute("href", "/cart");
+    expect(control).toHaveAttribute("aria-haspopup", "dialog");
+    expect(control).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(control);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Carrito" })).toBeInTheDocument();
+
+    // ...and Escape hands the page back, control and all.
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("link", { name: "Carrito" })).toHaveAttribute("aria-expanded", "false");
   });
 });

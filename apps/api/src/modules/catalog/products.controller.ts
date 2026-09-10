@@ -6,7 +6,9 @@ import { ThrottleGuard } from "../throttler/throttle.guard";
 import { ProductsService } from "./products.service";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import {
+  publicAddOnListQuerySchema,
   publicProductListQuerySchema,
+  type PublicAddOnListQuery,
   type PublicProductListQuery,
 } from "./dto/catalog.dto";
 
@@ -46,8 +48,42 @@ export class ProductsController {
   }
 
   /**
+   * The add-on products: sellable, but deliberately absent from the grid above.
+   *
+   * DECLARED BEFORE `@Get(":slug")`, AND THAT ORDER IS LOAD-BEARING. Nest
+   * matches routes in declaration order and `:slug` accepts any well-formed
+   * slug — "add-ons" included. Move this method below the detail handler and
+   * every request for the add-on list is answered by `detail("add-ons")`, which
+   * 404s because no product has that slug. The symptom reads as missing data,
+   * not as a routing mistake, which is why the order is stated rather than left
+   * to be noticed. (The corollary: a product whose slug really is `add-ons` is
+   * unreachable at its own URL. That is the standard cost of a literal segment
+   * on a slug route, and it is worth paying once here rather than inventing a
+   * reserved-word check the admin surface would have to enforce forever.)
+   *
+   * A SEPARATE ROUTE RATHER THAN A FLAG ON THE LIST ABOVE. See
+   * `ProductsService.listPublicAddOns`: the visibility axis must not be
+   * something a customer can set, and a query parameter is exactly that.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
+  @Get("add-ons")
+  async listAddOns(
+    @Query(new ZodValidationPipe(publicAddOnListQuerySchema))
+    query: PublicAddOnListQuery,
+  ): Promise<Paginated<PublicProduct>> {
+    return this.products.listPublicAddOns(query, query.locale);
+  }
+
+  /**
    * Resolves current slugs and historic ones alike, so a renamed product does
    * not 404 every inbound link that predates the rename.
+   *
+   * SERVES ADD-ONS TOO, on purpose. `listed` is not consulted here: an unlisted
+   * product is one that is not merchandised on the grid, not one that is
+   * secret, and a customer who follows a link to it from a product page must
+   * land on a real page.
    */
   @Public()
   @UseGuards(ThrottleGuard)

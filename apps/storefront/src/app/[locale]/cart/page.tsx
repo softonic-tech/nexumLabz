@@ -2,15 +2,20 @@
 
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import type { Cart, CartProblem } from "@nexum/contracts";
 import { formatMoney, type Minor } from "@nexum/money";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
+import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
 
 /**
  * The basket.
+ *
+ * STILL A REAL PAGE, now that a drawer exists. `/cart` is a URL people bookmark
+ * and share, it is what a visitor with JavaScript disabled gets from the header
+ * link, and it is the wide layout the drawer cannot be. The drawer is an
+ * addition to it, not a replacement — see `components/cart-drawer.tsx`.
  *
  * FOUR PROPERTIES OF THE CART MODEL THAT THIS PAGE MUST NOT GET WRONG:
  *
@@ -27,41 +32,11 @@ import { CartDiscountForm } from "@/components/cart-discount-form";
  *    and must never be added to a subtotal on screen. This page shows the grand
  *    total only, which is the one figure that cannot be assembled wrongly.
  *  * THE CART CAN REFUSE TO PROCEED. `cart.problems` is a server-computed list of
- *    line-level blockers; see `BLOCKING` below.
+ *    line-level blockers, and which of them block is decided ONCE, in
+ *    `@/components/cart-problems` — shared with the drawer, because two surfaces
+ *    that answer that question differently is a customer refused on one screen
+ *    and charged from the other.
  */
-
-/**
- * Problem codes that must STOP a checkout, mapped to their message key.
- *
- * `PRICE_CHANGED` is the one code that does not block. A price that moved is a
- * fact the customer is entitled to see before paying, but it is not an obstacle:
- * the checkout re-prices from live variants anyway, so the figure they confirm
- * is the figure they are charged. Everything else — no stock, not enough stock,
- * withdrawn product, over the per-line cap, cannot ship to the destination —
- * would become a failed payment or a cancelled order, and discovering that after
- * the card is charged is the outcome this list exists to prevent.
- *
- * Typed as a total `Record` over the contract's closed enum, so adding a code to
- * `cartProblemSchema` without deciding here whether it blocks is a compile error.
- */
-const PROBLEM_MESSAGE_KEY = {
-  OUT_OF_STOCK: "outOfStock",
-  INSUFFICIENT_STOCK: "insufficientStock",
-  PRODUCT_UNAVAILABLE: "productUnavailable",
-  PRICE_CHANGED: "priceChanged",
-  QUANTITY_EXCEEDS_MAX: "quantityExceedsMax",
-  COUNTRY_RESTRICTED: "countryRestricted",
-} as const satisfies Record<CartProblem["code"], string>;
-
-const BLOCKING: Readonly<Record<CartProblem["code"], boolean>> = {
-  OUT_OF_STOCK: true,
-  INSUFFICIENT_STOCK: true,
-  PRODUCT_UNAVAILABLE: true,
-  PRICE_CHANGED: false,
-  QUANTITY_EXCEEDS_MAX: true,
-  COUNTRY_RESTRICTED: true,
-};
-
 export default function CartPage() {
   const t = useTranslations("cart");
   const activeLocale = useLocale();
@@ -69,7 +44,7 @@ export default function CartPage() {
   const { cart, update, remove } = useCart();
   const items = cart?.items ?? [];
   const problems = cart?.problems ?? [];
-  const blocked = problems.some((problem) => BLOCKING[problem.code]);
+  const blocked = isCheckoutBlocked(problems);
 
   const money = (amount: Minor): string =>
     cart ? formatMoney(amount, cart.totals.currency, locale) : "";
@@ -179,54 +154,6 @@ export default function CartPage() {
           <p className="mt-3 text-xs text-muted2">{t("secureNote")}</p>
         </>
       )}
-    </div>
-  );
-}
-
-/**
- * The blocker panel.
- *
- * NOTE WHAT IS NOT RENDERED: `problem.message`. The API sends one, and it is
- * server-worded English written for a log line. Displaying it on a Spanish-first
- * storefront would be an untranslated string in front of the customer, so this
- * switches on `problem.code` — a closed enum — against `messages/{es,en}.json`
- * and uses the server's prose for nothing.
- */
-function CartProblems({
-  cart,
-  problems,
-  blocked,
-}: {
-  cart: Cart;
-  problems: readonly CartProblem[];
-  blocked: boolean;
-}) {
-  const t = useTranslations("cart.problems");
-
-  return (
-    <div
-      role="alert"
-      data-testid="cart-problems"
-      className="mt-8 rounded-lg border border-red-300 bg-red-50 p-5"
-    >
-      <p className="text-sm font-medium text-red-800">{t("heading")}</p>
-      <ul className="mt-3 space-y-1 text-sm text-red-700">
-        {problems.map((problem) => {
-          // The line may already be gone — a problem referencing a removed item
-          // still deserves a sentence rather than "undefined: sold out".
-          const name =
-            cart.items.find((item) => item.id === problem.itemId)?.name ?? t("unknownItem");
-          return (
-            <li key={`${problem.itemId}-${problem.code}`}>
-              {t(PROBLEM_MESSAGE_KEY[problem.code], {
-                name,
-                count: problem.availableQuantity ?? 0,
-              })}
-            </li>
-          );
-        })}
-      </ul>
-      {blocked && <p className="mt-3 text-sm text-red-800">{t("blocked")}</p>}
     </div>
   );
 }

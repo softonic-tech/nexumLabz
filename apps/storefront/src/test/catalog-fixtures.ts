@@ -142,6 +142,13 @@ export interface ProductOverrides {
   readonly variants?: readonly unknown[];
   readonly media?: readonly MediaAsset[];
   readonly categories?: readonly Category[];
+  /**
+   * LISTED (the default) or an ADD-ON. `publicProductSchema` defaults this to
+   * `true` so that a new client can parse an old server's payload, which means
+   * a fixture that omits it is a listed product — exactly as every fixture
+   * written before the column existed was.
+   */
+  readonly listed?: boolean;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -151,6 +158,7 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     id,
     slug: overrides.slug ?? "creatine-monohydrate",
     status: "ACTIVE",
+    listed: overrides.listed ?? true,
     taxClass: "STANDARD",
     translations: (
       overrides.translations ?? [

@@ -258,7 +258,12 @@
     "inStock": "En stock",
     "lowStock": "Últimas unidades",
     "descriptionHeading": "Descripción",
-    "refLabel": "REF"
+    "refLabel": "REF",
+    "addOns": {
+      "heading": "Complementos",
+      "intro": "Añádelos a tu pedido sin salir de esta página.",
+      "variantLabel": "Presentación de {name}"
+    }
   },
   "cart": {
     "heading": "Carrito",
@@ -295,7 +300,10 @@
       "quantityExceedsMax": "{name}: has superado la cantidad máxima por pedido.",
       "countryRestricted": "{name}: no podemos enviarlo al país de destino.",
       "unknownItem": "Un artículo de tu carrito"
-    }
+    },
+    "close": "Cerrar",
+    "loading": "Actualizando tu carrito…",
+    "viewFullCart": "Ver el carrito completo"
   },
   "checkout": {
     "processing": {

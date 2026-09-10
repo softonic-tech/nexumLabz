@@ -98,6 +98,7 @@ function buildProduct(): Product {
     media: [],
     categories: [],
     restrictedCountries: [],
+    listed: true,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -134,6 +135,7 @@ function validValues() {
     slug: "bpc-157",
     status: "DRAFT" as const,
     taxClass: "STANDARD" as const,
+    listed: true,
     currency: EUR,
     translations: [
       {
@@ -298,6 +300,75 @@ describe("buildPayload", () => {
     if (!result.ok) return;
     expect(result.value.variants[0]?.name).toBeNull();
   });
+
+  it("carries the listing choice to the contract's own flag", () => {
+    const listed = buildPayload(validValues(), messages);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value.listed).toBe(true);
+
+    // An add-on is ACTIVE and purchasable; it is only out of the index. The
+    // flag is the whole difference, so it has to survive the payload.
+    const addOn = buildPayload({ ...validValues(), listed: false }, messages);
+    expect(addOn.ok).toBe(true);
+    if (!addOn.ok) return;
+    expect(addOn.value.listed).toBe(false);
+  });
+
+  it("sanitises the description, so what the preview drew is what is submitted", () => {
+    const values = validValues();
+    const result = buildPayload(
+      {
+        ...values,
+        translations: [
+          {
+            locale: "es",
+            name: "BPC-157",
+            shortDescription: "Péptido",
+            description: '<p onclick="steal()">Perfil</p><script>alert(1)</script>',
+          },
+          { locale: "en", name: "", shortDescription: "", description: "" },
+        ],
+      },
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const description = result.value.translations[0]?.description;
+    // The API sanitises again on write, and that copy is the authoritative one.
+    // This assertion is about a different property: a form that previews one
+    // string and posts another has a sanitiser in name only.
+    expect(description).toBe("<p>Perfil</p>");
+    expect(description).not.toContain("onclick");
+    expect(description).not.toContain("alert");
+  });
+
+  it("leaves the summary alone, because it is not parsed as HTML", () => {
+    // Escaping is right for the description for exactly the reason it is wrong
+    // here: one is parsed as markup, the other is printed as text, and running
+    // the summary through the sanitiser would show a customer "10 &lt; 20".
+    const values = validValues();
+    const result = buildPayload(
+      {
+        ...values,
+        translations: [
+          {
+            locale: "es",
+            name: "BPC-157",
+            shortDescription: "10 < 20 mg",
+            description: "",
+          },
+          { locale: "en", name: "", shortDescription: "", description: "" },
+        ],
+      },
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.translations[0]?.shortDescription).toBe("10 < 20 mg");
+  });
 });
 
 describe("productCopySchema", () => {
@@ -362,6 +433,21 @@ describe("toFormValues", () => {
     expect(values.slug).toBe("");
     expect(values.status).toBe("DRAFT");
     expect(values.variants).toHaveLength(1);
+    // Listed unless somebody says otherwise: an add-on is a deliberate choice,
+    // never the one made by forgetting.
+    expect(values.listed).toBe(true);
+  });
+
+  it("round-trips an add-on rather than re-listing it on save", () => {
+    // The failure this pins is silent and total: seed the flag wrong and every
+    // save of an untouched add-on puts it back in the shop's index.
+    const values = toFormValues({ ...buildProduct(), listed: false }, EUR);
+    expect(values.listed).toBe(false);
+
+    const rebuilt = buildPayload(values, messages);
+    expect(rebuilt.ok).toBe(true);
+    if (!rebuilt.ok) return;
+    expect(rebuilt.value.listed).toBe(false);
   });
 
   it("exposes both locales even when the product only has one", () => {
@@ -476,6 +562,71 @@ describe("<ProductForm />", () => {
     expect(
       screen.getByRole("rowheader", { name: form.variantHeading.replace("{index}", "1") }),
     ).toBeInTheDocument();
+  });
+
+  it("makes a product an add-on from the sidebar and submits the flag", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(value: unknown) => Promise<void>>(async () => {});
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    const control = screen.getByLabelText(form.listingLabel);
+    // The named outcome, not the column's word: an operator should never have to
+    // know what `listed` is called in the database.
+    expect(control).toHaveValue("LISTED");
+    // And the consequence is stated where the choice is made — without it the
+    // safe reading is "this hides the product", and nobody would ever pick it.
+    expect(screen.getByText(form.listingHint)).toBeInTheDocument();
+
+    await user.selectOptions(control, "ADDON");
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ listed: false });
+  });
+
+  it("previews the description as the shop will render it, per locale", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    const preview = screen.getByRole("region", { name: form.previewLabel });
+    expect(preview).toHaveTextContent("Descripción");
+
+    // The preview belongs to the copy on screen. The fixture has no English
+    // description at all, so switching must show the empty sentence rather than
+    // the Spanish markup left over from the segment before.
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    expect(screen.getByText(form.previewEmpty)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(form.descriptionLabel), "<p>Vial</p>");
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: form.previewLabel })).toHaveTextContent(
+        "Vial",
+      ),
+    );
+
+    // Rendered as MARKUP, not as the escaped text the field used to show.
+    // SCOPED TO THE PREVIEW: the textarea legitimately still holds the literal
+    // "<p>Vial</p>" the operator typed, so a document-wide query for that string
+    // finds the input and proves nothing about what was drawn.
+    expect(
+      screen.getByRole("region", { name: form.previewLabel }).textContent,
+    ).not.toContain("<p>");
   });
 
   it("has no image column when the caller cannot store one", () => {

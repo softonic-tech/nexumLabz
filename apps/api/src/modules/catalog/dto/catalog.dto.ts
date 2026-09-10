@@ -223,6 +223,41 @@ export const publicProductListQuerySchema = productListQuerySchema
 
 export type PublicProductListQuery = z.infer<typeof publicProductListQuerySchema>;
 
+/**
+ * The public ADD-ON listing query.
+ *
+ * DELIBERATELY NOT `publicProductListQuerySchema` PLUS A FLAG. The add-on
+ * audience is chosen by WHICH ROUTE was called, never by a value in the query
+ * string: `productListQuerySchema` is `.strict()` and has no member that
+ * reaches the visibility filter, and that property is worth more than the code
+ * this schema duplicates. A `?listed=false` parameter would hand the customer
+ * the axis — and the day "unlisted" comes to mean more than "add-on" (a staged
+ * product, a wholesale-only SKU, a retired bundle kept alive for old links),
+ * the parameter widens along with it silently, with no code change and no
+ * review. A dedicated schema behind a dedicated route pins the meaning on the
+ * server, where changing it is an edit somebody has to make on purpose.
+ *
+ * NARROW ON PURPOSE: `category`, `search` and `sort` are all absent. Add-ons
+ * are a short strip rendered on a product page, not a browsable catalogue, so
+ * every merchandising knob here would be a filter nobody calls and one more
+ * thing a crafted request can probe. Ordering is fixed server-side.
+ *
+ * `cursor` and `limit` ARE kept, so the response is the same `Paginated` shape
+ * the main listing returns. One entity with two differently-shaped list
+ * responses is how a client grows two parsers for one thing.
+ */
+export const publicAddOnListQuerySchema = z
+  .object({
+    locale: localeSchema.default("es"),
+    cursor: idSchema.optional(),
+    // A lower ceiling than the main listing's 100: this feeds a strip, and an
+    // add-on page of a hundred products is not a request any honest client makes.
+    limit: z.coerce.number().int().min(1).max(24).default(12),
+  })
+  .strict();
+
+export type PublicAddOnListQuery = z.infer<typeof publicAddOnListQuerySchema>;
+
 export const adminProductListQuerySchema = z
   .object({
     status: productStatusSchema.optional(),

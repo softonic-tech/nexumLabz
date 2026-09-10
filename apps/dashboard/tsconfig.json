@@ -20,6 +20,7 @@
       "@/*": ["./src/*"],
       "@nexum/contracts": ["../../libs/contracts/src/index.ts"],
       "@nexum/money": ["../../libs/money/src/index.ts"],
+      "@nexum/rich-text": ["../../libs/rich-text/src/index.ts"],
       "@nexum/config": ["../../libs/config/src/index.ts"],
       "@nexum/i18n": ["../../libs/i18n/src/index.ts"],
       "@nexum/session": ["../../libs/session/src/index.ts"],

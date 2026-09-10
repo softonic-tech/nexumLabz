@@ -60,6 +60,17 @@ const SOLD_ORDER_STATUSES = [
 
 export interface ProductQueryFilters {
   readonly status?: ProductStatus | undefined;
+  /**
+   * Restrict to catalogue products (`true`) or to add-ons (`false`).
+   *
+   * UNDEFINED MEANS BOTH, and that is the ADMIN case only. No public caller
+   * ever chooses a value: `listPublic` pins it true, `listPublicAddOns` pins it
+   * false, and neither public query schema declares a member that reaches it —
+   * the same construction that keeps `status` and `includeDeleted` out of reach
+   * of a crafted query string. A customer cannot ask for add-ons by asking; the
+   * only way to see one in a list is to call the route that means add-ons.
+   */
+  readonly listed?: boolean | undefined;
   readonly categorySlug?: string | undefined;
   readonly search?: string | undefined;
   readonly includeDeleted: boolean;
@@ -118,6 +129,12 @@ function buildFilters(options: ProductQueryFilters): Prisma.Sql[] {
     // Cast the bound text parameter to the Postgres enum Prisma generated.
     // Without the cast Postgres reports "operator does not exist: ProductStatus = text".
     conditions.push(Prisma.sql`p.status = ${options.status}::"ProductStatus"`);
+  }
+
+  if (options.listed !== undefined) {
+    // A plain bound boolean — no enum cast, because `listed` is a Postgres
+    // `boolean` column rather than one of Prisma's generated enum types.
+    conditions.push(Prisma.sql`p.listed = ${options.listed}`);
   }
 
   if (options.categorySlug !== undefined) {

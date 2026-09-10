@@ -10,12 +10,14 @@ import {
   type Paginated,
   type Product,
   type ProductListQuery,
+  type ProductTranslation,
   type ProductVariant,
   type PublicProduct,
   type TaxClass,
   type UpdateProduct,
 } from "@nexum/contracts";
 import { splitGross, toMinor } from "@nexum/money";
+import { sanitizeRichText } from "@nexum/rich-text";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS, type CatalogTopic } from "./catalog.events";
@@ -32,6 +34,7 @@ import { TaxRateResolver } from "./tax-rate.resolver";
 import type {
   AddMedia,
   AdminProductListQuery,
+  PublicAddOnListQuery,
   SetCategories,
   SetRestrictions,
   UpdateVariant,
@@ -39,6 +42,33 @@ import type {
 
 /** Raw id rows from the pagination query. Validated, never cast. */
 const idRowsSchema = z.array(z.object({ id: z.string().uuid() }));
+
+/**
+ * The outcome of a write that stored product COPY.
+ *
+ * `product` is what the caller gets back. `sanitizedLocales` is the honest part:
+ * descriptions are rewritten on the way into the column, and a write that
+ * changed the operator's input without saying so is a silent edit of somebody
+ * else's words. The controller turns a non-empty list into a response header
+ * (see `CONTENT_SANITIZED_HEADER`, which carries the full reasoning) rather than
+ * into a body field, so the resource representation stays exactly the `Product`
+ * every existing admin client already parses.
+ *
+ * Only `create` and `update` return this. `setPublished`, `restore`, `addMedia`
+ * and the rest write no translations, so there is nothing they could report and
+ * no reason to make every caller unwrap a result that is always empty.
+ */
+export interface ProductWriteResult {
+  readonly product: Product;
+  /** Locales whose `description` the sanitiser altered. Empty when it did not. */
+  readonly sanitizedLocales: readonly Locale[];
+}
+
+/** A translation ready for the column, paired with whether storing it changed it. */
+interface SanitizedTranslations {
+  readonly stored: readonly ProductTranslation[];
+  readonly sanitizedLocales: readonly Locale[];
+}
 
 /**
  * Products and variants: reads, writes, lifecycle.
@@ -73,6 +103,12 @@ export class ProductsService {
     const page = await this.list(
       {
         status: "ACTIVE",
+        // THE ONE SEAM for the listed/add-on split, and it stays one seam: this
+        // method is the only path the public grid takes, and `query` has no
+        // member that could override the value. An add-on is excluded from
+        // /products and from nowhere else — `getBySlugPublic` still serves it,
+        // because being unlisted means "not merchandised", not "hidden".
+        listed: true,
         categorySlug: query.category,
         search: query.search,
         includeDeleted: false,
@@ -95,6 +131,59 @@ export class ProductsService {
     };
   }
 
+  /**
+   * The public ADD-ON listing: products deliberately kept off /products.
+   *
+   * A SEPARATE METHOD BEHIND A SEPARATE ROUTE, not a parameter on `listPublic`.
+   * The public list query is `.strict()` and declares no field that reaches the
+   * visibility filter, which is exactly why a customer cannot ask for drafts;
+   * spending that property on a `?listed=false` convenience would be trading a
+   * structural guarantee for a saved method. Worse, a parameter means the
+   * ENDPOINT'S MEANING IS SET BY THE CALLER: the day `listed = false` covers
+   * more than add-ons — a staged launch, a wholesale-only SKU, a bundle kept
+   * alive only for old links — `?listed=false` starts returning those too, with
+   * no code change, no review and no test failing.
+   *
+   * THIS IS THE ONLY PUBLIC READER OF `listed = false` in the platform. If that
+   * flag ever splits into more than one concept, this method is the single
+   * place that must gain a second predicate, and a reader who greps for the
+   * column finds it immediately.
+   *
+   * Everything else is pinned exactly as the main listing pins it: ACTIVE only,
+   * not deleted, at least one purchasable variant, narrowed to `PublicProduct`.
+   * An add-on is an ordinary product in every respect but where it is
+   * merchandised, so it gets the ordinary protections.
+   */
+  async listPublicAddOns(
+    query: PublicAddOnListQuery,
+    locale: Locale,
+  ): Promise<Paginated<PublicProduct>> {
+    const page = await this.list(
+      {
+        status: "ACTIVE",
+        listed: false,
+        categorySlug: undefined,
+        search: undefined,
+        includeDeleted: false,
+        requirePurchasableVariant: true,
+        // Fixed server-side. Add-ons render as a short strip whose order should
+        // not shuffle under the customer between two page loads, and "newest"
+        // would do exactly that every time an add-on is edited.
+        sort: "name",
+        cursor: query.cursor,
+        limit: query.limit,
+        locale,
+      },
+      { activeVariantsOnly: true },
+    );
+
+    return {
+      items: page.items.map(toPublicProduct),
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    };
+  }
+
   /** Admin listing: drafts and soft-deleted rows are reachable. */
   async listAdmin(
     query: AdminProductListQuery,
@@ -103,6 +192,10 @@ export class ProductsService {
     return this.list(
       {
         status: query.status,
+        // Undefined, not `true`: an admin managing add-ons must be able to SEE
+        // them in the catalogue list, which is the only surface from which the
+        // flag can be flipped back.
+        listed: undefined,
         categorySlug: query.category,
         search: query.search,
         includeDeleted: query.includeDeleted,
@@ -119,6 +212,7 @@ export class ProductsService {
   private async list(
     options: {
       status: Product["status"] | undefined;
+      listed: boolean | undefined;
       categorySlug: string | undefined;
       search: string | undefined;
       includeDeleted: boolean;
@@ -134,6 +228,7 @@ export class ProductsService {
     // COUNT query, which on a filtered catalog costs as much as the page itself.
     const sql = buildProductPageQuery({
       status: options.status,
+      listed: options.listed,
       categorySlug: options.categorySlug,
       search: options.search,
       includeDeleted: options.includeDeleted,
@@ -246,8 +341,13 @@ export class ProductsService {
   // Writes
   // -------------------------------------------------------------------------
 
-  async create(input: CreateProduct, actorId: string): Promise<Product> {
+  async create(input: CreateProduct, actorId: string): Promise<ProductWriteResult> {
     this.assertUniqueSkus(input.variants.map((variant) => variant.sku));
+
+    // Sanitised OUTSIDE the transaction: it is pure string work, and holding a
+    // Postgres transaction open across a parse of up to 20,000 characters per
+    // locale buys nothing and locks rows for longer.
+    const { stored, sanitizedLocales } = this.sanitizeTranslations(input.translations);
 
     const priced = await Promise.all(
       input.variants.map(async (variant) => ({
@@ -263,7 +363,8 @@ export class ProductsService {
           status: input.status,
           taxClass: input.taxClass,
           restrictedCountries: input.restrictedCountries,
-          translations: { create: input.translations.map((t) => ({ ...t })) },
+          listed: input.listed,
+          translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
               categoryId,
@@ -283,10 +384,10 @@ export class ProductsService {
       return product.id;
     }, "Product");
 
-    return this.getByIdAdmin(created);
+    return { product: await this.getByIdAdmin(created), sanitizedLocales };
   }
 
-  async update(id: string, input: UpdateProduct): Promise<Product> {
+  async update(id: string, input: UpdateProduct): Promise<ProductWriteResult> {
     const existing = await this.prisma.product.findUnique({
       where: { id },
       select: { id: true, slug: true, deletedAt: true },
@@ -295,6 +396,11 @@ export class ProductsService {
     if (existing === null) {
       throw CatalogError.notFound("Product");
     }
+
+    const { stored, sanitizedLocales } =
+      input.translations === undefined
+        ? { stored: [], sanitizedLocales: [] }
+        : this.sanitizeTranslations(input.translations);
 
     await this.runWrite(async (tx) => {
       // A slug change preserves the old value in history BEFORE the update, so
@@ -321,21 +427,23 @@ export class ProductsService {
           ...(input.restrictedCountries === undefined
             ? {}
             : { restrictedCountries: input.restrictedCountries }),
+          ...(input.listed === undefined ? {} : { listed: input.listed }),
         },
       });
 
-      if (input.translations !== undefined) {
-        for (const translation of input.translations) {
-          await tx.productTranslation.upsert({
-            where: { productId_locale: { productId: id, locale: translation.locale } },
-            create: { productId: id, ...translation },
-            update: {
-              name: translation.name,
-              shortDescription: translation.shortDescription,
-              description: translation.description,
-            },
-          });
-        }
+      // `stored` is empty when the caller sent no translations at all, so the
+      // loop simply does not run — the same "leave them alone" behaviour the
+      // `undefined` check used to express, now expressed once, above.
+      for (const translation of stored) {
+        await tx.productTranslation.upsert({
+          where: { productId_locale: { productId: id, locale: translation.locale } },
+          create: { productId: id, ...translation },
+          update: {
+            name: translation.name,
+            shortDescription: translation.shortDescription,
+            description: translation.description,
+          },
+        });
       }
 
       if (input.categoryIds !== undefined) {
@@ -345,7 +453,7 @@ export class ProductsService {
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
     }, "Product");
 
-    return this.getByIdAdmin(id);
+    return { product: await this.getByIdAdmin(id), sanitizedLocales };
   }
 
   /**
@@ -903,6 +1011,56 @@ export class ProductsService {
         changedBy: price.actorId,
       },
     });
+  }
+
+  /**
+   * Sanitise translations on their way into the column, and say what changed.
+   *
+   * THE STORED COPY IS THE AUTHORITATIVE ONE. `description` is rendered as HTML
+   * on the storefront, and it is written by an admin — which the repo already
+   * treats as hostile input (see `httpUrlSchema`: a compromised staff account is
+   * exactly where stored XSS starts). Sanitising here means every consumer of
+   * the column inherits the guarantee without knowing the policy exists, and it
+   * means a payload is neutralised once at write rather than on every read. The
+   * storefront sanitises AGAIN at render, because rows written before this
+   * existed never passed through here and a direct database edit never will.
+   *
+   * `shortDescription` IS DELIBERATELY LEFT ALONE, and this is not an oversight.
+   * It renders as PLAIN TEXT, so running it through the sanitiser would escape
+   * an admin's literal "<" — turning "10 < 20" into a visible "10 &lt; 20". The
+   * escaping is correct for `description` for exactly the same reason it is
+   * wrong here: one is parsed as HTML by the browser, the other is not.
+   *
+   * THE REWRITE IS REPORTED, NOT SWALLOWED. Every locale whose description came
+   * out different from what was submitted is named in the result, and the
+   * controller turns that into a response header. Sanitising silently would
+   * mean an operator pastes a `<script>`, gets a 200, and concludes the editor
+   * ate their content at random — see `CONTENT_SANITIZED_HEADER` for why the
+   * report travels beside the resource rather than inside it, and why a 400
+   * would be the wrong kind of loud.
+   */
+  private sanitizeTranslations(
+    translations: readonly ProductTranslation[],
+  ): SanitizedTranslations {
+    const stored: ProductTranslation[] = [];
+    const sanitizedLocales: Locale[] = [];
+
+    for (const translation of translations) {
+      const description = sanitizeRichText(translation.description);
+
+      // Compared against the SUBMITTED string, not against a second pass of the
+      // sanitiser. `sanitizeRichText` is idempotent, so re-running it would
+      // report "unchanged" for every input including the one that just had a
+      // <script> taken out of it — which is precisely the case the operator
+      // needs to hear about.
+      if (description !== translation.description) {
+        sanitizedLocales.push(translation.locale);
+      }
+
+      stored.push({ ...translation, description });
+    }
+
+    return { stored, sanitizedLocales };
   }
 
   private assertUniqueSkus(skus: readonly string[]): void {

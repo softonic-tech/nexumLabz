@@ -231,6 +231,25 @@ export const productSchema = z
     categories: z.array(categorySchema),
     /** ISO country codes this product may NOT ship to. Enforced in cart validation. */
     restrictedCountries: z.array(countryCodeSchema),
+    /**
+     * Does this product appear in the /products catalogue listing?
+     *
+     * `false` makes it an ADD-ON: absent from the grid, but still reachable at
+     * its own slug and still addable to the cart from another product's page.
+     * It is NOT a visibility control and NOT an access control — `status` is
+     * what decides whether a product is sellable at all. Read it as "is this
+     * merchandised on its own?", nothing more.
+     *
+     * DEFAULTED, NOT REQUIRED, AND THAT IS THE POINT. This is a response schema,
+     * so a default normally masks an API that forgot a field — here it is what
+     * makes the rollout ORDER-INDEPENDENT. The column ships in a migration that
+     * runs outside the app container, and the storefront and the API deploy
+     * separately, so there is a window in which a new client parses an old
+     * server's response. Absent must mean what it meant before the field
+     * existed: listed. The alternative is every product on the site failing
+     * `.strict()` parsing for the length of a deploy.
+     */
+    listed: z.boolean().default(true),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -327,6 +346,13 @@ export const createProductSchema = z
     variants: z.array(createVariantSchema).min(1),
     categoryIds: z.array(idSchema).default([]),
     restrictedCountries: z.array(countryCodeSchema).default([]),
+    /**
+     * Defaults to LISTED, matching the column default, so an admin surface that
+     * has not yet grown the toggle keeps creating ordinary catalogue products.
+     * `updateProductSchema` below `.partial()`s this, so an update that omits it
+     * leaves the flag alone rather than silently re-listing an add-on.
+     */
+    listed: z.boolean().default(true),
   })
   .strict();
 

@@ -541,11 +541,148 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .footer__bar { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; padding-block: 24px; border-top: 1px solid var(--dark-line); font-size: 13px; color: var(--on-dark-muted); gap: 16px; flex-wrap: wrap; }
 .footer__bar .made { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
 
+/* ---------- operator-authored rich text ----------
+   The product description is the one surface on the storefront whose MARKUP is
+   written by a person rather than by a component: it arrives as HTML, is passed
+   through `sanitizeRichText` on write AND on render, and is then handed to
+   `dangerouslySetInnerHTML`. Nothing in that path can carry a class, so the
+   treatment has to be a scoped stylesheet rather than utility classes — hence
+   this block, and hence `.rich-text` as the only hook the component supplies.
+
+   Everything below is a design token. A raw hex here would be a fifth palette
+   the theme does not know about, on the page that sells. */
+.rich-text {
+  color: var(--muted);
+  font-size: 16.5px;
+  line-height: 1.62;
+  letter-spacing: -0.008em;
+}
+/* An author's first heading must not push the body away from the section rule
+   above it, and a trailing paragraph must not leave a gap the layout did not
+   ask for. */
+.rich-text > :first-child { margin-top: 0; }
+.rich-text > :last-child { margin-bottom: 0; }
+
+.rich-text p { margin: 0 0 1em; }
+
+.rich-text h2, .rich-text h3, .rich-text h4 {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  margin: 1.9em 0 0.55em;
+}
+.rich-text h2 { font-size: 22px; }
+.rich-text h3 { font-size: 18px; }
+/* h4 drops to the specimen-label register — mono, spaced, muted — so a fourth
+   level reads as a field name rather than as a fourth competing headline. */
+.rich-text h4 {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  font-weight: 500;
+}
+
+.rich-text ul, .rich-text ol { margin: 0 0 1em; }
+.rich-text li { margin-bottom: 0.4em; }
+.rich-text li:last-child { margin-bottom: 0; }
+/* The accent square from `.chip::before`, not a browser bullet: the same mark
+   the rest of the store uses for an enumerated fact. */
+.rich-text ul { list-style: none; padding-left: 0; }
+.rich-text ul > li { position: relative; padding-left: 1.2em; }
+.rich-text ul > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.6;
+}
+.rich-text ol { list-style: decimal; padding-left: 1.4em; }
+.rich-text ol > li::marker { font-family: var(--font-mono); font-size: 0.82em; color: var(--muted-2); }
+.rich-text li > ul, .rich-text li > ol { margin-top: 0.4em; margin-bottom: 0; }
+
+.rich-text strong, .rich-text b { color: var(--ink); font-weight: 600; }
+.rich-text a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.rich-text a:hover { color: var(--accent); }
+
+.rich-text blockquote {
+  margin: 1.4em 0;
+  padding: 2px 0 2px 18px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-2);
+}
+.rich-text hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+.rich-text small { font-size: 0.85em; color: var(--muted-2); }
+.rich-text sub, .rich-text sup { font-size: 0.72em; line-height: 0; }
+
+/* A supplement's amino-acid profile IS a table, so tables are in the allowlist.
+   `display: block` is what makes a wide one scroll instead of widening the
+   page: the sanitiser emits a bare <table> and there is no wrapper element to
+   put the overflow on. */
+.rich-text table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1.5em 0;
+  font-size: 15px;
+}
+.rich-text th, .rich-text td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 18px 9px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.rich-text th:last-child, .rich-text td:last-child { padding-right: 0; }
+.rich-text thead th {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--muted-2);
+  border-bottom-color: var(--ink);
+  white-space: nowrap;
+}
+.rich-text tbody th { color: var(--ink); font-weight: 500; }
+.rich-text caption {
+  caption-side: bottom;
+  padding-top: 10px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--muted-2);
+}
+
 /* ---------- reveal ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .reveal { animation: reveal-up .7s cubic-bezier(.2,.7,.2,1) both; }
 }
 @keyframes reveal-up { from { transform: translateY(16px); } to { transform: none; } }
+
+/* ---------- cart drawer ---------- */
+/* The panel is MOUNTED on open and UNMOUNTED on close, so there is no exit
+   animation to coordinate — an entry animation is the whole requirement. It is
+   gated the way `.reveal` is gated, and that gate is the point: with reduced
+   motion the panel is simply THERE, in place, at full opacity. Animating by
+   default and hoping a transition is ignored is how a reduced-motion visitor
+   ends up with a panel that never arrives. */
+@media (prefers-reduced-motion: no-preference) {
+  .cart-drawer__scrim { animation: cart-drawer-fade .2s ease both; }
+  .cart-drawer__panel { animation: cart-drawer-in .28s cubic-bezier(.2,.7,.2,1) both; }
+}
+@keyframes cart-drawer-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cart-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1040px) {

@@ -113,6 +113,34 @@ describe("buildProductPageQuery — audience filters", () => {
     expect(sql).not.toContain('v2."isActive" = TRUE');
   });
 
+  /**
+   * The listed/add-on split, asserted at the level where it is actually
+   * enforced. `listPublic` pins `listed: true`; if this predicate stops being
+   * emitted the add-ons quietly reappear on /products and every page still
+   * renders, which is exactly the kind of regression no page-shaped test sees.
+   */
+  it("excludes add-ons from a catalogue listing", () => {
+    const query = buildProductPageQuery(options({ listed: true }));
+
+    expect(normalise(query.sql)).toContain("p.listed =");
+    expect(query.values).toContain(true);
+  });
+
+  it("selects add-ons and nothing else when asked for them", () => {
+    const query = buildProductPageQuery(options({ listed: false }));
+
+    expect(normalise(query.sql)).toContain("p.listed =");
+    // BOUND, not interpolated — the same discipline every other value here
+    // follows, even though a boolean has no injection surface of its own.
+    expect(query.values).toContain(false);
+  });
+
+  it("omits the listed predicate for an admin read, which sees both", () => {
+    const query = buildProductPageQuery(options({ listed: undefined }));
+
+    expect(normalise(query.sql)).not.toContain("p.listed");
+  });
+
   it("omits the status predicate entirely when no status is requested", () => {
     const query = buildProductPageQuery(options({ status: undefined }));
 

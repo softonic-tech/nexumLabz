@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
+import { CartDrawer } from "@/components/cart-drawer";
 import { accountUrl } from "@/lib/account";
 import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { asArray } from "@/lib/messages";
@@ -48,6 +49,13 @@ export function Header({ viewer = null }: HeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+
+  // Stable, so the drawer's document-level key listener is registered once
+  // rather than torn down and re-added on every header render.
+  const closeCart = useCallback(() => {
+    setCartOpen(false);
+  }, []);
 
   /**
    * The session, resolved on the CLIENT because the document is cached.
@@ -204,7 +212,33 @@ export function Header({ viewer = null }: HeaderProps) {
           </nav>
 
           <div className="header__cta">
-            <Link className="btn btn--primary btn--sm" href="/cart">
+            {/* STILL A LINK TO A REAL URL, and that is the whole design. The
+                drawer is an enhancement: intercepting the click is what opens
+                it, so a visitor without JavaScript — and anyone who middle- or
+                cmd-clicks to open the basket in a new tab — still gets the
+                `/cart` page this href points at. A <button> here would have
+                deleted both of those. */}
+            <Link
+              className="btn btn--primary btn--sm"
+              href="/cart"
+              aria-haspopup="dialog"
+              aria-expanded={cartOpen}
+              onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
+                // A modified or non-primary click keeps its native meaning.
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.button !== 0
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                close();
+                setCartOpen(true);
+              }}
+            >
               {itemCount > 0 ? `${tc("cart")} (${itemCount})` : tc("cart")}
             </Link>
           </div>
@@ -219,6 +253,11 @@ export function Header({ viewer = null }: HeaderProps) {
           </button>
         </div>
       </header>
+
+      {/* Rendered from the header because the header owns the control that
+          opens it; it portals itself to <body>, so its position in this tree
+          costs it nothing. */}
+      <CartDrawer open={cartOpen} onClose={closeCart} />
     </>
   );
 }

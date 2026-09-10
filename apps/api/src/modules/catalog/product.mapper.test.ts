@@ -83,6 +83,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     taxClass: "STANDARD",
     restrictedCountries: ["US"],
     hygieneExempt: true,
+    listed: true,
     createdAt: CREATED,
     updatedAt: CREATED,
     deletedAt: null,

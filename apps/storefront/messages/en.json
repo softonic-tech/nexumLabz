@@ -258,7 +258,12 @@
     "inStock": "In stock",
     "lowStock": "Only a few left",
     "descriptionHeading": "Description",
-    "refLabel": "REF"
+    "refLabel": "REF",
+    "addOns": {
+      "heading": "Add-ons",
+      "intro": "Add them to your order without leaving this page.",
+      "variantLabel": "Option for {name}"
+    }
   },
   "cart": {
     "heading": "Cart",
@@ -295,7 +300,10 @@
       "quantityExceedsMax": "{name}: you have exceeded the maximum quantity per order.",
       "countryRestricted": "{name}: we cannot ship it to the destination country.",
       "unknownItem": "An item in your cart"
-    }
+    },
+    "close": "Close",
+    "loading": "Updating your cart…",
+    "viewFullCart": "View full cart"
   },
   "checkout": {
     "processing": {

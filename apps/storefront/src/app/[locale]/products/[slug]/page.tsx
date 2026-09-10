@@ -10,6 +10,9 @@ import {
   primaryMedia,
   purchasableVariants,
 } from "@/lib/catalog/view";
+import { fetchAddOns } from "@/lib/catalog/add-ons";
+import { AddOnStrip } from "@/components/add-on-strip";
+import { ProductDescription } from "@/components/product-description";
 import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
@@ -123,6 +126,15 @@ export default async function ProductPage({
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
 
+  // AFTER the product, not alongside it, for two reasons: `notFound()` above
+  // means a bad slug never spends this request at all, and excluding the page's
+  // own product needs its id — the API resolves HISTORIC slugs, so the slug in
+  // the URL is not reliably the one this product now answers to.
+  //
+  // It cannot throw: `fetchAddOns` degrades every failure to an empty list, so
+  // an upsell can never take down the page that sells.
+  const addOns = await fetchAddOns({ locale: activeLocale, excludeProductId: product.id });
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
       {/* OUTSIDE the provider, and a SERVER component: structured data injected
@@ -157,13 +169,32 @@ export default async function ProductPage({
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
             {t("descriptionHeading")}
           </h2>
-          {/* Rendered as PLAIN TEXT, deliberately. `description` is a
-              `z.string()` in the contract and nothing sanitises it; the day an
-              admin gains a rich-text editor this needs a sanitiser, not an
-              unguarded `dangerouslySetInnerHTML`. */}
-          <div className="mt-4 whitespace-pre-line text-muted">{translation.description}</div>
+          {/* RENDERED AS HTML, and guarded twice. `description` is still a plain
+              `z.string()` in the contract — a schema cannot tell safe markup
+              from an `onerror` — so the guarantee is the sanitiser, not the
+              type: the API sanitises on write and `<ProductDescription>`
+              sanitises again here, on the server, before anything reaches
+              `dangerouslySetInnerHTML`. Two passes because the write side is
+              not the only way a row reaches this column (a bulk import, a
+              migration, a console session), and because `sanitizeRichText` is
+              idempotent, so the second pass costs one parse. A description that
+              contains no markup at all still renders as plain text — see the
+              component. */}
+          <ProductDescription description={translation.description} />
         </div>
       )}
+      {/* ADD-ONS: products flagged `listed: false`, which never appear on
+          /products and are met HERE, beside the thing they accompany. Rendered
+          from a fetch that cannot fail loudly, and absent entirely when there
+          is nothing to offer. */}
+      <div className="max-w-5xl">
+        <AddOnStrip
+          addOns={addOns}
+          locale={activeLocale}
+          heading={t("addOns.heading")}
+          intro={t("addOns.intro")}
+        />
+      </div>
     </div>
   );
 }

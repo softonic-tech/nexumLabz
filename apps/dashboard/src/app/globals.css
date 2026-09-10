@@ -275,6 +275,42 @@ body {
 
 h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; margin: 0; }
 
+/* ---------- rich-text preview (admin product form) ---------- */
+/* UNLAYERED, exactly like the h1/h2/h3 rule above and for the same reason the
+   reset block two comments up spells out: an unlayered declaration beats any
+   rule in `@layer utilities` regardless of specificity. So `margin: 0` above
+   would silently win over an `[&_h2]:mt-4` arbitrary variant on the preview
+   container — the utility would apply, compile and do nothing. These rules also
+   have to beat Tailwind's preflight, which lives in `@layer base` and strips
+   list markers and table borders: the two things an amino-acid profile needs.
+
+   Scoped to `.rich-preview`, which is only ever put on markup that has been
+   through `sanitizeRichText`. The selector list mirrors that allowlist, so a tag
+   with no rule here is a tag the sanitiser already dropped. */
+.rich-preview { line-height: 1.5; }
+.rich-preview > :first-child { margin-top: 0; }
+.rich-preview > :last-child { margin-bottom: 0; }
+.rich-preview p,
+.rich-preview ul,
+.rich-preview ol,
+.rich-preview blockquote,
+.rich-preview table { margin: 0 0 8px; }
+.rich-preview h2, .rich-preview h3, .rich-preview h4 { margin: 14px 0 6px; line-height: 1.25; }
+.rich-preview h2 { font-size: 15px; }
+.rich-preview h3 { font-size: 14px; }
+.rich-preview h4 { font-size: 13px; }
+.rich-preview ul { list-style: disc; padding-left: 20px; }
+.rich-preview ol { list-style: decimal; padding-left: 20px; }
+.rich-preview li { margin-bottom: 2px; }
+.rich-preview a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.rich-preview blockquote { padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
+.rich-preview hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.rich-preview table { border-collapse: collapse; width: 100%; }
+.rich-preview caption { text-align: left; font-size: 11px; color: var(--muted); padding-bottom: 4px; }
+.rich-preview th, .rich-preview td { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; }
+.rich-preview th { font-weight: 600; background: var(--paper-2); }
+.rich-preview sub, .rich-preview sup { font-size: 0.75em; }
+
 /* ---------- shared type (storefront parity) ---------- */
 .eyebrow {
   font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.18em;
