@@ -58,11 +58,21 @@ ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_MEDIA_URL
 ARG NEXT_PUBLIC_ACCOUNT_URL
 ARG NEXT_PUBLIC_AFFILIATE_SIGNUP_URL
+# The Turnstile SITE key — public by design (it ships in the bundle and sits in
+# the DOM as `data-sitekey`), unlike TURNSTILE_SECRET_KEY above, which must stay
+# a runtime value. It was missing here while Dokploy's build args carried it, so
+# the build silently dropped it: the widget still rendered, because the page is
+# server-rendered and picks the value out of the RUNTIME env, but the client
+# bundle was compiled with it empty — so `readTurnstileToken` returned the
+# "not configured" placeholder and every sign-up would have been rejected by an
+# API that was verifying for real. The HTML looked correct throughout.
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL \
     NEXT_PUBLIC_ACCOUNT_URL=$NEXT_PUBLIC_ACCOUNT_URL \
     NEXT_PUBLIC_AFFILIATE_SIGNUP_URL=$NEXT_PUBLIC_AFFILIATE_SIGNUP_URL \
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
