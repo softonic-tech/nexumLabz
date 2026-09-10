@@ -230,6 +230,63 @@ describe("addMediaSchema", () => {
       ).toBe(true);
     }
   });
+
+  /**
+   * An omitted variantId is the gallery case, and it stays omitted rather than
+   * becoming `null`: every caller that existed before variant images kept
+   * sending exactly this body, and its meaning must not have changed under it.
+   */
+  it("leaves variantId absent for a product-gallery image", () => {
+    const parsed = addMediaSchema.parse({
+      objectKey: "products/a.jpg",
+      url: "https://cdn.example.com/a.jpg",
+      width: 10,
+      height: 10,
+    });
+
+    expect(parsed.variantId).toBeUndefined();
+  });
+
+  it("accepts a uuid variantId for a variant image", () => {
+    const parsed = addMediaSchema.parse({
+      objectKey: "products/a.jpg",
+      url: "https://cdn.example.com/a.jpg",
+      width: 10,
+      height: 10,
+      variantId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    });
+
+    expect(parsed.variantId).toBe("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  });
+
+  /**
+   * Shape only. That the uuid names a variant OF THIS PRODUCT is an ownership
+   * question the schema cannot answer — `products.service.addMedia` checks it
+   * against the product in the path and answers NOT_FOUND when it does not.
+   */
+  it("rejects a non-uuid variantId", () => {
+    expect(
+      addMediaSchema.safeParse({
+        objectKey: "products/a.jpg",
+        url: "https://cdn.example.com/a.jpg",
+        width: 10,
+        height: 10,
+        variantId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("still rejects an unknown key, so strictness survived the new field", () => {
+    expect(
+      addMediaSchema.safeParse({
+        objectKey: "products/a.jpg",
+        url: "https://cdn.example.com/a.jpg",
+        width: 10,
+        height: 10,
+        productId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("setCategoriesSchema", () => {

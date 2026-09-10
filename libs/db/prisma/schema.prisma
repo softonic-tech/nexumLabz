@@ -451,6 +451,9 @@ model ProductVariant {
 
   product      Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
   inventory    InventoryItem?
+  /// At most one, guaranteed by `@@unique([variantId])` on MediaAsset. Singular
+  /// because the model is singular: a variant has an image or it has none.
+  image        MediaAsset?
   batches      Batch[]
   priceHistory PriceHistory[]
   cartItems    CartItem[]
@@ -574,8 +577,17 @@ model Batch {
 }
 
 model MediaAsset {
-  id        String @id @default(uuid()) @db.Uuid
-  productId String @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @db.Uuid
+  /// Set when this asset IS the image of one variant; NULL when it is a
+  /// product-gallery image. Nullable is the whole design: every row written
+  /// before this column existed stays a gallery image, so there is no backfill
+  /// and no window in which a read sees a half-migrated table.
+  ///
+  /// `productId` stays NOT NULL on a variant image too. That is deliberate —
+  /// it is what keeps `removeMedia`'s two-id ownership scoping (productId AND
+  /// mediaId) working unchanged for variant images as well as gallery ones.
+  variantId String? @db.Uuid
 
   /// S3 object key. Binaries are uploaded direct-to-S3 via signed URLs and are
   /// never streamed through the API.
@@ -589,8 +601,20 @@ model MediaAsset {
 
   createdAt DateTime @default(now())
 
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
+  /// UNIQUE ON A NULLABLE COLUMN IS THE POINT. Postgres treats NULLs as
+  /// distinct, so a product keeps any number of gallery images while a variant
+  /// holds AT MOST ONE image — the requirement, enforced by the database rather
+  /// than by an application "delete the old one first" that races with itself.
+  /// It is also the index the variant read uses and the one the FK's
+  /// ON DELETE CASCADE needs to avoid a seq scan per deleted variant.
+  ///
+  /// CONSEQUENCE FOR WRITERS: attaching an image to a variant that already has
+  /// one is a REPLACE (delete-then-create in one transaction), never an append.
+  /// A bare create raises P2002.
+  @@unique([variantId])
   @@index([productId, sortOrder])
   @@map("media_asset")
 }
@@ -1285,4 +1309,38 @@ model RateLimitCounter {
   /// The sweep deletes expired rows in bulk; index the column it filters on.
   @@index([resetAt])
   @@map("rate_limit_counter")
+}
+
+/// THE INVOICE NUMBER SERIES, as a row rather than a sequence.
+///
+/// EU member states require invoice numbering to be gap-free, and a Postgres
+/// sequence structurally cannot be: `nextval` is deliberately non-transactional,
+/// so a settlement that rolls back — or a losing concurrent UPDATE whose
+/// target-list `nextval` was evaluated before the tuple lock — burns a number
+/// permanently. Measured on postgres:16-alpine; see
+/// `20260910000000_invoice_counter` for the transcript.
+///
+/// A row updated under its own lock is MVCC state: it rolls back with its
+/// transaction, and a competing allocation waits instead of drawing a second
+/// number. Allocation happens once per order, only at PAID, so the contention a
+/// sequence exists to avoid is not a cost this table pays.
+///
+/// SINGLETON BY CONSTRUCTION: `id` is a boolean pinned to true, so the primary
+/// key is also the "there is exactly one counter" constraint. Two counters would
+/// mean two orders receiving the same number.
+///
+/// NEVER READ OR WRITTEN THROUGH THIS DELEGATE. Allocation is
+/// `allocate_invoice_number()` — one INSERT … ON CONFLICT DO UPDATE … RETURNING
+/// that increments and formats `INV-YYYY-NNNNNN` atomically. The model exists so
+/// the table is part of the schema Prisma knows about, not so application code
+/// can increment it in two steps.
+model InvoiceCounter {
+  /// Pinned to true by a CHECK constraint. The key IS the singleton guarantee.
+  id Boolean @id @default(true)
+
+  /// The last number ISSUED, so allocation is `+ 1 … RETURNING` and an untouched
+  /// counter reads 0. BIGINT to match the sequence it supersedes.
+  lastNumber BigInt @default(0)
+
+  @@map("invoice_counter")
 }

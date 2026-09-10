@@ -42,6 +42,16 @@ export interface UploadDeps {
       width: number;
       height: number;
       sortOrder: number;
+      /**
+       * Attach to ONE variant rather than to the product gallery.
+       *
+       * Optional because the gallery is the ordinary case and a variant image
+       * is the exception. It is declared HERE, on the dependency, as well as on
+       * the action it stands for, so a caller that wraps `attach` to inject the
+       * id — which is how the variant control reuses `MediaUploader` — is
+       * type-checked against the same shape the action accepts.
+       */
+      variantId?: string;
     },
   ) => Promise<ActionResult<{ id: string }>>;
 }
@@ -73,6 +83,8 @@ export async function uploadProductImage(
     file: File;
     alt: Record<string, string>;
     sortOrder: number;
+    /** Set to attach the object to one variant rather than to the gallery. */
+    variantId?: string;
   },
 ): Promise<UploadOutcome> {
   if (input.file.size > MAX_IMAGE_BYTES) {
@@ -113,6 +125,10 @@ export async function uploadProductImage(
     width: dimensions.width,
     height: dimensions.height,
     sortOrder: input.sortOrder,
+    // Spread rather than passed as `variantId: input.variantId`:
+    // `exactOptionalPropertyTypes` makes an explicit `undefined` a type error
+    // on an optional key, and the API's `.strict()` schema would see the key.
+    ...(input.variantId === undefined ? {} : { variantId: input.variantId }),
   });
 
   return attached.ok ? { ok: true } : { ok: false, reason: "attachFailed" };

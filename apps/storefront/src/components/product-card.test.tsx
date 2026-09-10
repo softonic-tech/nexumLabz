@@ -68,4 +68,29 @@ describe("ProductCard", () => {
     render(<ProductCard product={noAlt} locale="es" />);
     expect(screen.getByAltText("Sin alt")).toBeInTheDocument();
   });
+
+  it("ignores a VARIANT image — a card in a grid has no selected variant", () => {
+    // Only the detail hero follows a selection. A card speaks for the PRODUCT,
+    // so it keeps showing the gallery's primary image; picking one variant's
+    // photograph here would make a two-size product look like two products.
+    const withVariantImage = buildProduct({
+      slug: "con-variante",
+      translations: [{ locale: "es", name: "Con variante" }],
+      variants: [
+        buildVariant({
+          image: buildMedia({
+            id: "e4f5a6b7-c8d9-4e0f-9a1b-3c4d5e6f7081",
+            url: "https://media.test/vial.jpg",
+            alt: { es: "Vial de 10 mg" },
+          }),
+        }),
+      ],
+      media: [buildMedia({ alt: { es: "Bote de galería" } })],
+    });
+
+    render(<ProductCard product={withVariantImage} locale="es" />);
+
+    expect(screen.getByAltText("Bote de galería")).toBeInTheDocument();
+    expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
+  });
 });

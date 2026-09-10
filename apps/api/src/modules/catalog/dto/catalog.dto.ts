@@ -164,6 +164,19 @@ export const addMediaSchema = z
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     sortOrder: z.number().int().min(0).default(0),
+    /**
+     * Attach the asset to ONE variant instead of the product gallery.
+     *
+     * Optional rather than nullable-with-a-default: an absent key means
+     * "gallery image", which is exactly what every caller sends today and what
+     * the column's NULL already spells — so no existing request body changes
+     * meaning, and `.strict()` still rejects anything else.
+     *
+     * A uuid that PARSES is not a uuid the caller may touch. The schema cannot
+     * know which variants belong to the product in the path, so ownership is
+     * checked in the service; this only guarantees the shape.
+     */
+    variantId: idSchema.optional(),
   })
   .strict();
 

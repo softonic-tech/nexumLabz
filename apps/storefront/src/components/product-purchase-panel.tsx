@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Locale, PublicProductVariant } from "@nexum/contracts";
 import { formatMoney } from "@nexum/money";
 import { AddToCart } from "@/components/add-to-cart";
+import { useSelectedVariant } from "@/components/selected-variant";
 import { isPurchasable, variantLabel } from "@/lib/catalog/view";
 
 /**
@@ -21,26 +21,23 @@ import { isPurchasable, variantLabel } from "@/lib/catalog/view";
  * contract precisely to say "there is nothing to choose between here", and
  * rendering one radio button labelled with the product's own name is worse than
  * rendering none.
+ *
+ * THE SELECTION ITSELF IS NOT HELD HERE. It moved up to `SelectedVariantProvider`
+ * when the hero image started following it: the picture and the price must name
+ * the same SKU, and two `useState`s in two columns is exactly how they stop
+ * doing that. This panel now OWNS the interaction and READS the state.
  */
 interface ProductPurchasePanelProps {
-  /** Active variants, already ordered — see `purchasableVariants`. */
-  variants: readonly PublicProductVariant[];
   locale: Locale;
 }
 
 /** Below this many units we say so; above it we say nothing rather than a number. */
 const LOW_STOCK_THRESHOLD = 5;
 
-export function ProductPurchasePanel({ variants, locale }: ProductPurchasePanelProps) {
+export function ProductPurchasePanel({ locale }: ProductPurchasePanelProps) {
   const t = useTranslations("product");
+  const { variants, selected, select } = useSelectedVariant();
 
-  // The default selection is the first variant a shopper could actually buy, so
-  // landing on the page with the top SKU sold out does not present a dead button.
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => (variants.find(isPurchasable) ?? variants.at(0))?.id ?? null,
-  );
-
-  const selected = variants.find((variant) => variant.id === selectedId) ?? variants.at(0);
   if (selected === undefined) return null;
 
   // A picker is worth rendering only when at least one variant is actually
@@ -81,7 +78,7 @@ export function ProductPurchasePanel({ variants, locale }: ProductPurchasePanelP
                   // buttons visually, and a screen reader should hear the state
                   // the sighted user sees.
                   aria-pressed={active}
-                  onClick={() => setSelectedId(variant.id)}
+                  onClick={() => select(variant.id)}
                   disabled={!isPurchasable(variant)}
                   className={`rounded-full border px-4 py-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
                     active

@@ -31,7 +31,7 @@ import type { UploadDeps } from "@/lib/admin/upload-product-image";
  * signed-in page, and `useToast` throws without one, deliberately: a removal
  * offering an undo nobody can see is worse than a loud crash in development.
  */
-function useMediaLabels(): MediaUploaderLabels {
+export function useMediaLabels(): MediaUploaderLabels {
   const media = useTranslations("admin.productMedia");
   const ui = useTranslations("ui");
 

@@ -104,6 +104,7 @@ function makeProduct(slug: string, name: string): PublicProduct {
         weightGrams: 100,
         inventory: { variantId, available: 5, allowBackorder: false },
         batch: null,
+        image: null,
         isActive: true,
         version: 0,
       },

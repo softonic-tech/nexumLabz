@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateProduct } from "@nexum/contracts";
 import { ProductsService } from "./products.service";
+import type { AddMedia } from "./dto/catalog.dto";
 import { PrismaService } from "../prisma/prisma.service";
 import { TaxRateResolver } from "./tax-rate.resolver";
 import { CatalogError } from "./catalog.errors";
@@ -12,6 +13,9 @@ import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ACTOR_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const MEDIA_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+/** A variant of some OTHER product, used to probe the ownership check. */
+const FOREIGN_VARIANT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 /**
  * A recording stand-in for the transaction client.
@@ -29,6 +33,8 @@ interface Recorded {
   variantUpdateManyArgs: Record<string, unknown>[];
   productUpdates: Record<string, unknown>[];
   slugHistoryUpserts: Record<string, unknown>[];
+  mediaCreates: Record<string, unknown>[];
+  mediaDeleteWheres: Record<string, unknown>[];
 }
 
 function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
@@ -76,7 +82,16 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
         return {};
       }),
     },
-    mediaAsset: { create: vi.fn(async () => ({})) },
+    mediaAsset: {
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.mediaCreates.push(args.data);
+        return {};
+      }),
+      deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
+        recorded.mediaDeleteWheres.push(args.where);
+        return { count: 1 };
+      }),
+    },
     outboxMessage: {
       create: vi.fn(async (args: { data: { topic: string; payload: Record<string, unknown> } }) => {
         recorded.outbox.push({ topic: args.data.topic, payload: args.data.payload });
@@ -96,6 +111,8 @@ function emptyRecorded(): Recorded {
     variantUpdateManyArgs: [],
     productUpdates: [],
     slugHistoryUpserts: [],
+    mediaCreates: [],
+    mediaDeleteWheres: [],
   };
 }
 
@@ -471,6 +488,7 @@ describe("ProductsService.updateVariant", () => {
           isActive: true,
           version: 8,
           inventory: null,
+          image: null,
           batches: [],
         },
       ],
@@ -685,6 +703,7 @@ describe("ProductsService.getBySlugPublic", () => {
           isActive: true,
           version: 0,
           inventory: null,
+          image: null,
           batches: [],
         },
       ],
@@ -801,6 +820,7 @@ describe("ProductsService.listPublic", () => {
                 isActive: true,
                 version: 0,
                 inventory: null,
+                image: null,
                 batches: [],
               },
             ],
@@ -825,5 +845,205 @@ describe("ProductsService.listPublic", () => {
     await expect(
       harness.service.listPublic({ sort: "newest", limit: 24 }, "es"),
     ).rejects.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Media
+// ---------------------------------------------------------------------------
+
+/**
+ * The row `getByIdAdmin` reads back after every media write. Empty relations are
+ * enough: these tests assert what the service WRITES, not how it maps.
+ */
+function hydratedProduct() {
+  return {
+    id: PRODUCT_ID,
+    slug: "creatina",
+    status: "DRAFT" as const,
+    taxClass: "STANDARD" as const,
+    restrictedCountries: [],
+    createdAt: new Date("2026-03-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+    deletedAt: null,
+    translations: [],
+    media: [],
+    categories: [],
+    variants: [],
+  };
+}
+
+function mediaInput(overrides: Partial<AddMedia> = {}): AddMedia {
+  return {
+    objectKey: "products/creatina/hero.jpg",
+    url: "https://cdn.example.test/creatina/hero.jpg",
+    alt: { es: "Bote de creatina" },
+    width: 1200,
+    height: 1200,
+    sortOrder: 0,
+    ...overrides,
+  };
+}
+
+describe("ProductsService.addMedia", () => {
+  it("records a gallery image, with no variant and nothing replaced", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+    });
+
+    await harness.service.addMedia(PRODUCT_ID, mediaInput());
+
+    expect(harness.recorded.mediaCreates).toEqual([
+      expect.objectContaining({ productId: PRODUCT_ID, variantId: null }),
+    ]);
+    // A gallery holds many images, so nothing is deleted first. Deleting by
+    // `variantId: null` would match every gallery row and empty the product.
+    expect(harness.recorded.mediaDeleteWheres).toEqual([]);
+  });
+
+  it("attaches to the named variant, replacing the image it already had", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+      productVariant: {
+        findFirst: vi.fn(async () => ({ id: VARIANT_ID })),
+        count: vi.fn(async () => 1),
+      },
+    });
+
+    await harness.service.addMedia(PRODUCT_ID, mediaInput({ variantId: VARIANT_ID }));
+
+    // Replace, not append: the unique index caps a variant at one image, so a
+    // bare create over an existing one would raise P2002.
+    expect(harness.recorded.mediaDeleteWheres).toEqual([{ variantId: VARIANT_ID }]);
+    expect(harness.recorded.mediaCreates).toEqual([
+      expect.objectContaining({ productId: PRODUCT_ID, variantId: VARIANT_ID }),
+    ]);
+  });
+
+  it("refuses a variant that belongs to another product, and writes nothing", async () => {
+    // The real query returns null for a foreign variant BECAUSE of the
+    // productId clause asserted below; the stub reproduces that outcome.
+    const findVariant = vi.fn(async () => null);
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+      productVariant: { findFirst: findVariant, count: vi.fn(async () => 1) },
+    });
+
+    await expect(
+      harness.service.addMedia(PRODUCT_ID, mediaInput({ variantId: FOREIGN_VARIANT_ID })),
+    ).rejects.toThrow(CatalogError);
+
+    // Scoped to THIS product — the whole ownership check. Without the
+    // productId clause an admin holding one product's id could hang an asset
+    // off another product's variant by guessing a uuid.
+    expect(findVariant).toHaveBeenCalledWith({
+      where: { id: FOREIGN_VARIANT_ID, productId: PRODUCT_ID, deletedAt: null },
+      select: { id: true },
+    });
+    expect(harness.recorded.mediaCreates).toEqual([]);
+    expect(harness.recorded.mediaDeleteWheres).toEqual([]);
+    expect(harness.recorded.outbox).toEqual([]);
+  });
+
+  it("enqueues a storefront purge for a variant image", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+      productVariant: {
+        findFirst: vi.fn(async () => ({ id: VARIANT_ID })),
+        count: vi.fn(async () => 1),
+      },
+    });
+
+    await harness.service.addMedia(PRODUCT_ID, mediaInput({ variantId: VARIANT_ID }));
+
+    expect(harness.recorded.outbox).toHaveLength(1);
+    const purge = harness.recorded.outbox[0];
+    expect(purge?.topic).toBe(REVALIDATION_TOPIC);
+    // Read the key rather than matching with `expect.objectContaining`. That
+    // helper returns `any`, which is harmless as an ARGUMENT (see the calls
+    // above) but is an unsafe assignment the moment it becomes a property of an
+    // object literal. `payload` is `Record<string, unknown>`, so indexing it
+    // yields `unknown` and asserts just as precisely with nothing suppressed.
+    expect(purge?.payload["reason"]).toBe(CATALOG_TOPICS.productUpdated);
+  });
+
+  it("reports the product missing before it looks at the variant", async () => {
+    const findVariant = vi.fn(async () => ({ id: VARIANT_ID }));
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => null),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+      productVariant: { findFirst: findVariant, count: vi.fn(async () => 1) },
+    });
+
+    await expect(
+      harness.service.addMedia(PRODUCT_ID, mediaInput({ variantId: VARIANT_ID })),
+    ).rejects.toThrow(/Product not found/);
+    expect(findVariant).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProductsService.removeMedia", () => {
+  it("deletes scoped by product AND media id, for either kind of image", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+    });
+
+    await harness.service.removeMedia(PRODUCT_ID, MEDIA_ID);
+
+    // No variantId in the filter, deliberately: a variant image keeps its
+    // productId, so the one ownership-scoped delete removes both kinds.
+    expect(harness.recorded.mediaDeleteWheres).toEqual([
+      { id: MEDIA_ID, productId: PRODUCT_ID },
+    ]);
+    expect(harness.recorded.outbox).toHaveLength(1);
+    const purge = harness.recorded.outbox[0];
+    expect(purge?.topic).toBe(REVALIDATION_TOPIC);
+    // Read the key rather than matching with `expect.objectContaining`. That
+    // helper returns `any`, which is harmless as an ARGUMENT (see the calls
+    // above) but is an unsafe assignment the moment it becomes a property of an
+    // object literal. `payload` is `Record<string, unknown>`, so indexing it
+    // yields `unknown` and asserts just as precisely with nothing suppressed.
+    expect(purge?.payload["reason"]).toBe(CATALOG_TOPICS.productUpdated);
+  });
+
+  it("reports not found — and purges nothing — when the asset is another product's", async () => {
+    const harness = await buildHarness(
+      {
+        product: {
+          findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+          findUnique: vi.fn(async () => hydratedProduct()),
+        },
+      },
+      {
+        mediaAsset: {
+          create: vi.fn(async () => ({})),
+          // The productId clause matched nothing, which is what a guessed id
+          // from another product looks like.
+          deleteMany: vi.fn(async () => ({ count: 0 })),
+        },
+      },
+    );
+
+    await expect(harness.service.removeMedia(PRODUCT_ID, MEDIA_ID)).rejects.toThrow(
+      /Media not found/,
+    );
+    expect(harness.recorded.outbox).toEqual([]);
   });
 });

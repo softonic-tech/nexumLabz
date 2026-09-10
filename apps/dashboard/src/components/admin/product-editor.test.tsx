@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { toMinor, type CurrencyCode, type Product } from "@nexum/contracts";
 
+import { ToastProvider } from "@/components/ui/toast";
 import type { ActionResult } from "@/lib/admin/actions";
 import type { ProductCopy } from "@/lib/admin/translate-copy";
 import esMessages from "../../../messages/es.json";
@@ -21,16 +22,28 @@ import enMessages from "../../../messages/en.json";
 
 const translateProductCopyAction =
   vi.fn<(input: unknown) => Promise<ActionResult<ProductCopy>>>();
+const createProductAction = vi.fn<(input: unknown) => Promise<unknown>>();
+/** Mocked at the module boundary, so no test does a real presign → PUT → attach. */
+const uploadProductImage = vi.fn<(deps: unknown, input: unknown) => Promise<unknown>>();
 
 vi.mock("@/lib/admin/actions", () => ({
   translateProductCopyAction: (input: unknown) => translateProductCopyAction(input),
-  createProductAction: vi.fn(),
+  createProductAction: (input: unknown) => createProductAction(input),
   updateProductAction: vi.fn(),
   deleteProductAction: vi.fn(),
   publishProductAction: vi.fn(),
   unpublishProductAction: vi.fn(),
   createMediaUploadUrlAction: vi.fn(),
   addProductMediaAction: vi.fn(),
+  removeProductMediaAction: vi.fn(),
+}));
+
+vi.mock("@/lib/admin/upload-product-image", () => ({
+  uploadProductImage: (deps: unknown, input: unknown) => uploadProductImage(deps, input),
+  // Re-exported because `ImageDropzone` reads it for the file input's `accept`,
+  // and a mocked module answers only for what it declares.
+  ACCEPTED_IMAGE_TYPES: "image/png,image/jpeg,image/webp",
+  MAX_IMAGE_BYTES: 15 * 1024 * 1024,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -84,6 +97,7 @@ function buildProduct(): Product {
           allowBackorder: false,
         },
         batch: null,
+        image: null,
         isActive: true,
         version: 3,
       },
@@ -117,6 +131,11 @@ beforeEach(() => {
   // Braced: an arrow body returning the mock would register it as a teardown
   // callback, and Vitest would invoke it again after every test.
   translateProductCopyAction.mockReset();
+  createProductAction.mockReset();
+  uploadProductImage.mockReset();
+  // jsdom implements neither, and staging a file mints a preview URL for it.
+  URL.createObjectURL = () => "blob:preview";
+  URL.revokeObjectURL = () => undefined;
 });
 
 describe("TRANSLATE_REASON_KEYS", () => {
@@ -141,6 +160,77 @@ describe("TRANSLATE_REASON_KEYS", () => {
     // "quota spent" is neither — and all three arrive as one coarse CONFLICT.
     const sentences = Object.values(form.translateErrors);
     expect(new Set(sentences).size).toBe(sentences.length);
+  });
+});
+
+describe("ProductEditor variant images", () => {
+  const WANTED = "33333333-3333-4333-8333-333333333333";
+
+  it("attaches a staged image to the variant with that SKU, not to that position", async () => {
+    const user = userEvent.setup();
+    createProductAction.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "44444444-4444-4444-8444-444444444444",
+        // RETURNED IN THE OTHER ORDER on purpose. An index match would take
+        // this first entry, which belongs to a different variant entirely —
+        // and nothing would fail, which is what makes it worth a test.
+        variants: [
+          { id: "55555555-5555-4555-8555-555555555555", sku: "NX-OTHER" },
+          { id: WANTED, sku: "NX-BPC-20" },
+        ],
+      },
+    });
+    uploadProductImage.mockResolvedValue({ ok: true });
+
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <ToastProvider closeLabel={esMessages.ui.close}>
+          <ProductEditor currency={EUR} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await user.type(screen.getByLabelText(form.slugLabel), "bpc-157");
+    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
+    await user.type(screen.getByLabelText(form.summaryLabel), "Péptido");
+    await user.type(screen.getByLabelText(form.descriptionLabel), "Descripción");
+    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
+    await user.type(
+      screen.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
+      "49.99",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: esMessages.admin.variantImage.add.replace("{variant}", "NX-BPC-20"),
+      }),
+    );
+    // SCOPED TO THE DIALOG. The create page carries two dropzones — the product
+    // gallery's in the sidebar and this variant's — and they are deliberately
+    // the same control with the same wording, so a page-wide query is ambiguous
+    // by construction rather than by accident.
+    await user.upload(
+      within(screen.getByRole("dialog")).getByLabelText(/Arrastra una imagen/),
+      new File([new Uint8Array(64)], "vial.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: esMessages.ui.close }));
+
+    // Nothing has been uploaded yet: the presign endpoint is scoped to a
+    // productId, which is the whole reason the file was staged.
+    expect(uploadProductImage).not.toHaveBeenCalled();
+
+    // The create ends in `window.location.assign`, which jsdom answers with a
+    // "Not implemented: navigation" notice on stderr. It is expected, it is not
+    // a failure, and it happens AFTER the uploads asserted below — the hard
+    // assign is deliberate (see `handleSubmit`), so there is nothing to fix.
+    await user.click(screen.getByRole("button", { name: form.submitCreate }));
+
+    await waitFor(() => expect(uploadProductImage).toHaveBeenCalledTimes(1));
+    expect(uploadProductImage.mock.calls[0]?.[1]).toMatchObject({
+      productId: "44444444-4444-4444-8444-444444444444",
+      variantId: WANTED,
+    });
   });
 });
 

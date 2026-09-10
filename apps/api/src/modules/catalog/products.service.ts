@@ -648,6 +648,14 @@ export class ProductsService {
   // Media, categories, restrictions
   // -------------------------------------------------------------------------
 
+  /**
+   * Record an uploaded asset against the product, or against ONE of its
+   * variants when `variantId` is given.
+   *
+   * The two kinds are rows on the same table, told apart by `variantId`: NULL
+   * for a gallery image, set for a variant image. `productInclude` partitions
+   * them in the query, so a variant image never also shows up in the gallery.
+   */
   async addMedia(productId: string, input: AddMedia): Promise<Product> {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, deletedAt: null },
@@ -658,10 +666,47 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
+    // The variant is looked up SCOPED TO THIS PRODUCT, and the caller-supplied
+    // uuid is never written unverified. Same ownership discipline removeMedia
+    // documents, in the other direction: without the `productId` clause an
+    // admin holding product A's id could hang an asset off product B's variant
+    // by guessing a uuid, and it would render on B's detail page.
+    //
+    // The failure is NOT_FOUND rather than a distinct "wrong product" code on
+    // purpose — a caller who may not touch the variant learns nothing about
+    // whether it exists, so the response cannot be used to enumerate uuids.
+    if (input.variantId !== undefined) {
+      const variant = await this.prisma.productVariant.findFirst({
+        where: { id: input.variantId, productId, deletedAt: null },
+        select: { id: true },
+      });
+
+      if (variant === null) {
+        throw CatalogError.notFound("Variant");
+      }
+    }
+
+    const variantId = input.variantId ?? null;
+
     await this.runWrite(async (tx) => {
+      // ATTACHING TO A VARIANT REPLACES, it does not append: `@@unique
+      // ([variantId])` on media_asset caps a variant at one image, so a bare
+      // create over an existing one raises P2002 and the operator would see a
+      // uniqueness conflict instead of the image they just uploaded. Deleting
+      // first inside the SAME transaction makes replacement atomic, where
+      // "delete then attach" from the client races a concurrent write.
+      //
+      // Guarded by the null check rather than folded into the delete: a
+      // `where: { variantId: null }` would match every gallery row and empty
+      // the whole gallery.
+      if (variantId !== null) {
+        await tx.mediaAsset.deleteMany({ where: { variantId } });
+      }
+
       await tx.mediaAsset.create({
         data: {
           productId,
+          variantId,
           objectKey: input.objectKey,
           url: input.url,
           alt: toJsonObject(input.alt),
@@ -678,17 +723,27 @@ export class ProductsService {
   }
 
   async removeMedia(productId: string, mediaId: string): Promise<Product> {
-    // Scoped by BOTH ids: deleting by mediaId alone would let an admin holding
-    // one product's id remove another product's asset by guessing. Same
-    // ownership discipline as the customer-scoped repositories, applied to a
-    // parent/child relationship.
-    const deleted = await this.prisma.mediaAsset.deleteMany({
-      where: { id: mediaId, productId },
-    });
+    await this.runWrite(async (tx) => {
+      // Scoped by BOTH ids: deleting by mediaId alone would let an admin holding
+      // one product's id remove another product's asset by guessing. Same
+      // ownership discipline as the customer-scoped repositories, applied to a
+      // parent/child relationship. It scopes a VARIANT image correctly too —
+      // `productId` stays NOT NULL on those rows precisely so this keeps working.
+      const deleted = await tx.mediaAsset.deleteMany({
+        where: { id: mediaId, productId },
+      });
 
-    if (deleted.count === 0) {
-      throw CatalogError.notFound("Media");
-    }
+      if (deleted.count === 0) {
+        // Thrown inside the transaction so the purge row rolls back with it:
+        // announcing a change that did not happen is worse than not purging.
+        throw CatalogError.notFound("Media");
+      }
+
+      // Dropping an image changes what the storefront renders — the hero falls
+      // back to the product's primary the moment a variant image goes away —
+      // so the purge belongs on the delete path as much as on the attach one.
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
+    }, "Media");
 
     return this.getByIdAdmin(productId);
   }

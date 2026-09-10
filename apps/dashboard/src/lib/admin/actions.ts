@@ -114,14 +114,32 @@ async function run<T>(operation: () => Promise<T>): Promise<ActionResult<T>> {
 // Products
 // ---------------------------------------------------------------------------
 
+/**
+ * What a create hands back.
+ *
+ * THE VARIANTS ARE RETURNED BECAUSE THE CALLER HAS FILES TO PLACE. An image
+ * staged against a variant on the create form has no variant id to attach to
+ * until this call returns — the ids are minted server-side — and the caller must
+ * be able to say WHICH variant each file belongs to. The SKU travels with the id
+ * so that mapping is done by the value the operator typed rather than by array
+ * position, which the API is under no obligation to preserve.
+ */
+export interface CreatedProduct {
+  readonly id: string;
+  readonly variants: readonly { readonly id: string; readonly sku: string }[];
+}
+
 export async function createProductAction(
   input: CreateProduct,
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<CreatedProduct>> {
   const result = await run(async () => {
     const http = await adminHttp();
     const product = await api.createProduct(http, input);
     revalidatePath("/admin/products");
-    return { id: product.id };
+    return {
+      id: product.id,
+      variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku })),
+    };
   });
 
   return result;

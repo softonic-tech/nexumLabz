@@ -52,6 +52,11 @@ export interface VariantOverrides {
   readonly available?: number;
   readonly allowBackorder?: boolean;
   readonly isActive?: boolean;
+  /**
+   * This variant's own image. Null (the default) is the normal case: only some
+   * variants are ever photographed, and the hero falls back to the gallery.
+   */
+  readonly image?: MediaAsset | null;
 }
 
 /**
@@ -85,6 +90,7 @@ export function buildVariant(overrides: VariantOverrides = {}): unknown {
       allowBackorder: overrides.allowBackorder ?? false,
     },
     batch: null,
+    image: overrides.image ?? null,
     isActive: overrides.isActive ?? true,
     version: 0,
   };

@@ -34,6 +34,20 @@ function variantFixture(overrides: Partial<HydratedVariant> = {}): HydratedVaria
     createdAt: CREATED,
     updatedAt: CREATED,
     deletedAt: null,
+    // Non-null by default so the leak test below exercises a variant image's
+    // objectKey too; the "no image" case passes `image: null` explicitly.
+    image: {
+      id: "99999999-9999-4999-8999-999999999999",
+      productId: PRODUCT_ID,
+      variantId: VARIANT_ID,
+      objectKey: "variants/secret-variant-key.jpg",
+      url: "https://cdn.example.com/creatina-500g.jpg",
+      alt: { es: "Bote de 500 g" },
+      width: 900,
+      height: 900,
+      sortOrder: 0,
+      createdAt: CREATED,
+    },
     inventory: {
       variantId: VARIANT_ID,
       onHand: 40,
@@ -86,6 +100,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
       {
         id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
         productId: PRODUCT_ID,
+        variantId: null,
         objectKey: "products/secret-key.jpg",
         url: "https://cdn.example.com/creatina.jpg",
         alt: { es: "Bote de creatina" },
@@ -143,6 +158,7 @@ describe("mapProduct", () => {
     expect(serialised).not.toContain("prod_live_SECRET");
     expect(serialised).not.toContain("price_live_SECRET");
     expect(serialised).not.toContain("products/secret-key.jpg");
+    expect(serialised).not.toContain("variants/secret-variant-key.jpg");
     expect(serialised).not.toContain("coa/secret-bucket-path.pdf");
     expect(serialised).not.toContain("providerProductId");
     expect(serialised).not.toContain("objectKey");
@@ -251,6 +267,37 @@ describe("mapVariant", () => {
 
   it("maps a variant with no batches to a null batch", () => {
     expect(mapVariant(variantFixture({ batches: [] })).batch).toBeNull();
+  });
+
+  // -- The variant's own image ----------------------------------------------
+
+  it("maps the variant's own image through the same mapper as a gallery image", () => {
+    const image = mapVariant(variantFixture()).image;
+
+    // Same wire shape as `product.media[n]`, so the storefront's fallback can be
+    // a plain `variant.image ?? primaryMedia(product)` with no adapter between.
+    expect(image?.url).toBe("https://cdn.example.com/creatina-500g.jpg");
+    expect(image?.alt).toEqual({ es: "Bote de 500 g" });
+    // objectKey is dropped here exactly as it is for a gallery image.
+    expect(Object.keys(image ?? {})).not.toContain("objectKey");
+  });
+
+  it("maps a variant with no image of its own to null so the caller can fall back", () => {
+    expect(mapVariant(variantFixture({ image: null })).image).toBeNull();
+  });
+
+  it("does not put the variant's image into the product gallery, or the reverse", () => {
+    const mapped = mapProduct(productFixture(), { activeVariantsOnly: true });
+    const [variant] = mapped.variants;
+
+    // The two sets are partitioned by `productInclude`'s `where: { variantId: null }`,
+    // not by a filter here — this asserts the partition survives the mapping. A
+    // variant image showing up in the gallery would duplicate it on the hero
+    // rail and in the admin gallery list.
+    expect(mapped.media.map((asset) => asset.url)).toEqual([
+      "https://cdn.example.com/creatina.jpg",
+    ]);
+    expect(variant?.image?.url).toBe("https://cdn.example.com/creatina-500g.jpg");
   });
 
   // -- Json column narrowing ------------------------------------------------

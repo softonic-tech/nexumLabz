@@ -81,6 +81,32 @@ export function primaryMedia(product: PublicProduct): MediaAsset | undefined {
   return [...product.media].sort((a, b) => a.sortOrder - b.sortOrder).at(0);
 }
 
+/**
+ * The image the DETAIL HERO leads with once a shopper has CHOSEN a variant.
+ *
+ * `variant.image ?? primaryMedia(product)` — the variant's own photo when it has
+ * one, the gallery's primary when it does not, because only some variants of a
+ * product are ever photographed and a blank hero is not an answer.
+ *
+ * IT LIVES HERE, next to `primaryMedia`, for the reason at the top of this file:
+ * it is a fallback DECISION, and the same decision inlined in a component is how
+ * two surfaces start disagreeing about which picture a product is.
+ *
+ * `primaryMedia` is deliberately NOT widened to take a variant. Its other call
+ * sites — the card, the vial rail, the best-sellers carousel, the OG share image
+ * — render a product in a grid or a share card, where there is no selected
+ * variant at all; a parameter they could only ever pass `undefined` to would be
+ * a lie about what they know.
+ */
+export function variantMedia(
+  product: PublicProduct,
+  variant: PublicProductVariant | undefined,
+): MediaAsset | undefined {
+  // `image` is nullable on the contract and the variant itself may be absent, so
+  // `??` covers both null and undefined in one step.
+  return variant?.image ?? primaryMedia(product);
+}
+
 /** Alt text for a media asset in the active locale; `fallback` when it has none. */
 export function mediaAlt(
   media: MediaAsset | undefined,

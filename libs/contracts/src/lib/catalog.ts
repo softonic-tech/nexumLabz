@@ -179,6 +179,30 @@ export const productVariantSchema = z
     weightGrams: z.number().int().positive().nullable(),
     inventory: inventoryItemSchema,
     batch: batchSchema.nullable(),
+    /**
+     * The image for THIS variant. Null when the variant has none, which is the
+     * normal case for a single-variant product that relies on the gallery.
+     *
+     * A SINGLE NULLABLE ASSET, not an array. One image per variant is the
+     * requirement, and an array would force every reader into an indexed read
+     * that `noUncheckedIndexedAccess` types `MediaAsset | undefined` anyway —
+     * the same nullability, spelled less honestly, plus a tie to break when a
+     * bug puts two rows there.
+     *
+     * It reuses `mediaAssetSchema` rather than declaring a narrower shape so
+     * the storefront fallback is a plain `variant.image ?? primaryMedia(product)`:
+     * both operands are already the type every image surface here accepts.
+     *
+     * THE ALTERNATIVE — `variantId` on `mediaAssetSchema` — WAS REJECTED. That
+     * schema is `.strict()` and shared by every media consumer, so it would add
+     * a variant-only field, null on the overwhelming majority of rows, to the
+     * product gallery; and it would leave "which image belongs to this variant?"
+     * as a filter over `product.media` repeated at each call site, which is the
+     * join this field exists to remove. Hanging it off the variant also means
+     * `publicProductVariantSchema` inherits it, so it reaches the storefront
+     * with no second declaration to keep in step.
+     */
+    image: mediaAssetSchema.nullable(),
     isActive: z.boolean(),
     /** Optimistic concurrency token; a stale write is rejected, not merged. */
     version: z.number().int().min(0),

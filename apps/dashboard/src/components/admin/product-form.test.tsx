@@ -4,11 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { toMinor, type CurrencyCode, type Product } from "@nexum/contracts";
 
+import type { StagedImage } from "@/components/ui/media-uploader";
+import { ToastProvider } from "@/components/ui/toast";
+
 import {
   ProductForm,
   TranslateCopyError,
   buildPayload,
   productCopySchema,
+  stagedVariantImages,
   toFormValues,
   type ProductCopyDraft,
   type ProductFormMessages,
@@ -16,10 +20,17 @@ import {
 } from "./product-form";
 import esMessages from "../../../messages/es.json";
 
+// The variant image control reaches `MediaUploader`, which refreshes the server
+// page after a write. Only the tests that pass `variantImages` render it.
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
 const EUR = "EUR" as CurrencyCode;
 const ISO = "2026-07-20T10:00:00.000Z";
 
 const form = esMessages.admin.productForm;
+const variantImage = esMessages.admin.variantImage;
 
 /** The copy panel's two segments, named as the operator sees them. */
 const SPANISH = /Español/;
@@ -79,6 +90,7 @@ function buildProduct(): Product {
           allowBackorder: false,
         },
         batch: null,
+        image: null,
         isActive: true,
         version: 3,
       },
@@ -144,8 +156,22 @@ function validValues() {
         initialStock: "12",
         lowStockThreshold: "5",
         allowBackorder: false,
+        // Annotated rather than left as a bare `null`, which infers the type
+        // `null` and makes `withVariant({ stagedImage: … })` — the whole point
+        // of that helper — a type error.
+        stagedImage: null as StagedImage | null,
       },
     ],
+  };
+}
+
+/** A file the operator has picked but nothing has uploaded yet. */
+function stagedImage(name: string): StagedImage {
+  return {
+    file: new File([new Uint8Array(8)], name, { type: "image/png" }),
+    previewUrl: `blob:${name}`,
+    altEs: "",
+    altEn: "",
   };
 }
 
@@ -356,6 +382,22 @@ describe("toFormValues", () => {
   });
 });
 
+describe("stagedVariantImages", () => {
+  it("tags each file with the SKU being submitted, trimmed exactly as the payload is", () => {
+    const values = withVariant({ sku: "  NX-BPC-20  ", stagedImage: stagedImage("vial.png") });
+
+    // Trimmed on both sides of the seam, so the lookup that places this file on
+    // a created variant cannot miss by a stray space the operator never sees.
+    expect(stagedVariantImages(values)).toEqual([
+      { sku: "NX-BPC-20", image: values.variants[0]?.stagedImage },
+    ]);
+  });
+
+  it("says nothing about a variant nobody gave an image", () => {
+    expect(stagedVariantImages(validValues())).toEqual([]);
+  });
+});
+
 describe("<ProductForm />", () => {
   it("submits a validated payload with minor-unit pricing", async () => {
     const user = userEvent.setup();
@@ -433,6 +475,59 @@ describe("<ProductForm />", () => {
     // And the row itself is named, so "the second variant" is answerable.
     expect(
       screen.getByRole("rowheader", { name: form.variantHeading.replace("{index}", "1") }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no image column when the caller cannot store one", () => {
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    // The column costs horizontal room in a table whose density is the reason
+    // it is a table, so a caller with nowhere to put an image gets no column —
+    // not a disabled one.
+    expect(screen.queryByRole("columnheader", { name: form.columns.image })).toBeNull();
+  });
+
+  it("names each row's image control after that row's own variant", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ToastProvider closeLabel={esMessages.ui.close}>
+        <ProductForm
+          currency={EUR}
+          onSubmit={async () => {}}
+          submitLabel={form.submitCreate}
+          variantImages={{ mode: "staged" }}
+        />
+      </ToastProvider>,
+    );
+
+    expect(
+      screen.getByRole("columnheader", { name: form.columns.image }),
+    ).toBeInTheDocument();
+
+    // Before there is a SKU the row heading is the only thing that tells two of
+    // these apart — a column of buttons all called "Añadir imagen" names none of
+    // them, and a column header does not name a cell for a screen reader moving
+    // cell by cell.
+    const byIndex = variantImage.add.replace(
+      "{variant}",
+      form.variantHeading.replace("{index}", "1"),
+    );
+    expect(screen.getByRole("button", { name: byIndex })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
+
+    // And once the operator has typed one, the control is named by the value
+    // they typed rather than by a row number they never see again.
+    expect(
+      screen.getByRole("button", { name: variantImage.add.replace("{variant}", "NX-BPC-20") }),
     ).toBeInTheDocument();
   });
 

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
+import { SelectedVariantProvider } from "@/components/selected-variant";
 import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
 import esMessages from "../../messages/es.json";
 
@@ -28,10 +29,17 @@ function variants(...specs: Parameters<typeof buildVariant>[0][]): readonly Publ
   return buildProduct({ variants: specs.map((spec) => buildVariant(spec)) }).variants;
 }
 
+/**
+ * The selection moved up to `SelectedVariantProvider` when the hero image
+ * started following it — the picture and the price must name the same SKU — so
+ * the panel is now mounted inside it, exactly as the detail page mounts it.
+ */
 function renderPanel(list: readonly PublicProductVariant[]) {
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
-      <ProductPurchasePanel variants={list} locale="es" />
+      <SelectedVariantProvider variants={list}>
+        <ProductPurchasePanel locale="es" />
+      </SelectedVariantProvider>
     </NextIntlClientProvider>,
   );
 }

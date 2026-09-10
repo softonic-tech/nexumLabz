@@ -14,6 +14,7 @@ import {
 import { Button, IconButton } from "@/components/ui/button";
 import { MoneyField, PopupButton, TextArea, TextField } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import type { StagedImage } from "@/components/ui/media-uploader";
 import { Notice } from "@/components/ui/notice";
 import { Checkbox } from "@/components/ui/toggle";
 import {
@@ -21,6 +22,8 @@ import {
   parseMajorUnitInput,
   type MoneyInputError,
 } from "@/lib/admin/money-input";
+
+import { VariantImageField, type VariantImageSupport } from "./variant-image";
 
 /**
  * Create/edit form for a product and its variants — the largest form in the app.
@@ -101,6 +104,16 @@ interface VariantDraft {
   readonly initialStock: string;
   readonly lowStockThreshold: string;
   readonly allowBackorder: boolean;
+  /**
+   * A file chosen for this variant BEFORE the product exists, or none.
+   *
+   * Only ever set while creating. An existing variant's image is read from the
+   * `product` prop instead of being copied in here, and deliberately so: a live
+   * upload is written on the server and the page refreshes, so a copy seeded
+   * once into form state would still say "no image" beside a picture that is
+   * already stored.
+   */
+  readonly stagedImage: StagedImage | null;
 }
 
 interface TranslationDraft {
@@ -224,8 +237,18 @@ export interface ProductFormProps {
   /**
    * Receives a payload that has ALREADY been parsed by `createProductSchema`,
    * so the callback cannot be handed an unvalidated shape.
+   *
+   * THE SECOND ARGUMENT carries the variant images staged in this form, which
+   * exist only while creating: the presign endpoint is scoped to a productId, so
+   * nothing can be uploaded until the caller has created the product and can
+   * say which variant each file belongs to. It is a second parameter rather than
+   * a field on the payload because the payload is the contract's `CreateProduct`
+   * and a `File` is not part of that contract.
    */
-  readonly onSubmit: (value: CreateProduct) => Promise<void>;
+  readonly onSubmit: (
+    value: CreateProduct,
+    variantImages: readonly StagedVariantImage[],
+  ) => Promise<void>;
   readonly submitLabel: string;
   /**
    * Supply it and the copy panel grows a "translate from the other language"
@@ -252,6 +275,16 @@ export interface ProductFormProps {
    * images sit; it does not own how they are stored.
    */
   readonly mediaSlot?: ReactNode;
+  /**
+   * Turns on the variant table's image column, and says how it behaves.
+   *
+   * ABSENT MEANS NO COLUMN AT ALL, rather than a disabled one: the column costs
+   * horizontal room in a table whose density is the reason it is a table, and a
+   * caller that cannot upload has nothing to put in it. Like `mediaSlot`, the
+   * form owns WHERE a variant image sits and never how it is stored — every
+   * network call in the admin surface belongs to the client boundary above.
+   */
+  readonly variantImages?: VariantImageSupport;
   /** Shown in the save bar — a reminder of what saving will do. */
   readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
@@ -298,6 +331,7 @@ const TD_BASE = "px-[4px] py-[3px] align-top";
 
 export function ProductForm({
   mediaSlot,
+  variantImages,
   helperText = "",
   product,
   currency,
@@ -363,6 +397,19 @@ export function ProductForm({
   const sourceLocale = otherLocale(activeLocale);
   const sourceCopy = translationFor(values, sourceLocale);
 
+  /**
+   * The variants the SERVER holds, by id — which is the row key for a variant
+   * that already exists.
+   *
+   * Rebuilt from the prop on every render rather than copied into state. A live
+   * variant upload is written on the server and the page refreshes, so the
+   * freshest answer to "does this variant have an image?" is the prop; state
+   * seeded once by `toFormValues` would still say no.
+   */
+  const storedVariants = new Map(
+    (product?.variants ?? []).map((variant) => [variant.id, variant] as const),
+  );
+
   function updateVariant(key: string, patch: Partial<VariantDraft>): void {
     setValues((current) => ({
       ...current,
@@ -396,6 +443,55 @@ export function ProductForm({
   function editTranslation(locale: Locale, patch: Partial<TranslationDraft>): void {
     markReviewed(locale);
     updateTranslation(locale, patch);
+  }
+
+  /**
+   * One row's image control, or nothing when this form cannot store one.
+   *
+   * THE NAME IS THE POINT. A column header does not name a cell for a screen
+   * reader moving cell by cell, so a column of buttons all called "Añadir
+   * imagen" is a column of buttons called nothing useful. The SKU is what the
+   * operator typed and what identifies the row to them; until they have typed
+   * one, the row heading is the only name that tells two of these apart.
+   */
+  function variantImageCell(variant: VariantDraft, index: number): ReactNode {
+    if (variantImages === undefined) {
+      return null;
+    }
+
+    const sku = variant.sku.trim();
+    const variantName = sku === "" ? t("variantHeading", { index: index + 1 }) : sku;
+
+    if (variantImages.mode === "staged") {
+      return (
+        <VariantImageField
+          mode="staged"
+          variantName={variantName}
+          image={variant.stagedImage}
+          onChange={(image) => updateVariant(variant.key, { stagedImage: image })}
+        />
+      );
+    }
+
+    const stored = storedVariants.get(variant.key);
+    if (stored === undefined) {
+      // A row ADDED on the edit page has no variant server-side, and this form
+      // does not create one — `updateProduct` writes the product and leaves
+      // variants to their own endpoint, which is where the `version` token
+      // lives. An image control here would presign against a variant id that is
+      // never going to exist.
+      return null;
+    }
+
+    return (
+      <VariantImageField
+        mode="live"
+        variantName={variantName}
+        variantId={stored.id}
+        asset={stored.image}
+        uploads={variantImages.uploads}
+      />
+    );
   }
 
   function addVariant(): void {
@@ -508,7 +604,10 @@ export function ProductForm({
     setSubmitError(null);
     setSubmitting(true);
     try {
-      await onSubmit(built.value);
+      // The staged files are tagged with the SKU that is being submitted in the
+      // same call, so the caller matches them onto the created variants by a
+      // value the operator typed rather than by array position.
+      await onSubmit(built.value, stagedVariantImages(values));
     } catch (cause) {
       // CAUGHT, not merely re-thrown into the void. `handleSubmit` is an async
       // DOM event handler, so a rejection escaping here becomes an unhandled
@@ -525,7 +624,9 @@ export function ProductForm({
   }
 
   const shownError = formError ?? submitError ?? undefined;
+  const imageColumn = variantImages !== undefined;
   const columns = {
+    image: t("columns.image"),
     variant: t("columns.variant"),
     sku: t("columns.sku"),
     price: t("columns.price"),
@@ -706,7 +807,11 @@ export function ProductForm({
                 a wide table must scroll inside its own box, never take the page
                 sideways with it. */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[660px] border-collapse text-[var(--font-body)]">
+              <table
+                className={`w-full ${
+                  imageColumn ? "min-w-[700px]" : "min-w-[660px]"
+                } border-collapse text-[var(--font-body)]`}
+              >
                 <caption className="sr-only">{t("variantsTitle")}</caption>
                 <thead>
                   <tr className="border-b border-[var(--separator-weak)]">
@@ -716,6 +821,14 @@ export function ProductForm({
                           1, 2, 3 is chrome nobody reads. */}
                       <span className="sr-only">{columns.variant}</span>
                     </th>
+                    {imageColumn && (
+                      // Narrow on purpose: the cell holds a 24px affordance, and
+                      // a fat image column would undo the density that makes a
+                      // one-variant product cost about 150px.
+                      <th scope="col" className={`${TH_BASE} w-[1%] text-center`}>
+                        {columns.image}
+                      </th>
+                    )}
                     <th scope="col" className={`${TH_BASE} w-[19%]`}>
                       {columns.sku}
                     </th>
@@ -764,6 +877,11 @@ export function ProductForm({
                           {t("variantHeading", { index: index + 1 })}
                         </span>
                       </th>
+                      {imageColumn && (
+                        <td className={`${TD_BASE} pt-[7px] text-center`}>
+                          {variantImageCell(variant, index)}
+                        </td>
+                      )}
                       <td className={TD_BASE}>
                         <TextField
                           label={t("skuLabel")}
@@ -884,7 +1002,7 @@ export function ProductForm({
                   <tr>
                     {/* The footer row, spanning the table: "add" belongs at the
                         end of the rows it adds to, not floating beside them. */}
-                    <td colSpan={9} className="px-[4px] pt-[6px]">
+                    <td colSpan={imageColumn ? 10 : 9} className="px-[4px] pt-[6px]">
                       <Button variant="standard" size="compact" icon="plus" onClick={addVariant}>
                         {t("addVariant")}
                       </Button>
@@ -1237,6 +1355,37 @@ export type BuildResult =
   | { readonly ok: true; readonly value: CreateProduct }
   | { readonly ok: false; readonly errors: FieldErrors };
 
+/** One staged file, addressed to the variant the operator put it on. */
+export interface StagedVariantImage {
+  /**
+   * The SKU as SUBMITTED — the key the created variants are matched back by.
+   *
+   * Trimmed here exactly as `buildPayload` trims it, so the two agree byte for
+   * byte and the lookup on the other side cannot miss by a stray space.
+   */
+  readonly sku: string;
+  readonly image: StagedImage;
+}
+
+/**
+ * The files staged against variants, tagged with the SKU each belongs to.
+ *
+ * TAGGED BY SKU, NOT BY POSITION, and that is the whole reason this function
+ * exists rather than the caller zipping two arrays. The caller has to place each
+ * file on a variant the API has just created, and the API is under no obligation
+ * to return the variants in the order they were sent: an index match silently
+ * attaches the 10 mg photo to the 20 mg variant, and nothing fails.
+ */
+export function stagedVariantImages(
+  values: ProductFormValues,
+): readonly StagedVariantImage[] {
+  return values.variants.flatMap((variant) =>
+    variant.stagedImage === null
+      ? []
+      : [{ sku: variant.sku.trim(), image: variant.stagedImage }],
+  );
+}
+
 /**
  * Turn form strings into a validated `CreateProduct`.
  *
@@ -1457,6 +1606,10 @@ export function toFormValues(
       initialStock: String(variant.inventory.onHand),
       lowStockThreshold: String(variant.inventory.lowStockThreshold),
       allowBackorder: variant.inventory.allowBackorder,
+      // Never seeded from `variant.image`: an existing variant's picture is read
+      // from the `product` prop at render time so a live upload shows up without
+      // a remount. This field is only ever a file waiting for a product to exist.
+      stagedImage: null,
     })),
   };
 }
@@ -1476,5 +1629,6 @@ function emptyVariant(): VariantDraft {
     initialStock: "0",
     lowStockThreshold: "5",
     allowBackorder: false,
+    stagedImage: null,
   };
 }

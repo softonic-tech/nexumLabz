@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { PublicProduct } from "@nexum/contracts";
@@ -11,8 +10,10 @@ import {
   primaryMedia,
   purchasableVariants,
 } from "@/lib/catalog/view";
+import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
+import { SelectedVariantProvider } from "@/components/selected-variant";
 
 /**
  * The product detail page.
@@ -120,42 +121,37 @@ export default async function ProductPage({
 
   const translation = pickTranslation(product, activeLocale);
   const name = translation?.name ?? product.slug;
-  const image = primaryMedia(product);
   const variants = purchasableVariants(product);
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
+      {/* OUTSIDE the provider, and a SERVER component: structured data injected
+          after hydration is read inconsistently by crawlers. It describes the
+          product, not the shopper's current selection, so it has no reason to
+          cross the boundary. */}
       <ProductJsonLd product={product} locale={activeLocale} />
-      <div className="grid gap-10 lg:grid-cols-2">
-        <div className="relative aspect-square overflow-hidden rounded-lg border border-line bg-surface">
-          {image ? (
-            <Image
-              src={image.url}
-              alt={mediaAlt(image, activeLocale, name)}
-              fill
-              className="object-cover"
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              priority
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center font-mono text-sm text-muted2">
-              NEXUM LABS
-            </div>
-          )}
+      {/* The chosen variant drives BOTH columns — the hero image on the left and
+          the price, stock line and buy button on the right — so the selection
+          is held once here rather than twice inside them. The page itself stays
+          a server component: everything below is rendered from the single fetch
+          above and passed down as plain props. */}
+      <SelectedVariantProvider variants={variants}>
+        <div className="grid gap-10 lg:grid-cols-2">
+          <ProductHeroImage product={product} locale={activeLocale} name={name} />
+          <div>
+            <h1 className="text-3xl font-semibold text-ink">{name}</h1>
+            {translation && translation.shortDescription.length > 0 && (
+              <div className="mt-4 whitespace-pre-line text-muted">
+                {translation.shortDescription}
+              </div>
+            )}
+            {/* Client component: choosing a variant is state, and the price, the
+                stock line and the add button all follow from that choice. */}
+            <ProductPurchasePanel locale={activeLocale} />
+            <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">{t("usageNote")}</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-3xl font-semibold text-ink">{name}</h1>
-          {translation && translation.shortDescription.length > 0 && (
-            <div className="mt-4 whitespace-pre-line text-muted">
-              {translation.shortDescription}
-            </div>
-          )}
-          {/* Client component: choosing a variant is state, and the price, the
-              stock line and the add button all follow from that choice. */}
-          <ProductPurchasePanel variants={variants} locale={activeLocale} />
-          <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">{t("usageNote")}</p>
-        </div>
-      </div>
+      </SelectedVariantProvider>
       {translation && translation.description.length > 0 && (
         <div className="mt-16 max-w-3xl border-t border-line pt-10">
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">

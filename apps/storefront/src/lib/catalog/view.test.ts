@@ -12,6 +12,7 @@ import {
   productRef,
   purchasableVariants,
   variantLabel,
+  variantMedia,
 } from "@/lib/catalog/view";
 import {
   buildCategory,
@@ -97,6 +98,41 @@ describe("primaryMedia / mediaAlt", () => {
     expect(mediaAlt(asset, "en", "fallback")).toBe("Bote");
     expect(mediaAlt(buildMedia({ alt: {} }), "es", "fallback")).toBe("fallback");
     expect(mediaAlt(undefined, "es", "fallback")).toBe("fallback");
+  });
+});
+
+describe("variantMedia", () => {
+  const gallery = buildMedia({
+    id: "aaaaaaaa-1111-4111-8111-111111111111",
+    url: "https://m.test/gallery.jpg",
+  });
+  const vial = buildMedia({
+    id: "bbbbbbbb-2222-4222-8222-222222222222",
+    url: "https://m.test/vial.jpg",
+  });
+
+  it("prefers the variant's own image", () => {
+    const product = buildProduct({
+      media: [gallery],
+      variants: [buildVariant({ image: vial })],
+    });
+    expect(variantMedia(product, product.variants.at(0))?.url).toBe("https://m.test/vial.jpg");
+  });
+
+  it("falls back to the product's primary image when the variant has none", () => {
+    // The common case: the product is photographed, the individual sizes are not.
+    const product = buildProduct({ media: [gallery], variants: [buildVariant({ image: null })] });
+    expect(variantMedia(product, product.variants.at(0))?.url).toBe("https://m.test/gallery.jpg");
+  });
+
+  it("falls back when there is no variant at all", () => {
+    const product = buildProduct({ media: [gallery] });
+    expect(variantMedia(product, undefined)?.url).toBe("https://m.test/gallery.jpg");
+  });
+
+  it("returns undefined when neither has an image, so the caller can render a placeholder", () => {
+    const product = buildProduct({ media: [], variants: [buildVariant({ image: null })] });
+    expect(variantMedia(product, product.variants.at(0))).toBeUndefined();
   });
 });
 

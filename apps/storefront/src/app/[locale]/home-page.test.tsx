@@ -143,6 +143,7 @@ function makeProduct(options: {
         weightGrams: 300,
         inventory: { variantId, available: 5, allowBackorder: false },
         batch: null,
+        image: null,
         isActive: true,
         version: 0,
       },

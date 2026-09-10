@@ -14,6 +14,7 @@ import {
   createProductAction,
   deleteProductAction,
   publishProductAction,
+  removeProductMediaAction,
   unpublishProductAction,
   translateProductCopyAction,
   updateProductAction,
@@ -32,6 +33,7 @@ import {
   ProductForm,
   TranslateCopyError,
   type ProductCopyDraft,
+  type StagedVariantImage,
   type TranslateCopyRequest,
 } from "./product-form";
 import { StagedProductMedia } from "./product-media";
@@ -196,57 +198,100 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
     throw new TranslateCopyError(t(TRANSLATE_REASON_KEYS[reason]));
   }
 
-  async function handleSubmit(value: CreateProduct): Promise<void> {
+  async function handleSubmit(
+    value: CreateProduct,
+    variantImages: readonly StagedVariantImage[],
+  ): Promise<void> {
     setError(undefined);
 
-    const result =
-      product === undefined
-        ? await createProductAction(value)
-        : await updateProductAction(product.id, value);
-
-    if (!result.ok) {
-      // Handed DOWN as `formError` rather than thrown. `ProductForm` already
-      // owns an alert region wired to the form's `aria-describedby`; throwing
-      // would trip its generic catch as well, so the operator would read a
-      // specific message stacked on a fallback that says nothing.
-      setError(messageFor(result.code));
+    // SPLIT ON THE OPERATION rather than sharing one `result`. Only a create
+    // hands back the variants a staged variant image has to be matched against,
+    // and a union of the two action results puts that field behind a narrowing
+    // the compiler has no discriminant for.
+    if (product !== undefined) {
+      const updated = await updateProductAction(product.id, value);
+      if (!updated.ok) {
+        // Handed DOWN as `formError` rather than thrown. `ProductForm` already
+        // owns an alert region wired to the form's `aria-describedby`; throwing
+        // would trip its generic catch as well, so the operator would read a
+        // specific message stacked on a fallback that says nothing.
+        setError(messageFor(updated.code));
+      }
       return;
     }
 
-    if (product === undefined) {
-      const productId = result.data.id;
+    const created = await createProductAction(value);
+    if (!created.ok) {
+      setError(messageFor(created.code));
+      return;
+    }
 
-      // The product exists now, so its images can finally be uploaded — this is
-      // the whole reason they were staged rather than sent with the form.
-      //
-      // SEQUENTIAL, not Promise.all: `sortOrder` is positional and the storefront
-      // shows the lowest, so racing them would make the primary image whichever
-      // upload happened to finish first.
-      for (const [index, image] of staged.entries()) {
-        await uploadProductImage(
-          { requestUpload: createMediaUploadUrlAction, attach: addProductMediaAction },
-          {
-            productId,
-            file: image.file,
-            alt: {
-              ...(image.altEs.trim() === "" ? {} : { es: image.altEs.trim() }),
-              ...(image.altEn.trim() === "" ? {} : { en: image.altEn.trim() }),
-            },
-            sortOrder: index,
-          },
-        );
-        // A failed image is NOT thrown: the product is already saved, and
-        // undoing that would be worse than landing on its edit page with one
-        // picture missing and an uploader right there. The edit page is the
-        // recovery surface.
+    const productId = created.data.id;
+
+    // The product exists now, so its images can finally be uploaded — this is
+    // the whole reason they were staged rather than sent with the form.
+    //
+    // SEQUENTIAL, not Promise.all: `sortOrder` is positional and the storefront
+    // shows the lowest, so racing them would make the primary image whichever
+    // upload happened to finish first.
+    for (const [index, image] of staged.entries()) {
+      await uploadProductImage(
+        { requestUpload: createMediaUploadUrlAction, attach: addProductMediaAction },
+        {
+          productId,
+          file: image.file,
+          alt: altOf(image),
+          sortOrder: index,
+        },
+      );
+      // A failed image is NOT thrown: the product is already saved, and
+      // undoing that would be worse than landing on its edit page with one
+      // picture missing and an uploader right there. The edit page is the
+      // recovery surface.
+    }
+
+    // The variants exist now too, so the images staged against them finally have
+    // ids to attach to.
+    //
+    // MATCHED BY SKU, NEVER BY POSITION. The API is under no obligation to
+    // return the variants in the order they were sent, and an index match would
+    // silently put the 10 mg photo on the 20 mg variant — a failure with no
+    // error, discovered by a customer. The SKU is unique and is what the
+    // operator typed.
+    const variantIdBySku = new Map(
+      created.data.variants.map((variant) => [variant.sku, variant.id] as const),
+    );
+
+    for (const staged of variantImages) {
+      const variantId = variantIdBySku.get(staged.sku);
+      if (variantId === undefined) {
+        // No variant came back under that SKU, so there is nothing to attach
+        // to. Skipped for the same reason a failed upload is skipped below.
+        continue;
       }
 
-      // A created product has a new id, so the edit page is a different URL.
-      // A HARD assign rather than the router: the id did not exist when this
-      // page was rendered, so there is no client cache entry to soft-navigate
-      // into and the freshly created product must be read from the API.
-      window.location.assign(`/admin/products/${productId}`);
+      await uploadProductImage(
+        { requestUpload: createMediaUploadUrlAction, attach: addProductMediaAction },
+        {
+          productId,
+          variantId,
+          file: staged.image.file,
+          alt: altOf(staged.image),
+          // A variant image is not in the gallery, so it has no position among
+          // the others: the API partitions the two sets on `variantId`. Zero is
+          // the required field's neutral value, not a claim about order.
+          sortOrder: 0,
+        },
+      );
+      // Not thrown, for the same reason as above: the product is saved and the
+      // edit page carries the same control to retry from.
     }
+
+    // A created product has a new id, so the edit page is a different URL.
+    // A HARD assign rather than the router: the id did not exist when this
+    // page was rendered, so there is no client cache entry to soft-navigate
+    // into and the freshly created product must be read from the API.
+    window.location.assign(`/admin/products/${productId}`);
   }
 
   async function runLifecycle(
@@ -322,9 +367,46 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
             mediaSlot
           )
         }
+        // The per-variant image control, and the same two behaviours for the
+        // same reason: creating has no variant id to presign against yet, so the
+        // file waits in the form until `handleSubmit` has one. The actions are
+        // imported here rather than threaded down from the page because a server
+        // action is the one kind of function that may cross into a client
+        // component — and this component is already the caller of every other.
+        variantImages={
+          product === undefined
+            ? { mode: "staged" }
+            : {
+                mode: "live",
+                uploads: {
+                  productId: product.id,
+                  onRequestUpload: createMediaUploadUrlAction,
+                  onAttach: addProductMediaAction,
+                  onRemove: removeProductMediaAction,
+                },
+              }
+        }
       />
     </div>
   );
+}
+
+/**
+ * The alt text an upload carries, with a blank locale left out entirely.
+ *
+ * An empty string is not "no alt text": it is alt text that says nothing, and it
+ * would be stored as a per-locale value like any other and rendered into the
+ * storefront's `<img alt>`. Omitting the key keeps "we have no Spanish alt for
+ * this picture" distinguishable from "the Spanish alt is deliberately empty".
+ */
+function altOf(image: StagedImage): Record<string, string> {
+  const es = image.altEs.trim();
+  const en = image.altEn.trim();
+
+  return {
+    ...(es === "" ? {} : { es }),
+    ...(en === "" ? {} : { en }),
+  };
 }
 
 /**

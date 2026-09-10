@@ -673,6 +673,7 @@
       "variantsTitle": "Variantes",
       "variantsHint": "Al menos una. Un producto con dos tamaños no tiene un único precio, así que cada variante se precia por separado.",
       "columns": {
+        "image": "Imagen",
         "variant": "Variante",
         "sku": "SKU",
         "price": "Precio",
@@ -1043,6 +1044,15 @@
       "stagedHint": "Se subirán en cuanto se cree el producto. La primera imagen será la principal.",
       "dropzoneTitle": "Arrastra una imagen o haz clic para elegir",
       "dropzoneHint": "PNG, JPEG o WebP · hasta 15 MB"
+    },
+    "variantImage": {
+      "title": "Imagen de la variante {variant}",
+      "hint": "La ficha muestra esta imagen cuando se elige la variante. Si no tiene, se muestra la principal del producto.",
+      "add": "Añadir una imagen a la variante {variant}",
+      "change": "Cambiar la imagen de la variante {variant}",
+      "empty": "Esta variante todavía no tiene imagen.",
+      "stagedHint": "Se subirá en cuanto se cree el producto.",
+      "badge": "Variante"
     }
   },
   "auth": {

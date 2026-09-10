@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import { publicProductSchema, type PublicProduct } from "@nexum/contracts";
@@ -75,6 +76,10 @@ interface VariantSpec {
   readonly gross: number;
   readonly available: number;
   readonly isActive?: boolean;
+  /** Per-locale option label. Null (the default) means "nothing to choose". */
+  readonly name?: Record<string, string> | null;
+  /** This variant's own photograph. Absent means it relies on the gallery. */
+  readonly image?: { readonly url: string; readonly alt: Record<string, string> };
 }
 
 /** Built through the contract's parser so a drifting fixture fails loudly here. */
@@ -113,7 +118,7 @@ function makeProduct(options: {
         id: variantId,
         productId,
         sku: `SKU-${variantId.slice(-4)}`,
-        name: null,
+        name: variant.name ?? null,
         options: {},
         price: {
           currency: "EUR",
@@ -130,6 +135,17 @@ function makeProduct(options: {
           allowBackorder: false,
         },
         batch: null,
+        image:
+          variant.image === undefined
+            ? null
+            : {
+                id: uuid(),
+                url: variant.image.url,
+                alt: variant.image.alt,
+                width: 800,
+                height: 800,
+                sortOrder: 0,
+              },
         isActive: variant.isActive ?? true,
         version: 0,
       };
@@ -250,6 +266,79 @@ describe("ProductPage", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
+  });
+
+  it("leads with the SELECTED variant's image, not the gallery's first", async () => {
+    // The sellable unit is the variant, and a variant may have its own
+    // photograph — a 10 mg vial next to a 20 mg price is a picture of a
+    // different product than the one being bought.
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
+        variants: [
+          { gross: 3450, available: 5, image: { url: "https://cdn.test/vial-10.png", alt: { es: "Vial de 10 mg", en: "10 mg vial" } } },
+        ],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+    expect(screen.queryByAltText("Bote")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the product's primary image when the variant has none", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
+        variants: [{ gross: 3450, available: 5 }],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByAltText("Bote")).toBeInTheDocument();
+  });
+
+  it("swaps the hero when a different variant is chosen, from the other column", async () => {
+    // The picker is a client component and the page is a server component; this
+    // is the assertion that the selection actually crosses that boundary, with
+    // no second fetch and without the page becoming a client component.
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        variants: [
+          { gross: 3450, available: 5, name: { es: "10 mg", en: "10 mg" }, image: { url: "https://cdn.test/vial-10.png", alt: { es: "Vial de 10 mg", en: "10 mg vial" } } },
+          { gross: 5900, available: 3, name: { es: "20 mg", en: "20 mg" }, image: { url: "https://cdn.test/vial-20.png", alt: { es: "Vial de 20 mg", en: "20 mg vial" } } },
+        ],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "20 mg" }));
+
+    expect(screen.getByAltText("Vial de 20 mg")).toBeInTheDocument();
+    expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
+    // The price followed the same click — one selection, both columns.
+    expect(screen.getByText(/59,00/)).toBeInTheDocument();
+  });
+
+  it("keeps the OG share image at PRODUCT level — a crawler has no selection", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
+        variants: [
+          { gross: 3450, available: 5, image: { url: "https://cdn.test/vial-10.png", alt: { es: "Vial", en: "Vial" } } },
+        ],
+      }),
+    );
+
+    const metadata = await generateMetadata(params("en"));
+
+    expect(metadata.openGraph?.images).toEqual([
+      { url: "https://cdn.test/gallery.png", width: 800, height: 800, alt: "Tub" },
+    ]);
   });
 
   it("renders notFound() for an unknown slug", async () => {

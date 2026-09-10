@@ -74,13 +74,23 @@ function narrowJson<T>(value: Prisma.JsonValue | null, schema: z.ZodType<T>, fal
  */
 export const productInclude = {
   translations: true,
-  media: { orderBy: { sortOrder: "asc" } },
+  // `variantId: null` PARTITIONS the one media table, in the query rather than
+  // in the mapper. A variant image and a gallery image are rows on the same
+  // table, so without this filter every variant image would also appear in the
+  // product gallery — on the storefront hero rail and in the admin gallery
+  // list. Doing it here means the two sets cannot leak into each other by
+  // someone forgetting a `.filter()` downstream.
+  media: { where: { variantId: null }, orderBy: { sortOrder: "asc" } },
   categories: { include: { category: true }, orderBy: { sortOrder: "asc" } },
   variants: {
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
     include: {
       inventory: true,
+      // At most one row: `@@unique([variantId])` on MediaAsset makes this a
+      // to-one relation, so Prisma types it `MediaAsset | null` and there is no
+      // ordering to specify and no tie to break.
+      image: true,
       // Newest tested lot only. The contract exposes ONE batch (the one that
       // would ship), not the full lot history, which is an admin concern.
       batches: { orderBy: { testedAt: "desc" }, take: 1 },
@@ -186,6 +196,10 @@ export function mapVariant(variant: HydratedVariant): ProductVariant {
     weightGrams: variant.weightGrams,
     inventory: mapInventory(variant),
     batch: mapBatch(variant),
+    // Same wire shape as a gallery image, and objectKey is dropped by the same
+    // mapper — a variant image is not a different kind of asset, only a
+    // differently-scoped one.
+    image: variant.image === null ? null : mapMedia(variant.image),
     isActive: variant.isActive,
     version: variant.version,
     // providerVariantId is deliberately NOT mapped.
@@ -203,7 +217,14 @@ function mapTranslation(
   };
 }
 
-function mapMedia(row: HydratedProduct["media"][number]): MediaAsset {
+/**
+ * One media row → the wire shape, for BOTH scopes.
+ *
+ * The parameter is the row type, not `HydratedProduct["media"][number]`, so the
+ * gallery and the variant image cannot drift into two mappers — and there is
+ * exactly one place where `objectKey` is dropped.
+ */
+function mapMedia(row: Prisma.MediaAssetGetPayload<Record<string, never>>): MediaAsset {
   return {
     id: row.id,
     url: row.url,

@@ -71,6 +71,7 @@ function buildVariant() {
       allowBackorder: false,
     },
     batch: null,
+    image: null,
     isActive: true,
     version: 3,
   };

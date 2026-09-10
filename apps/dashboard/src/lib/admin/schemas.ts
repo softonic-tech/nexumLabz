@@ -141,6 +141,14 @@ export const addMediaRequestSchema = z
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     sortOrder: z.number().int().min(0).default(0),
+    /**
+     * Set to attach the asset to ONE variant; omit for a product-gallery image.
+     *
+     * The API verifies the variant actually belongs to the product in the path
+     * and answers NOT_FOUND when it does not — this mirror carries the field so
+     * the request is well-formed, never so the client can be trusted about it.
+     */
+    variantId: idSchema.optional(),
   })
   .strict();
 

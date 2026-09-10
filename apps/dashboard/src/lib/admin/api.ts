@@ -649,6 +649,16 @@ export interface AddProductMediaInput {
   readonly width: number;
   readonly height: number;
   readonly sortOrder: number;
+  /**
+   * Attach to ONE variant instead of the product gallery.
+   *
+   * Absent for a gallery image, which is what a card in a grid and the product
+   * hero fall back to. The API verifies the variant belongs to THIS product
+   * before it writes — the same ownership discipline as `removeProductMedia`'s
+   * two-id scoping, and for the same reason: an operator holding one product's
+   * id must not be able to reach another product's variant by guessing a uuid.
+   */
+  readonly variantId?: string;
 }
 
 export async function addProductMedia(

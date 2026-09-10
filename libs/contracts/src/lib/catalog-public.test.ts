@@ -30,6 +30,7 @@ const VARIANT = {
     allowBackorder: false,
   },
   batch: null,
+  image: null,
   isActive: true,
   version: 0,
 };
