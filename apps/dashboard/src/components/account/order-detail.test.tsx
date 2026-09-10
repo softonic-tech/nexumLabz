@@ -10,7 +10,7 @@ import {
 } from "@/lib/account/fixtures";
 import esMessages from "../../../messages/es.json";
 
-function renderDetail(detail: Partial<OrderDetail> = {}, invoiceHref?: string) {
+function renderDetail(detail: Partial<OrderDetail> = {}) {
   const full: OrderDetail = {
     order: detail.order ?? buildOrder(),
     shipments: detail.shipments ?? [],
@@ -19,30 +19,18 @@ function renderDetail(detail: Partial<OrderDetail> = {}, invoiceHref?: string) {
 
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
-      <OrderDetailView
-        detail={full}
-        {...(invoiceHref === undefined ? {} : { invoiceHref })}
-      />
+      <OrderDetailView detail={full} />
     </NextIntlClientProvider>,
   );
 }
 
 describe("OrderDetailView", () => {
-  it("shows the order number and status", () => {
+  it("leaves the page heading to PageTemplate", () => {
+    // The order number is the page TITLE and the status its adornment, both
+    // rendered by the route. A heading here would give the document two.
     renderDetail();
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "NX-2026-000123",
-    );
-    expect(screen.getByText("Enviado")).toBeInTheDocument();
-  });
-
-  it("links back to the order list", () => {
-    renderDetail();
-
-    expect(
-      screen.getByRole("link", { name: /Volver a mis pedidos/ }),
-    ).toHaveAttribute("href", "/orders");
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
   });
 
   describe("line items", () => {
@@ -64,6 +52,7 @@ describe("OrderDetailView", () => {
       renderDetail();
 
       expect(screen.getByText("Lote LOT-2026-041")).toBeInTheDocument();
+      expect(screen.getByText(/Guarda estos códigos de lote/)).toBeInTheDocument();
     });
 
     it("omits the batch line for items with no recorded lot", () => {
@@ -71,6 +60,17 @@ describe("OrderDetailView", () => {
 
       // The second fixture line has batchLotCode: null.
       expect(screen.queryByText(/Lote null/)).not.toBeInTheDocument();
+    });
+
+    it("drops the lot footnote when no line carries a lot at all", () => {
+      const order = buildOrder();
+      renderDetail({
+        order: buildOrder({
+          items: order.items.map((item) => ({ ...item, batchLotCode: null })),
+        }),
+      });
+
+      expect(screen.queryByText(/Guarda estos códigos de lote/)).not.toBeInTheDocument();
     });
   });
 
@@ -80,14 +80,14 @@ describe("OrderDetailView", () => {
 
       const summary = screen.getByRole("region", { name: "Resumen" });
       expect(within(summary).getByText(/114,98/)).toBeInTheDocument(); // subtotal
-      expect(within(summary).getByText(/-4,00/)).toBeInTheDocument(); // discount
+      expect(within(summary).getByText(/−4,00/)).toBeInTheDocument(); // discount
       expect(within(summary).getByText(/10,00/)).toBeInTheDocument(); // shipping
       expect(within(summary).getByText(/19,96/)).toBeInTheDocument(); // tax
       expect(within(summary).getByText(/120,98/)).toBeInTheDocument(); // grand total
     });
 
     it("hides the discount row when nothing was discounted", () => {
-      // A "-0,00 €" line is noise that makes customers wonder what they lost.
+      // A "−0,00 €" line is noise that makes customers wonder what they lost.
       renderDetail({ order: buildOrder({ discountTotal: 0 }) });
 
       const summary = screen.getByRole("region", { name: "Resumen" });
@@ -101,7 +101,9 @@ describe("OrderDetailView", () => {
 
       const summary = screen.getByRole("region", { name: "Resumen" });
       expect(within(summary).getByText("Reembolsado")).toBeInTheDocument();
-      expect(within(summary).getByText(/-24,99/)).toBeInTheDocument();
+      // U+2212 MINUS, not a hyphen: the figures are a tabular column and the
+      // hyphen is the one glyph in it with no tabular width.
+      expect(within(summary).getByText(/−24,99/)).toBeInTheDocument();
     });
   });
 
@@ -110,8 +112,25 @@ describe("OrderDetailView", () => {
       renderDetail({ payment: buildPayment() });
 
       const payment = screen.getByRole("region", { name: "Pago" });
-      expect(within(payment).getByText("Pagado")).toBeInTheDocument();
+      // "Cobrado", not "Pagado": the badge is keyed on (domain, member), so a
+      // SUCCEEDED payment and a PAID order are deliberately different strings.
+      expect(within(payment).getByText("Cobrado")).toBeInTheDocument();
       expect(within(payment).getByText("visa terminada en 4242")).toBeInTheDocument();
+    });
+
+    it("never renders the provider's own failure prose to the customer", () => {
+      renderDetail({
+        payment: buildPayment({
+          status: "FAILED",
+          capturedAt: null,
+          failureCode: "card_declined",
+          failureMessage: "Your card was declined by the issuer.",
+        }),
+      });
+
+      const payment = screen.getByRole("region", { name: "Pago" });
+      expect(within(payment).getByText("Pago fallido")).toBeInTheDocument();
+      expect(screen.queryByText(/declined by the issuer/)).not.toBeInTheDocument();
     });
 
     it("tells the customer we are still confirming while awaiting payment", () => {
@@ -128,6 +147,47 @@ describe("OrderDetailView", () => {
 
       const payment = screen.getByRole("region", { name: "Pago" });
       expect(within(payment).getByText(/El pago no se ha completado/)).toBeInTheDocument();
+    });
+  });
+
+  describe("delivery progress", () => {
+    it("marks the last milestone that actually happened as the current step", () => {
+      renderDetail({ shipments: [buildShipment()] });
+
+      const progress = screen.getByRole("region", { name: "Seguimiento" });
+      const current = within(progress)
+        .getAllByRole("listitem")
+        .filter((step) => step.getAttribute("aria-current") === "step")
+        .map((step) => step.textContent ?? "");
+
+      expect(current).toHaveLength(1);
+      expect(current.join("")).toContain("Enviado");
+      // Nothing has been delivered, and no field carries an estimate — so the
+      // step says pending rather than inventing a date.
+      expect(within(progress).getByText("Pendiente")).toBeInTheDocument();
+    });
+
+    it("leaves no step current once every parcel has arrived", () => {
+      renderDetail({
+        shipments: [
+          buildShipment({ status: "DELIVERED", deliveredAt: "2026-03-05T11:00:00.000Z" }),
+        ],
+        order: buildOrder({ status: "DELIVERED" }),
+      });
+
+      const progress = screen.getByRole("region", { name: "Seguimiento" });
+      const current = within(progress)
+        .getAllByRole("listitem")
+        .filter((step) => step.getAttribute("aria-current") === "step");
+
+      expect(current).toHaveLength(0);
+    });
+
+    it("draws no progress rail for an order that will never ship", () => {
+      // Two grey steps still to come would read as an order still on its way.
+      renderDetail({ order: buildOrder({ status: "CANCELLED" }) });
+
+      expect(screen.queryByRole("region", { name: "Seguimiento" })).not.toBeInTheDocument();
     });
   });
 
@@ -179,14 +239,18 @@ describe("OrderDetailView", () => {
   });
 
   describe("invoice", () => {
-    it("shows the invoice number and a download link when one is available", () => {
-      renderDetail({}, "https://files.test/invoices/INV-2026-000045.pdf");
+    it("shows the invoice number once one has been allocated", () => {
+      renderDetail();
 
       const invoice = screen.getByRole("region", { name: "Factura" });
       expect(within(invoice).getByText("Factura INV-2026-000045")).toBeInTheDocument();
-      expect(
-        within(invoice).getByRole("link", { name: /Descargar factura/ }),
-      ).toBeInTheDocument();
+    });
+
+    it("offers no download, because the invoices module ships no file", () => {
+      renderDetail();
+
+      const invoice = screen.getByRole("region", { name: "Factura" });
+      expect(within(invoice).queryByRole("link")).not.toBeInTheDocument();
     });
 
     it("explains the invoice is pending when the order has no number yet", () => {
@@ -203,24 +267,49 @@ describe("OrderDetailView", () => {
       const invoice = screen.getByRole("region", { name: "Factura" });
       expect(within(invoice).getByText(/La factura estará disponible/)).toBeInTheDocument();
     });
-
-    it("omits the download link when no file URL has been issued", () => {
-      renderDetail();
-
-      const invoice = screen.getByRole("region", { name: "Factura" });
-      expect(
-        within(invoice).queryByRole("link", { name: /Descargar factura/ }),
-      ).not.toBeInTheDocument();
-    });
   });
 
   describe("addresses", () => {
-    it("renders the snapshotted shipping and billing addresses", () => {
+    it("renders the snapshotted shipping address", () => {
       renderDetail();
 
       const addresses = screen.getByRole("region", { name: "Direcciones" });
-      expect(within(addresses).getAllByText("Calle Mayor 12")).toHaveLength(2);
-      expect(within(addresses).getAllByText("28013 Madrid")).toHaveLength(2);
+      expect(within(addresses).getByText("Calle Mayor 12")).toBeInTheDocument();
+      expect(within(addresses).getByText("28013 Madrid")).toBeInTheDocument();
+    });
+
+    it("says the billing address is the shipping one instead of printing it twice", () => {
+      // The fixture bills where it ships, as most orders do. Six identical
+      // lines side by side invite a comparison there is no difference to find.
+      renderDetail();
+
+      const addresses = screen.getByRole("region", { name: "Direcciones" });
+      expect(within(addresses).getByText("La misma que la de envío")).toBeInTheDocument();
+      expect(within(addresses).getAllByText("Calle Mayor 12")).toHaveLength(1);
+    });
+
+    it("prints both addresses when they actually differ", () => {
+      renderDetail({
+        order: buildOrder({
+          billingAddress: {
+            firstName: "Elena",
+            lastName: "Ruiz",
+            company: "Nexum Labs SL",
+            line1: "Gran Vía 3",
+            line2: null,
+            city: "Madrid",
+            region: null,
+            postalCode: "28013",
+            countryCode: "ES",
+            phone: null,
+          },
+        }),
+      });
+
+      const addresses = screen.getByRole("region", { name: "Direcciones" });
+      expect(within(addresses).getByText("Gran Vía 3")).toBeInTheDocument();
+      expect(within(addresses).getByText("Calle Mayor 12")).toBeInTheDocument();
+      expect(within(addresses).queryByText("La misma que la de envío")).not.toBeInTheDocument();
     });
 
     it("skips address lines the customer left blank", () => {

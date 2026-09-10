@@ -90,6 +90,42 @@ describe("PasswordForm", () => {
     expect(screen.getByText("Las contraseñas no coinciden.")).toBeInTheDocument();
   });
 
+  it("marks every failing field with aria-invalid", async () => {
+    // The messages live in the section footer, one assertive announcement for
+    // the group; each control still points at ITS OWN line inside it.
+    const user = userEvent.setup();
+    renderForm();
+
+    await fillAndSubmit(user, { next: "short", confirm: "other" });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^Nueva contraseña/)).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+    });
+    expect(screen.getByLabelText(/Repite la nueva contraseña/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    // Nothing is wrong with the current password, so nothing claims there is.
+    expect(screen.getByLabelText(/Contraseña actual/)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("names each failing field's own message rather than the whole summary", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await fillAndSubmit(user, { next: "short", confirm: "other" });
+
+    const confirmField = await screen.findByLabelText(/Repite la nueva contraseña/);
+    const describedBy = confirmField.getAttribute("aria-describedby");
+    expect(describedBy).not.toBeNull();
+
+    const message = describedBy === null ? null : document.getElementById(describedBy);
+    expect(message).toHaveTextContent("Las contraseñas no coinciden.");
+  });
+
   it("submits only the current and new passwords, never the confirmation", async () => {
     const user = userEvent.setup();
     const { submit } = renderForm();
@@ -153,6 +189,12 @@ describe("PasswordForm", () => {
       await screen.findByText("La contraseña actual no es correcta."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Tu sesión ha caducado")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Contraseña actual/)).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+    });
   });
 
   it("shows a banner for an unexpected server failure", async () => {
@@ -173,10 +215,14 @@ describe("PasswordForm", () => {
 
     await fillAndSubmit(user, {});
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something broke");
+    // Translated from the CLOSED code; the API's English is written for a log.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Error del servidor.");
+    expect(alert).not.toHaveTextContent("Something broke");
+    expect(alert).toHaveTextContent("req_500");
   });
 
-  it("uses password inputs so the values are never displayed", async () => {
+  it("uses password inputs so the values are never displayed", () => {
     renderForm();
 
     expect(screen.getByLabelText(/Contraseña actual/)).toHaveAttribute(

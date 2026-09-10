@@ -1,15 +1,29 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Address, Customer, OrderSummary } from "@nexum/contracts";
 import { AccountOverview } from "./account-overview";
 import { buildAddress, buildCustomer, buildOrderSummary } from "@/lib/account/fixtures";
+import { postJson } from "@/lib/bff/client";
 import esMessages from "../../../messages/es.json";
+
+/**
+ * The resend control is the only thing on this screen that talks to the
+ * network, and it does so through the BFF client — so that module is the
+ * boundary the mock sits on, not `fetch`.
+ */
+vi.mock("@/lib/bff/client", () => ({
+  postJson: vi.fn(async () => ({ ok: true, data: { status: "accepted" } })),
+}));
+
+const postJsonMock = vi.mocked(postJson);
 
 function renderOverview(options: {
   customer?: Customer;
   recentOrders?: readonly OrderSummary[];
   defaultAddress?: Address | null;
+  addressCount?: number;
 } = {}) {
   render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
@@ -19,12 +33,19 @@ function renderOverview(options: {
         defaultAddress={
           options.defaultAddress === undefined ? buildAddress() : options.defaultAddress
         }
+        addressCount={options.addressCount ?? 2}
       />
     </NextIntlClientProvider>,
   );
 }
 
 describe("AccountOverview", () => {
+  // Braced: an arrow returning the mock would be read by Vitest as a TEARDOWN
+  // callback and invoked again after every test.
+  beforeEach(() => {
+    postJsonMock.mockClear();
+  });
+
   it("greets the customer by name", () => {
     renderOverview();
 
@@ -44,16 +65,35 @@ describe("AccountOverview", () => {
     expect(heading).not.toHaveTextContent("elena@example.com");
   });
 
-  it("warns when the email address is still unverified", () => {
-    renderOverview({ customer: buildCustomer({ emailVerifiedAt: null }) });
+  describe("unverified email", () => {
+    it("warns, and names the address the link goes to", () => {
+      renderOverview({ customer: buildCustomer({ emailVerifiedAt: null }) });
 
-    expect(screen.getByText(/aún no está verificado/)).toBeInTheDocument();
-  });
+      expect(screen.getByText(/aún no está verificado/)).toBeInTheDocument();
+      expect(screen.getByText(/elena@example.com/)).toBeInTheDocument();
+    });
 
-  it("does not warn when the email is verified", () => {
-    renderOverview();
+    it("does not warn when the email is verified", () => {
+      renderOverview();
 
-    expect(screen.queryByText(/aún no está verificado/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/aún no está verificado/)).not.toBeInTheDocument();
+    });
+
+    it("offers a named resend control that posts rather than navigating", async () => {
+      const user = userEvent.setup();
+      renderOverview({ customer: buildCustomer({ emailVerifiedAt: null }) });
+
+      // A BUTTON, not a link: the fix for the old amber block is an action, and
+      // a link here would navigate away from the page it is correcting.
+      const resend = screen.getByRole("button", { name: "Reenviar el enlace" });
+      expect(screen.queryByRole("link", { name: "Reenviar el enlace" })).not.toBeInTheDocument();
+
+      await user.click(resend);
+
+      expect(postJsonMock).toHaveBeenCalledTimes(1);
+      expect(postJsonMock.mock.calls[0]?.[0]).toBe("/api/auth/resend-verification");
+      expect(postJsonMock.mock.calls[0]?.[1]).toMatchObject({ email: "elena@example.com" });
+    });
   });
 
   describe("recent orders", () => {
@@ -101,21 +141,47 @@ describe("AccountOverview", () => {
     });
   });
 
-  it("links to profile, addresses and security", () => {
-    renderOverview();
+  describe("account links", () => {
+    it("links to profile, addresses, returns and security", () => {
+      renderOverview();
 
-    const nav = screen.getByRole("navigation", { name: "Mi cuenta" });
-    expect(within(nav).getByRole("link", { name: "Editar perfil" })).toHaveAttribute(
-      "href",
-      "/profile",
-    );
-    expect(within(nav).getByRole("link", { name: "Direcciones" })).toHaveAttribute(
-      "href",
-      "/addresses",
-    );
-    expect(within(nav).getByRole("link", { name: "Seguridad" })).toHaveAttribute(
-      "href",
-      "/security",
-    );
+      const nav = screen.getByRole("navigation", { name: "Mi cuenta" });
+      expect(within(nav).getByRole("link", { name: "Editar perfil" })).toHaveAttribute(
+        "href",
+        "/profile",
+      );
+      // The row's value is part of the link's accessible name — "Direcciones,
+      // 2 guardadas" — which is the point of putting it inside the row.
+      expect(within(nav).getByRole("link", { name: /Direcciones/ })).toHaveAttribute(
+        "href",
+        "/addresses",
+      );
+      expect(within(nav).getByRole("link", { name: /Devoluciones/ })).toHaveAttribute(
+        "href",
+        "/returns",
+      );
+      expect(within(nav).getByRole("link", { name: /Seguridad/ })).toHaveAttribute(
+        "href",
+        "/security",
+      );
+    });
+
+    it("counts the address book", () => {
+      renderOverview({ addressCount: 2 });
+
+      expect(screen.getByText("2 guardadas")).toBeInTheDocument();
+    });
+
+    it("says two-step is off when it is", () => {
+      renderOverview({ customer: buildCustomer({ twoFactorEnabled: false }) });
+
+      expect(screen.getByText("Dos pasos desactivado")).toBeInTheDocument();
+    });
+
+    it("says two-step is on when it is", () => {
+      renderOverview({ customer: buildCustomer({ twoFactorEnabled: true }) });
+
+      expect(screen.getByText("Dos pasos activado")).toBeInTheDocument();
+    });
   });
 });

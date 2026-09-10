@@ -1,14 +1,32 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Customer } from "@nexum/contracts";
 import type { ApiResult } from "@/lib/api/errors";
+import { postJson } from "@/lib/bff/client";
 import { ProfileForm } from "./profile-form";
 import { buildCustomer } from "@/lib/account/fixtures";
 import esMessages from "../../../messages/es.json";
 
+/**
+ * The resend affordance posts to the BFF route directly — the endpoint is
+ * bot-protected and rate-limited per IP — so the transport is mocked at the
+ * module boundary rather than `fetch` being stubbed under it.
+ */
+vi.mock("@/lib/bff/client", () => ({ postJson: vi.fn() }));
+
+const postJsonMock = vi.mocked(postJson);
+
 type SaveResult = ApiResult<Customer>;
+
+beforeEach(() => {
+  // Braced deliberately. `beforeEach(() => mock.mockReset())` returns the mock,
+  // and Vitest treats a value returned from a hook as a TEARDOWN callback — so
+  // the mock would be invoked once more after every test with nobody awaiting
+  // it, surfacing as an unhandled rejection blamed on the test that passed.
+  postJsonMock.mockReset();
+});
 
 function renderForm(options: {
   customer?: Customer;
@@ -28,6 +46,11 @@ function renderForm(options: {
   return { onSave, customer };
 }
 
+/** The address in the fixture has never been confirmed. */
+function unverified(): Customer {
+  return buildCustomer({ emailVerifiedAt: null });
+}
+
 describe("ProfileForm", () => {
   it("pre-fills the form from the customer", () => {
     renderForm({});
@@ -36,17 +59,24 @@ describe("ProfileForm", () => {
     expect(screen.getByLabelText(/Apellidos/)).toHaveValue("Ruiz");
   });
 
-  it("shows the email but does not allow editing it", () => {
+  it("shows the email as a value with no control behind it", () => {
     // Changing an email is an identity operation requiring re-verification, so
-    // the API's update schema omits the field entirely.
+    // the API's update schema omits the field entirely. It is displayed — it is
+    // the thing a customer opens this screen to check — but there is nothing
+    // here to type into.
     renderForm({});
 
-    const email = screen.getByLabelText(/Correo electrónico/);
-    expect(email).toHaveValue("elena@example.com");
-    expect(email).toBeDisabled();
+    expect(screen.getByText("elena@example.com")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Correo electrónico/)).not.toBeInTheDocument();
   });
 
-  it("submits trimmed values and the selected locale", async () => {
+  it("has no language row — the account menu is the single language affordance", () => {
+    renderForm({});
+
+    expect(screen.queryByLabelText(/Idioma/)).not.toBeInTheDocument();
+  });
+
+  it("submits trimmed values and never the locale it no longer owns", async () => {
     const user = userEvent.setup();
     const { onSave } = renderForm({});
 
@@ -60,7 +90,6 @@ describe("ProfileForm", () => {
         firstName: "Elena María",
         lastName: "Ruiz",
         phone: null,
-        preferredLocale: "es",
       });
     });
   });
@@ -153,7 +182,8 @@ describe("ProfileForm", () => {
 
     expect(await screen.findByText("Ese teléfono no es válido")).toBeInTheDocument();
     // A validation failure belongs on the field, not in a second banner saying
-    // the same thing less usefully.
+    // the same thing less usefully — and five fields failing at once must not
+    // produce five simultaneous assertive announcements.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -178,7 +208,10 @@ describe("ProfileForm", () => {
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Something broke");
+    // Translated from the CLOSED code. The API's own English is written for a
+    // log and must never reach a customer.
+    expect(alert).toHaveTextContent("Error del servidor.");
+    expect(alert).not.toHaveTextContent("Something broke");
     expect(alert).toHaveTextContent("req_500");
   });
 
@@ -209,5 +242,65 @@ describe("ProfileForm", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
     });
+  });
+
+  it("says nothing about verification when the address is already verified", () => {
+    renderForm({});
+
+    expect(screen.queryByText("Sin verificar")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reenviar verificación" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("badges an unverified address and offers to resend the link", () => {
+    // A customer told there is a problem with no way to fix it is the defect.
+    renderForm({ customer: unverified() });
+
+    expect(screen.getByText("Sin verificar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reenviar verificación" }),
+    ).toBeInTheDocument();
+  });
+
+  it("resends the verification link to the customer's own address", async () => {
+    const user = userEvent.setup();
+    postJsonMock.mockResolvedValue({ ok: true, data: { status: "accepted" } });
+    renderForm({ customer: unverified() });
+
+    await user.click(screen.getByRole("button", { name: "Reenviar verificación" }));
+
+    await waitFor(() => {
+      expect(postJsonMock).toHaveBeenCalledWith(
+        "/api/auth/resend-verification",
+        expect.objectContaining({ email: "elena@example.com" }),
+        expect.anything(),
+      );
+    });
+    expect(
+      await screen.findByText("Te hemos enviado un enlace nuevo. Revisa tu correo."),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the resend does not go through", async () => {
+    const user = userEvent.setup();
+    postJsonMock.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "RATE_LIMITED",
+        message: "too many requests",
+        fields: null,
+        requestId: "req_rl",
+      },
+    });
+    renderForm({ customer: unverified() });
+
+    await user.click(screen.getByRole("button", { name: "Reenviar verificación" }));
+
+    expect(
+      await screen.findByText("No hemos podido enviar el enlace. Inténtalo de nuevo."),
+    ).toBeInTheDocument();
+    // The server's own words never reach the customer.
+    expect(screen.queryByText(/too many requests/)).not.toBeInTheDocument();
   });
 });

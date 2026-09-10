@@ -29,7 +29,19 @@
       "noDefaultAddress": "No saved address",
       "manageProfile": "Edit profile",
       "manageAddresses": "Addresses",
-      "manageSecurity": "Security"
+      "manageSecurity": "Security",
+      "subtitle": "Your orders, shipments and lot codes, all in one place.",
+      "emailUnverifiedBody": "We send order confirmations to {email}.",
+      "resendVerification": "Resend the Link",
+      "resendingVerification": "Sending…",
+      "verificationSent": "We sent you a new link. Check your inbox.",
+      "verificationFailed": "We couldn't send the link. Please try again.",
+      "accountSection": "Your account",
+      "addressCount": "{count, plural, =0 {None saved} one {# saved} other {# saved}}",
+      "openReturns": "{count, plural, =0 {None in progress} one {# in progress} other {# in progress}}",
+      "manageReturns": "Returns",
+      "securityTwoStepOn": "Two-step on",
+      "securityTwoStepOff": "Two-step off"
     },
     "orders": {
       "title": "My orders",
@@ -45,7 +57,13 @@
       "itemCount": "{count, plural, one {# item} other {# items}}",
       "loadMore": "Load more orders",
       "loadingMore": "Loading…",
-      "viewDetail": "View details for order {orderNumber}"
+      "viewDetail": "View details for order {orderNumber}",
+      "showing": "{count, plural, one {Showing # order} other {Showing # orders}}",
+      "showingMore": "{count, plural, one {Showing # order · older ones exist} other {Showing # orders · older ones exist}}",
+      "previousPage": "Newer Orders",
+      "nextPage": "Older Orders",
+      "errorTitle": "We couldn't load your orders",
+      "errorBody": "Please try again in a moment."
     },
     "orderDetail": {
       "title": "Order {orderNumber}",
@@ -85,7 +103,17 @@
       "shippingAddress": "Shipping address",
       "billingAddress": "Billing address",
       "notFoundTitle": "Order not found",
-      "notFoundBody": "We couldn't find an order with that number on your account."
+      "notFoundBody": "We couldn't find an order with that number on your account.",
+      "requestReturn": "Request a Return…",
+      "billingSameAsShipping": "Same as the shipping address",
+      "timelineTitle": "Progress",
+      "timelinePlaced": "Placed",
+      "timelinePaid": "Payment confirmed",
+      "timelineShipped": "Shipped",
+      "timelineDelivered": "Delivered",
+      "timelinePending": "Pending",
+      "quantity": "×{quantity}",
+      "batchHint": "Keep these lot codes — they identify exactly what you received."
     },
     "profile": {
       "title": "Profile",
@@ -102,7 +130,17 @@
       "save": "Save changes",
       "saved": "Profile updated.",
       "requiredFirstName": "Enter your first name.",
-      "requiredLastName": "Enter your last name."
+      "requiredLastName": "Enter your last name.",
+      "sectionDetails": "Details",
+      "sectionComms": "Communications",
+      "marketing": "Product news and assay results",
+      "marketingHint": "One email a month at most. Applies immediately.",
+      "marketingSaved": "Preference saved.",
+      "marketingFailed": "We couldn't save that preference.",
+      "resendVerification": "Resend Verification",
+      "resendingVerification": "Sending…",
+      "verificationSent": "We sent you a new link. Check your inbox.",
+      "verificationFailed": "We couldn't send the link. Please try again."
     },
     "addresses": {
       "title": "Addresses",
@@ -136,7 +174,13 @@
       "saved": "Address saved.",
       "removed": "Address deleted.",
       "required": "This field is required.",
-      "invalidCountry": "Use a two-letter country code, for example ES."
+      "invalidCountry": "Use a two-letter country code, for example ES.",
+      "defaultHint": "The default one is used on your next order.",
+      "defaultChanged": "“{line1}” is now your default address.",
+      "confirmDeleteConsequence": "{line1} will be removed from your address book.",
+      "editNamed": "Edit {line1}",
+      "deleteNamed": "Delete {line1}",
+      "postalCodeHint": "Spanish postcodes have five digits."
     },
     "security": {
       "title": "Security",
@@ -152,7 +196,13 @@
       "requiredCurrent": "Enter your current password.",
       "tooShort": "The new password must be at least 12 characters.",
       "mismatch": "The passwords don't match.",
-      "wrongPassword": "That current password is not correct."
+      "wrongPassword": "That current password is not correct.",
+      "signInSection": "Sign-in",
+      "twoStep": "Two-step verification",
+      "twoStepOn": "On",
+      "twoStepOff": "Off",
+      "twoStepHint": "We ask for a code when you sign in from a new device.",
+      "twoStepOffHint": "You haven't turned it on yet."
     },
     "orderStatus": {
       "PENDING": "Pending",
@@ -209,7 +259,24 @@
         "rateLimited": "Too many attempts. Try again later.",
         "invalid": "Check the order number and reason.",
         "generic": "We could not send your request. Please try again."
-      }
+      },
+      "policy": "You have 14 days from delivery. Refunds arrive 5–10 days after we receive the parcel.",
+      "orderPickerLabel": "Order",
+      "orderPickerHint": "Only orders delivered in the last 14 days.",
+      "orderOption": "{orderNumber} · {date} · {total}",
+      "noEligibleTitle": "No orders can be returned right now",
+      "noEligibleBody": "You can request a return within 14 days of delivery.",
+      "reasonHint": "Tell us what happened. 500 characters at most.",
+      "requiredOrder": "Choose an order.",
+      "requiredReason": "Tell us the reason.",
+      "emptyTitle": "No returns yet",
+      "emptyBody": "You'll see the progress of every request here.",
+      "orderLine": "Order {orderNumber}",
+      "requestedOn": "Requested on {date}",
+      "resolvedOn": "Resolved on {date}",
+      "adminNote": "Note from our team",
+      "returnLabel": "Shipping label",
+      "returnLabelAction": "Open the Label"
     }
   },
   "meta": {

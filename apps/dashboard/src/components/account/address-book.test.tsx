@@ -5,7 +5,8 @@ import { NextIntlClientProvider } from "next-intl";
 import type { Address } from "@nexum/contracts";
 import type { ApiResult } from "@/lib/api/errors";
 import type { CreateAddressRequest, UpdateAddressRequest } from "@/lib/account";
-import { AddressBook } from "./address-book";
+import { ToastProvider } from "@/components/ui/toast";
+import { AddAddressButton, AddressBook, AddressBookProvider } from "./address-book";
 import { buildAddress } from "@/lib/account/fixtures";
 import esMessages from "../../../messages/es.json";
 
@@ -45,17 +46,32 @@ function renderBook(
   const onDelete = options.onDelete ?? vi.fn(async () => okDelete);
 
   render(
+    // The three wrappers the PAGE supplies, in the page's own order.
+    // `ToastProvider` because the undo toast is part of the delete flow and
+    // `useToast` throws without it; `AddressBookProvider` because the create
+    // action is drawn in the page header, which `PageTemplate` renders as a
+    // SIBLING of the list rather than inside it.
     <NextIntlClientProvider locale="es" messages={esMessages}>
-      <AddressBook
-        addresses={addresses}
-        onCreate={onCreate}
-        onUpdate={onUpdate}
-        onDelete={onDelete}
-      />
+      <ToastProvider closeLabel="Cerrar">
+        <AddressBookProvider>
+          <AddAddressButton />
+          <AddressBook
+            addresses={addresses}
+            onCreate={onCreate}
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+          />
+        </AddressBookProvider>
+      </ToastProvider>
     </NextIntlClientProvider>,
   );
 
   return { onCreate, onUpdate, onDelete };
+}
+
+/** The delete confirmation, scoped so "Eliminar" cannot match a row's button. */
+function confirmDialog(): HTMLElement {
+  return screen.getByRole("alertdialog");
 }
 
 describe("AddressBook", () => {
@@ -70,9 +86,23 @@ describe("AddressBook", () => {
     renderBook();
 
     expect(screen.getByText("Calle Mayor 12")).toBeInTheDocument();
-    expect(screen.getByText("28013 Madrid")).toBeInTheDocument();
+    expect(screen.getByText(/28013 Madrid/)).toBeInTheDocument();
     expect(screen.getByText("Envío")).toBeInTheDocument();
-    expect(screen.getByText("Predeterminada")).toBeInTheDocument();
+    // The checkmark IS the default marker, so it is an image with a name
+    // rather than decoration beside a redundant word.
+    expect(screen.getByRole("img", { name: "Predeterminada" })).toBeInTheDocument();
+  });
+
+  it("names each row's actions after the address they act on", () => {
+    // Three rows of "Editar, botón" is a list a screen-reader user cannot use.
+    renderBook();
+
+    expect(
+      screen.getByRole("button", { name: "Editar Calle Mayor 12" }),
+    ).toHaveTextContent("Editar");
+    expect(
+      screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }),
+    ).toHaveTextContent("Eliminar");
   });
 
   describe("creating", () => {
@@ -85,6 +115,18 @@ describe("AddressBook", () => {
       const form = screen.getByRole("form", { name: "Nueva dirección" });
       expect(within(form).getByLabelText(/País/)).toHaveValue("ES");
       expect(within(form).getByLabelText(/^Dirección/)).toHaveValue("");
+    });
+
+    it("keeps the saved addresses on screen behind the sheet", async () => {
+      // The form used to REPLACE the list, which hid the very addresses the
+      // customer was comparing the new one against.
+      const user = userEvent.setup();
+      renderBook();
+
+      await user.click(screen.getByRole("button", { name: "Añadir dirección" }));
+
+      expect(screen.getByRole("form", { name: "Nueva dirección" })).toBeInTheDocument();
+      expect(screen.getByText("Calle Mayor 12")).toBeInTheDocument();
     });
 
     it("submits the new address with nulls for blank optional fields", async () => {
@@ -207,7 +249,7 @@ describe("AddressBook", () => {
       const user = userEvent.setup();
       renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Editar" }));
+      await user.click(screen.getByRole("button", { name: "Editar Calle Mayor 12" }));
 
       const form = screen.getByRole("form", { name: "Editar dirección" });
       expect(within(form).getByLabelText(/^Dirección/)).toHaveValue("Calle Mayor 12");
@@ -218,7 +260,7 @@ describe("AddressBook", () => {
       const user = userEvent.setup();
       const { onUpdate } = renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Editar" }));
+      await user.click(screen.getByRole("button", { name: "Editar Calle Mayor 12" }));
       const form = screen.getByRole("form", { name: "Editar dirección" });
       await user.click(within(form).getByRole("button", { name: "Guardar" }));
 
@@ -233,7 +275,7 @@ describe("AddressBook", () => {
     it("demotes the previous default of the same type when a new one is set", async () => {
       // The API applies this rule server-side, but the sibling change is
       // invisible in the single-address response — so the list would otherwise
-      // show two "Predeterminada" badges until the next full reload.
+      // show two default checkmarks until the next full reload.
       const user = userEvent.setup();
       const existingDefault = buildAddress({ isDefault: true });
       const other = buildAddress({
@@ -249,20 +291,12 @@ describe("AddressBook", () => {
         onUpdate: vi.fn(async () => okAddress(promoted)),
       });
 
-      // Narrowed rather than asserted with `!`: under noUncheckedIndexedAccess
-      // an index read is legitimately `T | undefined`, and a thrown message
-      // beats a null-pointer failure inside userEvent if the fixture changes.
-      const editButtons = screen.getAllByRole("button", { name: "Editar" });
-      const secondEdit = editButtons[1];
-      if (secondEdit === undefined) {
-        throw new Error("expected an edit button for each of the two addresses");
-      }
-      await user.click(secondEdit);
+      await user.click(screen.getByRole("button", { name: "Editar Paseo de Gracia 5" }));
       const form = screen.getByRole("form", { name: "Editar dirección" });
       await user.click(within(form).getByRole("button", { name: "Guardar" }));
 
       await waitFor(() => {
-        expect(screen.getAllByText("Predeterminada")).toHaveLength(1);
+        expect(screen.getAllByRole("img", { name: "Predeterminada" })).toHaveLength(1);
       });
     });
 
@@ -270,9 +304,10 @@ describe("AddressBook", () => {
       const user = userEvent.setup();
       const { onUpdate } = renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Editar" }));
+      await user.click(screen.getByRole("button", { name: "Editar Calle Mayor 12" }));
       await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
+      expect(screen.queryByRole("form", { name: "Editar dirección" })).not.toBeInTheDocument();
       expect(screen.getByText("Calle Mayor 12")).toBeInTheDocument();
       expect(onUpdate).not.toHaveBeenCalled();
     });
@@ -285,34 +320,59 @@ describe("AddressBook", () => {
       const user = userEvent.setup();
       const { onDelete } = renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Eliminar" }));
+      await user.click(screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }));
 
-      expect(screen.getByText("¿Eliminar esta dirección?")).toBeInTheDocument();
+      const dialog = confirmDialog();
+      expect(within(dialog).getByText("¿Eliminar esta dirección?")).toBeInTheDocument();
+      // The alert names the record it is about, not just the action.
+      expect(within(dialog).getByText("Calle Mayor 12, Madrid")).toBeInTheDocument();
       expect(onDelete).not.toHaveBeenCalled();
     });
 
-    it("removes the address once confirmed", async () => {
+    it("removes the address once confirmed and offers an undo", async () => {
       const user = userEvent.setup();
       const { onDelete } = renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Eliminar" }));
-      await user.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+      await user.click(screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }));
+      await user.click(within(confirmDialog()).getByRole("button", { name: "Eliminar" }));
 
       await waitFor(() => {
         expect(onDelete).toHaveBeenCalledWith("55555555-5555-4555-8555-555555555555");
       });
       expect(await screen.findByText("Dirección eliminada.")).toBeInTheDocument();
       expect(screen.queryByText("Calle Mayor 12")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
+    });
+
+    it("puts the address back when the undo is taken", async () => {
+      // There is no restore endpoint and there need not be: an address is
+      // eleven fields the customer already gave us, so undo is a create.
+      const user = userEvent.setup();
+      const restored = buildAddress({ id: "ffffffff-ffff-4fff-8fff-ffffffffffff" });
+      const { onCreate } = renderBook({
+        onCreate: vi.fn(async () => okAddress(restored)),
+      });
+
+      await user.click(screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }));
+      await user.click(within(confirmDialog()).getByRole("button", { name: "Eliminar" }));
+      await user.click(await screen.findByRole("button", { name: "Deshacer" }));
+
+      await waitFor(() => {
+        expect(onCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ line1: "Calle Mayor 12", isDefault: true }),
+        );
+      });
+      expect(await screen.findByText("Calle Mayor 12")).toBeInTheDocument();
     });
 
     it("abandons the delete when the confirmation is cancelled", async () => {
       const user = userEvent.setup();
       const { onDelete } = renderBook();
 
-      await user.click(screen.getByRole("button", { name: "Eliminar" }));
-      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await user.click(screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }));
+      await user.click(within(confirmDialog()).getByRole("button", { name: "Cancelar" }));
 
-      expect(screen.queryByText("¿Eliminar esta dirección?")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
       expect(screen.getByText("Calle Mayor 12")).toBeInTheDocument();
       expect(onDelete).not.toHaveBeenCalled();
     });
@@ -335,12 +395,14 @@ describe("AddressBook", () => {
         ),
       });
 
-      await user.click(screen.getByRole("button", { name: "Eliminar" }));
-      await user.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+      await user.click(screen.getByRole("button", { name: "Eliminar Calle Mayor 12" }));
+      await user.click(within(confirmDialog()).getByRole("button", { name: "Eliminar" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Address is used by a pending order",
-      );
+      const alert = await screen.findByRole("alert");
+      // The CLOSED code against the catalogue. `error.message` is an English
+      // log line and must never reach a customer.
+      expect(alert).toHaveTextContent("Esta acción entra en conflicto con el estado actual.");
+      expect(alert).not.toHaveTextContent("Address is used by a pending order");
       expect(screen.getByText("Calle Mayor 12")).toBeInTheDocument();
     });
   });

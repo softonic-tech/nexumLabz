@@ -23,6 +23,13 @@ const RECENT_ORDER_COUNT = 4;
  * Partial failure is tolerated by design: a customer whose address book errors
  * should still see their orders. Only the profile read is fatal, because without
  * it there is no page to render.
+ *
+ * NO `PageTemplate` HERE, and that is deliberate rather than an omission. Both
+ * branches below render a component that brings its own: `AccountOverview`,
+ * because this screen's `<h1>` IS the greeting and only it holds the customer
+ * the greeting is built from, and `AccountErrorPanel`, because a server
+ * component cannot call `useTranslations` to render a typed failure. Wrapping
+ * here would nest one template inside the other on the error path.
  */
 export default async function OverviewPage() {
   const t = await getTranslations("account.overview");
@@ -38,15 +45,19 @@ export default async function OverviewPage() {
     return <AccountErrorPanel title={t("title")} error={profile.error} />;
   }
 
-  const defaultAddress: Address | null = addresses.ok
-    ? (addresses.data.find((address) => address.isDefault) ?? null)
-    : null;
+  // One degradation for both facts drawn from this read: an errored address
+  // book is an empty one here, so the overview shows "no saved address" and a
+  // count of zero rather than a second error panel over a working page.
+  const addressBook: readonly Address[] = addresses.ok ? addresses.data : [];
+  const defaultAddress: Address | null =
+    addressBook.find((address) => address.isDefault) ?? null;
 
   return (
     <AccountOverview
       customer={profile.data}
       recentOrders={orders.ok ? orders.data.items : []}
       defaultAddress={defaultAddress}
+      addressCount={addressBook.length}
     />
   );
 }

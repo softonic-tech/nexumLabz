@@ -1,227 +1,228 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { OrderSummary, Paginated } from "@nexum/contracts";
-import type { ApiResult } from "@/lib/api/errors";
-import { OrderList } from "./order-list";
+import { describe, expect, it } from "vitest";
+
+import type { Locale, OrderSummary } from "@nexum/contracts";
+
+import { CursorPagination, type PaginationLabels } from "@/components/ui/pagination";
 import { buildOrderSummary } from "@/lib/account/fixtures";
+
+import { OrderList } from "./order-list";
 import esMessages from "../../../messages/es.json";
 import enMessages from "../../../messages/en.json";
 
-type OrderPage = ApiResult<Paginated<OrderSummary>>;
-
-const okPage = (page: Paginated<OrderSummary>): OrderPage => ({
-  ok: true,
-  status: 200,
-  data: page,
-});
+/**
+ * WHAT CHANGED, AND WHY THIS FILE LOST HALF ITS TESTS.
+ *
+ * `OrderList` used to be a client component that appended pages behind a "load
+ * more" button, so most of this file exercised a state machine: the injected
+ * `onLoadMore` fetcher, the append-not-replace rule, the in-flight guard, and
+ * the failure path that kept loaded rows on screen. None of that exists now —
+ * the cursor lives in the URL and the component is a pure function of its rows.
+ * Deleting those tests is not a loss of coverage; the behaviour they covered is
+ * gone, and the pagination they were standing in for is `ui/pagination`'s own.
+ *
+ * ONE OLD ASSERTION IS KEPT DELIBERATELY: `queryByRole("table")` is null in the
+ * empty state. It used to pass by accident, because the old list was never a
+ * table when it had nothing in it. It now passes because `OrderList` renders the
+ * bare empty state INSTEAD of a table — a decision argued in the component, and
+ * the assertion is what pins it.
+ *
+ * THE COMPONENT RENDERS THE SAME ROWS TWICE — a `<table>` for desktop and a
+ * grouped `<ul>` for a phone, exactly one of which is displayed. jsdom applies
+ * no stylesheet, so both are queryable and every row assertion is scoped with
+ * `within()` to the one being tested. A bare `getByText` would throw on the
+ * duplicate, which is the correct signal that this file must say which
+ * rendering it means.
+ */
 
 function renderList(
   props: {
-    initialPage: Paginated<OrderSummary>;
-    onLoadMore?: (cursor: string) => Promise<OrderPage>;
+    orders: readonly OrderSummary[];
+    footer?: React.ReactNode;
   },
-  locale: "es" | "en" = "es",
+  locale: Locale = "es",
 ) {
-  const onLoadMore =
-    props.onLoadMore ??
-    vi.fn(async () => okPage({ items: [], nextCursor: null, hasMore: false }));
-
-  return {
-    onLoadMore,
-    ...render(
-      <NextIntlClientProvider
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "es" ? esMessages : enMessages}
+    >
+      <OrderList
+        orders={props.orders}
         locale={locale}
-        messages={locale === "es" ? esMessages : enMessages}
-      >
-        <OrderList initialPage={props.initialPage} onLoadMore={onLoadMore} />
-      </NextIntlClientProvider>,
-    ),
-  };
+        {...(props.footer === undefined ? {} : { footer: props.footer })}
+      />
+    </NextIntlClientProvider>,
+  );
 }
 
-const onePage = (items: readonly OrderSummary[], nextCursor: string | null) => ({
-  items,
-  nextCursor,
-  hasMore: nextCursor !== null,
-});
+/** The desktop rendering. */
+const table = () => within(screen.getByRole("table"));
+/** The phone rendering. */
+const phoneList = () => within(screen.getByRole("list"));
 
 describe("OrderList", () => {
-  it("renders an empty state when the customer has no orders", () => {
-    renderList({ initialPage: onePage([], null) });
+  it("renders an empty state, and no table at all, when the customer has no orders", () => {
+    renderList({ orders: [] });
 
     expect(screen.getByText("Aún no hay pedidos")).toBeInTheDocument();
+    // Load-bearing: an empty customer history is not a table with no rows. See
+    // the note in the component — the admin "keep the headings" argument is
+    // about filters, and this screen has none.
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("names every column with a scoped header", () => {
+    renderList({ orders: [buildOrderSummary()] });
+
+    for (const header of ["Pedido", "Fecha", "Estado", "Artículos", "Total"]) {
+      expect(table().getByRole("columnheader", { name: header })).toHaveAttribute(
+        "scope",
+        "col",
+      );
+    }
   });
 
   it("renders each order with its number, status, item count and total", () => {
-    renderList({ initialPage: onePage([buildOrderSummary()], null) });
+    renderList({ orders: [buildOrderSummary()] });
 
-    expect(screen.getByText("NX-2026-000123")).toBeInTheDocument();
-    expect(screen.getByText("Entregado")).toBeInTheDocument();
-    expect(screen.getByText("2 artículos")).toBeInTheDocument();
+    const row = table();
+    expect(row.getByText("NX-2026-000123")).toBeInTheDocument();
+    expect(row.getByText("Entregado")).toBeInTheDocument();
+    expect(row.getByText("2 artículos")).toBeInTheDocument();
     // 12098 minor units in es-ES: "120,98 €".
-    expect(screen.getByText(/120,98/)).toBeInTheDocument();
+    expect(row.getByText(/120,98/)).toBeInTheDocument();
   });
 
   it("formats money for the active locale", () => {
-    renderList({ initialPage: onePage([buildOrderSummary()], null) }, "en");
+    renderList({ orders: [buildOrderSummary()] }, "en");
 
     // en-IE leads with the symbol, es-ES trails it. This is precisely the
     // defect @nexum/money was written to fix, so it is worth pinning.
-    expect(screen.getByText(/€120\.98/)).toBeInTheDocument();
-    expect(screen.getByText("Delivered")).toBeInTheDocument();
+    expect(table().getByText(/€120\.98/)).toBeInTheDocument();
+    expect(table().getByText("Delivered")).toBeInTheDocument();
   });
 
-  it("links each order to its detail page", () => {
-    renderList({ initialPage: onePage([buildOrderSummary()], null) });
+  it("gives each row link a name that says what following it does", () => {
+    renderList({ orders: [buildOrderSummary()] });
 
-    expect(screen.getByRole("link", { name: /NX-2026-000123/ })).toHaveAttribute(
-      "href",
-      "/orders/NX-2026-000123",
-    );
+    // The visible text is the bare order number; the accessible name is the
+    // translated `viewDetail` sentence.
+    expect(
+      table().getByRole("link", { name: "Ver detalle del pedido NX-2026-000123" }),
+    ).toHaveAttribute("href", "/orders/NX-2026-000123");
   });
 
   it("prefixes detail links with the locale when it is not the default", () => {
-    renderList({ initialPage: onePage([buildOrderSummary()], null) }, "en");
-
-    expect(screen.getByRole("link", { name: /NX-2026-000123/ })).toHaveAttribute(
-      "href",
-      "/en/orders/NX-2026-000123",
-    );
-  });
-
-  it("hides the load-more control when there is no next cursor", () => {
-    renderList({ initialPage: onePage([buildOrderSummary()], null) });
+    renderList({ orders: [buildOrderSummary()] }, "en");
 
     expect(
-      screen.queryByRole("button", { name: "Cargar más pedidos" }),
-    ).not.toBeInTheDocument();
+      table().getByRole("link", { name: "View details for order NX-2026-000123" }),
+    ).toHaveAttribute("href", "/en/orders/NX-2026-000123");
   });
 
-  it("appends the next page and passes the cursor through", async () => {
-    const user = userEvent.setup();
+  it("renders the same orders as phone rows, linking to the same detail page", () => {
+    renderList({ orders: [buildOrderSummary()] });
+
+    const row = phoneList().getByRole("link");
+    expect(row).toHaveAttribute("href", "/orders/NX-2026-000123");
+    // The whole row is the link on a phone, so its name is its content rather
+    // than an aria-label — the number, the date, the count, the status and the
+    // total all read out.
+    expect(row).toHaveAccessibleName(/NX-2026-000123/);
+    expect(within(row).getByText("Entregado")).toBeInTheDocument();
+    expect(within(row).getByText(/120,98/)).toBeInTheDocument();
+  });
+
+  it("renders one row per order in both renderings", () => {
     const second = buildOrderSummary({
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       orderNumber: "NX-2026-000124",
       status: "SHIPPED",
     });
-    const onLoadMore = vi.fn(async () => okPage(onePage([second], null)));
 
+    renderList({ orders: [buildOrderSummary(), second] });
+
+    // One header row plus two data rows.
+    expect(table().getAllByRole("row")).toHaveLength(3);
+    expect(phoneList().getAllByRole("listitem")).toHaveLength(2);
+    expect(table().getByText("Enviado")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The footer slot, exercised with the real `CursorPagination` rather than a
+ * stand-in.
+ *
+ * The point is not to re-test the control — `ui/pagination.test.tsx` does that —
+ * but to pin the composition: that the list renders the bar exactly ONCE across
+ * both renderings, that it survives the empty state, and that the hrefs it
+ * produces carry the whole cursor stack rather than replacing it. A control that
+ * `set()`s the cursor instead of appending strands the reader with no way back,
+ * and that failure is invisible until someone presses "previous".
+ */
+describe("OrderList pagination slot", () => {
+  const LABELS: PaginationLabels = {
+    nav: "Paginación",
+    first: "Primera",
+    previous: "Pedidos anteriores",
+    next: "Pedidos más antiguos",
+    page: (page) => `Página ${page}`,
+    perPage: "Por página",
+    showing: ({ hasMore }) => (hasMore ? "Mostrando 1 pedido · hay más antiguos" : "Mostrando 1 pedido"),
+  };
+
+  function pagination(searchParams: Readonly<Record<string, string | readonly string[]>>) {
+    return (
+      <CursorPagination
+        labels={LABELS}
+        pathname="/orders"
+        searchParams={searchParams}
+        itemCount={1}
+        pageSize={25}
+        hasMore
+        nextCursor="cursor-2"
+      />
+    );
+  }
+
+  it("pushes onto the cursor stack rather than replacing it", () => {
     renderList({
-      initialPage: onePage([buildOrderSummary()], "cursor-1"),
-      onLoadMore,
+      orders: [buildOrderSummary()],
+      footer: pagination({ cursor: ["cursor-1"], limit: "25" }),
     });
 
-    await user.click(screen.getByRole("button", { name: "Cargar más pedidos" }));
+    const nav = within(screen.getByRole("navigation", { name: "Paginación" }));
+    expect(nav.getByRole("link", { name: "Pedidos más antiguos" })).toHaveAttribute(
+      "href",
+      "/orders?limit=25&cursor=cursor-1&cursor=cursor-2",
+    );
+    // "Previous" pops one level, which at depth 1 is the unparameterised list.
+    expect(nav.getByRole("link", { name: "Pedidos anteriores" })).toHaveAttribute(
+      "href",
+      "/orders?limit=25",
+    );
+  });
 
-    await waitFor(() => {
-      expect(screen.getByText("NX-2026-000124")).toBeInTheDocument();
+  it("renders the bar once, not once per rendering", () => {
+    renderList({
+      orders: [buildOrderSummary()],
+      footer: pagination({ cursor: ["cursor-1"] }),
     });
-    // The first page must still be on screen — this is an append, not a replace.
-    expect(screen.getByText("NX-2026-000123")).toBeInTheDocument();
-    expect(onLoadMore).toHaveBeenCalledWith("cursor-1");
+
+    // Two copies would put every pagination link in the document twice and give
+    // the page two identically-named navigation landmarks.
+    expect(screen.getAllByRole("navigation", { name: "Paginación" })).toHaveLength(1);
+  });
+
+  it("keeps the bar in the empty state, so an empty deep page has a way back", () => {
+    renderList({ orders: [], footer: pagination({ cursor: ["cursor-1"] }) });
+
+    expect(screen.getByText("Aún no hay pedidos")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Cargar más pedidos" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps already-loaded orders on screen when the next page fails", async () => {
-    const user = userEvent.setup();
-    const onLoadMore = vi.fn(
-      async (): Promise<OrderPage> => ({
-        ok: false,
-        status: 500,
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Upstream unavailable",
-          fields: null,
-          reason: null,
-          requestId: "req_xyz",
-        },
-      }),
-    );
-
-    renderList({
-      initialPage: onePage([buildOrderSummary()], "cursor-1"),
-      onLoadMore,
-    });
-
-    await user.click(screen.getByRole("button", { name: "Cargar más pedidos" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument();
-    });
-    expect(screen.getByText("NX-2026-000123")).toBeInTheDocument();
-    expect(screen.getByText(/req_xyz/)).toBeInTheDocument();
-  });
-
-  it("shows the sign-in wording rather than a raw API message on a 401", async () => {
-    const user = userEvent.setup();
-    const onLoadMore = vi.fn(
-      async (): Promise<OrderPage> => ({
-        ok: false,
-        status: 401,
-        error: {
-          code: "UNAUTHENTICATED",
-          message: "missing bearer token",
-          fields: null,
-          reason: null,
-          requestId: "req_401",
-        },
-      }),
-    );
-
-    renderList({
-      initialPage: onePage([buildOrderSummary()], "cursor-1"),
-      onLoadMore,
-    });
-
-    await user.click(screen.getByRole("button", { name: "Cargar más pedidos" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Tu sesión ha caducado")).toBeInTheDocument();
-    });
-    // The API's developer-facing message must not reach the customer.
-    expect(screen.queryByText("missing bearer token")).not.toBeInTheDocument();
-  });
-
-  it("does not fire a second request while one is already in flight", async () => {
-    const user = userEvent.setup();
-    // The gate is created BEFORE the mock and `release` starts as a real
-    // function, so its type stays callable. Assigning to a `| null` variable
-    // from inside a promise executor leaves TypeScript believing it is still
-    // null at every later read — control-flow analysis cannot see into the
-    // callback.
-    let release = (): void => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = () => resolve();
-    });
-    const onLoadMore = vi.fn(async (): Promise<OrderPage> => {
-      await gate;
-      return okPage(onePage([], null));
-    });
-
-    renderList({
-      initialPage: onePage([buildOrderSummary()], "cursor-1"),
-      onLoadMore,
-    });
-
-    await user.click(screen.getByRole("button", { name: "Cargar más pedidos" }));
-
-    // The button is replaced by the skeleton while loading, so a second click
-    // is impossible through the UI — assert the guard, not just its absence.
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toBeInTheDocument();
-    });
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
-
-    // Settle in-flight work inside act(), so the state update is flushed before
-    // teardown. Letting it resolve afterwards produces the "not wrapped in
-    // act(...)" warning — noise that trains reviewers to ignore real signal.
-    await act(async () => {
-      release();
-    });
+      screen.getByRole("link", { name: "Pedidos anteriores" }),
+    ).toHaveAttribute("href", "/orders");
   });
 });

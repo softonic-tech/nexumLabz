@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Address, Customer, OrderSummary, Paginated } from "@nexum/contracts";
+import type { Address, Customer } from "@nexum/contracts";
 import type { ApiResult } from "@/lib/api/errors";
 import { createServerApiClient } from "@/lib/api/client";
 import {
@@ -29,13 +29,6 @@ import {
 
 async function api() {
   return createAccountApi(await createServerApiClient());
-}
-
-export async function loadMoreOrdersAction(
-  cursor: string,
-): Promise<ApiResult<Paginated<OrderSummary>>> {
-  const account = await api();
-  return account.listOrders({ cursor });
 }
 
 export async function updateProfileAction(

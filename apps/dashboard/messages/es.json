@@ -29,7 +29,19 @@
       "noDefaultAddress": "Sin dirección guardada",
       "manageProfile": "Editar perfil",
       "manageAddresses": "Direcciones",
-      "manageSecurity": "Seguridad"
+      "manageSecurity": "Seguridad",
+      "subtitle": "Tus pedidos, envíos y lotes, en un solo sitio.",
+      "emailUnverifiedBody": "Enviamos las confirmaciones de pedido a {email}.",
+      "resendVerification": "Reenviar el enlace",
+      "resendingVerification": "Enviando…",
+      "verificationSent": "Te hemos enviado un enlace nuevo. Revisa tu correo.",
+      "verificationFailed": "No hemos podido enviar el enlace. Inténtalo de nuevo.",
+      "accountSection": "Tu cuenta",
+      "addressCount": "{count, plural, =0 {Sin direcciones} one {# guardada} other {# guardadas}}",
+      "openReturns": "{count, plural, =0 {Ninguna en curso} one {# en curso} other {# en curso}}",
+      "manageReturns": "Devoluciones",
+      "securityTwoStepOn": "Dos pasos activado",
+      "securityTwoStepOff": "Dos pasos desactivado"
     },
     "orders": {
       "title": "Mis pedidos",
@@ -45,7 +57,13 @@
       "itemCount": "{count, plural, one {# artículo} other {# artículos}}",
       "loadMore": "Cargar más pedidos",
       "loadingMore": "Cargando…",
-      "viewDetail": "Ver detalle del pedido {orderNumber}"
+      "viewDetail": "Ver detalle del pedido {orderNumber}",
+      "showing": "{count, plural, one {Mostrando # pedido} other {Mostrando # pedidos}}",
+      "showingMore": "{count, plural, one {Mostrando # pedido · hay más antiguos} other {Mostrando # pedidos · hay más antiguos}}",
+      "previousPage": "Pedidos anteriores",
+      "nextPage": "Pedidos más antiguos",
+      "errorTitle": "No hemos podido cargar tus pedidos",
+      "errorBody": "Vuelve a intentarlo en unos instantes."
     },
     "orderDetail": {
       "title": "Pedido {orderNumber}",
@@ -85,7 +103,17 @@
       "shippingAddress": "Dirección de envío",
       "billingAddress": "Dirección de facturación",
       "notFoundTitle": "Pedido no encontrado",
-      "notFoundBody": "No hemos encontrado ningún pedido con ese número en tu cuenta."
+      "notFoundBody": "No hemos encontrado ningún pedido con ese número en tu cuenta.",
+      "requestReturn": "Solicitar devolución…",
+      "billingSameAsShipping": "La misma que la de envío",
+      "timelineTitle": "Seguimiento",
+      "timelinePlaced": "Realizado",
+      "timelinePaid": "Pago confirmado",
+      "timelineShipped": "Enviado",
+      "timelineDelivered": "Entregado",
+      "timelinePending": "Pendiente",
+      "quantity": "×{quantity}",
+      "batchHint": "Guarda estos códigos de lote: identifican exactamente lo que recibiste."
     },
     "profile": {
       "title": "Perfil",
@@ -102,7 +130,17 @@
       "save": "Guardar cambios",
       "saved": "Perfil actualizado.",
       "requiredFirstName": "Introduce tu nombre.",
-      "requiredLastName": "Introduce tus apellidos."
+      "requiredLastName": "Introduce tus apellidos.",
+      "sectionDetails": "Datos",
+      "sectionComms": "Comunicaciones",
+      "marketing": "Novedades y resultados de análisis",
+      "marketingHint": "Como mucho un correo al mes. Se aplica al instante.",
+      "marketingSaved": "Preferencia guardada.",
+      "marketingFailed": "No hemos podido guardar la preferencia.",
+      "resendVerification": "Reenviar verificación",
+      "resendingVerification": "Enviando…",
+      "verificationSent": "Te hemos enviado un enlace nuevo. Revisa tu correo.",
+      "verificationFailed": "No hemos podido enviar el enlace. Inténtalo de nuevo."
     },
     "addresses": {
       "title": "Direcciones",
@@ -136,7 +174,13 @@
       "saved": "Dirección guardada.",
       "removed": "Dirección eliminada.",
       "required": "Este campo es obligatorio.",
-      "invalidCountry": "Usa un código de país de dos letras, por ejemplo ES."
+      "invalidCountry": "Usa un código de país de dos letras, por ejemplo ES.",
+      "defaultHint": "La predeterminada se usa en tu siguiente pedido.",
+      "defaultChanged": "«{line1}» es ahora tu dirección predeterminada.",
+      "confirmDeleteConsequence": "{line1} desaparecerá de tu libreta de direcciones.",
+      "editNamed": "Editar {line1}",
+      "deleteNamed": "Eliminar {line1}",
+      "postalCodeHint": "En España son cinco cifras."
     },
     "security": {
       "title": "Seguridad",
@@ -152,7 +196,13 @@
       "requiredCurrent": "Introduce tu contraseña actual.",
       "tooShort": "La nueva contraseña debe tener al menos 12 caracteres.",
       "mismatch": "Las contraseñas no coinciden.",
-      "wrongPassword": "La contraseña actual no es correcta."
+      "wrongPassword": "La contraseña actual no es correcta.",
+      "signInSection": "Inicio de sesión",
+      "twoStep": "Verificación en dos pasos",
+      "twoStepOn": "Activada",
+      "twoStepOff": "Desactivada",
+      "twoStepHint": "Se pide un código al iniciar sesión desde un dispositivo nuevo.",
+      "twoStepOffHint": "Todavía no la has activado."
     },
     "orderStatus": {
       "PENDING": "Pendiente",
@@ -209,7 +259,24 @@
         "rateLimited": "Demasiados intentos. Inténtalo más tarde.",
         "invalid": "Revisa el número de pedido y el motivo.",
         "generic": "No hemos podido enviar la solicitud. Inténtalo de nuevo."
-      }
+      },
+      "policy": "Tienes 14 días desde la entrega. El reembolso llega en 5–10 días tras recibir el paquete.",
+      "orderPickerLabel": "Pedido",
+      "orderPickerHint": "Solo pedidos entregados en los últimos 14 días.",
+      "orderOption": "{orderNumber} · {date} · {total}",
+      "noEligibleTitle": "Ningún pedido se puede devolver ahora",
+      "noEligibleBody": "Puedes solicitar una devolución durante los 14 días siguientes a la entrega.",
+      "reasonHint": "Cuéntanos qué ha pasado. Máximo 500 caracteres.",
+      "requiredOrder": "Elige un pedido.",
+      "requiredReason": "Cuéntanos el motivo.",
+      "emptyTitle": "Todavía no has solicitado ninguna devolución",
+      "emptyBody": "Aquí verás el estado de cada solicitud.",
+      "orderLine": "Pedido {orderNumber}",
+      "requestedOn": "Solicitada el {date}",
+      "resolvedOn": "Resuelta el {date}",
+      "adminNote": "Nota de nuestro equipo",
+      "returnLabel": "Etiqueta de envío",
+      "returnLabelAction": "Abrir la etiqueta"
     }
   },
   "meta": {
