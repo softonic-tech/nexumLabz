@@ -7,19 +7,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startCheckoutSchema } from "./dto/payments.dto";
 import { TransitionTableOrderState } from "./order-state.port";
 import {
-  CheckoutTokenMissingError,
   CheckoutTotalMismatchError,
-  DiscountsUnsupportedError,
+  CheckoutUrlMissingError,
   NoRefundablePaymentError,
   OrderNotFoundError,
   OrderNotPayableError,
   OrderNotRefundableError,
   RefundAmountInvalidError,
   RefundExceedsRefundableError,
-  VariantNotMirroredError,
 } from "./payments.errors";
 import { PaymentsService } from "./payments.service";
-import { FakeTagadaGateway } from "./testing/fake-tagada.gateway";
+import { FakeWhopGateway } from "./testing/fake-whop.gateway";
 import {
   FakePaymentsRepository,
   orderLine,
@@ -32,10 +30,11 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   JWT_ACCESS_SECRET: "a".repeat(32),
-  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-  TAGADA_STORE_ID: "store_test_1",
-  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
-  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+  WHOP_API_KEY: "whop_test_abc123def456ghi789",
+  WHOP_ACCOUNT_ID: "biz_test_1",
+  WHOP_PRODUCT_ID: "prod_test_1",
+  WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
+  WHOP_API_VERSION_DATE: "2026-08-14",
   EMAIL_TRANSPORT: "smtp",
   SMTP_URL: "smtp://localhost:1025",
   EMAIL_FROM: "no-reply@example.com",
@@ -50,18 +49,17 @@ const TEST_ENV: NodeJS.ProcessEnv = {
 };
 
 /** A line that HAS been mirrored — the normal case for every happy-path test. */
-const MIRRORED_VARIANT = "var_tagada_1";
 
 let savedEnv: NodeJS.ProcessEnv;
 let repository: FakePaymentsRepository;
-let tagada: FakeTagadaGateway;
+let whop: FakeWhopGateway;
 let service: PaymentsService;
 let config: ServerEnv;
 
 function buildService(): PaymentsService {
   return new PaymentsService(
     repository,
-    tagada,
+    whop,
     new TransitionTableOrderState(),
     config,
     createLogger({ level: "silent", nodeEnv: "test", serviceName: "api" }),
@@ -75,7 +73,7 @@ beforeEach(() => {
   config = loadServerConfig();
 
   repository = new FakePaymentsRepository();
-  tagada = new FakeTagadaGateway();
+  whop = new FakeWhopGateway();
   service = buildService();
 });
 
@@ -110,132 +108,119 @@ describe("checkout request contract", () => {
 });
 
 describe("PaymentsService.startCheckout", () => {
-  it("sends variant ids and quantities — and no amount, because none can be sent", async () => {
+  it("sends OUR recomputed grand total as the checkout price", async () => {
     const order = orderSnapshot({ grandTotal: toMinor(9998) });
     repository.seedOrder(order, [
-      orderLine({
-        quantity: 2,
-        unitPriceGross: toMinor(4999),
-        providerVariantId: MIRRORED_VARIANT,
-      }),
+      orderLine({ quantity: 2, unitPriceGross: toMinor(4999) }),
     ]);
 
     await service.startCheckout(order.id);
 
-    const call = tagada.checkoutSessions[0];
+    const call = whop.checkoutConfigurations[0];
     expect(call).toBeDefined();
-    expect(call?.params.items).toEqual([
-      { variantId: MIRRORED_VARIANT, quantity: 2 },
-    ]);
-
-    // The structural guarantee, asserted rather than assumed: the params object
-    // this provider accepts carries no amount/price/total key at all, so there
-    // is no field a bug could put a client-supplied figure into.
-    expect(Object.keys(call?.params ?? {})).not.toContain("amount");
-    expect(Object.keys(call?.params ?? {})).not.toContain("price");
-    expect(Object.keys(call?.params ?? {})).not.toContain("total");
+    // MAJOR units on the wire, integer minor units in our ledger. 9998 minor
+    // units is 99.98, not 9998 — a provider charging the latter would take a
+    // hundred times the order value.
+    expect(call?.params.initialPrice).toBe(99.98);
   });
 
-  it("passes the store, currency, locale and hosted checkout origin from config", async () => {
-    const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+  it("is the SOURCE OF TRUTH for the price, not a party to a negotiation", async () => {
+    // The whole reason the mirror is gone. TagadaPay accepted `{ variantId,
+    // quantity }` and no amount, so the price lived in a replica that could
+    // drift; here the figure we compute is the figure charged, and there is no
+    // second copy of it anywhere.
+    const order = orderSnapshot({ grandTotal: toMinor(4999) });
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
-    const params = tagada.checkoutSessions[0]?.params;
-    expect(params?.storeId).toBe("store_test_1");
-    expect(params?.checkoutUrl).toBe("https://checkout.tagadapay.com");
-    // UPPERCASE ISO-4217, not lowercased the way the Stripe path required.
-    expect(params?.currency).toBe("EUR");
-    expect(params?.locale).toBe("es");
-    expect(params?.customerEmail).toBe(order.email);
+    const params = whop.checkoutConfigurations[0]?.params;
+    expect(params?.initialPrice).toBe(49.99);
+    expect(params?.accountId).toBe("biz_test_1");
+    expect(params?.productId).toBe("prod_test_1");
   });
 
-  it("carries our own order id as cartToken — correlation rank 2", async () => {
+  it("sends the currency LOWERCASED, because Whop's enum is lowercase", async () => {
+    // `CurrencyCode` is uppercase throughout our system and Whop's currency enum
+    // is `"eur"`. Getting this backwards is a rejected request, not a silent
+    // mispricing — but it is a rejected request on every single checkout.
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
-    // Independent of anything TagadaPay mints, so an inbound webhook can still
-    // be attributed if the scraped checkoutToken never comes back.
-    expect(tagada.checkoutSessions[0]?.params.cartToken).toBe(order.id);
+    expect(whop.checkoutConfigurations[0]?.params.currency).toBe("eur");
   });
 
-  it("persists the returned checkoutToken as the order's correlation handle", async () => {
+  it("carries our own order id in metadata — correlation rank 1", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
-    tagada.nextCheckoutToken = "chk_live_abc";
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
-    expect(repository.orders.get(order.id)?.providerCheckoutToken).toBe("chk_live_abc");
+    // Whop copies a checkout configuration's metadata onto the payments created
+    // from it, so this is our own UUID round-tripped and is what the settlement
+    // webhook is matched on.
+    expect(whop.checkoutConfigurations[0]?.params.metadata).toEqual({
+      order_id: order.id,
+      order_number: order.orderNumber,
+    });
   });
 
-  it("returns the provider's redirect URL", async () => {
+  it("persists the checkout configuration id as the order's rank-2 handle", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
-    tagada.nextRedirectUrl = "https://checkout.tagadapay.com/c/chk_live_abc";
+    repository.seedOrder(order, [orderLine()]);
+    whop.nextCheckoutId = "ch_live_abc";
+
+    await service.startCheckout(order.id);
+
+    expect(repository.orders.get(order.id)?.providerCheckoutId).toBe("ch_live_abc");
+  });
+
+  it("returns the provider's purchase URL", async () => {
+    const order = orderSnapshot();
+    repository.seedOrder(order, [orderLine()]);
+    whop.nextPurchaseUrl = "https://whop.com/checkout/ch_live_abc/";
 
     const result = await service.startCheckout(order.id);
 
     expect(result.orderNumber).toBe(order.orderNumber);
-    expect(result.checkoutUrl).toBe("https://checkout.tagadapay.com/c/chk_live_abc");
+    expect(result.checkoutUrl).toBe("https://whop.com/checkout/ch_live_abc/");
   });
 
-  it("REFUSES the checkout when the SDK scraped no checkoutToken, mutating no order row", async () => {
+  it("REFUSES the checkout when no purchase URL came back, mutating no order row", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
-    // A real production outcome: the token is parsed out of a redirect URL
-    // inside a try/catch, so an unexpected Location header yields null.
-    tagada.nextCheckoutToken = null;
+    repository.seedOrder(order, [orderLine()]);
+    // `purchase_url` is typed nullable on the create response, so this is a real
+    // production outcome rather than a defensive nicety.
+    whop.nextPurchaseUrl = null;
 
-    await expect(service.startCheckout(order.id)).rejects.toThrow(
-      CheckoutTokenMissingError,
-    );
+    await expect(service.startCheckout(order.id)).rejects.toThrow(CheckoutUrlMissingError);
 
     // The assertion that matters: NOTHING was persisted. An order left in
-    // AWAITING_PAYMENT with no correlation handle would hang there forever,
-    // because the webhook that pays it could never be attributed.
+    // AWAITING_PAYMENT with nowhere to pay would hang there forever.
     expect(repository.orders.get(order.id)?.status).toBe("PENDING");
-    expect(repository.orders.get(order.id)?.providerCheckoutToken).toBeNull();
+    expect(repository.orders.get(order.id)?.providerCheckoutId).toBeNull();
     expect(repository.payments).toHaveLength(0);
     expect(repository.orderEvents).toHaveLength(0);
   });
 
-  it("refuses to check out a line whose variant was never mirrored", async () => {
-    const order = orderSnapshot();
-    repository.seedOrder(order, [
-      orderLine({ sku: "NX-BPC-10", providerVariantId: null }),
-    ]);
-
-    // We cannot describe a product inline on this provider — the mirrored
-    // variant IS the price. Skipping the line would hand the customer a page
-    // missing something they ordered.
-    await expect(service.startCheckout(order.id)).rejects.toThrow(
-      VariantNotMirroredError,
-    );
-
-    expect(tagada.checkoutSessions).toHaveLength(0);
-    expect(repository.orders.get(order.id)?.status).toBe("PENDING");
-  });
-
-  it("refuses an order carrying a discount rather than silently overcharging", async () => {
+  it("CHECKS OUT A DISCOUNTED ORDER — the capability the previous provider could not have", async () => {
+    // TagadaPay had no coupon primitive and no way to pass an amount, so a
+    // discounted order had two possible outcomes: charge the undiscounted total,
+    // or refuse. It refused, with `DiscountsUnsupportedError`. Whop takes the
+    // number, so a discount is simply a smaller price and promotions work.
     const order = orderSnapshot({
       grandTotal: toMinor(3999),
       discountTotal: toMinor(1000),
     });
-    repository.seedOrder(order, [
-      orderLine({ unitPriceGross: toMinor(4999), providerVariantId: MIRRORED_VARIANT }),
-    ]);
+    repository.seedOrder(order, [orderLine({ unitPriceGross: toMinor(4999) })]);
 
-    // No coupon primitive, no amount field. Dropping the discount charges the
-    // customer 4999 for a 3999 order; keeping it guarantees PAYMENT_MISMATCH.
-    await expect(service.startCheckout(order.id)).rejects.toThrow(
-      DiscountsUnsupportedError,
-    );
+    const result = await service.startCheckout(order.id);
 
-    expect(tagada.checkoutSessions).toHaveLength(0);
+    expect(result.checkoutUrl).toBeTruthy();
+    expect(whop.checkoutConfigurations[0]?.params.initialPrice).toBe(39.99);
+    expect(repository.orders.get(order.id)?.status).toBe("AWAITING_PAYMENT");
   });
 
   it("refuses to charge when the order's lines disagree with its stored total", async () => {
@@ -244,14 +229,14 @@ describe("PaymentsService.startCheckout", () => {
     // invoice we already stored. So we refuse and touch no card.
     const order = orderSnapshot({ grandTotal: toMinor(4999) });
     repository.seedOrder(order, [
-      orderLine({ unitPriceGross: toMinor(3000), providerVariantId: MIRRORED_VARIANT }),
+      orderLine({ unitPriceGross: toMinor(3000) }),
     ]);
 
     await expect(service.startCheckout(order.id)).rejects.toThrow(
       CheckoutTotalMismatchError,
     );
 
-    expect(tagada.checkoutSessions).toHaveLength(0);
+    expect(whop.checkoutConfigurations).toHaveLength(0);
   });
 
   it("counts shipping toward the order's own consistency check", async () => {
@@ -260,19 +245,20 @@ describe("PaymentsService.startCheckout", () => {
       shippingTotal: toMinor(500),
     });
     repository.seedOrder(order, [
-      orderLine({ unitPriceGross: toMinor(4999), providerVariantId: MIRRORED_VARIANT }),
+      orderLine({ unitPriceGross: toMinor(4999) }),
     ]);
 
-    // 4999 + 500 == 5499, so this passes. Shipping is NOT sent as a basket line
-    // — there is no variant to reference for it, and the provider prices what it
-    // ships from its own catalog.
+    // 4999 + 500 == 5499, so this passes — and the figure sent is the WHOLE
+    // order, shipping included. There is no basket on this provider: one price
+    // covers lines, shipping, tax and discount, which is exactly why the
+    // consistency check above has to hold before anything is sent.
     await expect(service.startCheckout(order.id)).resolves.toBeDefined();
-    expect(tagada.checkoutSessions[0]?.params.items).toHaveLength(1);
+    expect(whop.checkoutConfigurations[0]?.params.initialPrice).toBe(54.99);
   });
 
   it("moves the order to AWAITING_PAYMENT and records the attempt", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
@@ -288,18 +274,18 @@ describe("PaymentsService.startCheckout", () => {
 
   it("sends the browser to a processing screen, never a success page", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
     // An order becomes PAID only via webhook; a success redirect is forgeable.
-    expect(tagada.checkoutSessions[0]?.params.returnUrl).toContain("processing");
-    expect(tagada.checkoutSessions[0]?.params.returnUrl).toContain(order.orderNumber);
+    expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toContain("processing");
+    expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toContain(order.orderNumber);
   });
 
   it("returns a Spanish buyer to the UNPREFIXED processing route", async () => {
     const order = orderSnapshot({ locale: "es" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
@@ -307,14 +293,14 @@ describe("PaymentsService.startCheckout", () => {
     // bare path. Pinned as a whole URL rather than a `toContain`, because the
     // defect this replaces was a URL that contained every expected substring
     // and was still wrong.
-    expect(tagada.checkoutSessions[0]?.params.returnUrl).toBe(
+    expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toBe(
       "http://localhost:3000/checkout/processing?order=NX-2026-000123",
     );
   });
 
   it("returns an English buyer to the /en processing route", async () => {
     const order = orderSnapshot({ locale: "en" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
@@ -322,18 +308,18 @@ describe("PaymentsService.startCheckout", () => {
     // with no locale segment at all, so an English customer who had just paid
     // was handed a Spanish page. Every storefront route is locale-scoped; the
     // return URL is not exempt because it happens to be minted server-side.
-    expect(tagada.checkoutSessions[0]?.params.returnUrl).toBe(
+    expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toBe(
       "http://localhost:3000/en/checkout/processing?order=NX-2026-000123",
     );
   });
 
   it("points the return URL at a route the storefront actually serves", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
-    const returnUrl = tagada.checkoutSessions[0]?.params.returnUrl ?? "";
+    const returnUrl = whop.checkoutConfigurations[0]?.params.redirectUrl ?? "";
 
     // `apps/storefront/src/app/[locale]/checkout/processing/page.tsx`. The path
     // is asserted here because a customer reaches it with their card already
@@ -345,7 +331,7 @@ describe("PaymentsService.startCheckout", () => {
 
   it("calls the provider BEFORE opening the transaction, and rolls our side back if the commit fails", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     repository.failNextTransaction = true;
 
     await expect(service.startCheckout(order.id)).rejects.toThrow();
@@ -354,27 +340,27 @@ describe("PaymentsService.startCheckout", () => {
     // exists — and our row is untouched. That exposure is bounded by the
     // idempotency key: the retry reuses the same session rather than minting a
     // second one for the same order and total.
-    expect(tagada.checkoutSessions).toHaveLength(1);
+    expect(whop.checkoutConfigurations).toHaveLength(1);
     expect(repository.orders.get(order.id)?.status).toBe("PENDING");
-    expect(repository.orders.get(order.id)?.providerCheckoutToken).toBeNull();
+    expect(repository.orders.get(order.id)?.providerCheckoutId).toBeNull();
   });
 
   it("derives a stable idempotency key from the order and its total", async () => {
     const order = orderSnapshot();
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     await service.startCheckout(order.id);
-    const first = tagada.checkoutSessions[0]?.options?.idempotencyKey;
+    const first = whop.checkoutConfigurations[0]?.options?.idempotencyKey;
 
     // A fresh world in the same state must produce the same key, so a retry
     // reuses the session instead of opening a second payment window.
     repository = new FakePaymentsRepository();
-    tagada = new FakeTagadaGateway();
+    whop = new FakeWhopGateway();
     service = buildService();
     repository.seedOrder(orderSnapshot(), [
-      orderLine({ providerVariantId: MIRRORED_VARIANT }),
+      orderLine(),
     ]);
     await service.startCheckout(order.id);
-    const second = tagada.checkoutSessions[0]?.options?.idempotencyKey;
+    const second = whop.checkoutConfigurations[0]?.options?.idempotencyKey;
 
     expect(first).toBeDefined();
     expect(first).toBe(second);
@@ -382,39 +368,39 @@ describe("PaymentsService.startCheckout", () => {
 
   it("derives a DIFFERENT key once the order total changes", async () => {
     const order = orderSnapshot({ grandTotal: toMinor(4999) });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     await service.startCheckout(order.id);
 
     repository = new FakePaymentsRepository();
-    tagada = new FakeTagadaGateway();
+    whop = new FakeWhopGateway();
     service = buildService();
 
     const repriced = orderSnapshot({ grandTotal: toMinor(5999) });
     repository.seedOrder(repriced, [
-      orderLine({ unitPriceGross: toMinor(5999), providerVariantId: MIRRORED_VARIANT }),
+      orderLine({ unitPriceGross: toMinor(5999) }),
     ]);
     await service.startCheckout(repriced.id);
 
     // Reusing a session minted for the old amount would charge the old amount.
-    expect(tagada.checkoutSessions[0]?.options?.idempotencyKey).toBeDefined();
+    expect(whop.checkoutConfigurations[0]?.options?.idempotencyKey).toBeDefined();
   });
 
   it("rejects a checkout for an order that is already paid", async () => {
     const order = orderSnapshot({ status: "PAID" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await expect(service.startCheckout(order.id)).rejects.toThrow(OrderNotPayableError);
-    expect(tagada.checkoutSessions).toHaveLength(0);
+    expect(whop.checkoutConfigurations).toHaveLength(0);
   });
 
   it("rejects a checkout for an order flagged PAYMENT_MISMATCH", async () => {
     const order = orderSnapshot({ status: "PAYMENT_MISMATCH" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     // Money may well have moved. Opening a second payment window on top of a
     // settlement we have not reconciled is how a customer gets charged twice.
     await expect(service.startCheckout(order.id)).rejects.toThrow(OrderNotPayableError);
-    expect(tagada.checkoutSessions).toHaveLength(0);
+    expect(whop.checkoutConfigurations).toHaveLength(0);
   });
 
   it("404s on an unknown order", async () => {
@@ -500,7 +486,7 @@ describe("PaymentsService.refundOrder", () => {
       grandTotal: toMinor(4999),
       refundedTotal: toMinor(refundedTotal),
     });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     repository.seedPayment(paymentSnapshot({ orderId: order.id }));
     return order;
   }
@@ -516,11 +502,13 @@ describe("PaymentsService.refundOrder", () => {
 
     expect(result.amount).toBe(4999);
     expect(result.remainingRefundable).toBe(0);
-    expect(tagada.refundCalls[0]?.params.amount).toBe(4999);
+    // MAJOR units on the wire; our own ledger stays integer minor units. A
+    // refund sent as 4999 would be a hundredfold overpayment.
+    expect(whop.refundCalls[0]?.params.partialAmount).toBe(49.99);
     expect(repository.orders.get(order.id)?.status).toBe("REFUNDED");
   });
 
-  it("refunds against the selected payment id, as the array this provider takes", async () => {
+  it("refunds against the selected payment id, and only that one", async () => {
     const order = seedPaidOrder();
 
     await service.refundOrder(
@@ -529,10 +517,10 @@ describe("PaymentsService.refundOrder", () => {
       "actor-1",
     );
 
-    // A single-element array, and it is the id of the SUCCEEDED attempt the
-    // service selected — not every payment on the order, which on a card retry
-    // would refund a declined sibling too.
-    expect(tagada.refundCalls[0]?.params.paymentIds).toEqual(["tgd_pay_test"]);
+    // The id of the SUCCEEDED attempt the service selected — not any other
+    // payment on the order, which on a card retry would include a declined
+    // sibling.
+    expect(whop.refundCalls[0]?.params.paymentId).toBe("tgd_pay_test");
   });
 
   it("marks a partial refund PARTIALLY_REFUNDED and reports what is left", async () => {
@@ -563,7 +551,7 @@ describe("PaymentsService.refundOrder", () => {
 
     // The assertion that matters: no money moved. A validation error that still
     // reached the provider first would be worthless.
-    expect(tagada.refundCalls).toHaveLength(0);
+    expect(whop.refundCalls).toHaveLength(0);
     expect(repository.orders.get(order.id)?.refundedTotal).toBe(0);
   });
 
@@ -580,7 +568,7 @@ describe("PaymentsService.refundOrder", () => {
       ),
     ).rejects.toThrow(RefundExceedsRefundableError);
 
-    expect(tagada.refundCalls).toHaveLength(0);
+    expect(whop.refundCalls).toHaveLength(0);
   });
 
   it("allows exactly the remaining balance", async () => {
@@ -611,7 +599,7 @@ describe("PaymentsService.refundOrder", () => {
 
   it("refuses to refund an order that never paid", async () => {
     const order = orderSnapshot({ status: "PENDING" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
 
     await expect(
       service.refundOrder(order.id, { reason: "OTHER", restockVariantIds: [] }, null),
@@ -620,7 +608,7 @@ describe("PaymentsService.refundOrder", () => {
 
   it("refuses when there is no succeeded payment to refund against", async () => {
     const order = orderSnapshot({ status: "PAID" });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     repository.seedPayment(paymentSnapshot({ orderId: order.id, status: "FAILED" }));
 
     await expect(
@@ -651,21 +639,31 @@ describe("PaymentsService.refundOrder", () => {
       "actor-1",
     );
 
-    // The Stripe path had to coarsen WITHDRAWAL_RIGHT to `requested_by_customer`
-    // because Stripe accepts only three reasons. This provider has no `reason`
-    // field at all but does have `metadata`, so the EU-returns-reportable value
-    // travels intact.
-    expect(tagada.refundCalls[0]?.params.metadata?.["nexumReason"]).toBe(
-      "WITHDRAWAL_RIGHT",
-    );
-    expect(tagada.refundCalls[0]?.params.metadata?.["orderNumber"]).toBe(
-      order.orderNumber,
-    );
+    // A DELIBERATE REGRESSION AGAINST THE PREVIOUS PROVIDER, pinned here so it
+    // is a decision rather than a discovery. TagadaPay's refund params carried a
+    // `metadata` bag, so our full vocabulary travelled to the provider intact.
+    // Whop's `RefundPaymentsRequest` is `{ id, partial_amount }` and nothing
+    // else — no reason, no metadata — so the reason stays authoritative in OUR
+    // ledger and Whop simply never learns it. Inventing a channel would mean
+    // writing it nowhere while believing it went somewhere.
+    expect(repository.refunds[0]?.reason).toBe("WITHDRAWAL_RIGHT");
+    expect(Object.keys(whop.refundCalls[0]?.params ?? {})).toEqual([
+      "paymentId",
+      "partialAmount",
+    ]);
   });
 
-  it("parses the provider's untyped refund response rather than asserting a shape", async () => {
+  it("records the refund with a NULL provider refund id, because none comes back", async () => {
+    // `payments.refund` returns the full typed `Payment`, which carries
+    // `refunded_amount` and `refunded_at` — and NO refunds array; that belongs
+    // to the webhook shape. So the provider's refund id is not available
+    // synchronously. The money moved regardless, so the ledger entry and the
+    // balance must both land; `refund.created` carries the real id later.
+    //
+    // The TagadaPay path parsed an `unknown` response through a deliberately
+    // tolerant schema to dig an id out of one of three places. That schema is
+    // deleted: there is nothing left for it to defend against.
     const order = seedPaidOrder();
-    tagada.nextRefundResult = { refunds: [{ id: "ref_nested_1" }] };
 
     const result = await service.refundOrder(
       order.id,
@@ -673,25 +671,9 @@ describe("PaymentsService.refundOrder", () => {
       null,
     );
 
-    expect(result.refundId).toBe("ref_nested_1");
-    expect(repository.refunds[0]?.providerRefundId).toBe("ref_nested_1");
-  });
-
-  it("still records the refund when the response carries no id at all", async () => {
-    const order = seedPaidOrder();
-    // `payments.refund` is declared `Promise<unknown>`; an id is not guaranteed.
-    tagada.nextRefundResult = {};
-
-    const result = await service.refundOrder(
-      order.id,
-      { reason: "OTHER", restockVariantIds: [] },
-      null,
-    );
-
-    // The money moved regardless of what the body looked like, so the ledger
-    // entry and the balance must both land. Only the provider's id is unknown.
     expect(result.refundId).toBeNull();
     expect(repository.refunds).toHaveLength(1);
+    expect(repository.refunds[0]?.providerRefundId).toBeNull();
     expect(repository.orders.get(order.id)?.refundedTotal).toBe(4999);
   });
 
@@ -702,7 +684,7 @@ describe("PaymentsService.refundOrder", () => {
     // A fresh world in the same state must produce the same key, so the
     // provider collapses a retry rather than refunding twice.
     repository = new FakePaymentsRepository();
-    tagada = new FakeTagadaGateway();
+    whop = new FakeWhopGateway();
     service = buildService();
 
     const second = seedPaidOrder();
@@ -727,9 +709,9 @@ describe("PaymentsService.refundOrder", () => {
 
     // Two genuine €10 refunds must BOTH go through. The key includes the
     // balance before each one, so they differ.
-    expect(tagada.refundCalls).toHaveLength(2);
-    expect(tagada.refundCalls[0]?.options?.idempotencyKey).not.toBe(
-      tagada.refundCalls[1]?.options?.idempotencyKey,
+    expect(whop.refundCalls).toHaveLength(2);
+    expect(whop.refundCalls[0]?.options?.idempotencyKey).not.toBe(
+      whop.refundCalls[1]?.options?.idempotencyKey,
     );
     expect(repository.orders.get(order.id)?.refundedTotal).toBe(2000);
   });
@@ -788,13 +770,13 @@ describe("PaymentsService.refundOrder", () => {
       ),
     ).rejects.toBeInstanceOf(OrderNotFoundError);
 
-    expect(tagada.refundCalls).toHaveLength(0);
+    expect(whop.refundCalls).toHaveLength(0);
   });
 
   it("refuses when the succeeded payment carries no provider payment id", async () => {
     const order = orderSnapshot({ status: "PAID", grandTotal: toMinor(4999) });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
-    // A payment recorded by startCheckout, before Tagada minted an id. There is
+    repository.seedOrder(order, [orderLine()]);
+    // A payment recorded by startCheckout, before Whop minted an id. There is
     // nothing to refund AGAINST — `paymentIds` cannot be populated.
     repository.seedPayment(
       paymentSnapshot({ orderId: order.id, providerPaymentId: null }),
@@ -804,12 +786,12 @@ describe("PaymentsService.refundOrder", () => {
       service.refundOrder(order.id, { reason: "OTHER", restockVariantIds: [] }, null),
     ).rejects.toBeInstanceOf(NoRefundablePaymentError);
 
-    expect(tagada.refundCalls).toHaveLength(0);
+    expect(whop.refundCalls).toHaveLength(0);
   });
 
   it("writes NOTHING when the provider call fails", async () => {
     const order = seedPaidOrder();
-    tagada.createRefundError = new Error("provider exploded");
+    whop.refundError = new Error("provider exploded");
 
     await expect(
       service.refundOrder(order.id, { reason: "OTHER", restockVariantIds: [] }, null),
@@ -886,7 +868,7 @@ describe("PaymentsService.refundOrder", () => {
       status: "PAYMENT_MISMATCH",
       grandTotal: toMinor(4999),
     });
-    repository.seedOrder(order, [orderLine({ providerVariantId: MIRRORED_VARIANT })]);
+    repository.seedOrder(order, [orderLine()]);
     repository.seedPayment(paymentSnapshot({ orderId: order.id }));
 
     const result = await service.refundOrder(
@@ -909,6 +891,6 @@ describe("PaymentsService.refundOrder", () => {
       { amount: toMinor(amount), reason: "OTHER", restockVariantIds: [] },
       null,
     );
-    return tagada.refundCalls[0]?.options?.idempotencyKey ?? "";
+    return whop.refundCalls[0]?.options?.idempotencyKey ?? "";
   }
 });

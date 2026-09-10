@@ -3,14 +3,14 @@ import { Test } from "@nestjs/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetServerConfigCache } from "@nexum/config";
 import { AppModule } from "./app.module";
-import { TAGADA_WEBHOOK_PATH } from "./common/api-paths";
+import { WHOP_WEBHOOK_PATH } from "./common/api-paths";
 import { PAYMENTS_REPOSITORY } from "./modules/payments/repository/payments.repository";
-import { TAGADA_GATEWAY } from "./modules/payments/tagada/tagada.gateway";
+import { WHOP_GATEWAY } from "./modules/payments/whop/whop.gateway";
 import {
-  TAGADA_WEBHOOK_ROUTE,
-  TagadaWebhookController,
-} from "./modules/payments/webhook/tagada-webhook.controller";
-import { TagadaWebhookService } from "./modules/payments/webhook/tagada-webhook.service";
+  WHOP_WEBHOOK_ROUTE,
+  WhopWebhookController,
+} from "./modules/payments/webhook/whop-webhook.controller";
+import { WhopWebhookService } from "./modules/payments/webhook/whop-webhook.service";
 import { PaymentsService } from "./modules/payments/payments.service";
 import { PrismaService } from "./modules/prisma/prisma.service";
 import { SERVER_CONFIG } from "./modules/config/config.module";
@@ -29,10 +29,11 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
   JWT_ACCESS_SECRET: "a".repeat(32),
-  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-  TAGADA_STORE_ID: "store_test_1",
-  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
-  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+  WHOP_API_KEY: "whop_test_abc123def456ghi789",
+  WHOP_ACCOUNT_ID: "biz_test_1",
+  WHOP_PRODUCT_ID: "prod_test_1",
+  WHOP_API_VERSION_DATE: "2026-08-14",
+  WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
   EMAIL_TRANSPORT: "smtp",
   SMTP_URL: "smtp://localhost:1025",
   EMAIL_FROM: "no-reply@example.com",
@@ -116,9 +117,9 @@ describe("payments wiring", () => {
     const moduleRef = await compile();
 
     // If any of these throws, every inbound payment notification 500s.
-    expect(moduleRef.get(TagadaWebhookController)).toBeDefined();
-    expect(moduleRef.get(TagadaWebhookService)).toBeDefined();
-    expect(moduleRef.get(TAGADA_GATEWAY, { strict: false })).toBeDefined();
+    expect(moduleRef.get(WhopWebhookController)).toBeDefined();
+    expect(moduleRef.get(WhopWebhookService)).toBeDefined();
+    expect(moduleRef.get(WHOP_GATEWAY, { strict: false })).toBeDefined();
     expect(moduleRef.get(PAYMENTS_REPOSITORY, { strict: false })).toBeDefined();
     expect(moduleRef.get(PaymentsService, { strict: false })).toBeDefined();
 
@@ -142,7 +143,7 @@ describe("payments wiring", () => {
     // silently never runs, the controller is still reached with no raw body, and
     // every delivery fails closed with RAW_BODY_UNAVAILABLE — a failure mode no
     // type-checker can see.
-    expect(TAGADA_WEBHOOK_PATH).toBe(`/v1/${TAGADA_WEBHOOK_ROUTE}`);
-    expect(TAGADA_WEBHOOK_PATH).toBe("/v1/webhooks/tagada");
+    expect(WHOP_WEBHOOK_PATH).toBe(`/v1/${WHOP_WEBHOOK_ROUTE}`);
+    expect(WHOP_WEBHOOK_PATH).toBe("/v1/webhooks/whop");
   });
 });

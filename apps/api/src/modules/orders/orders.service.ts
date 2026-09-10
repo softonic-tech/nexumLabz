@@ -566,7 +566,7 @@ export class OrdersService {
   }
 
   /**
-   * The ONLY path to PAID. Called by the TagadaPay webhook handler, never by a
+   * The ONLY path to PAID. Called by the Whop webhook handler, never by a
    * controller.
    *
    * Idempotent by design: providers retry webhooks aggressively and deliver

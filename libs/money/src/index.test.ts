@@ -6,6 +6,7 @@ import {
   allocateEvenly,
   applyBasisPoints,
   formatMoney,
+  fromDecimalString,
   grossFromNet,
   minorUnitExponent,
   multiply,
@@ -213,5 +214,89 @@ describe("toDecimalString", () => {
 
   it("carries a sign for negative amounts (refund lines)", () => {
     expect(toDecimalString(toMinor(-3450), "EUR")).toBe("-34.50");
+  });
+});
+
+describe("fromDecimalString", () => {
+  it("reads the major-unit decimals Whop's REST bodies carry", () => {
+    // `Whop.Money.amount` is an exact decimal STRING in major units — the SDK's
+    // own comment says "a string so no float rounds it in transit".
+    expect(fromDecimalString("1234.56", "EUR")).toBe(123_456);
+    expect(fromDecimalString("0.05", "EUR")).toBe(5);
+    expect(fromDecimalString("0.00", "EUR")).toBe(0);
+  });
+
+  it("uses the currency's own precision, not a hardcoded two", () => {
+    expect(fromDecimalString("5000", "JPY")).toBe(5000);
+    expect(fromDecimalString("5.000", "KWD")).toBe(5000);
+  });
+
+  it("accepts a bare integer for a currency that has minor units", () => {
+    // Whop emits "10" as readily as "10.00" for a round amount.
+    expect(fromDecimalString("10", "EUR")).toBe(1000);
+  });
+
+  it("accepts fewer fraction digits than the currency's exponent", () => {
+    // "49.9" is unambiguous: nine tenths, not nine hundredths.
+    expect(fromDecimalString("49.9", "EUR")).toBe(4990);
+  });
+
+  it("carries a sign for negative amounts", () => {
+    expect(fromDecimalString("-34.50", "EUR")).toBe(-3450);
+  });
+
+  it("round-trips every amount toDecimalString can emit", () => {
+    // The property that makes the boundary safe in both directions. Sampled
+    // rather than exhaustive, but across the full magnitude range including the
+    // decades where float division starts to fray.
+    for (const currency of ["EUR", "JPY", "KWD"] as const) {
+      for (let minor = 1; minor <= 1_000_000_000; minor = Math.ceil(minor * 1.7)) {
+        const encoded = toDecimalString(toMinor(minor), currency);
+        expect(fromDecimalString(encoded, currency)).toBe(minor);
+      }
+    }
+  });
+
+  it("round-trips through the float form a webhook delivers", () => {
+    // `PaymentLegacy.total` is a bare `number`, not a Money string. `String(n)`
+    // is JS's shortest round-tripping decimal, so feeding it back in is exact —
+    // this is the step that would silently lose a cent if it were `n * 100`.
+    for (let minor = 1; minor <= 100_000_000; minor = Math.ceil(minor * 1.9)) {
+      const asFloat = Number(toDecimalString(toMinor(minor), "EUR"));
+      expect(fromDecimalString(String(asFloat), "EUR")).toBe(minor);
+    }
+  });
+
+  it("REJECTS more precision than the currency can hold", () => {
+    // The one that matters. Rounding "49.999" to 5000 would invent a cent the
+    // provider never charged and quietly agree with a total we never computed;
+    // the settlement check must see a failure instead.
+    expect(() => fromDecimalString("49.999", "EUR")).toThrow(RangeError);
+    expect(() => fromDecimalString("5000.5", "JPY")).toThrow(RangeError);
+  });
+
+  it("REJECTS exponent notation rather than resolving it", () => {
+    // `Number("1e3")` is 1000. Accepting it would mean a provider could express
+    // an amount in a form our own encoder never emits, through a path nobody
+    // reviewed.
+    expect(() => fromDecimalString("1e3", "EUR")).toThrow(RangeError);
+    expect(() => fromDecimalString("1E3", "EUR")).toThrow(RangeError);
+  });
+
+  it("REJECTS the shapes that would otherwise coerce to a number", () => {
+    for (const malformed of ["", " ", "+10.00", "abc", "NaN", "Infinity", "10.", ".10", "1,00"]) {
+      expect(() => fromDecimalString(malformed, "EUR")).toThrow(RangeError);
+    }
+  });
+
+  it("REJECTS a non-string, rather than stringifying it", () => {
+    // Guards the webhook path specifically: `PaymentLegacy.total` is
+    // `number | null`, and a null that reached here must not become "null".
+    expect(() => fromDecimalString(null as unknown as string, "EUR")).toThrow(TypeError);
+    expect(() => fromDecimalString(49.99 as unknown as string, "EUR")).toThrow(TypeError);
+  });
+
+  it("REJECTS an amount beyond the representable range", () => {
+    expect(() => fromDecimalString("99999999999.99", "EUR")).toThrow(RangeError);
   });
 });

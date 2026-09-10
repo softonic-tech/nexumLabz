@@ -1,4 +1,4 @@
-import { TAGADA_WEBHOOK_ROUTE } from "../modules/payments/webhook/tagada-webhook.controller";
+import { WHOP_WEBHOOK_ROUTE } from "../modules/payments/webhook/whop-webhook.controller";
 
 /**
  * Routed paths that must be agreed on by BOTH Nest's router and raw Express.
@@ -19,7 +19,7 @@ import { TAGADA_WEBHOOK_ROUTE } from "../modules/payments/webhook/tagada-webhook
 export const API_GLOBAL_PREFIX = "v1";
 
 /**
- * The fully-prefixed Express path of the TagadaPay webhook.
+ * The fully-prefixed Express path of the Whop webhook.
  *
  * DERIVED, NEVER RETYPED. `setGlobalPrefix` rewrites Nest's router but has no
  * effect on raw Express middleware mounts, so this is the one place the two
@@ -29,7 +29,7 @@ export const API_GLOBAL_PREFIX = "v1";
  * body attached, and every delivery would fail closed with RAW_BODY_UNAVAILABLE.
  * No type-checker can see that; `app.module.test.ts` asserts it instead.
  */
-export const TAGADA_WEBHOOK_PATH = `/${API_GLOBAL_PREFIX}/${TAGADA_WEBHOOK_ROUTE}`;
+export const WHOP_WEBHOOK_PATH = `/${API_GLOBAL_PREFIX}/${WHOP_WEBHOOK_ROUTE}`;
 
 /** The webhook route Resend posts delivery events to, below the version prefix. */
 export const RESEND_WEBHOOK_ROUTE = "webhooks/resend";
@@ -37,7 +37,7 @@ export const RESEND_WEBHOOK_ROUTE = "webhooks/resend";
 /**
  * The fully-prefixed Express path of the Resend webhook.
  *
- * DERIVED, NEVER RETYPED, for the same reason as the TagadaPay one above:
+ * DERIVED, NEVER RETYPED, for the same reason as the Whop one above:
  * `setGlobalPrefix` rewrites Nest's router but not a raw Express middleware
  * mount, so this is the one place the two routing worlds are reconciled by hand.
  * If it drifted, the raw-body middleware would silently never run and every

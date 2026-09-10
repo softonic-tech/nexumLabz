@@ -11,7 +11,7 @@ import type { CreateCheckoutSession } from "@nexum/contracts";
 
 const RESPONSE: CheckoutSessionResponse = {
   orderNumber: "NX-2026-000123",
-  checkoutUrl: "https://checkout.tagadapay.com/s/abc",
+  checkoutUrl: "https://whop.com/checkout/ch_test_abc/",
 };
 
 const BODY = {

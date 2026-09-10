@@ -36,7 +36,6 @@ import {
   type UpdateDiscountRequest,
   type UpdateVariantRequest,
 } from "./schemas";
-import { productSyncStatusMapSchema, type ProductSyncStatus } from "./provider-sync";
 
 /**
  * The typed admin API surface.
@@ -185,36 +184,6 @@ export async function adjustInventory(
     body,
   });
   parseOrThrow(z.unknown(), response);
-}
-
-/**
- * Per-product catalog sync status.
- *
- * Returns null rather than throwing when the endpoint is absent (404): the
- * indicator is supplementary, and a missing sync projection must not take the
- * whole product list down with it. The null propagates to `resolveSyncStatus`,
- * which renders UNKNOWN — an honest "we could not determine this" rather than a
- * green badge that has not checked anything. See provider-sync.ts.
- */
-export async function listProductSyncStatus(
-  http: AdminHttp,
-  productIds: readonly string[],
-): Promise<readonly ProductSyncStatus[] | null> {
-  if (productIds.length === 0) {
-    return [];
-  }
-
-  const response = await http.request({
-    method: "GET",
-    path: "/admin/products/sync-status",
-    query: { productIds: productIds.join(",") },
-  });
-
-  if (response.status === 404 || response.status === 501) {
-    return null;
-  }
-
-  return parseOrThrow(productSyncStatusMapSchema, response);
 }
 
 // ---------------------------------------------------------------------------

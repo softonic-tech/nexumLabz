@@ -8,7 +8,7 @@ import { RawBodyTooLargeError, createRawBodyMiddleware } from "./raw-body";
 /**
  * The raw-body middleware is the load-bearing half of webhook authentication.
  *
- * TagadaPay signs the exact octets it sent. If these bytes are wrong — parsed
+ * Whop signs the exact octets it sent. If these bytes are wrong — parsed
  * and re-serialised, truncated, or simply absent — every authentic delivery
  * fails verification and every order stalls in AWAITING_PAYMENT. That failure
  * mode is invisible to the type-checker and to every test that stubs

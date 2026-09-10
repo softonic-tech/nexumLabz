@@ -51,7 +51,7 @@ export class TransitionTableOrderState implements OrderStatePort {
 /**
  * Is the order already at (or past) the state this event wants to set?
  *
- * TagadaPay delivers events OUT OF ORDER and retries aggressively, so
+ * Whop guarantees NO delivery order and retries up to 12 times over ~71 hours, so
  * `payment/succeeded` and `order/paid` routinely both
  * arrive wanting PAID. They carry different event ids, so the `provider_event`
  * dedupe does not collapse them — the second must be recognised as a no-op here
@@ -85,7 +85,7 @@ export function isRedundantTransition(
   //
   // §6 places PAYMENT_MISMATCH downstream of PENDING / AWAITING_PAYMENT only. A
   // settlement event that reports a wrong — or, crucially, an ABSENT — amount
-  // targets PAYMENT_MISMATCH, and TagadaPay routinely delivers a SECOND settlement
+  // targets PAYMENT_MISMATCH, and a provider can deliver a SECOND settlement
   // for the same order (`payment/succeeded` then `order/paid`, each a distinct event
   // id the dedupe table cannot collapse) where the second carries no amount. If the
   // order has already left the pre-settlement states — it is PAID, refunded,
@@ -93,7 +93,7 @@ export function isRedundantTransition(
   // attempt to drag a resolved order into an operator-only hold. Without this clause
   // `assertTransition("PAID", "PAYMENT_MISMATCH")` throws (PAID has no edge to
   // PAYMENT_MISMATCH), the webhook 500s, and because the transaction rolls the
-  // `provider_event` row back with it, TagadaPay replays the identical 500 forever.
+  // `provider_event` row back with it, the provider replays the identical 500 forever.
   // Only PENDING and AWAITING_PAYMENT may enter PAYMENT_MISMATCH.
   if (
     target === "PAYMENT_MISMATCH" &&
@@ -131,14 +131,14 @@ export function isRedundantTransition(
   }
 
   // A SETTLEMENT event arriving after the order is already paid or beyond is a
-  // late, out-of-order redelivery, not a new settlement. TagadaPay emits both
-  // `payment/succeeded` and `order/paid` for one settlement under DISTINCT event
-  // ids the dedupe table cannot collapse, and `applyPaid` enqueues the fulfilment
-  // job in the SAME transaction that marks the order PAID — so the order can
-  // legitimately be FULFILLING (or beyond) by the time the second event id lands.
+  // late, out-of-order redelivery, not a new settlement. Whop guarantees no
+  // ordering and retries a delivery up to 12 times under DISTINCT `webhook-id`s
+  // the dedupe table cannot collapse, and `applyPaid` enqueues the fulfilment job
+  // in the SAME transaction that marks the order PAID — so the order can
+  // legitimately be FULFILLING (or beyond) by the time a redelivery lands.
   // Without this clause `assertTransition("FULFILLING", "PAID")` throws (FULFILLING
   // has no edge back to PAID), the webhook 500s, and because the transaction rolls
-  // the `provider_event` row back with it, TagadaPay replays the identical 500
+  // the `provider_event` row back with it, the provider replays the identical 500
   // forever. `current === "PAID"` is already caught above by the identity check;
   // the states this adds are FULFILLING / SHIPPED / DELIVERED.
   if (target === "PAID" && PAID_OR_BEYOND.includes(current)) {

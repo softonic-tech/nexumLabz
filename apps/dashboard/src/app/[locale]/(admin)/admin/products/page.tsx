@@ -3,9 +3,7 @@ import { formatMoney } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { createServerApiClient } from "@/lib/api/client";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
-import { listProductSyncStatus, listProducts } from "@/lib/admin/api";
-import { resolveSyncStatus } from "@/lib/admin/provider-sync";
-import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
+import { listProducts } from "@/lib/admin/api";
 import {
   Badge,
   EmptyState,
@@ -66,15 +64,6 @@ export default async function AdminProductsPage({
       </>
     );
   }
-
-  // Fetched separately and allowed to fail: the sync indicator is supplementary,
-  // and a missing sync projection must not take the catalogue down with it. A
-  // null result renders as UNKNOWN, never as a green "synced" badge that has
-  // checked nothing.
-  const syncStatuses = await listProductSyncStatus(
-    http,
-    page.items.map((product) => product.id),
-  ).catch(() => null);
 
   return (
     <>
@@ -159,7 +148,6 @@ export default async function AdminProductsPage({
               <Th>Variants</Th>
               <Th>Price from</Th>
               <Th>Stock</Th>
-              <Th>Sync</Th>
             </tr>
           </thead>
           <tbody>
@@ -191,11 +179,6 @@ export default async function AdminProductsPage({
                 {/* Availability, not on-hand: stock already inside someone
                     else's in-flight checkout is not available to sell. */}
                 <Td numeric>{totalAvailable(product)}</Td>
-                <Td>
-                  <ProviderSyncBadge
-                    status={resolveSyncStatus(product.id, syncStatuses)}
-                  />
-                </Td>
               </tr>
             ))}
           </tbody>

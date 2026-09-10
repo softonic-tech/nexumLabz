@@ -7,7 +7,7 @@ import {
 
 /**
  * The values come from `@nexum/i18n` rather than being written inline, because
- * the API builds storefront URLs too — the TagadaPay `returnUrl` a paying
+ * the API builds storefront URLs too — the Whop `redirect_url` a paying
  * customer lands on is minted server-side. While this file was the only
  * declaration of the prefix rule the API guessed at it and shipped an
  * unlocalised return URL. Feeding both sides from one constant removes the

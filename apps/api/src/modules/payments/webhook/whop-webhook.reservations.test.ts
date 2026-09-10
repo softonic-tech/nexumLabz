@@ -10,12 +10,12 @@ import {
   orderSnapshot,
   paymentSnapshot,
   paymentSucceededEvent,
-} from "./tagada-webhook.fakes";
+} from "./whop-webhook.fakes";
 import {
-  tagadaWebhookEnvelopeSchema,
-  type TagadaWebhookEnvelope,
-} from "./tagada-webhook.schemas";
-import { TagadaWebhookService } from "./tagada-webhook.service";
+  whopEventEnvelopeSchema,
+  type WhopEventEnvelope,
+} from "./whop-webhook.schemas";
+import { WhopWebhookService } from "./whop-webhook.service";
 
 /**
  * STOCK MOVEMENT, ISOLATED.
@@ -28,12 +28,20 @@ import { TagadaWebhookService } from "./tagada-webhook.service";
  */
 
 let repository: FakePaymentsRepository;
-let service: TagadaWebhookService;
+let service: WhopWebhookService;
 
 const logger = createLogger({ level: "silent", nodeEnv: "test", serviceName: "api" });
 
-function envelope(input: Record<string, unknown>): TagadaWebhookEnvelope {
-  return tagadaWebhookEnvelopeSchema.parse(input);
+let deliveries = 0;
+
+function envelope(input: Record<string, unknown>): WhopEventEnvelope {
+  return whopEventEnvelopeSchema.parse(input);
+}
+
+/** A fresh delivery id per call, so nothing collides in the dedupe table by accident. */
+function nextDeliveryId(): string {
+  deliveries += 1;
+  return `msg_test_${deliveries}`;
 }
 
 beforeEach(() => {
@@ -41,22 +49,23 @@ beforeEach(() => {
   repository.seedOrder(orderSnapshot(), [orderLine()]);
   repository.seedPayment(paymentSnapshot());
 
-  service = new TagadaWebhookService(repository, new TransitionTableOrderState(), logger);
+  service = new WhopWebhookService(repository, new TransitionTableOrderState(), logger);
 });
 
 describe("PAID — the sale is confirmed", () => {
   it("commits the reservations and never releases them", async () => {
-    await service.handleEvent(envelope(paymentSucceededEvent()));
+    await service.handleEvent(envelope(paymentSucceededEvent()), nextDeliveryId());
 
     expect(repository.committedReservationOrders).toEqual([TEST_ORDER_ID]);
     expect(repository.releasedReservationOrders).toHaveLength(0);
   });
 
-  it("commits exactly once across a redelivery under a new event id", async () => {
-    await service.handleEvent(envelope(paymentSucceededEvent()));
-    await service.handleEvent(
-      envelope(paymentSucceededEvent({ id: "evt_tgd_0002", type: "order/paid" })),
-    );
+  it("commits exactly once across a redelivery under a NEW delivery id", async () => {
+    // The dedupe table cannot collapse these — different `webhook-id`s — so what
+    // stops the second one double-committing stock is `isRedundantTransition`
+    // reading a status the first transaction actually wrote.
+    await service.handleEvent(envelope(paymentSucceededEvent()), nextDeliveryId());
+    await service.handleEvent(envelope(paymentSucceededEvent()), nextDeliveryId());
 
     expect(repository.committedReservationOrders).toEqual([TEST_ORDER_ID]);
   });
@@ -65,7 +74,8 @@ describe("PAID — the sale is confirmed", () => {
 describe("FAILED — the payment did not happen", () => {
   it("releases the reservations and never commits them", async () => {
     await service.handleEvent(
-      envelope(paymentSucceededEvent({ id: "evt_fail", type: "payment/failed" })),
+      envelope(paymentSucceededEvent({ type: "payment.failed" })),
+      nextDeliveryId(),
     );
 
     expect(repository.releasedReservationOrders).toEqual([TEST_ORDER_ID]);
@@ -83,12 +93,15 @@ describe("PAYMENT_MISMATCH — stock stays held", () => {
    * record a sale at a price we never agreed to. So we do NEITHER, and the stock stays
    * reserved until an operator resolves the order.
    */
-  for (const [label, overrides] of [
-    ["amount differs", { amount: 1 }],
-    ["currency differs", { currency: "USD" }],
+  for (const [label, dataOverrides] of [
+    ["amount differs", { total: 0.01 }],
+    ["currency differs", { currency: "usd" }],
   ] as const) {
     it(`neither commits nor releases when the ${label}`, async () => {
-      await service.handleEvent(envelope(paymentSucceededEvent(overrides)));
+      await service.handleEvent(
+        envelope(paymentSucceededEvent({}, dataOverrides)),
+        nextDeliveryId(),
+      );
 
       expect(repository.order().status).toBe("PAYMENT_MISMATCH");
       expect(repository.committedReservationOrders).toHaveLength(0);
@@ -98,9 +111,9 @@ describe("PAYMENT_MISMATCH — stock stays held", () => {
 
   it("neither commits nor releases when the amount is absent", async () => {
     const body = paymentSucceededEvent();
-    delete body["amount"];
+    delete (body["data"] as Record<string, unknown>)["total"];
 
-    await service.handleEvent(envelope(body));
+    await service.handleEvent(envelope(body), nextDeliveryId());
 
     expect(repository.order().status).toBe("PAYMENT_MISMATCH");
     expect(repository.committedReservationOrders).toHaveLength(0);
@@ -108,7 +121,10 @@ describe("PAYMENT_MISMATCH — stock stays held", () => {
   });
 
   it("enqueues NO customer-facing or invoice job on a mismatch", async () => {
-    await service.handleEvent(envelope(paymentSucceededEvent({ amount: 1 })));
+    await service.handleEvent(
+      envelope(paymentSucceededEvent({}, { total: 0.01 })),
+      nextDeliveryId(),
+    );
 
     // Nothing gap-free-numbered and nothing the customer receives may fire on an
     // unreconciled payment. Only the operator alert.

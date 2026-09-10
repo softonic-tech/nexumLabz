@@ -11,7 +11,7 @@ import { AppModule } from "./app.module";
 import {
   API_GLOBAL_PREFIX,
   RESEND_WEBHOOK_PATH,
-  TAGADA_WEBHOOK_PATH,
+  WHOP_WEBHOOK_PATH,
 } from "./common/api-paths";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "./common/middleware/raw-body";
@@ -65,7 +65,7 @@ async function bootstrap(): Promise<void> {
   // ---------------------------------------------------------------------------
   // Raw body — ONE ROUTE, and the mounting order is the whole trick.
   //
-  // TagadaPay signs the exact octets it transmitted, so the signature can only be
+  // Whop signs the exact octets it transmitted, so the signature can only be
   // checked against bytes that were never parsed and re-serialised. This must run
   // BEFORE Nest registers its JSON body-parser, and it does: `app.use()` binds on
   // the Express instance immediately, whereas the parsers are registered inside
@@ -73,12 +73,12 @@ async function bootstrap(): Promise<void> {
   // below `listen()` and every webhook 400s with RAW_BODY_UNAVAILABLE.
   //
   // The path carries the `v1` prefix explicitly. `setGlobalPrefix` rewrites
-  // Nest's ROUTER, not raw Express middleware mounts, so `/webhooks/tagada`
+  // Nest's ROUTER, not raw Express middleware mounts, so `/webhooks/whop`
   // alone would silently match nothing — the controller would still be reached,
   // with no raw body attached, and the endpoint would fail closed on every
   // delivery. It is asserted by a test rather than trusted.
   // ---------------------------------------------------------------------------
-  app.use(TAGADA_WEBHOOK_PATH, createRawBodyMiddleware());
+  app.use(WHOP_WEBHOOK_PATH, createRawBodyMiddleware());
   // Resend signs `${svix-id}.${svix-timestamp}.${body}` over the EXACT bytes it
   // sent, so this path needs the same treatment: a body that has been through
   // JSON.parse/stringify has different key order and whitespace and can never
@@ -89,7 +89,7 @@ async function bootstrap(): Promise<void> {
   // 2. Validation.
   //
   // ts-rest + zod validates the contract routes, but this pipe still guards the
-  // two routes that are deliberately outside ts-rest (the TagadaPay webhook and
+  // two routes that are deliberately outside ts-rest (the Whop webhook and
   // health). `forbidNonWhitelisted` rejects unknown keys rather than stripping
   // them, so a client cannot smuggle a field toward a Prisma `data:` spread.
   // ---------------------------------------------------------------------------
@@ -182,7 +182,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(config.PORT);
 
   // Drain the transactional outbox: deliver order/auth emails, drive the
-  // TagadaPay catalog mirror, and everything else producers commit to
+  // Whop catalog mirror, and everything else producers commit to
   // `outbox_message`. Started AFTER listen and only from this entrypoint, so
   // integration tests (which never run main.ts) do not open a background
   // poller. Shutdown is handled by the runner's OnApplicationShutdown hook,

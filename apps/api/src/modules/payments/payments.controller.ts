@@ -15,7 +15,6 @@ import { Roles } from "../auth/guards/roles.guard";
 import { CurrentUser, type Principal } from "../auth/security/principal";
 import { PaymentsService } from "./payments.service";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
-import { ProductSyncService, type ProductSyncResult } from "./product-sync.service";
 
 /**
  * The payments module's HTTP surface.
@@ -32,10 +31,7 @@ import { ProductSyncService, type ProductSyncResult } from "./product-sync.servi
 @ApiTags("payments")
 @Controller()
 export class PaymentsController {
-  constructor(
-    private readonly payments: PaymentsService,
-    private readonly productSync: ProductSyncService,
-  ) {}
+  constructor(private readonly payments: PaymentsService) {}
 
   /**
    * Poll for payment settlement after returning from the hosted checkout.
@@ -93,27 +89,5 @@ export class PaymentsController {
     @Param("orderId", new ZodValidationPipe(orderIdParamSchema)) orderId: string,
   ): Promise<StartCheckoutResponse> {
     return this.payments.startCheckout(orderId);
-  }
-
-  /**
-   * Force a catalog product to be re-mirrored to the payment provider.
-   *
-   * ADMIN only — it is a manual override of the normal outbox-driven path, used
-   * when the DLQ is being drained at /admin/jobs.
-   *
-   * The route is `resync`, not the provider's name. The mirror is a concept
-   * that outlived Stripe and will outlive TagadaPay; naming the endpoint after
-   * whichever vendor is currently behind it guarantees a breaking client change
-   * on the next migration, for no descriptive gain. The dashboard must call this
-   * exact string.
-   */
-  @Roles("ADMIN")
-  @Post("admin/payments/products/:productId/resync")
-  @HttpCode(HttpStatus.ACCEPTED)
-  @ApiOperation({ summary: "Re-mirror a product to the payment provider (admin only)" })
-  async syncProduct(
-    @Param("productId", new ZodValidationPipe(orderIdParamSchema)) productId: string,
-  ): Promise<ProductSyncResult> {
-    return this.productSync.syncProduct(productId);
   }
 }

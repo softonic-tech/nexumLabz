@@ -37,13 +37,6 @@ const durationString = z
 const secret = (name: string) =>
   z.string().min(32, `${name} must be at least 32 characters of high-entropy random data`);
 
-/**
- * A bare UUID, which TagadaPay still accepts as a legacy CRM key. It encodes no
- * live/test scope, so production refuses it outright.
- */
-const LEGACY_UUID_KEY =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const nodeEnvSchema = z.enum(["development", "test", "production"]);
 export type NodeEnv = z.infer<typeof nodeEnvSchema>;
 
@@ -72,57 +65,66 @@ export const serverEnvSchema = z
     ARGON2_MEMORY_KIB: z.coerce.number().int().min(19_456).default(19_456),
     ARGON2_TIME_COST: z.coerce.number().int().min(2).default(2),
 
-    // --- TagadaPay -----------------------------------------------------------
+    // --- Whop ---------------------------------------------------------------
     //
-    // The former STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / STRIPE_API_VERSION
-    // block is DELETED, not commented out, and it is deleted in the same change
-    // that removed `apps/api/src/modules/payments/stripe/**`. Keeping required
-    // variables for an adapter that no longer exists means every deployment
-    // must keep supplying a Stripe secret to boot a system that cannot reach
-    // Stripe — an operator would reasonably conclude the key is live and rotate
-    // it on a schedule, forever.
+    // The former `TAGADA_*` block is DELETED, not commented out, and it is deleted
+    // in the same change that removed `apps/api/src/modules/payments/tagada/**`.
+    // Keeping required variables for an adapter that no longer exists means
+    // every deployment must keep supplying a TagadaPay secret to boot a system
+    // that cannot reach TagadaPay — an operator would reasonably conclude the
+    // key is live and rotate it on a schedule, forever.
     /**
-     * CRM API key. NO PREFIX CHECK: the SDK README documents `sk_crm_live_…` /
-     * `sk_crm_test_…` but adds "legacy UUID accepted", so `startsWith("sk_crm_")`
-     * would reject a key the API honours. The live/test discriminator is
-     * enforced in the production guard below instead, where it can fail closed
-     * without locking anyone out of development.
+     * Whop API key. NO PREFIX CHECK: Whop issues several credential types and
+     * the docs do not commit to a single stable prefix for server keys, so
+     * asserting one would reject a key the API honours. Length is the only
+     * shape assertion that is safe to make here.
      */
-    TAGADA_API_KEY: z.string().min(20),
-    TAGADA_STORE_ID: z.string().min(1),
+    WHOP_API_KEY: z.string().min(20),
+    /** `biz_…`. The account every checkout configuration is created under. */
+    WHOP_ACCOUNT_ID: z.string().startsWith("biz_"),
     /**
-     * The CRM webhook endpoint secret, as returned by `webhooks.create()` in
-     * `Webhook.secret`. No prefix is documented for this plane — `whsec_`
-     * belongs to the PROCESSING plane and asserting it here would reject a
-     * valid CRM secret.
+     * `prod_…`. The SINGLE Whop product every per-order plan hangs off.
      *
-     * The CRM HMAC covers the raw body ALONE — no timestamp is bound into the
-     * signed material — so this secret is the only thing standing between an
-     * attacker and a forged "order paid" notification. Hence the 32-char floor.
+     * There is no catalog mirror. Whop takes our computed amount directly on
+     * the checkout call, so a product exists here only because a plan must
+     * belong to one — it is a container, not a representation of anything we
+     * sell.
      */
-    TAGADA_WEBHOOK_SECRET: secret("TAGADA_WEBHOOK_SECRET"),
-    /** Hosted checkout origin, passed as `checkoutUrl` on every session. */
-    TAGADA_CHECKOUT_URL: z.string().url(),
+    WHOP_PRODUCT_ID: z.string().startsWith("prod_"),
+    /**
+     * The webhook endpoint signing secret, copied from the Whop dashboard
+     * (Developer -> Webhooks).
+     *
+     * `ws_` PREFIX IS REQUIRED, AND THE PREFIX IS PART OF THE KEY. Whop HMACs
+     * with the literal bytes of the secret it issued, prefix included, so a
+     * secret stored with `ws_` stripped derives a DIFFERENT key and every
+     * delivery fails verification. Asserting the prefix here turns that into a
+     * boot failure naming the variable, instead of a silent 100% webhook
+     * rejection rate discovered when orders stop settling.
+     *
+     * This secret is the entire security boundary on the webhook route: without
+     * it, anyone on the internet could POST `payment.succeeded` and mark any
+     * order paid. Hence the 32-char floor `secret()` applies.
+     */
+    WHOP_WEBHOOK_SECRET: secret("WHOP_WEBHOOK_SECRET").startsWith("ws_"),
     /** SDK default. Overridable for sandbox. */
-    TAGADA_BASE_URL: z.string().url().default("https://api.tagada.io/api/public/v1"),
+    WHOP_BASE_URL: z.string().url().default("https://api.whop.com/api/v1"),
     /**
-     * Whether `LiveTagadaGateway.onModuleInit` proves the credentials and store
-     * id are real before the API serves traffic.
+     * The dated API version every request is pinned to.
      *
-     * DEFAULTS ON, and the production guard below REFUSES to let it be turned
-     * off. It exists solely so the stack can be booted locally without a
-     * TagadaPay account — without it, `pnpm start:api` is impossible for anyone
-     * who has not been issued credentials, which is every new contributor and
-     * every CI job.
-     *
-     * `z.coerce.boolean()` is deliberately NOT used: it is JavaScript truthiness,
-     * so the string "false" coerces to `true` and the flag silently does the
-     * opposite of what the operator wrote.
+     * REQUIRED, NOT DEFAULTED. Whop versions its payload shapes by date, and
+     * the webhook body our settlement check reads (`PaymentLegacy`) is one of
+     * them. A default here would mean the pin silently moves whenever this file
+     * is edited; an explicit value per environment means upgrading is a
+     * deliberate act with a diff.
      */
+    WHOP_API_VERSION_DATE: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, {
+      message: "WHOP_API_VERSION_DATE must be a YYYY-MM-DD Whop API version date",
+    }),
     /**
      * Whether a real payment provider is engaged at checkout.
      *
-     * "false" is DEMO MODE: checkout skips TagadaPay entirely, settles the order
+     * "false" is DEMO MODE: checkout skips Whop entirely, settles the order
      * locally as PAID and returns the customer to the ordinary processing screen.
      * It exists so the whole shop — catalogue, cart, orders, confirmation emails,
      * invoices, returns, metrics — can be shown working before any payment
@@ -131,7 +133,7 @@ export const serverEnvSchema = z
      * PRODUCTION REFUSES IT (see the guard below). A deployment that took real
      * card details and marked orders paid without charging anyone would be
      * fraud, so the flag cannot reach one — the same containment
-     * `TAGADA_BOOT_CHECK` uses.
+     * `WHOP_BOOT_CHECK` uses.
      *
      * `z.coerce.boolean()` is deliberately NOT used: it is JavaScript
      * truthiness, so the string "false" coerces to `true` and the flag would do
@@ -142,7 +144,20 @@ export const serverEnvSchema = z
       .default("true")
       .transform((value) => value === "true"),
 
-    TAGADA_BOOT_CHECK: z
+    /**
+     * Whether `LiveWhopGateway.onModuleInit` proves the credentials are real
+     * before the API serves traffic.
+     *
+     * DEFAULTS ON, and the production guard below REFUSES to let it be turned
+     * off. It exists solely so the stack can be booted locally without a Whop
+     * account — without it, `pnpm start:api` is impossible for anyone who has
+     * not been issued credentials, which is every new contributor and every CI
+     * job.
+     *
+     * `z.coerce.boolean()` is deliberately NOT used, for the same reason as
+     * PAYMENTS_ENABLED above.
+     */
+    WHOP_BOOT_CHECK: z
       .enum(["true", "false"])
       .default("true")
       .transform((value) => value === "true"),
@@ -206,34 +221,6 @@ export const serverEnvSchema = z
     }
 
     if (env.NODE_ENV === "production") {
-      // A production build wired to a TEST key takes real orders that never
-      // settle. Catch it at boot, not at the first refund request.
-      if (env.TAGADA_API_KEY.startsWith("sk_crm_test_")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["TAGADA_API_KEY"],
-          message: "Refusing to boot production with a TagadaPay TEST CRM key",
-        });
-      }
-
-      // A legacy UUID key is accepted by the TagadaPay API but carries NO
-      // live/test discriminator, so the check above cannot see through it. Fail
-      // closed rather than hope: production must use an explicitly-scoped
-      // `sk_crm_live_` key.
-      if (LEGACY_UUID_KEY.test(env.TAGADA_API_KEY)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["TAGADA_API_KEY"],
-          message:
-            "A legacy UUID TagadaPay key carries no live/test discriminator and cannot be " +
-            "verified as a live key. Rotate to an sk_crm_live_ key before production.",
-        });
-      }
-
-      // The boot check is the only thing that proves the CRM key and store id
-      // are real before a customer reaches checkout. Disabling it in production
-      // moves that discovery to the first payment, which is precisely the
-      // failure the check exists to prevent.
       if (!env.PAYMENTS_ENABLED) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -243,12 +230,16 @@ export const serverEnvSchema = z
         });
       }
 
-      if (!env.TAGADA_BOOT_CHECK) {
+      // The boot check is the only thing that proves the Whop credentials are
+      // real before a customer reaches checkout. Disabling it in production
+      // moves that discovery to the first payment, which is precisely the
+      // failure the check exists to prevent.
+      if (!env.WHOP_BOOT_CHECK) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["TAGADA_BOOT_CHECK"],
+          path: ["WHOP_BOOT_CHECK"],
           message:
-            'TAGADA_BOOT_CHECK cannot be "false" in production: it is the only check that proves the CRM key and store id are real before the first customer checkout',
+            'WHOP_BOOT_CHECK cannot be "false" in production: it is the only check that proves the Whop credentials are real before the first customer checkout',
         });
       }
 

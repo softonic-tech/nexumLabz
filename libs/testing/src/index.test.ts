@@ -1,11 +1,12 @@
-import { createHmac } from "node:crypto";
+import { unwrapWebhook } from "@whop/sdk/helpers";
 import { describe, expect, it } from "vitest";
 import { FakeEmailPort } from "./fake-email";
 import {
-  TEST_TAGADA_WEBHOOK_SECRET,
-  buildForgedTagadaEvent,
-  buildSignedTagadaEvent,
-} from "./tagada-webhook";
+  TEST_WHOP_WEBHOOK_SECRET,
+  buildForgedWhopEvent,
+  buildSignedWhopEvent,
+  buildStaleWhopEvent,
+} from "./whop-webhook";
 import { buildOrder, buildPrice } from "./builders";
 
 describe("FakeEmailPort", () => {
@@ -47,86 +48,88 @@ describe("FakeEmailPort", () => {
   });
 });
 
-describe("TagadaPay webhook signing", () => {
+describe("Whop webhook signing", () => {
   /**
-   * An INDEPENDENT reimplementation of the CRM verification algorithm.
+   * Verified against `unwrapWebhook` — THE ACTUAL PRODUCTION VERIFIER.
    *
-   * Deliberately not the builder's own helper: a test that verifies with the
-   * same function it signs with proves only that the function is deterministic.
-   * This mirrors what the API's `verifyTagadaSignature` does — require the
-   * `sha256=` scheme, HMAC-SHA256 the RAW BODY ALONE, compare hex.
+   * The TagadaPay version of this suite checked the builder against an
+   * independent reimplementation of the algorithm, because production's verifier
+   * was also ours and checking one against the other would only have proved both
+   * were deterministic. Here the verifier is the vendor's, so asserting directly
+   * against it is strictly stronger: it proves these bytes are bytes the shipped
+   * code accepts, including the `ws_` base64 handling that is easy to get wrong
+   * in a way no reimplementation would catch.
    */
-  function verify(payload: string, signature: string, secret: string): boolean {
-    if (!signature.startsWith("sha256=")) return false;
-    const provided = signature.slice("sha256=".length);
-    const expected = createHmac("sha256", secret)
-      .update(Buffer.from(payload, "utf8"))
-      .digest("hex");
-    return expected === provided;
+  function verify(signed: { payload: string; headers: Record<string, string> }): unknown {
+    return unwrapWebhook(signed.payload, {
+      headers: signed.headers,
+      key: TEST_WHOP_WEBHOOK_SECRET,
+    });
   }
 
-  it("produces a signature the real verification algorithm accepts", () => {
-    const { payload, signature } = buildSignedTagadaEvent({
-      type: "payment/succeeded",
-      paymentId: "tgd_pay_1",
+  it("produces a delivery the real verifier accepts", () => {
+    const signed = buildSignedWhopEvent({
+      id: "msg_1",
+      type: "payment.succeeded",
+      data: { id: "pay_1", total: 49.99, currency: "eur" },
     });
 
-    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(true);
+    expect(verify(signed)).toMatchObject({ type: "payment.succeeded" });
   });
 
-  it("uses the sha256= scheme the CRM plane requires", () => {
-    const { signature } = buildSignedTagadaEvent({ type: "order/paid" });
+  it("emits all three Standard Webhooks headers", () => {
+    const { headers, deliveryId } = buildSignedWhopEvent({ type: "payment.succeeded" });
 
-    expect(signature.startsWith("sha256=")).toBe(true);
-    // Hex, lowercase, and a full SHA-256 digest — 64 characters.
-    expect(signature.slice("sha256=".length)).toMatch(/^[0-9a-f]{64}$/);
+    expect(headers["webhook-id"]).toBe(deliveryId);
+    expect(headers["webhook-signature"]).toMatch(/^v1,/);
+    expect(Number(headers["webhook-timestamp"])).toBeGreaterThan(0);
   });
 
-  it("produces a REJECTABLE signature for the forged case", () => {
-    const { payload, signature } = buildForgedTagadaEvent({
-      type: "payment/succeeded",
-      paymentId: "tgd_pay_1",
+  it("REJECTS a signature computed with the wrong secret", () => {
+    // The whole security boundary: Whop presents no session and no other
+    // credential, so an endpoint that accepts this lets anyone mark orders paid.
+    const forged = buildForgedWhopEvent({ type: "payment.succeeded" });
+
+    expect(() => verify(forged)).toThrow();
+  });
+
+  it("REJECTS a tampered body under an authentic signature", () => {
+    const signed = buildSignedWhopEvent({
+      type: "payment.succeeded",
+      data: { total: 49.99 },
     });
 
-    // An endpoint accepting this would let anyone mark any order PAID. On this
-    // plane the signature is the entire security boundary.
-    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(false);
+    const tampered = { ...signed, payload: signed.payload.replace("49.99", "0.01") };
+
+    expect(() => verify(tampered)).toThrow();
   });
 
-  it("signs the EXACT bytes — a JSON round trip must not be assumed to verify", () => {
-    const { payload, signature } = buildSignedTagadaEvent({
-      type: "payment/refunded",
-      // Ordered so a re-serialisation has something to reorder, and carrying a
-      // non-ASCII value so unicode escaping differences can show up too.
-      zeta: 1,
-      alpha: "café",
-      refundedAmount: 4999,
-    });
+  it("REJECTS a re-serialised body — the single most common integration defect", () => {
+    // The signature covers the exact bytes sent. A body that has been through
+    // JSON.parse/JSON.stringify has different whitespace and key order, so a
+    // controller that reads `request.body` instead of the raw buffer fails every
+    // real delivery while passing any test that re-serialises.
+    const signed = buildSignedWhopEvent({ type: "payment.succeeded", data: { id: "pay_1" } });
+    const reSerialised = JSON.stringify(JSON.parse(signed.payload), null, 2);
 
-    expect(verify(payload, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(true);
-
-    const reSerialised = JSON.stringify(JSON.parse(payload) as unknown);
-    if (reSerialised !== payload) {
-      expect(verify(reSerialised, signature, TEST_TAGADA_WEBHOOK_SECRET)).toBe(false);
-    }
+    expect(() => verify({ ...signed, payload: reSerialised })).toThrow();
   });
 
-  it("exposes rawBody as the same bytes it signed", () => {
-    const { payload, rawBody } = buildSignedTagadaEvent({ type: "order/paid" });
+  it("REJECTS an authentic delivery outside the replay window", () => {
+    // A test the TagadaPay scheme could not support at all: its HMAC covered the
+    // raw body alone, so the transport had no notion of when a delivery
+    // happened. Here the timestamp is inside the signed material, so this
+    // payload is genuinely authentic and must still be refused.
+    const stale = buildStaleWhopEvent({ type: "payment.succeeded" });
 
-    // The controller reads `request.rawBody`; if these ever differ, every suite
-    // would be verifying a different byte sequence than it POSTed.
-    expect(rawBody.toString("utf8")).toBe(payload);
+    expect(() => verify(stale)).toThrow();
   });
 
-  it("binds NO timestamp into the signed material", () => {
-    // Not an omission — the CRM HMAC covers the body alone, so a fake that
-    // invented a timestamp would imply a replay defence the transport does not
-    // provide. The ProviderEvent dedupe table is that defence instead.
-    const { payload } = buildSignedTagadaEvent({ type: "payment/succeeded" });
-    const parsed: unknown = JSON.parse(payload);
+  it("repeats the delivery id on demand, so redelivery is testable", () => {
+    const first = buildSignedWhopEvent({ type: "payment.succeeded" }, { deliveryId: "msg_fixed" });
+    const second = buildSignedWhopEvent({ type: "payment.succeeded" }, { deliveryId: "msg_fixed" });
 
-    expect(parsed).toEqual({ type: "payment/succeeded" });
+    expect(second.deliveryId).toBe(first.deliveryId);
   });
 });
 

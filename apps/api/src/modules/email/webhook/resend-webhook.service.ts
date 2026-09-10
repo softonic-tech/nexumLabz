@@ -86,8 +86,6 @@ export class ResendWebhookService {
           data: {
             id: `resend:${eventId}`.slice(0, 128),
             type: envelope.type,
-            // The provider supplied the id; nothing was synthesised.
-            derived: false,
           },
         });
 

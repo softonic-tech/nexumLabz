@@ -1,6 +1,34 @@
 # TagadaPay integration contract
 
-**Status:** design lock, 2026-07-21. Binding.
+> ## ⚠️ SUPERSEDED, 2026-09-09 — HISTORICAL ONLY, NOT BINDING
+>
+> The payment provider is **Whop**. The binding design lock is
+> `2026-09-09-whop-integration-contract.md`; this document describes an
+> integration that no longer exists in the codebase (`@tagadapay/node-sdk`,
+> `payments/tagada/**`, `TAGADA_*`, the catalog mirror).
+>
+> **It is kept, not deleted, because most of the Whop design is the deliberate
+> INVERSE of a constraint recorded here.** Three in particular are worth reading
+> before touching payments, because each explains why the current code looks
+> unlike what you might otherwise write:
+>
+> - **§0 E3** — a TagadaPay checkout item was `{ variantId, quantity }` with no
+>   amount field, which is what made the catalog mirror load-bearing. Whop takes
+>   the amount, so the mirror, `providerVariantId`, `ProductSyncService`, the
+>   `catalog.*` outbox topics, `VariantNotMirroredError` and
+>   `DiscountsUnsupportedError` are all gone.
+> - **§0 E5/E6 and §4.2** — the SDK's honest verifier was unexported and its
+>   public one was an unvalidated `JSON.parse`, so verification was reimplemented
+>   in-repo. Whop's `unwrapWebhook` IS exported and IS honest, so that decision is
+>   reversed; only the unchecked-generic half is still refused.
+> - **§4.3 and §4.3.1** — the replay hole this document had to record as
+>   unclosable (the CRM HMAC bound no timestamp). Whop signs
+>   `{id}.{timestamp}.{body}` with a five-minute tolerance, so it is closed.
+>
+> Do not restore anything from this file. A "fix" that looks like the code
+> described below is a regression.
+
+**Status:** SUPERSEDED by `2026-09-09-whop-integration-contract.md`. Was: design lock, 2026-07-21, binding.
 **Implements:** `2026-07-21-tagadapay-payment-gateway-design.md` (approved). Where that
 spec settles a question, this document restates it and does not relitigate it. Where that
 spec marks a question open, this document **closes** it from SDK type evidence and marks

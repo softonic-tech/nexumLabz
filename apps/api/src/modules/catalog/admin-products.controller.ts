@@ -110,25 +110,22 @@ export class AdminProductsController {
   async update(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
     @Body(new ZodValidationPipe(updateProductSchema)) body: UpdateProduct,
-    @CurrentUser() user: Principal,
   ): Promise<Product> {
-    return this.products.update(id, body, user.customerId);
+    return this.products.update(id, body);
   }
 
   @Post(":id/publish")
   async publish(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
-    @CurrentUser() user: Principal,
   ): Promise<Product> {
-    return this.products.setPublished(id, true, user.customerId);
+    return this.products.setPublished(id, true);
   }
 
   @Post(":id/unpublish")
   async unpublish(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
-    @CurrentUser() user: Principal,
   ): Promise<Product> {
-    return this.products.setPublished(id, false, user.customerId);
+    return this.products.setPublished(id, false);
   }
 
   /**
@@ -139,17 +136,15 @@ export class AdminProductsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
-    @CurrentUser() user: Principal,
   ): Promise<void> {
-    await this.products.softDelete(id, user.customerId);
+    await this.products.softDelete(id);
   }
 
   @Post(":id/restore")
   async restore(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
-    @CurrentUser() user: Principal,
   ): Promise<Product> {
-    return this.products.restore(id, user.customerId);
+    return this.products.restore(id);
   }
 
   // -------------------------------------------------------------------------
@@ -178,9 +173,8 @@ export class AdminProductsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteVariant(
     @Param("variantId", new ZodValidationPipe(idSchema)) variantId: string,
-    @CurrentUser() user: Principal,
   ): Promise<void> {
-    await this.products.deleteVariant(variantId, user.customerId);
+    await this.products.deleteVariant(variantId);
   }
 
   // -------------------------------------------------------------------------
@@ -221,9 +215,8 @@ export class AdminProductsController {
   async addMedia(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
     @Body(new ZodValidationPipe(addMediaSchema)) body: AddMedia,
-    @CurrentUser() user: Principal,
   ): Promise<Product> {
-    return this.products.addMedia(id, body, user.customerId);
+    return this.products.addMedia(id, body);
   }
 
   @Delete(":id/media/:mediaId")

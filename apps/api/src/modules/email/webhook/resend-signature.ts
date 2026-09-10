@@ -3,23 +3,27 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /**
  * Resend webhook signature verification.
  *
- * Resend signs with SVIX, which is NOT the scheme the TagadaPay webhook uses, and
- * the differences are all load-bearing:
+ * Resend signs with SVIX, which is the same FAMILY as the Whop webhook (both are
+ * Standard Webhooks: `${id}.${timestamp}.${rawBody}`, HMAC-SHA256, base64, a
+ * five-minute tolerance) — but the two are verified by different code for two
+ * concrete reasons, and this is ours because Resend ships no verifier we can call.
  *
- *  - The signed content is `${svix-id}.${svix-timestamp}.${rawBody}`, not the body
- *    alone. Signing the body only would let an attacker replay one authentic
- *    delivery under any id or timestamp.
- *  - The secret is base64 behind a `whsec_` prefix, and the HMAC key is the
- *    DECODED bytes. Using the printable string as the key produces a signature
- *    that never verifies against anything Resend sends.
+ * THREE DETAILS THAT ARE NOT SHARED, each of which silently breaks verification:
+ *
+ *  - The secret is base64 behind a `whsec_` prefix and the HMAC key is the
+ *    DECODED bytes. Whop is the mirror image: it signs with the LITERAL bytes of
+ *    its `ws_` secret, so the SDK helper base64-ENCODES before handing the key to
+ *    the same library. Applying either convention to the other provider produces
+ *    a key that verifies nothing.
  *  - `svix-signature` carries a SPACE-SEPARATED LIST of `v1,<base64>` entries,
  *    because Svix supports key rotation — during a rotation two signatures are
  *    sent and only one matches. Reading the header as a single value breaks
  *    silently, and only while a rotation is in progress.
+ *  - The header names are `svix-*`, not `webhook-*`.
  *
- * The timestamp is checked against a tolerance, which is the only thing that
- * bounds replay: the signature over a captured delivery stays valid forever
- * otherwise.
+ * The timestamp is inside the signed content and is checked against a tolerance,
+ * which is what bounds replay: the signature over a captured delivery stays valid
+ * forever otherwise.
  */
 
 const SECRET_PREFIX = "whsec_";

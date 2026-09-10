@@ -14,10 +14,11 @@ function validEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
     DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
     DIRECT_DATABASE_URL: "postgresql://nexum:nexum@localhost:5432/nexum",
     JWT_ACCESS_SECRET: "a".repeat(32),
-    TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-    TAGADA_STORE_ID: "store_test_1",
-    TAGADA_WEBHOOK_SECRET: "c".repeat(32),
-    TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+    WHOP_API_KEY: "whop_test_abc123def456ghi789",
+    WHOP_ACCOUNT_ID: "biz_test_1",
+    WHOP_PRODUCT_ID: "prod_test_1",
+    WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
+    WHOP_API_VERSION_DATE: "2026-08-14",
     EMAIL_TRANSPORT: "smtp",
     SMTP_URL: "smtp://localhost:1025",
     EMAIL_FROM: "no-reply@example.com",
@@ -68,7 +69,7 @@ describe("parseServerEnv", () => {
   it("reports EVERY problem at once, not just the first", () => {
     const env = validEnv();
     delete env["DATABASE_URL"];
-    delete env["TAGADA_STORE_ID"];
+    delete env["WHOP_ACCOUNT_ID"];
     delete env["S3_BUCKET"];
 
     try {
@@ -79,7 +80,7 @@ describe("parseServerEnv", () => {
       if (!(error instanceof ConfigValidationError)) throw error;
       const paths = error.issues.map((issue) => issue.path);
       expect(paths).toContain("DATABASE_URL");
-      expect(paths).toContain("TAGADA_STORE_ID");
+      expect(paths).toContain("WHOP_ACCOUNT_ID");
       expect(paths).toContain("S3_BUCKET");
     }
   });
@@ -132,56 +133,38 @@ describe("cross-field rules", () => {
     );
   });
 
-  it("refuses to boot production against a TagadaPay TEST key", () => {
-    // A production build wired to a test key takes real orders that never
-    // settle. It must fail at boot, not at the first customer's checkout.
+  it("refuses production with the Whop boot check disabled", () => {
+    // WHOP_BOOT_CHECK=false exists so the stack can run locally without a Whop
+    // account. If it could reach production it would silently remove the only
+    // check that proves the credentials are real before a customer reaches
+    // checkout — so the escape hatch must fail closed.
     expect(() =>
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
+          WHOP_BOOT_CHECK: "false",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
           TURNSTILE_SECRET_KEY: "ts",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
         }),
       ),
-    ).toThrow(/TEST CRM key/);
+    ).toThrow(/WHOP_BOOT_CHECK/);
   });
 
-  it("refuses production with the TagadaPay boot check disabled", () => {
-    // TAGADA_BOOT_CHECK=false exists so the stack can run locally without a
-    // TagadaPay account. If it could reach production it would silently remove
-    // the only check that proves the CRM key and store id are real before a
-    // customer reaches checkout — so the escape hatch must fail closed.
-    expect(() =>
-      parseServerEnv(
-        validEnv({
-          NODE_ENV: "production",
-          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
-          TAGADA_BOOT_CHECK: "false",
-          EMAIL_TRANSPORT: "resend",
-          RESEND_API_KEY: "re_live",
-          TURNSTILE_SECRET_KEY: "ts",
-          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
-        }),
-      ),
-    ).toThrow(/TAGADA_BOOT_CHECK/);
-  });
-
-  it('treats TAGADA_BOOT_CHECK="false" as false, not as a truthy string', () => {
+  it('treats WHOP_BOOT_CHECK="false" as false, not as a truthy string', () => {
     // The bug this locks out: `z.coerce.boolean()` is JavaScript truthiness, so
     // the non-empty string "false" coerces to `true` and the flag does the exact
     // opposite of what the operator wrote.
-    expect(parseServerEnv(validEnv({ TAGADA_BOOT_CHECK: "false" })).TAGADA_BOOT_CHECK).toBe(
+    expect(parseServerEnv(validEnv({ WHOP_BOOT_CHECK: "false" })).WHOP_BOOT_CHECK).toBe(
       false,
     );
-    expect(parseServerEnv(validEnv({ TAGADA_BOOT_CHECK: "true" })).TAGADA_BOOT_CHECK).toBe(
+    expect(parseServerEnv(validEnv({ WHOP_BOOT_CHECK: "true" })).WHOP_BOOT_CHECK).toBe(
       true,
     );
     // Absent means enabled: the safe default must not depend on the operator
     // remembering to set it.
-    expect(parseServerEnv(validEnv({})).TAGADA_BOOT_CHECK).toBe(true);
+    expect(parseServerEnv(validEnv({})).WHOP_BOOT_CHECK).toBe(true);
   });
 
   it("refuses production with the local Mailpit transport", () => {
@@ -189,7 +172,6 @@ describe("cross-field rules", () => {
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
           TURNSTILE_SECRET_KEY: "ts",
           CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
         }),
@@ -202,7 +184,6 @@ describe("cross-field rules", () => {
       parseServerEnv(
         validEnv({
           NODE_ENV: "production",
-          TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
           EMAIL_TRANSPORT: "resend",
           RESEND_API_KEY: "re_live",
           TURNSTILE_SECRET_KEY: "ts",
@@ -212,64 +193,50 @@ describe("cross-field rules", () => {
     ).toThrow(/plaintext origin/);
   });
 
-  it("refuses to boot production against a TagadaPay TEST CRM key", () => {
-    expect(() =>
-      parseServerEnv(
-        validEnv({
-          NODE_ENV: "production",
-          EMAIL_TRANSPORT: "resend",
-          RESEND_API_KEY: "re_live",
-          TURNSTILE_SECRET_KEY: "ts",
-          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
-          TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-        }),
-      ),
-    ).toThrow(/TagadaPay TEST CRM key/);
-  });
-
-  it("refuses a legacy UUID TagadaPay key in production — it has no live/test scope", () => {
-    expect(() =>
-      parseServerEnv(
-        validEnv({
-          NODE_ENV: "production",
-          EMAIL_TRANSPORT: "resend",
-          RESEND_API_KEY: "re_live",
-          TURNSTILE_SECRET_KEY: "ts",
-          CORS_ALLOWED_ORIGINS: "https://nexumlabs.eu",
-          // Accepted by the TagadaPay API, so the prefix check above cannot see
-          // through it. Fails closed instead.
-          TAGADA_API_KEY: "3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17",
-        }),
-      ),
-    ).toThrow(/no live\/test discriminator/);
-  });
-
-  it("accepts a legacy UUID TagadaPay key OUTSIDE production", () => {
-    // Development and CI must not be locked out of a key the API honours.
-    const config = parseServerEnv(
-      validEnv({ TAGADA_API_KEY: "3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17" }),
-    );
-    expect(config.TAGADA_API_KEY).toBe("3f1c8a92-77d4-4b1e-9a3c-2e5d6b0f4a17");
-  });
-
-  it("applies the documented TAGADA_BASE_URL default", () => {
+  it("applies the documented WHOP_BASE_URL default", () => {
     const config = parseServerEnv(validEnv());
-    expect(config.TAGADA_BASE_URL).toBe("https://api.tagada.io/api/public/v1");
+    expect(config.WHOP_BASE_URL).toBe("https://api.whop.com/api/v1");
   });
 
-  it("rejects a weak TAGADA_WEBHOOK_SECRET — it is the only forgery defence", () => {
-    // The CRM HMAC signs the raw body alone, with no timestamp, so this secret
-    // is the entire barrier to a forged "order paid" notification.
-    expect(() =>
-      parseServerEnv(validEnv({ TAGADA_WEBHOOK_SECRET: "short" })),
-    ).toThrow(/at least 32 characters/);
+  it("rejects a weak WHOP_WEBHOOK_SECRET — it is the only forgery defence", () => {
+    // Signature verification is the entire security boundary on the webhook
+    // route: without it, anyone could POST `payment.succeeded`.
+    expect(() => parseServerEnv(validEnv({ WHOP_WEBHOOK_SECRET: "ws_short" }))).toThrow(
+      /at least 32 characters/,
+    );
+  });
+
+  it("REJECTS a webhook secret with the ws_ prefix stripped", () => {
+    // THE PREFIX IS PART OF THE SIGNING KEY. Whop HMACs with the literal bytes
+    // of the secret it issued, prefix included, so a value stored without it
+    // derives a DIFFERENT key and every delivery fails verification — a silent
+    // 100% rejection rate discovered only when orders stop settling. Asserting
+    // the prefix turns that into a boot failure naming the variable.
+    expect(() => parseServerEnv(validEnv({ WHOP_WEBHOOK_SECRET: "d".repeat(40) }))).toThrow(
+      /ws_/,
+    );
+  });
+
+  it("requires a dated API version rather than defaulting one", () => {
+    // Whop versions payload shapes by date, including the webhook body the
+    // settlement check reads. A default would let the pin drift silently.
+    const env = validEnv();
+    delete env["WHOP_API_VERSION_DATE"];
+    expect(() => parseServerEnv(env)).toThrow(/WHOP_API_VERSION_DATE/);
+    expect(() => parseServerEnv(validEnv({ WHOP_API_VERSION_DATE: "August 2026" }))).toThrow(
+      /YYYY-MM-DD/,
+    );
+  });
+
+  it("requires the biz_ and prod_ id prefixes", () => {
+    expect(() => parseServerEnv(validEnv({ WHOP_ACCOUNT_ID: "acct_1" }))).toThrow(/biz_/);
+    expect(() => parseServerEnv(validEnv({ WHOP_PRODUCT_ID: "product_1" }))).toThrow(/prod_/);
   });
 
   it("accepts a fully-configured production environment", () => {
     const config = parseServerEnv(
       validEnv({
         NODE_ENV: "production",
-        TAGADA_API_KEY: "sk_crm_live_abc123def456ghi789",
         EMAIL_TRANSPORT: "resend",
         RESEND_API_KEY: "re_live",
         TURNSTILE_SECRET_KEY: "ts",
@@ -296,8 +263,8 @@ describe("redactedConfig", () => {
     expect(redacted["PORT"]).toBe(3333);
     expect(redacted["NODE_ENV"]).toBe("development");
     // Identifiers and endpoints are operationally useful and carry no secret.
-    expect(redacted["TAGADA_STORE_ID"]).toBe("store_test_1");
-    expect(redacted["TAGADA_BASE_URL"]).toBe("https://api.tagada.io/api/public/v1");
+    expect(redacted["WHOP_ACCOUNT_ID"]).toBe("biz_test_1");
+    expect(redacted["WHOP_BASE_URL"]).toBe("https://api.whop.com/api/v1");
   });
 
   it("omits every secret — allowlist, so new secrets are excluded by default", () => {
@@ -309,8 +276,8 @@ describe("redactedConfig", () => {
       "S3_SECRET_ACCESS_KEY",
       "REVALIDATE_SIGNING_SECRET",
       "RESEND_API_KEY",
-      "TAGADA_API_KEY",
-      "TAGADA_WEBHOOK_SECRET",
+      "WHOP_API_KEY",
+      "WHOP_WEBHOOK_SECRET",
     ]) {
       expect(redacted).not.toHaveProperty(secretKey);
     }

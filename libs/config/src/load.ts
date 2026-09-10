@@ -89,12 +89,13 @@ const LOGGABLE_KEYS = [
   "LOG_LEVEL",
   "EMAIL_TRANSPORT",
   "EMAIL_FROM",
-  // TagadaPay: identifiers and endpoints only. TAGADA_API_KEY and
-  // TAGADA_WEBHOOK_SECRET are deliberately ABSENT and therefore redacted —
-  // `load.test.ts` asserts it, so re-adding one is a failing test.
-  "TAGADA_STORE_ID",
-  "TAGADA_BASE_URL",
-  "TAGADA_CHECKOUT_URL",
+  // Whop: identifiers and endpoints only. WHOP_API_KEY and WHOP_WEBHOOK_SECRET
+  // are deliberately ABSENT and therefore redacted — `load.test.ts` asserts it,
+  // so re-adding one is a failing test.
+  "WHOP_ACCOUNT_ID",
+  "WHOP_PRODUCT_ID",
+  "WHOP_BASE_URL",
+  "WHOP_API_VERSION_DATE",
   "S3_ENDPOINT",
   "S3_BUCKET",
   "CORS_ALLOWED_ORIGINS",

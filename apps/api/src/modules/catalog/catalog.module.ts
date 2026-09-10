@@ -14,10 +14,13 @@ import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
  * single-variant product still gets exactly one variant row.
  *
  * DOES NOT OWN, AND DELIBERATELY DOES NOT TOUCH:
- *  - The payment gateway. Every mutation writes an outbox row in the same
- *    transaction and the catalog-sync worker acts on it (spec §9). There is no
- *    `@tagadapay/node-sdk` import in this directory, which is the check worth
- *    running on any future change here.
+ *  - The payment gateway. There is no `@whop/sdk` import in this directory, and
+ *    there is nothing for one to do: Whop accepts our computed amount on the
+ *    checkout call, so publishing a product and being able to sell it are not
+ *    coupled at all. The previous provider could only reference a mirrored
+ *    variant, which made every catalog write a sync obligation; that mirror and
+ *    its outbox topics are deleted. A mutation still enqueues a storefront cache
+ *    purge, which is a cache concern rather than a payments one.
  *  - Tax RATES. `TaxRateResolver` reads the `tax_rate` table directly as an
  *    interim measure; TaxModule should provide it. See followUps.
  *  - Auth. The controllers carry `@Roles` from AuthModule and rely on the

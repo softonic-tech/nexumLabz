@@ -3,7 +3,7 @@
 Nx monorepo for a bilingual (Spanish default / English) sports-supplements
 e-commerce platform.
 
-A NestJS API + PostgreSQL + TagadaPay is the source of truth for products,
+A NestJS API + PostgreSQL + Whop is the source of truth for products,
 customers, carts, orders, payments and email.
 
 **WordPress and WooCommerce are gone.** The storefront renders entirely off this
@@ -15,8 +15,11 @@ them, and the storefront's media host is now `NEXT_PUBLIC_MEDIA_URL`.
 - Conventions and architecture rules: `CLAUDE.md`
 - `docs/superpowers/**` is **historical only by default** — it describes the superseded
   Woo-backed design. The one exception is
-  `docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md`, the TagadaPay
-  design lock, which is **binding**. See the note at the top of `CLAUDE.md`.
+  `docs/superpowers/specs/2026-09-09-whop-integration-contract.md`, the Whop design
+  lock, which is **binding**. See the note at the top of `CLAUDE.md`. (Its predecessor,
+  `2026-07-21-tagadapay-integration-contract.md`, is SUPERSEDED and now historical like
+  the rest of that tree — it is kept because most of the Whop design is the inverse of
+  one of its constraints, and the reasoning is worth being able to read.)
 
 ## Workspace
 
@@ -54,8 +57,8 @@ declares a response shape of its own.
   every code except `PRICE_CHANGED`.
 - **Checkout** — `/checkout` collects email, address, VAT number and a shipping method
   priced by `POST /v1/shipping/quote`, then `POST /v1/checkout` returns a hosted
-  TagadaPay URL. The request carries **no amount**; the total is recomputed
-  server-side. The return screen polls order status — an order becomes `PAID` only via
+  Whop URL. The request carries **no amount**; the total is recomputed
+  server-side and is what Whop charges. The return screen polls order status — an order becomes `PAID` only via
   a verified webhook — and clears the cart token once it does.
 - **Contact** — posts straight to `POST /v1/contact`. Deliberately NOT proxied through a
   Next route handler: the API derives its throttle key from the socket address and does
@@ -72,7 +75,7 @@ declares a response shape of its own.
 
 ```bash
 pnpm install
-cp .env.example .env          # workspace root: API, worker, Prisma, TagadaPay
+cp .env.example .env          # workspace root: API, worker, Prisma, Whop
 pnpm docker:up                # Postgres + Mailpit + MinIO
 pnpm db:deploy                # apply migrations
 pnpm db:seed                  # sample catalog + admin/customer accounts
@@ -137,32 +140,49 @@ into Vitest too, so a value there silently overrides test fixtures — setting
 product-card tests fail with a `next/image` "hostname not configured" error that
 looks like a `next.config` bug and is not.
 
-### Running without a TagadaPay account
+### Running without a Whop account
 
-The API normally proves its CRM credentials at boot and refuses to start if the
-store is unreachable. To develop without an account, set `TAGADA_BOOT_CHECK=false`
-in `.env`. The config schema **refuses that value when `NODE_ENV=production`**,
-so it cannot reach a deployment.
+The API normally proves its credentials at boot (one `accounts.me()` call) and
+refuses to start if they are wrong. To develop without an account, set
+`WHOP_BOOT_CHECK=false` in `.env`. The config schema **refuses that value when
+`NODE_ENV=production`**, so it cannot reach a deployment.
 
-With the check off, anything touching the CRM plane fails at the point of use —
-`startCheckout` throws `VariantNotMirroredError` until the catalog has been
-mirrored to a real Tagada store.
+With the check off, only `startCheckout` and `refundOrder` need the provider —
+the catalogue, cart, orders and emails are entirely independent of it. For a full
+shop with no account at all, use `PAYMENTS_ENABLED=false`, which settles orders
+locally through the same code path a webhook would.
 
 ### Testing the webhook locally
 
-The settlement path is fully exercisable with no Tagada account, because
-verification only needs `TAGADA_WEBHOOK_SECRET`:
+The settlement path is fully exercisable with no Whop account, because
+verification only needs `WHOP_WEBHOOK_SECRET`. Whop uses **Standard Webhooks**:
+the signature covers `{webhook-id}.{webhook-timestamp}.{body}`, and the secret is
+base64-encoded before use as the HMAC key (the `ws_` prefix is part of it — do
+not strip it).
 
 ```bash
-SECRET=$(grep '^TAGADA_WEBHOOK_SECRET=' .env | cut -d= -f2)
-BODY='{"type":"payment/succeeded","id":"evt_1","data":{"paymentId":"pay_1","amount":1000,"currency":"EUR"}}'
-SIG="sha256=$(node -e "console.log(require('crypto').createHmac('sha256',process.argv[1]).update(process.argv[2]).digest('hex'))" "$SECRET" "$BODY")"
+SECRET=$(grep '^WHOP_WEBHOOK_SECRET=' .env | cut -d= -f2)
+ID="msg_local_1"
+TS=$(date +%s)
+BODY='{"id":"evt_1","type":"payment.succeeded","data":{"id":"pay_1","total":10.00,"currency":"eur","metadata":{"order_id":"00000000-0000-4000-8000-000000000000"}}}'
+SIG=$(node -e "
+  const [secret, id, ts, body] = process.argv.slice(1);
+  const key = Buffer.from(Buffer.from(secret).toString('base64'), 'base64');
+  console.log(require('crypto').createHmac('sha256', key).update(\`\${id}.\${ts}.\${body}\`).digest('base64'));
+" "$SECRET" "$ID" "$TS" "$BODY")
 
-curl -X POST localhost:3333/v1/webhooks/tagada \
-  -H "content-type: application/json" -H "x-tagadapay-signature: $SIG" -d "$BODY"
+curl -X POST localhost:3333/v1/webhooks/whop \
+  -H "content-type: application/json" \
+  -H "webhook-id: $ID" -H "webhook-timestamp: $TS" -H "webhook-signature: v1,$SIG" \
+  -d "$BODY"
 ```
 
-An unsigned or forged request is rejected with `400`; a valid one returns
+Note `total` is in **major units** (10.00, not 1000) — that is Whop's webhook
+plane, and it is the opposite of our integer-minor ledger.
+
+An unsigned, forged or more-than-five-minutes-old request is rejected with `400`
+— the timestamp is inside the signed material, so a captured delivery cannot be
+replayed by re-stamping the header. A valid one returns
 `{"received":true,"outcome":"unmatched"}` when no order matches. For the full
 dedupe and amount-mismatch behaviour against a real database, run
 `pnpm nx run api-e2e:e2e` (testcontainers; Docker must be running).
@@ -213,26 +233,32 @@ All scripts delegate to Nx and run across every project.
 | `pnpm e2e` | Playwright E2E (starts the dev server; needs the API and its database up) |
 | `pnpm build` | Production builds (the storefront pages the whole catalog for `generateStaticParams` and `sitemap.ts`, so the API must be reachable) |
 | `pnpm affected` | typecheck + lint + test + build, scoped to affected projects |
-| `pnpm tagada:register-webhook` | **One-off, per environment.** Registers the TagadaPay CRM webhook endpoint and prints `TAGADA_WEBHOOK_SECRET` |
 
 Single project: `pnpm nx run storefront:test`. Bypass the cache with `--skip-nx-cache`.
 
-### Standing up TagadaPay in a new environment
+### Standing up Whop in a new environment
 
-The API will not boot without `TAGADA_WEBHOOK_SECRET`, and that value exists nowhere
-until the webhook endpoint is registered. Order of operations:
+The API will not boot without `WHOP_WEBHOOK_SECRET`, and that value exists nowhere
+until the endpoint is registered. **There is no repo script for this** — unlike the
+previous provider, Whop has no endpoint-creation API worth automating, so it is a
+dashboard action:
 
-```bash
-export TAGADA_API_KEY=sk_crm_test_…      # CRM plane key
-export TAGADA_STORE_ID=store_…
-pnpm tagada:register-webhook -- --url https://<host>/v1/webhooks/tagada
-```
+1. Whop dashboard → **Developer → API keys**: create a server key → `WHOP_API_KEY`.
+2. Note the account id (`biz_…`) → `WHOP_ACCOUNT_ID`.
+3. Create ONE product to hang per-order plans off (e.g. "Nexum Labs Order") →
+   `WHOP_PRODUCT_ID`. Nothing we sell is represented there: Whop takes the amount
+   on the checkout call, so a plan simply has to belong to a product.
+4. **Developer → Webhooks**: add `https://<host>/v1/webhooks/whop`, subscribe to
+   `payment.succeeded`, `payment.failed`, `refund.created`, `refund.updated`, and
+   copy the signing secret → `WHOP_WEBHOOK_SECRET` (keep the `ws_` prefix).
+5. Pin `WHOP_API_VERSION_DATE`. It is required rather than defaulted: Whop
+   versions payload shapes by date, including the webhook body the settlement
+   check reads.
 
-The secret is printed to stdout once — never to the logger, which redacts it by path —
-and goes straight into that environment's secret store. Re-running for a URL that is
-already registered reprints the existing secret rather than creating a second endpoint;
-two endpoints on one URL deliver every event twice under two different secrets, and only
-one of them verifies. **Each environment needs its own secret**: sharing staging's with
+The secret goes straight into that environment's secret store, never through the
+logger, which redacts it by path. Two endpoints on one URL deliver every event
+twice under two different secrets, and only one of them verifies.
+**Each environment needs its own secret**: sharing staging's with
 production means a delivery captured at staging replays against production, because the
 CRM HMAC covers the raw body alone with no timestamp bound into it.
 
@@ -253,8 +279,8 @@ REVALIDATE_SIGNING_SECRET=...                # MUST match the API's value
 
 `NEXT_PUBLIC_API_URL` is public by necessity, not by accident: the browser talks to the
 API directly for the cart (`x-cart-token`), the contact form, the shipping quote, and
-the post-checkout processing screen (`/checkout/processing?order=…`, the TagadaPay
-return URL), which polls `GET /v1/payments/orders/:number/status` until the payment
+the post-checkout processing screen (`/checkout/processing?order=…`, the Whop
+redirect URL), which polls `GET /v1/payments/orders/:number/status` until the payment
 settles. An order becomes `PAID` only via a verified webhook, so that page asks the API
 instead of trusting the redirect it arrived on.
 

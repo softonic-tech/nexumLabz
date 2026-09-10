@@ -196,7 +196,7 @@ export function buildPayment(overrides: Record<string, unknown> = {}): Payment {
   return paymentSchema.parse({
     id: UUID.payment,
     orderId: UUID.order,
-    provider: "TAGADA",
+    provider: "WHOP",
     status: "SUCCEEDED",
     amount: 12_098,
     currency: "EUR",

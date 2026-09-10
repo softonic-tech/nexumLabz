@@ -106,66 +106,21 @@ export class CheckoutTotalMismatchError extends InternalServerErrorException {
 }
 
 /**
- * The provider opened a checkout but handed back no correlation handle.
+ * Whop created the checkout configuration but handed back no URL to send the
+ * customer to.
  *
- * `createSession` SCRAPES `checkoutToken` out of the 302 `Location` query string
- * inside a try/catch, so it is typed `string | null` and goes null silently
- * whenever the redirect is not a parseable absolute URL or simply omits the
- * parameter (contract §0 E1). Persisting an order in that state would mean
- * sending a customer to a payment page we can never match a webhook back to:
- * they would be charged, the settlement event would arrive, and it would
- * correlate to nothing. Failing the checkout is the only safe response.
+ * `purchase_url` is typed `string | null` on the create response, so this is a
+ * real production outcome rather than a defensive nicety. Persisting an order in
+ * that state would mean an order that has been moved to AWAITING_PAYMENT with
+ * nowhere for the customer to pay and no page to return from.
  *
  * 500, not a 4xx — nothing the client sent caused this.
  */
-export class CheckoutTokenMissingError extends InternalServerErrorException {
+export class CheckoutUrlMissingError extends InternalServerErrorException {
   constructor(readonly orderNumber: string) {
     super({
-      code: "CHECKOUT_TOKEN_MISSING",
-      message: `The payment provider returned no checkout token for order ${orderNumber}; refusing to redirect a customer to a payment page we cannot correlate`,
-    });
-  }
-}
-
-/**
- * A line's variant has not been mirrored to the provider yet.
- *
- * `CheckoutInitParams.items` carries a `variantId` and NOTHING else — no
- * amount, no price (contract §0 E3) — so the catalog mirror is the only channel
- * through which a price reaches the hosted payment page. An unmirrored variant
- * means we literally cannot express what to charge for that line.
- *
- * 503 and RETRYABLE: this is a sync outage, not a bad request. The mirror is
- * driven by the outbox, so the correct behaviour is to try again once it
- * catches up.
- */
-export class VariantNotMirroredError extends ServiceUnavailableException {
-  constructor(readonly sku: string) {
-    super({
-      code: "VARIANT_NOT_MIRRORED",
-      message: `SKU ${sku} has not finished syncing to the payment provider; checkout cannot price this line yet`,
-    });
-  }
-}
-
-/**
- * The order carries a discount and the provider cannot express one.
- *
- * TagadaPay's checkout ships no coupon primitive and no per-item amount, so a
- * discounted order has exactly two possible outcomes: silently charge the
- * UNDISCOUNTED total (we overcharge a customer), or refuse. Refusing is the only
- * defensible one — and note the failure is loud at checkout rather than at
- * settlement, where the §6 amount check would have parked every discounted order
- * in PAYMENT_MISMATCH after the money moved.
- *
- * 422: the order is well-formed but cannot be fulfilled by this provider.
- * Promotions are out of scope for this integration.
- */
-export class DiscountsUnsupportedError extends UnprocessableEntityException {
-  constructor(readonly orderNumber: string) {
-    super({
-      code: "DISCOUNTS_UNSUPPORTED",
-      message: `Order ${orderNumber} carries a discount, which the payment provider cannot represent; refusing rather than charging the undiscounted total`,
+      code: "CHECKOUT_URL_MISSING",
+      message: `The payment provider returned no purchase URL for order ${orderNumber}; refusing to move the order to AWAITING_PAYMENT with nowhere to pay`,
     });
   }
 }
@@ -179,39 +134,44 @@ export class WebhookSignatureError extends Error {
 }
 
 // ---------------------------------------------------------------------------
-// TagadaPay gateway failures
+// Whop gateway failures
 //
-// The SDK's error taxonomy splits cleanly in two, and the split is the only
-// thing a caller actually needs to decide: is this worth retrying, or is it a
-// request we should never send again? Everything transport-shaped
-// (TagadaConnectionError, TagadaTimeoutError, TagadaRateLimitError) is the
-// first; every other TagadaAPIError — auth, permission, not-found, validation —
-// is the second. Two named errors, not eight, because eight would be eight
-// `catch` arms that all do one of two things.
+// The split is the only thing a caller actually needs to decide: is this worth
+// retrying, or is it a request we should never send again? `WhopTimeoutError`,
+// a transport failure with no status code, and any 5xx or 429 are the first;
+// every other status — auth, permission, not-found, validation — is the second.
+// Two named errors, not eight, because eight would be eight `catch` arms that
+// all do one of two things.
+//
+// The SDK ships a THIN taxonomy: `WhopError` (with an optional `statusCode`,
+// `body` and `requestId`) and `WhopTimeoutError`. There are no per-condition
+// subclasses to narrow on, so `live-whop.gateway.ts` classifies on the status
+// code instead — which is why that classification lives in exactly one helper
+// there rather than being repeated at each call site.
 // ---------------------------------------------------------------------------
 
 /**
- * The TagadaPay store could not be reached at boot.
+ * The Whop account could not be reached at boot.
  *
  * A plain `Error`, deliberately: this is thrown from `onModuleInit`, where
  * there is no request to render a status code onto. Its whole purpose is to
  * kill the process, so an HTTP shape would be theatre.
  */
-export class TagadaBootCheckFailedError extends Error {
+export class WhopBootCheckFailedError extends Error {
   constructor(
-    readonly storeId: string,
+    readonly accountId: string,
     readonly reason: string,
   ) {
     super(
-      `TagadaPay store ${storeId} was unreachable at boot: ${reason}. ` +
+      `Whop account ${accountId} was unreachable at boot: ${reason}. ` +
         `Refusing to start — a misconfigured key must fail here, not at the first customer's checkout.`,
     );
-    this.name = "TagadaBootCheckFailedError";
+    this.name = "WhopBootCheckFailedError";
   }
 }
 
 /**
- * TagadaPay was momentarily unreachable: connection, timeout or rate limit.
+ * Whop was momentarily unreachable: connection, timeout or rate limit.
  *
  * RETRY IS SAFE and that is not an assumption — the gateway performs no local
  * writes, so a failure here happens before any state of ours has changed, and
@@ -233,7 +193,7 @@ export class PaymentProviderUnavailableError extends ServiceUnavailableException
 }
 
 /**
- * TagadaPay rejected the request itself — a bad key, a missing permission, an
+ * Whop rejected the request itself — a bad key, a missing permission, an
  * unknown id, a validation failure.
  *
  * Retrying an identical request produces an identical rejection, so this is

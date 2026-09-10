@@ -3,9 +3,8 @@ import type { CurrencyCode, Locale } from "@nexum/contracts";
 import { formatMoney } from "@nexum/money";
 import { createServerApiClient } from "@/lib/api/client";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
-import { getProduct, listProductSyncStatus } from "@/lib/admin/api";
+import { getProduct } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
-import { resolveSyncStatus } from "@/lib/admin/provider-sync";
 import { ProductEditor } from "@/components/admin/product-editor";
 import { ProductMediaManager } from "@/components/admin/product-media-manager";
 import {
@@ -13,7 +12,6 @@ import {
   createMediaUploadUrlAction,
   removeProductMediaAction,
 } from "@/lib/admin/actions";
-import { ProviderSyncBadge } from "@/components/admin/provider-sync-badge";
 import {
   Badge,
   PageHeader,
@@ -61,7 +59,6 @@ export default async function EditProductPage({
     );
   }
 
-  const syncStatuses = await listProductSyncStatus(http, [product.id]).catch(() => null);
   const currency = product.variants[0]?.price.currency ?? ("EUR" as CurrencyCode);
 
   return (
@@ -74,7 +71,6 @@ export default async function EditProductPage({
             <Badge tone={product.status === "ACTIVE" ? "positive" : "neutral"}>
               {product.status}
             </Badge>
-            <ProviderSyncBadge status={resolveSyncStatus(product.id, syncStatuses)} />
           </div>
         }
       />

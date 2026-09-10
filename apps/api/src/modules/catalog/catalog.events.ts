@@ -2,19 +2,29 @@ import { z } from "zod";
 import { idSchema } from "@nexum/contracts";
 
 /**
- * Catalog domain events, published to the transactional outbox.
+ * Catalog change REASONS.
  *
- * WHY AN OUTBOX ROW AND NOT A GATEWAY CALL (spec §9): the payments module owns
- * the TagadaPay catalog mirror. This module never calls it. The event row and
- * the catalog write commit in ONE Prisma transaction, so there is no window in
- * which the product changed but the sync intent was lost. An inline
- * `await tagada.products.…` in the request handler would drop the sync every
- * time the gateway is degraded — exactly the failure "kept in sync
- * automatically" has to survive — and would additionally roll back the product
- * write on a gateway timeout, which is backwards: our database is the source of
- * truth, TagadaPay is the replica.
+ * THE `product.*` AND `variant.*` MEMBERS ARE NO LONGER PUBLISHED AS TOPICS.
+ * They were domain events on the transactional outbox with exactly one consumer
+ * — the TagadaPay catalog mirror — because a hosted checkout there could
+ * reference a mirrored variant and no amount, so an unmirrored variant could not
+ * be sold and every catalog write was a sync obligation. Whop accepts our
+ * computed amount directly on the checkout call, so the mirror, its consumer and
+ * those rows are gone; an outbox row whose only handler was deleted does not sit
+ * harmlessly, it dead-letters into /admin/jobs on every product edit.
  *
- * Delivery is therefore at-least-once and consumers MUST be idempotent.
+ * WHAT THEY STILL DO is name the change that justified a storefront cache purge,
+ * as the `reason` on the `storefront.revalidate` row that IS still written — in
+ * the same Prisma transaction as the catalog write, so there is no window in
+ * which the product changed but the purge intent was lost. That row is what an
+ * operator reads when asking why a tag was invalidated.
+ *
+ * `inventoryAdjusted` IS THE EXCEPTION and is still a real topic: it is written
+ * by `ProductInventoryService` and has no consumer yet, so it dead-letters at
+ * /admin/jobs by the same deliberate convention as `invoice-pdf` and
+ * `order-fulfilment` — visible work waiting on a module that has not shipped,
+ * rather than a silently discarded event. Its consumer is `notifications`
+ * (low-stock alerts).
  */
 export const CATALOG_TOPICS = {
   productCreated: "catalog.product.created",
@@ -26,13 +36,13 @@ export const CATALOG_TOPICS = {
   variantCreated: "catalog.variant.created",
   variantUpdated: "catalog.variant.updated",
   /**
-   * Distinct from variantUpdated, and the distinction survived the move off
-   * Stripe for a STRONGER reason than it had there. Under Stripe a Price was
-   * immutable and had to be re-created; TagadaPay's Products resource exposes
-   * no variant- or price-level mutation at all, so a price delta on a mirrored
-   * variant currently has NO gateway path (contract §12 S4) and the sync
-   * consumer raises `VariantRepriceUnsupportedError` rather than no-op into a
-   * mispriced charge. Keeping this topic separate is what lets it do so.
+   * Distinct from variantUpdated, and it survives both provider migrations for a
+   * reason that has changed each time. Under Stripe a Price was immutable and had
+   * to be re-created; under TagadaPay a mirrored variant had no reprice path at
+   * all. Under Whop neither problem exists — the price rides on the checkout
+   * call — so what it buys now is legibility: an operator reading a purge can
+   * tell a price change from any other variant edit, which is the one catalog
+   * change with financial consequences.
    */
   variantPriceChanged: "catalog.variant.price_changed",
   variantDeactivated: "catalog.variant.deactivated",
@@ -42,48 +52,13 @@ export const CATALOG_TOPICS = {
 export type CatalogTopic = (typeof CATALOG_TOPICS)[keyof typeof CATALOG_TOPICS];
 
 /**
- * Event payloads are IDENTIFIERS PLUS THE CHANGED FACTS, never a full entity
- * snapshot. A snapshot in a queue is stale the moment it is enqueued, and a
- * consumer that trusts it will happily push last week's price to the gateway
- * after a retry. Consumers re-read the current row by id; the payload only tells them
- * what to look at and why.
+ * The inventory event's payload — the ONLY one left.
+ *
+ * `productEventPayloadSchema`, `variantEventPayloadSchema` and
+ * `priceChangedPayloadSchema` are deleted with the mirror consumer that read
+ * them: ids and changed facts assembled for a reader that no longer exists. The
+ * purge row carries a `reason` and two cache tags, and needs none of it.
  */
-export const productEventPayloadSchema = z
-  .object({
-    productId: idSchema,
-    slug: z.string(),
-    actorId: idSchema.nullable(),
-  })
-  .strict();
-
-export type ProductEventPayload = z.infer<typeof productEventPayloadSchema>;
-
-export const variantEventPayloadSchema = z
-  .object({
-    productId: idSchema,
-    variantId: idSchema,
-    sku: z.string(),
-    actorId: idSchema.nullable(),
-  })
-  .strict();
-
-export type VariantEventPayload = z.infer<typeof variantEventPayloadSchema>;
-
-/**
- * A price change carries the OLD and NEW gross so the sync consumer can decide
- * whether the mirrored variant has actually diverged without a second round
- * trip, and so an out-of-order replay is detectable rather than silently applied.
- */
-export const priceChangedPayloadSchema = variantEventPayloadSchema
-  .extend({
-    currency: z.string(),
-    previousPriceGross: z.number().int(),
-    priceGross: z.number().int(),
-  })
-  .strict();
-
-export type PriceChangedPayload = z.infer<typeof priceChangedPayloadSchema>;
-
 export const inventoryEventPayloadSchema = z
   .object({
     variantId: idSchema,

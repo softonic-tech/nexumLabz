@@ -11,7 +11,7 @@ import { OrdersService } from "./orders.service";
  * OrdersModule.
  *
  * OWNS: the order state machine. Nothing else in the platform may write
- * `order.status` — not the TagadaPay webhook, not a fulfilment job, not an admin
+ * `order.status` — not the Whop webhook, not a fulfilment job, not an admin
  * controller. They all call into OrdersService, which is why it is exported.
  *
  * The exported surface is deliberately the SERVICE, not a repository. The
@@ -22,7 +22,7 @@ import { OrdersService } from "./orders.service";
  * them, and "the webhook handler updated status directly, just this once" is how
  * a state machine stops being one.
  *
- * Expected consumers: CheckoutModule (createFromCart), the TagadaPay webhook
+ * Expected consumers: CheckoutModule (createFromCart), the Whop webhook
  * plane in PaymentsModule (markPaid), RefundsModule (settleRefund),
  * FulfilmentModule (shipments).
  */

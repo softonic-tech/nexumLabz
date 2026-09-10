@@ -47,11 +47,10 @@ export type CheckoutPaymentsPort = Pick<PaymentsService, "startCheckout">;
  * How long stock is withheld for an in-flight checkout.
  *
  * Capped at 1800s by the reserve schema. This is deliberately GENEROUS, but the
- * gateway's hosted-session lifetime is NOT documented by the TagadaPay SDK and
- * we no longer pin one ourselves (the Stripe path's `CHECKOUT_TTL` had no
- * TagadaPay analogue and was deleted rather than invented). So the two windows
- * are currently UNRELATED, which is strictly worse than the known-3600s gap it
- * replaced and is tracked in followUps: if a customer pays after the
+ * hosted checkout's own lifetime is not documented by the Whop SDK and we do not
+ * pin one ourselves (the Stripe path's `CHECKOUT_TTL` had no analogue on either
+ * successor and was deleted rather than invented). So the two windows are
+ * UNRELATED, which is tracked in followUps: if a customer pays after the
  * reservation lapses, the sale is still recorded but the stock decrement can no
  * longer be guaranteed. Measuring the real session lifetime, then aligning the
  * two (and widening the reserve cap), is the fix.

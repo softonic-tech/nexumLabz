@@ -4,8 +4,6 @@ import { Prisma } from "@nexum/db";
 
 import { PrismaService } from "../../prisma/prisma.service";
 import type {
-  CatalogProductSnapshot,
-  CatalogVariantSnapshot,
   JsonObject,
   OrderLineSnapshot,
   OrderSnapshot,
@@ -54,22 +52,6 @@ function isUniqueViolation(error: unknown): boolean {
  * for shape before it reaches SQL.
  */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** `Prisma.JsonValue` -> a display string, without trusting its shape. */
-function readLocalisedName(value: Prisma.JsonValue | null): string | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  for (const locale of ["en", "es"] as const) {
-    const candidate = value[locale];
-    if (typeof candidate === "string" && candidate.length > 0) {
-      return candidate;
-    }
-  }
-
-  return null;
-}
 
 /**
  * The write surface, bound to either a transaction client or the base client.
@@ -134,65 +116,43 @@ class PrismaPaymentsWriter implements PaymentsWriter {
     reference: ProviderOrderReference,
   ): Promise<readonly { readonly id: unknown }[]> {
     switch (reference.kind) {
-      // Rank 2. `cartToken` is our own order UUID round-tripped, so this is a
-      // primary-key lookup and needs no dedicated column. The shape guard is
-      // load-bearing: `order.id` is `@db.Uuid`, and a signed-but-hostile body
-      // carrying a non-UUID `cartToken` would otherwise make Postgres raise on
-      // the cast and abort the whole webhook transaction — a 500 on a delivery we
+      // Rank 1. `metadata.order_id` is our own order UUID round-tripped, so
+      // this is a primary-key lookup and needs no dedicated column. The shape
+      // guard is load-bearing: `order.id` is `@db.Uuid`, and a signed-but-hostile
+      // body carrying a non-UUID value would otherwise make Postgres raise on the
+      // cast and abort the whole webhook transaction — a 500 on a delivery we
       // should simply have failed to correlate.
-      case "cartToken":
+      case "orderId":
         return UUID_PATTERN.test(reference.id)
           ? this.db.$queryRaw<readonly { readonly id: unknown }[]>`
               SELECT "id" FROM "order" WHERE "id" = ${reference.id}::uuid FOR UPDATE
             `
           : Promise.resolve([]);
 
-      case "checkoutToken":
+      case "checkoutId":
         return this.db.$queryRaw<readonly { readonly id: unknown }[]>`
           SELECT "id" FROM "order"
-          WHERE "providerCheckoutToken" = ${reference.id}
-          FOR UPDATE
-        `;
-
-      case "providerOrderId":
-        return this.db.$queryRaw<readonly { readonly id: unknown }[]>`
-          SELECT "id" FROM "order"
-          WHERE "providerOrderId" = ${reference.id}
+          WHERE "providerCheckoutId" = ${reference.id}
           FOR UPDATE
         `;
     }
   }
 
   /**
-   * Order lines, each carrying the provider variant id checkout needs.
+   * Order lines, exactly as stored.
    *
-   * `OrderItem.variantId` is a bare nullable uuid with NO Prisma relation to
-   * `ProductVariant` — deliberately, so an order line survives the product being
-   * purged — so `include` is not available and the mirror is looked up
-   * explicitly. One extra query per order, batched with `findMany`/`in` rather
-   * than per line, so this stays two round-trips regardless of cart size.
+   * ONE QUERY. It used to be two: a second `productVariant.findMany` looked up
+   * each line's mirrored provider variant id, because a TagadaPay checkout item
+   * carried a `variantId` and no amount, so the mirror was the only channel
+   * through which a price could reach the payment page. Whop takes the amount
+   * directly on the checkout call, so there is no mirror to join to and checkout
+   * reads nothing here beyond the money it already holds.
    */
   async findOrderLines(orderId: string): Promise<readonly OrderLineSnapshot[]> {
     const rows = await this.db.orderItem.findMany({
       where: { orderId },
       orderBy: { id: "asc" },
     });
-
-    const variantIds = rows
-      .map((row) => row.variantId)
-      .filter((id): id is string => id !== null);
-
-    const mirrors =
-      variantIds.length === 0
-        ? []
-        : await this.db.productVariant.findMany({
-            where: { id: { in: variantIds } },
-            select: { id: true, providerVariantId: true },
-          });
-
-    const providerVariantIdByVariantId = new Map(
-      mirrors.map((mirror) => [mirror.id, mirror.providerVariantId]),
-    );
 
     return rows.map((row): OrderLineSnapshot => ({
       id: row.id,
@@ -203,12 +163,6 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       quantity: row.quantity,
       unitPriceGross: toMinor(row.unitPriceGross),
       lineTotalGross: toMinor(row.lineTotalGross),
-      // A purged variant (null `variantId`) and an unmirrored one are the same
-      // answer to the only question checkout asks: we cannot say what to charge.
-      providerVariantId:
-        row.variantId === null
-          ? null
-          : providerVariantIdByVariantId.get(row.variantId) ?? null,
     }));
   }
 
@@ -246,7 +200,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
     const created = await this.db.payment.create({
       data: {
         orderId: input.orderId,
-        provider: "TAGADA",
+        provider: "WHOP",
         status: input.status,
         amount: input.amount,
         currency: input.currency,
@@ -279,7 +233,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
    *
    * `orderId` is re-scoped on update, NOT left to `create` only. The upsert is
    * keyed on `providerPaymentId` — which is `@unique` GLOBALLY, so at most one row
-   * exists per payment id regardless of order. If TagadaPay ever delivers a
+   * exists per payment id regardless of order. If Whop ever delivers a
    * settlement for order A carrying a `paymentId` already attached to order B's
    * row, the update branch fires against B's row; without setting `orderId` here
    * that write would flip B's ledger row to SUCCEEDED with A's capture time while
@@ -294,7 +248,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       where: { providerPaymentId: input.providerPaymentId },
       create: {
         orderId: input.orderId,
-        provider: "TAGADA",
+        provider: "WHOP",
         status: input.status,
         amount: input.amount,
         currency: input.currency,
@@ -336,26 +290,10 @@ class PrismaPaymentsWriter implements PaymentsWriter {
     });
   }
 
-  async linkCheckoutToken(orderId: string, checkoutToken: string): Promise<void> {
+  async linkCheckoutId(orderId: string, checkoutId: string): Promise<void> {
     await this.db.order.update({
       where: { id: orderId },
-      data: { providerCheckoutToken: checkoutToken },
-    });
-  }
-
-  /**
-   * Backfill Tagada's order id, ONCE.
-   *
-   * `updateMany` with `providerOrderId: null` in the WHERE makes "never
-   * overwrite" a property of the statement rather than of a read-then-write the
-   * caller has to remember: a second delivery matches zero rows and is a silent
-   * no-op, and two concurrent deliveries cannot both win because the column is
-   * `@unique`. A plain `update` would clobber a good handle.
-   */
-  async linkProviderOrder(orderId: string, providerOrderId: string): Promise<void> {
-    await this.db.order.updateMany({
-      where: { id: orderId, providerOrderId: null },
-      data: { providerOrderId },
+      data: { providerCheckoutId: checkoutId },
     });
   }
 
@@ -545,60 +483,6 @@ class PrismaPaymentsWriter implements PaymentsWriter {
 
   // --- Catalog mirror ------------------------------------------------------
 
-  async findCatalogProduct(productId: string): Promise<CatalogProductSnapshot | null> {
-    const product = await this.db.product.findUnique({
-      where: { id: productId },
-      include: {
-        translations: true,
-        variants: { orderBy: { sku: "asc" } },
-      },
-    });
-
-    if (product === null) {
-      return null;
-    }
-
-    // Spanish is the store's default locale, so it is the preferred source for
-    // the mirrored product name; English is the fallback.
-    const translation =
-      product.translations.find((entry) => entry.locale === "es") ??
-      product.translations[0] ??
-      null;
-
-    return {
-      id: product.id,
-      slug: product.slug,
-      name: translation?.name ?? product.slug,
-      description: translation?.shortDescription ?? null,
-      isPurchasable: product.status === "ACTIVE" && product.deletedAt === null,
-      deleted: product.deletedAt !== null,
-      providerProductId: product.providerProductId,
-      variants: product.variants.map((variant): CatalogVariantSnapshot => ({
-        id: variant.id,
-        sku: variant.sku,
-        displayName: readLocalisedName(variant.name),
-        currency: variant.currency,
-        priceGross: toMinor(variant.priceGross),
-        isActive: variant.isActive,
-        deleted: variant.deletedAt !== null,
-        providerVariantId: variant.providerVariantId,
-      })),
-    };
-  }
-
-  async linkProviderProduct(productId: string, providerProductId: string): Promise<void> {
-    await this.db.product.update({
-      where: { id: productId },
-      data: { providerProductId },
-    });
-  }
-
-  async linkProviderVariant(variantId: string, providerVariantId: string): Promise<void> {
-    await this.db.productVariant.update({
-      where: { id: variantId },
-      data: { providerVariantId, version: { increment: 1 } },
-    });
-  }
 
   // --- Mapping -------------------------------------------------------------
 
@@ -615,8 +499,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       shippingTotal: number;
       taxTotal: number;
       refundedTotal: number;
-      providerCheckoutToken: string | null;
-      providerOrderId: string | null;
+      providerCheckoutId: string | null;
     } | null,
   ): OrderSnapshot | null {
     if (row === null) {
@@ -635,8 +518,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       shippingTotal: toMinor(row.shippingTotal),
       taxTotal: toMinor(row.taxTotal),
       refundedTotal: toMinor(row.refundedTotal),
-      providerCheckoutToken: row.providerCheckoutToken,
-      providerOrderId: row.providerOrderId,
+      providerCheckoutId: row.providerCheckoutId,
     };
   }
 
@@ -682,7 +564,6 @@ export class PrismaPaymentsRepository
     event: {
       readonly id: string;
       readonly type: string;
-      readonly derived: boolean;
     },
     apply: (tx: PaymentsWriter) => Promise<void>,
   ): Promise<boolean> {
@@ -693,12 +574,11 @@ export class PrismaPaymentsRepository
         // `apply` (say, a duplicate refund) is a real error and must not be
         // silently reported as "already processed".
         try {
-          // `derived` is persisted, not merely accepted: it is the only record
-          // of whether the weak synthesised-id fallback (§7) is live in
-          // production, and the audit query that answers that is worthless if
-          // the column is always default-false.
+          // The id is Whop's own `webhook-id`, so this INSERT is the dedupe:
+          // a redelivery repeats the header verbatim and violates the primary
+          // key, rolling the whole transaction back atomically.
           await tx.providerEvent.create({
-            data: { id: event.id, type: event.type, derived: event.derived },
+            data: { id: event.id, type: event.type },
           });
         } catch (error) {
           if (isUniqueViolation(error)) {

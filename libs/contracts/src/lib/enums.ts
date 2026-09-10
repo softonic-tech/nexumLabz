@@ -107,7 +107,7 @@ export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
  * dashboard fixture or an API response carry a value nothing can produce and
  * nothing knows how to refund against.
  */
-export const paymentProviderSchema = z.enum(["TAGADA"]);
+export const paymentProviderSchema = z.enum(["WHOP"]);
 export type PaymentProvider = z.infer<typeof paymentProviderSchema>;
 
 export const refundStatusSchema = z.enum([

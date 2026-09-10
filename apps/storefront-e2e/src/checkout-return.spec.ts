@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 /**
  * PAYMENT-RETURN GUARD. Do not delete.
  *
- * `apps/api` mints the TagadaPay `returnUrl` from `CHECKOUT_PROCESSING_PATH` in
+ * `apps/api` mints the Whop `redirect_url` from `CHECKOUT_PROCESSING_PATH` in
  * `payments.service.ts`, composed through `@nexum/i18n` so it carries the right
  * locale prefix. Nothing in the type system connects that string to a route in
  * this app — a URL is just a string — so moving or renaming the processing page

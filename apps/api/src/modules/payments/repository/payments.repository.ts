@@ -55,16 +55,12 @@ export interface OrderSnapshot {
   readonly shippingTotal: Minor;
   readonly taxTotal: Minor;
   readonly refundedTotal: Minor;
-  readonly providerCheckoutToken: string | null;
   /**
-   * TagadaPay's own order id, BACKFILLED from the first correlated webhook that
-   * carries one and never overwritten (§3.3). Null until then.
-   *
-   * It exists because it is the only identifier guaranteed present on a Tagada
-   * `Payment`, so later payment-scoped events — refunds, disputes — can carry
-   * nothing else. Correlation rank 3.
+   * The `ch_…` checkout configuration this order was sent to. Correlation
+   * rank 2, persisted before the customer reaches the payment page so it cannot
+   * lose a race with the webhook that settles the order.
    */
-  readonly providerOrderId: string | null;
+  readonly providerCheckoutId: string | null;
 }
 
 export interface OrderLineSnapshot {
@@ -77,21 +73,6 @@ export interface OrderLineSnapshot {
   /** VAT-INCLUSIVE unit price. EU consumer prices are displayed gross. */
   readonly unitPriceGross: Minor;
   readonly lineTotalGross: Minor;
-  /**
-   * The TagadaPay variant id this line is mirrored to, or null when the catalog
-   * mirror has not reached it.
-   *
-   * LOAD-BEARING FOR CHECKOUT. `CheckoutInitParams.items` accepts a `variantId`
-   * and NOTHING else — no amount, no price (contract §0 E3) — so the mirror is
-   * the only channel through which a price reaches the hosted payment page. A
-   * null here means we cannot say what to charge, which is why `startCheckout`
-   * refuses with `VariantNotMirroredError` rather than sending a partial cart.
-   *
-   * Sourced by an explicit lookup, not a relation: `OrderItem.variantId` is a
-   * bare nullable uuid with no Prisma relation to `ProductVariant` (the order
-   * line must survive the product being purged), so the adapter joins by hand.
-   */
-  readonly providerVariantId: string | null;
 }
 
 export interface PaymentSnapshot {
@@ -104,48 +85,24 @@ export interface PaymentSnapshot {
   readonly providerTransactionId: string | null;
 }
 
-/** Catalog rows, as far as the TagadaPay mirror is concerned. */
-export interface CatalogVariantSnapshot {
-  readonly id: string;
-  readonly sku: string;
-  readonly displayName: string | null;
-  readonly currency: CurrencyCode;
-  readonly priceGross: Minor;
-  readonly isActive: boolean;
-  readonly deleted: boolean;
-  readonly providerVariantId: string | null;
-}
-
-export interface CatalogProductSnapshot {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-  readonly description: string | null;
-  /** DRAFT and ARCHIVED both mean "must not be purchasable at the provider". */
-  readonly isPurchasable: boolean;
-  readonly deleted: boolean;
-  readonly providerProductId: string | null;
-  readonly variants: readonly CatalogVariantSnapshot[];
-}
-
 /**
- * How an inbound TagadaPay event is matched back to one of our orders (§3.2).
+ * How an inbound Whop event is matched back to one of our orders.
  *
- * Three keys, resolved in this rank order, first hit wins. Nothing in the SDK
- * types proves ANY of them appears in a CRM webhook body (contract §0 E7, E8),
- * so the design sends all three and needs only one to survive:
+ * TWO KEYS, resolved in this rank order, first hit wins — down from the previous
+ * provider's three plus a backfill rule. That chain existed because nothing in the SDK
+ * types proved a CRM webhook carried ANY of our keys, so the design sent three
+ * and hoped one survived. Whop documents that a checkout configuration's
+ * metadata is copied onto the payments created from it, so rank 1 is our own
+ * UUID round-tripped and is always present.
  *
- *   1. `checkoutToken` — Tagada's, persisted before the customer ever reaches
- *      the payment page, so it cannot lose a race with the webhook.
- *   2. `cartToken` — OUR order UUID, round-tripped. Independent of anything
- *      Tagada mints, so it survives a null-scraped `checkoutToken`.
- *   3. `providerOrderId` — Tagada's order id, matched against the column we
- *      backfill. The only field guaranteed on a `Payment`.
+ *   1. `orderId`    — `metadata.order_id`, our own order UUID.
+ *   2. `checkoutId` — the `ch_…` configuration, persisted before the customer
+ *                     reaches the payment page, so it cannot lose a race with
+ *                     the webhook.
  */
 export type ProviderOrderReference =
-  | { readonly kind: "checkoutToken"; readonly id: string }
-  | { readonly kind: "cartToken"; readonly id: string }
-  | { readonly kind: "providerOrderId"; readonly id: string };
+  | { readonly kind: "orderId"; readonly id: string }
+  | { readonly kind: "checkoutId"; readonly id: string };
 
 // ---------------------------------------------------------------------------
 // Write models
@@ -244,13 +201,15 @@ export interface PaymentsWriter {
    * THE LOCK IS THE CONTRACT, NOT AN IMPLEMENTATION DETAIL. Every webhook
    * handler downstream of this call is a read-then-write: read `order.status`,
    * decide via `isRedundantTransition`, then write. Under Postgres' default READ
-   * COMMITTED an unlocked read makes that a TOCTOU window, and TagadaPay walks
-   * straight into it — `payment/succeeded` and `order/paid` describe the SAME
-   * settlement, carry DIFFERENT event ids (so `provider_event` never collides),
-   * and are delivered concurrently. Measured against real Postgres without the
-   * lock: both transactions read AWAITING_PAYMENT, both committed, and one order
-   * produced two `payment.succeeded` events, two invoice-allocation jobs (two
-   * gap-free invoice numbers), two fulfilment jobs and six emails.
+   * COMMITTED an unlocked read makes that a TOCTOU window, and a provider walks
+   * straight into it: Whop explicitly does NOT guarantee delivery order and
+   * retries up to 12 times over ~71 hours, so two deliveries touching one order
+   * can be in flight at once with different `webhook-id`s — meaning
+   * `provider_event` does not collide and both transactions are free to run.
+   * Measured against real Postgres without the lock: both read
+   * AWAITING_PAYMENT, both committed, and one order produced two
+   * `payment.succeeded` events, two invoice-allocation jobs (two gap-free
+   * invoice numbers), two fulfilment jobs and six emails.
    *
    * Locking here rather than in each handler is deliberate: correlation is the
    * ONE place every webhook path passes through, so the lock cannot be forgotten
@@ -282,7 +241,7 @@ export interface PaymentsWriter {
    * the same `paymentId` both read null, both inserted, and the loser raised
    * P2002 on the `payment.providerPaymentId` unique index — which escaped the
    * webhook transaction as a 500 on an AUTHENTIC, correctly-signed delivery, and
-   * a 5xx is exactly the answer that makes TagadaPay retry forever. Observed as
+   * a 5xx is exactly the answer that makes the provider retry forever. Observed as
    * `200 {applied}` alongside `500 {Internal server error}` on a concurrent pair.
    *
    * The `amount` is written on INSERT ONLY and never on update: the ledger must
@@ -292,20 +251,10 @@ export interface PaymentsWriter {
   upsertSettlementPayment(input: UpsertSettlementPaymentInput): Promise<void>;
 
   /**
-   * Record the TagadaPay checkout token against the order, before the customer
-   * is redirected. Correlation rank 1.
+   * Record the `ch_…` checkout configuration against the order, before the
+   * customer is redirected. Correlation rank 2.
    */
-  linkCheckoutToken(orderId: string, checkoutToken: string): Promise<void>;
-
-  /**
-   * Backfill TagadaPay's own order id. Correlation rank 3.
-   *
-   * MUST BE A NO-OP WHEN ALREADY SET (§3.3). The column is `@unique`, so a
-   * blind write would either overwrite a good correlation handle or explode on
-   * a redelivery carrying a different id — both inside a webhook transaction
-   * that also moves money.
-   */
-  linkProviderOrder(orderId: string, providerOrderId: string): Promise<void>;
+  linkCheckoutId(orderId: string, checkoutId: string): Promise<void>;
 
   /**
    * Move an order between states. The CALLER is responsible for having asserted
@@ -321,8 +270,8 @@ export interface PaymentsWriter {
    *
    * Decrements `onHand` and `reserved` and writes the append-only SALE ledger
    * entry per reservation. Idempotent by construction: a reservation already
-   * released — by a webhook retry, or by the TTL cron — is skipped, so TagadaPay's
-   * out-of-order, aggressively-retried deliveries can never double-decrement
+   * released — by a webhook retry, or by the TTL cron — is skipped, so the
+   * provider's out-of-order, retried deliveries can never double-decrement
    * stock. This is why the sale is committed HERE, through the writer, and not
    * by calling CatalogModule's ProductInventoryService: that service opens its
    * own transaction, so a webhook rollback would leave stock decremented for an
@@ -354,11 +303,6 @@ export interface PaymentsWriter {
    * back, nor lost because the gateway was slow (spec §9).
    */
   enqueue(topic: string, payload: JsonObject): Promise<void>;
-
-  // --- Catalog mirror bookkeeping -----------------------------------------
-  findCatalogProduct(productId: string): Promise<CatalogProductSnapshot | null>;
-  linkProviderProduct(productId: string, providerProductId: string): Promise<void>;
-  linkProviderVariant(variantId: string, providerVariantId: string): Promise<void>;
 }
 
 /**
@@ -374,15 +318,17 @@ export interface PaymentsRepository extends PaymentsWriter {
    * strictly stronger than a check-then-write, which races against the vendor's
    * own aggressive retries (spec §9).
    *
-   * The CRM plane binds no timestamp into its webhook signature (contract §4.3),
-   * so this table is the ONLY unconditional replay defence in the system. It may
-   * not be relaxed to an advisory check.
+   * Whop signs `{webhook-id}.{webhook-timestamp}.{body}` with a 5-minute
+   * tolerance, so the transport already closes the replay window this table
+   * used to hold alone under the previous provider. It stays load-bearing for a different
+   * reason: Whop retries a failed delivery up to 12 times over ~71 hours, so
+   * every handler must be idempotent under redelivery and this is what makes it
+   * so atomically.
    *
-   * `derived` says whether the id came from the vendor (`false`) or was
-   * synthesised by `providerEventKey` (`true`), and it MUST be persisted:
-   * `SELECT derived, count(*) FROM provider_event GROUP BY derived` is what
-   * answers, from production, whether the weaker fallback is live at all
-   * (§7). Dropping it on the floor makes that question unanswerable.
+   * THE `derived` FLAG IS GONE, with the fallback it audited. TagadaPay might
+   * have supplied no event id, so a content fingerprint had to stand in and the column
+   * reported how often that weaker path was live. Whop sends a `webhook-id` on
+   * every delivery.
    *
    * @returns `true` if the work ran, `false` if this event was already applied.
    */
@@ -390,7 +336,6 @@ export interface PaymentsRepository extends PaymentsWriter {
     event: {
       readonly id: string;
       readonly type: string;
-      readonly derived: boolean;
     },
     apply: (tx: PaymentsWriter) => Promise<void>,
   ): Promise<boolean>;

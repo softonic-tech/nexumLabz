@@ -3,7 +3,7 @@ import { Link } from "@/i18n/navigation";
 import { CheckoutProcessing } from "@/components/checkout-processing";
 
 /**
- * The TagadaPay hosted checkout returns the browser here.
+ * The Whop hosted checkout returns the browser here.
  *
  * `apps/api` mints this URL — see `CHECKOUT_PROCESSING_PATH` in
  * `payments.service.ts`, which composes it through `@nexum/i18n` so the locale

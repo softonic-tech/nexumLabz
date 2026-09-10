@@ -10,7 +10,6 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { LOGGER } from "../observability/logger.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
-import { CATALOG_SYNC_TOPICS } from "../payments/catalog-sync.outbox-handler";
 import { OutboxDispatcher } from "./outbox.dispatcher";
 import { OutboxModule } from "./outbox.module";
 import { OutboxRunner } from "./outbox.runner";
@@ -22,10 +21,9 @@ import { OUTBOX_HANDLERS, type OutboxHandler } from "./outbox.types";
  * Nest resolves constructor dependencies from emitted decorator metadata, and a
  * token mismatch or a missing provider is a RUNTIME failure the type-checker
  * cannot see. This proves the whole OutboxModule → EmailModule → PaymentsModule
- * graph — the dispatcher, the runner, the `OUTBOX_HANDLERS` factory, the email
- * consumer and the catalog-sync consumers — actually constructs, without
- * needing a live database (the fakes are only ever stored, never called, during
- * `compile()`).
+ * graph — the dispatcher, the runner, the `OUTBOX_HANDLERS` factory and the
+ * email and revalidation consumers — actually constructs, without needing a live
+ * database (the fakes are only ever stored, never called, during `compile()`).
  */
 const FAKE_CONFIG = {
   EMAIL_TRANSPORT: "smtp",
@@ -34,10 +32,11 @@ const FAKE_CONFIG = {
   STOREFRONT_URL: "https://shop.nexum.test",
   LOG_LEVEL: "info",
   NODE_ENV: "test",
-  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-  TAGADA_STORE_ID: "store_test_1",
-  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
-  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+  WHOP_API_KEY: "whop_test_abc123def456ghi789",
+  WHOP_ACCOUNT_ID: "biz_test_1",
+  WHOP_PRODUCT_ID: "prod_test_1",
+  WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
+  WHOP_API_VERSION_DATE: "2026-08-14",
 } as unknown as ServerEnv;
 
 const FAKE_LOGGER = {
@@ -82,7 +81,7 @@ describe("OutboxModule — dependency injection", () => {
     await moduleRef.close();
   });
 
-  it("registers a handler for every catalog topic that mirrors to TagadaPay", async () => {
+  it("registers a handler for every topic the API actually produces", async () => {
     const moduleRef = await testingModule().compile();
 
     const handlers = moduleRef.get<readonly OutboxHandler[]>(OUTBOX_HANDLERS);
@@ -90,13 +89,12 @@ describe("OutboxModule — dependency injection", () => {
 
     // The email consumer is still there...
     expect(topics.has("email")).toBe(true);
-    // ...and now so is a consumer for each catalog sync topic, so a product
-    // create/update actually reaches TagadaPay instead of dead-lettering. The
-    // mirror is load-bearing: checkout can only name a variant id, so a variant
-    // that never synced is a variant that cannot be sold.
-    for (const topic of CATALOG_SYNC_TOPICS) {
-      expect(topics.has(topic)).toBe(true);
-    }
+    // ...and the storefront purge. THE CATALOG-SYNC CONSUMERS ARE GONE: they
+    // drove the TagadaPay catalog mirror, which existed only because a checkout
+    // there could name a variant id and no amount, so an unmirrored variant
+    // could not be sold. Whop takes the amount on the checkout call, and the
+    // `catalog.*` topics are no longer produced at all.
+    expect(topics.has("storefront.revalidate")).toBe(true);
 
     await moduleRef.close();
   });

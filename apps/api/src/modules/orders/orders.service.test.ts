@@ -426,7 +426,7 @@ describe("OrdersService — markPaid", () => {
   });
 
   /**
-   * TagadaPay retries webhooks aggressively and delivers them out of order. A
+   * Whop retries webhooks up to 12 times and guarantees no ordering. A
    * second `payment/succeeded` for an already-PAID order must be a
    * no-op, not a 409 (which makes the provider retry forever) and above all not a
    * second invoice number — invoice numbering is legally required to be

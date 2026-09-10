@@ -13,4 +13,4 @@
 export * from "./builders";
 export * from "./fake-email";
 export * from "./http-server";
-export * from "./tagada-webhook";
+export * from "./whop-webhook";

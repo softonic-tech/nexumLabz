@@ -191,7 +191,7 @@ class FakePayments implements CheckoutPaymentsPort {
     this.calls.push(orderId);
     return {
       orderNumber: "NX-2026-000123",
-      checkoutUrl: "https://checkout.tagadapay.com/c/ct_test_123",
+      checkoutUrl: "https://whop.com/checkout/ch_test_123/",
     };
   }
 }
@@ -252,7 +252,7 @@ describe("CheckoutService.startCheckout", () => {
 
     expect(result).toEqual({
       orderNumber: "NX-2026-000123",
-      checkoutUrl: "https://checkout.tagadapay.com/c/ct_test_123",
+      checkoutUrl: "https://whop.com/checkout/ch_test_123/",
     });
 
     // One reservation per line, each against the caller's cart, held with a TTL

@@ -35,10 +35,11 @@ const FAKE_CONFIG = {
   STOREFRONT_URL: "https://shop.nexum.test",
   LOG_LEVEL: "info",
   NODE_ENV: "test",
-  TAGADA_API_KEY: "sk_crm_test_abc123def456ghi789",
-  TAGADA_STORE_ID: "store_test_1",
-  TAGADA_WEBHOOK_SECRET: "c".repeat(32),
-  TAGADA_CHECKOUT_URL: "https://checkout.tagadapay.com",
+  WHOP_API_KEY: "whop_test_abc123def456ghi789",
+  WHOP_ACCOUNT_ID: "biz_test_1",
+  WHOP_PRODUCT_ID: "prod_test_1",
+  WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
+  WHOP_API_VERSION_DATE: "2026-08-14",
 } as unknown as ServerEnv;
 
 const FAKE_LOGGER = {

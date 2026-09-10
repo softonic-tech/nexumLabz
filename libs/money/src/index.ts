@@ -349,6 +349,89 @@ export function toDecimalString(amount: Minor, currency: CurrencyCode): string {
   return `${negative ? "-" : ""}${whole}${fraction}`;
 }
 
+/**
+ * The INVERSE of `toDecimalString`: `"34.50"` EUR -> `3450`.
+ *
+ * THE PAYMENT-PROVIDER BOUNDARY. Whop speaks major units in three dialects and
+ * this is the only place any of them becomes a `Minor`:
+ *
+ *   - REST bodies carry `Money.amount` as an exact decimal STRING — the SDK's
+ *     own comment reads "a string so no float rounds it in transit". Pass it
+ *     straight in.
+ *   - Webhook bodies (`PaymentLegacy.total`) carry a bare `number`. Pass
+ *     `String(n)`: that is JS's shortest round-tripping decimal, so the string
+ *     is exactly the value the provider serialised and nothing is invented.
+ *   - Outbound requests take a `number`, which is `Number(toDecimalString(...))`
+ *     — the other direction, and the reason these two functions belong together.
+ *
+ * INTEGER AND STRING OPERATIONS ONLY. `Number(value) * 10 ** exponent` is the
+ * obvious implementation and it is wrong: `49.99 * 100` is 4998.999999999999,
+ * and a `Math.round` on top of that hides the defect for two-decimal currencies
+ * while still losing to KWD. The digits are sliced and concatenated instead, so
+ * there is no magnitude at which the result can drift.
+ *
+ * IT REJECTS RATHER THAN COERCES, and that is the whole point of it existing.
+ * Every rejected shape below is one that `Number()` would happily resolve:
+ * `"1e3"` to 1000, `"10."` to 10, `" 10 "` to 10, `"Infinity"` to Infinity.
+ * Accepting any of them would mean agreeing with a total expressed in a form
+ * our own encoder never emits, through a path nobody reviewed. Most important
+ * is EXCESS PRECISION: rounding `"49.999"` to 5000 would invent a cent the
+ * provider never charged and silently satisfy the settlement check. A total we
+ * cannot read exactly is a total we must not agree with, so the caller sees a
+ * throw and the order lands in PAYMENT_MISMATCH.
+ *
+ * FEWER fraction digits than the currency carries is fine — `"49.9"` is
+ * unambiguously nine tenths — as is a bare integer, which is how a round amount
+ * usually arrives.
+ */
+export function fromDecimalString(value: string, currency: CurrencyCode): Minor {
+  if (typeof value !== "string") {
+    throw new TypeError(
+      `Expected a decimal string, got ${typeof value}. ` +
+        `A provider amount must arrive as a string of digits, not be stringified here.`,
+    );
+  }
+
+  // No `.trim()`: surrounding whitespace means the value did not come from a
+  // JSON number or a Money field, and guessing what it did come from is how a
+  // malformed amount gets normalised into a plausible one.
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+
+  if (match === null) {
+    throw new RangeError(
+      `Malformed decimal string ${JSON.stringify(value)}. ` +
+        `Expected digits with at most one decimal point — no exponent, no ` +
+        `separators, no leading sign other than "-", no surrounding whitespace.`,
+    );
+  }
+
+  // `noUncheckedIndexedAccess` types these as possibly-undefined. Groups 1 and 2
+  // are non-optional in the pattern, so `?? ""` is a formality for the compiler;
+  // group 3 is genuinely optional and "" is the correct no-fraction value.
+  const sign = match[1] ?? "";
+  const whole = match[2] ?? "";
+  const fraction = match[3] ?? "";
+
+  const exponent = minorUnitExponent(currency);
+
+  if (fraction.length > exponent) {
+    throw new RangeError(
+      `Decimal string ${JSON.stringify(value)} carries ${fraction.length} fraction ` +
+        `digits but ${currency} holds ${exponent}. Refusing to round: a total we ` +
+        `cannot read exactly is a total we must not agree with.`,
+    );
+  }
+
+  const digits = `${whole}${fraction.padEnd(exponent, "0")}`;
+  const parsed = Number(`${sign}${digits}`);
+
+  if (!Number.isSafeInteger(parsed)) {
+    throw new RangeError(`Decimal string ${value} exceeds safe integer range in minor units`);
+  }
+
+  return guard(parsed, "fromDecimalString");
+}
+
 /** Build a Money envelope. Prefer this over object literals so the brand is enforced. */
 export function money(amount: Minor, currency: CurrencyCode): Money {
   return { amount, currency };

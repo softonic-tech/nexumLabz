@@ -278,11 +278,7 @@ export class ProductsService {
         await this.insertVariant(tx, product.id, variant, taxRateBps, actorId);
       }
 
-      await this.emit(tx, CATALOG_TOPICS.productCreated, {
-        productId: product.id,
-        slug: product.slug,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productCreated);
 
       return product.id;
     }, "Product");
@@ -290,7 +286,7 @@ export class ProductsService {
     return this.getByIdAdmin(created);
   }
 
-  async update(id: string, input: UpdateProduct, actorId: string): Promise<Product> {
+  async update(id: string, input: UpdateProduct): Promise<Product> {
     const existing = await this.prisma.product.findUnique({
       where: { id },
       select: { id: true, slug: true, deletedAt: true },
@@ -346,11 +342,7 @@ export class ProductsService {
         await this.replaceCategories(tx, id, input.categoryIds);
       }
 
-      await this.emit(tx, CATALOG_TOPICS.productUpdated, {
-        productId: id,
-        slug: input.slug ?? existing.slug,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
     }, "Product");
 
     return this.getByIdAdmin(id);
@@ -364,7 +356,7 @@ export class ProductsService {
    * with a dead buy button; the check belongs here rather than in the UI,
    * because the UI is not the only writer.
    */
-  async setPublished(id: string, published: boolean, actorId: string): Promise<Product> {
+  async setPublished(id: string, published: boolean): Promise<Product> {
     const product = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -394,10 +386,9 @@ export class ProductsService {
         data: { status: published ? "ACTIVE" : "DRAFT" },
       });
 
-      await this.emit(
+      await this.enqueueRevalidation(
         tx,
         published ? CATALOG_TOPICS.productPublished : CATALOG_TOPICS.productUnpublished,
-        { productId: id, slug: product.slug, actorId },
       );
     }, "Product");
 
@@ -413,7 +404,7 @@ export class ProductsService {
    * Setting BOTH fields matters: `deletedAt` hides it from queries, ARCHIVED
    * makes the intent legible to anyone reading the row directly.
    */
-  async softDelete(id: string, actorId: string): Promise<void> {
+  async softDelete(id: string): Promise<void> {
     const product = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
       select: { id: true, slug: true },
@@ -438,16 +429,12 @@ export class ProductsService {
         data: { deletedAt: now, isActive: false },
       });
 
-      await this.emit(tx, CATALOG_TOPICS.productArchived, {
-        productId: id,
-        slug: product.slug,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productArchived);
     }, "Product");
   }
 
   /** Restore returns the product as a DRAFT, never straight back to ACTIVE. */
-  async restore(id: string, actorId: string): Promise<Product> {
+  async restore(id: string): Promise<Product> {
     const product = await this.prisma.product.findFirst({
       where: { id, deletedAt: { not: null } },
       select: { id: true, slug: true },
@@ -471,11 +458,7 @@ export class ProductsService {
         data: { deletedAt: null },
       });
 
-      await this.emit(tx, CATALOG_TOPICS.productRestored, {
-        productId: id,
-        slug: product.slug,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productRestored);
     }, "Product");
 
     return this.getByIdAdmin(id);
@@ -585,32 +568,14 @@ export class ProductsService {
           actorId,
         });
 
-        await this.emitJson(tx, CATALOG_TOPICS.variantPriceChanged, {
-          productId: existing.productId,
-          variantId,
-          sku: input.sku ?? existing.sku,
-          currency: existing.currency,
-          previousPriceGross: existing.priceGross,
-          priceGross: components.gross,
-          actorId,
-        });
+        await this.enqueueRevalidation(tx, CATALOG_TOPICS.variantPriceChanged);
       }
 
       if (input.isActive === false) {
-        await this.emitJson(tx, CATALOG_TOPICS.variantDeactivated, {
-          productId: existing.productId,
-          variantId,
-          sku: input.sku ?? existing.sku,
-          actorId,
-        });
+        await this.enqueueRevalidation(tx, CATALOG_TOPICS.variantDeactivated);
       }
 
-      await this.emitJson(tx, CATALOG_TOPICS.variantUpdated, {
-        productId: existing.productId,
-        variantId,
-        sku: input.sku ?? existing.sku,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.variantUpdated);
     }, "Variant");
 
     return this.readVariant(variantId);
@@ -624,7 +589,7 @@ export class ProductsService {
    * with none is unrenderable. Unpublish the product instead — which the error
    * says explicitly, because "cannot delete" without a remedy is a dead end.
    */
-  async deleteVariant(variantId: string, actorId: string): Promise<void> {
+  async deleteVariant(variantId: string): Promise<void> {
     const variant = await this.prisma.productVariant.findFirst({
       where: { id: variantId, deletedAt: null },
       select: {
@@ -660,12 +625,7 @@ export class ProductsService {
         data: { deletedAt: new Date(), isActive: false },
       });
 
-      await this.emitJson(tx, CATALOG_TOPICS.variantDeactivated, {
-        productId: variant.productId,
-        variantId,
-        sku: variant.sku,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.variantDeactivated);
     }, "Variant");
   }
 
@@ -688,7 +648,7 @@ export class ProductsService {
   // Media, categories, restrictions
   // -------------------------------------------------------------------------
 
-  async addMedia(productId: string, input: AddMedia, actorId: string): Promise<Product> {
+  async addMedia(productId: string, input: AddMedia): Promise<Product> {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, deletedAt: null },
       select: { id: true, slug: true },
@@ -711,11 +671,7 @@ export class ProductsService {
         },
       });
 
-      await this.emit(tx, CATALOG_TOPICS.productUpdated, {
-        productId,
-        slug: product.slug,
-        actorId,
-      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
     }, "Media");
 
     return this.getByIdAdmin(productId);
@@ -847,12 +803,7 @@ export class ProductsService {
       });
     }
 
-    await this.emitJson(tx, CATALOG_TOPICS.variantCreated, {
-      productId,
-      variantId: variant.id,
-      sku: variant.sku,
-      actorId,
-    });
+    await this.enqueueRevalidation(tx, CATALOG_TOPICS.variantCreated);
 
     return variant.id;
   }
@@ -945,27 +896,48 @@ export class ProductsService {
     return error;
   }
 
-  private async emit(
+  /**
+   * Enqueue a storefront cache purge for a catalog change.
+   *
+   * IT USED TO ENQUEUE TWO ROWS. The other was a `catalog.*` domain event whose
+   * only consumer was the TagadaPay catalog mirror: a hosted checkout there
+   * could reference a mirrored variant and nothing else, so an unmirrored
+   * variant could not be sold and every catalog write had to reach the provider.
+   * Whop accepts our computed amount directly on the checkout call, so the
+   * mirror and its consumer are deleted — and an outbox row whose only handler
+   * is gone does not sit harmlessly, it fails routing and dead-letters into
+   * /admin/jobs on every single product edit.
+   *
+   * The event PAYLOADS went with it: ids and changed facts assembled for a
+   * reader that no longer exists. `topic` survives as the purge's `reason`,
+   * which is the question an operator actually asks of one — what change
+   * justified it.
+   */
+  /**
+   * NOTE ON `actorId`, which six of the mutations above no longer accept.
+   *
+   * It used to ride on the `catalog.*` outbox event, and that event was the only
+   * place a product-level mutation recorded WHO made it. Deleting the mirror
+   * consumer deleted the event, and with it the last home for the value — so the
+   * parameter became one the callers supplied and nothing stored, which is worse
+   * than not asking for it.
+   *
+   * The actor is still recorded where a row exists to hold it:
+   * `price_history.changedBy` and `inventory_ledger_entry.actorId`, both of which
+   * still take it. General catalog attribution belongs to the `audit` module,
+   * which is an empty placeholder; when it ships, these six signatures take the
+   * actor back alongside somewhere to put it.
+   */
+  private async enqueueRevalidation(
     tx: Prisma.TransactionClient,
     topic: CatalogTopic,
-    payload: { productId: string; slug: string; actorId: string | null },
   ): Promise<void> {
-    await this.emitJson(tx, topic, payload);
-  }
-
-  private async emitJson(
-    tx: Prisma.TransactionClient,
-    topic: CatalogTopic,
-    payload: Record<string, string | number | boolean | null>,
-  ): Promise<void> {
-    await tx.outboxMessage.create({ data: { topic, payload } });
-
-    // EVERY catalog mutation also enqueues a storefront cache purge, in the SAME
-    // transaction as the change that justifies it. Same reasoning as the mirror
-    // event: an inline `fetch` to the storefront here would be lost whenever the
-    // storefront is mid-deploy, and would roll back the product write on a
-    // storefront timeout — which is backwards, since our database is the source
-    // of truth and the storefront is a cache of it.
+    // The purge is enqueued, in the SAME
+    // transaction as the change that justifies it. An inline `fetch` to the
+    // storefront here would be lost whenever the storefront is mid-deploy, and
+    // would roll back the product write on a storefront timeout — which is
+    // backwards, since our database is the source of truth and the storefront is
+    // a cache of it.
     //
     // ONE ROW PER EVENT is deliberately chatty. Deduplicating within a
     // transaction would save a few rows and cost the guarantee: a bulk import

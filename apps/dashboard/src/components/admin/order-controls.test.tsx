@@ -6,8 +6,6 @@ import { OrderStatusControl } from "./order-status-control";
 import { RefundForm } from "./refund-form";
 import { DeleteProductButton } from "./delete-product-button";
 import { ConfirmActionError } from "./type-to-confirm-button";
-import { ProviderSyncBadge } from "./provider-sync-badge";
-import type { ProductSyncStatus } from "@/lib/admin/provider-sync";
 
 const EUR = "EUR" as CurrencyCode;
 
@@ -349,53 +347,5 @@ describe("<DeleteProductButton />", () => {
     // Copy implying permanence would send an operator asking for a restore that
     // they could have done themselves.
     expect(screen.getByRole("dialog")).toHaveTextContent(/restore it afterwards/i);
-  });
-});
-
-describe("<ProviderSyncBadge />", () => {
-  function status(overrides: Partial<ProductSyncStatus>): ProductSyncStatus {
-    return {
-      productId: "22222222-2222-4222-8222-222222222222",
-      state: "SYNCED",
-      pendingCount: 0,
-      deadCount: 0,
-      lastSyncedAt: null,
-      lastError: null,
-      ...overrides,
-    };
-  }
-
-  it("shows the dead-letter count and the failure reason on a failed sync", () => {
-    render(
-      <ProviderSyncBadge
-        status={status({ state: "FAILED", deadCount: 2, lastError: "No such price" })}
-      />,
-    );
-
-    expect(screen.getByText(/Sync failed/)).toBeInTheDocument();
-    expect(screen.getByText("(2)")).toBeInTheDocument();
-    // An operator staring at a red badge with no reason retries blindly, which
-    // is how a poison message gets replayed forty times.
-    expect(screen.getByTitle("No such price")).toBeInTheDocument();
-  });
-
-  it("distinguishes 'unknown' from 'not synced'", () => {
-    // Collapsing these is how a dashboard reports healthy while the DLQ fills.
-    const { unmount } = render(<ProviderSyncBadge status={status({ state: "UNKNOWN" })} />);
-    expect(screen.getByText("Unknown")).toBeInTheDocument();
-    unmount();
-
-    render(<ProviderSyncBadge status={status({ state: "NEVER_SYNCED" })} />);
-    expect(screen.getByText("Not synced")).toBeInTheDocument();
-  });
-
-  it("does not flag a pending sync as needing attention", () => {
-    // PENDING is the normal steady state of an eventually consistent replica.
-    // Flagging it trains operators to ignore the indicator entirely — which
-    // then hides the FAILED case it exists for.
-    render(<ProviderSyncBadge status={status({ state: "PENDING", pendingCount: 1 })} />);
-
-    expect(screen.getByText("Syncing")).toBeInTheDocument();
-    expect(screen.queryByText(/Requires attention/)).toBeNull();
   });
 });

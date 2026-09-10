@@ -3,7 +3,7 @@ import type { ServerEnv } from "@nexum/config";
 import type { Minor, OrderStatus } from "@nexum/contracts";
 import { storefrontUrl } from "@nexum/i18n";
 import { settleOrderPaid } from "./order-settlement";
-import { add, subtract, sum, multiply, ZERO } from "@nexum/money";
+import { add, subtract, sum, multiply, toDecimalString, ZERO } from "@nexum/money";
 import type { Logger } from "@nexum/observability";
 import { createHash } from "node:crypto";
 
@@ -16,16 +16,14 @@ import {
   type OrderStatePort,
 } from "./order-state.port";
 import {
-  CheckoutTokenMissingError,
   CheckoutTotalMismatchError,
-  DiscountsUnsupportedError,
+  CheckoutUrlMissingError,
   NoRefundablePaymentError,
   OrderNotFoundError,
   OrderNotPayableError,
   OrderNotRefundableError,
   RefundAmountInvalidError,
   RefundExceedsRefundableError,
-  VariantNotMirroredError,
 } from "./payments.errors";
 import {
   PAYMENTS_REPOSITORY,
@@ -33,12 +31,11 @@ import {
   type OrderSnapshot,
   type PaymentsRepository,
 } from "./repository/payments.repository";
-import { tagadaRefundResultSchema } from "./tagada/tagada-refund.schema";
 import {
-  TAGADA_GATEWAY,
-  type TagadaCheckoutSessionParams,
-  type TagadaGateway,
-} from "./tagada/tagada.gateway";
+  WHOP_GATEWAY,
+  type WhopCheckoutParams,
+  type WhopGateway,
+} from "./whop/whop.gateway";
 
 /**
  * The storefront route a customer returns to from the hosted payment page.
@@ -67,7 +64,7 @@ const PAYABLE_STATUSES: readonly OrderStatus[] = ["PENDING", "AWAITING_PAYMENT"]
  * `PAYMENT_MISMATCH -> PARTIALLY_REFUNDED`. While only the full-refund edge
  * existed, a partial refund from this state would have called the gateway
  * successfully and THEN thrown `IllegalOrderTransitionError`, rolling our
- * transaction back after TagadaPay had already moved the money: a refund at the
+ * transaction back after the provider had already moved the money: a refund at the
  * provider with no ledger row on our side. The two changes belong together and
  * must not be separated.
  */
@@ -125,7 +122,7 @@ const POLL_TERMINAL_STATUSES: readonly OrderStatus[] = [
 export class PaymentsService {
   constructor(
     @Inject(PAYMENTS_REPOSITORY) private readonly repository: PaymentsRepository,
-    @Inject(TAGADA_GATEWAY) private readonly tagada: TagadaGateway,
+    @Inject(WHOP_GATEWAY) private readonly whop: WhopGateway,
     @Inject(ORDER_STATE_PORT) private readonly orderState: OrderStatePort,
     @Inject(SERVER_CONFIG) private readonly config: ServerEnv,
     @Inject(LOGGER) private readonly logger: Logger,
@@ -136,20 +133,19 @@ export class PaymentsService {
   // -------------------------------------------------------------------------
 
   /**
-   * Open a TagadaPay-hosted checkout session for an existing order.
+   * Open a Whop-hosted checkout for an existing order.
    *
    * THE ONLY INPUT IS AN ORDER ID. There is no code path by which a
-   * caller-supplied figure can influence what is charged — and on this provider
-   * that is structural rather than merely enforced: `CheckoutInitParams` has no
-   * amount, price or total field of any kind. Items are `{ variantId, quantity }`
-   * and TagadaPay prices them from its own catalog.
+   * caller-supplied figure can influence what is charged: the amount sent to
+   * Whop is `order.grandTotal`, recomputed and re-checked here.
    *
-   * WHICH IS WHY THE CATALOG MIRROR IS LOAD-BEARING. Because we cannot state the
-   * price at checkout time, the mirrored variant IS the price. An unmirrored
-   * variant (`providerVariantId === null`) is therefore refused outright rather
-   * than dropped from the basket, and a mirror that has drifted from our own
-   * price is caught at the webhook by the amount check (spec §6), which sends
-   * the order to `PAYMENT_MISMATCH` instead of accepting the settlement.
+   * OUR API IS THE SOURCE OF TRUTH FOR PRICE, IN THE STRONG SENSE. TagadaPay
+   * accepted `{ variantId, quantity }` and no amount of any kind, which made a
+   * mirrored catalog the only channel through which a price could reach the
+   * hosted page — so an unmirrored variant could not be sold, a drifted mirror
+   * silently charged the wrong figure, and a discount could not be expressed at
+   * all. Whop takes the number. Nothing is mirrored, nothing can drift, and a
+   * discounted order is simply a smaller `initialPrice`.
    */
   async startCheckout(orderId: string): Promise<StartCheckoutResponse> {
     const order = await this.repository.findOrderById(orderId);
@@ -161,9 +157,7 @@ export class PaymentsService {
       throw new OrderNotPayableError(order.status, order.orderNumber);
     }
 
-    // DEMO MODE. Settled locally, before anything provider-shaped is touched —
-    // `buildItems` below is where the "variant has not mirrored" refusal lives,
-    // and with no credentials nothing is ever mirrored.
+    // DEMO MODE. Settled locally, before anything provider-shaped is touched.
     //
     // It returns the SAME processing URL the provider would have returned the
     // customer to, so the storefront flow is byte-identical: redirect, poll,
@@ -174,14 +168,13 @@ export class PaymentsService {
     }
 
     const lines = await this.repository.findOrderLines(order.id);
-    const items = this.buildItems(lines);
 
-    // The local invariant, KEPT BUT WITH A CHANGED MEANING. It no longer
-    // predicts what the provider will charge — TagadaPay prices from its own
-    // catalog, so nothing here can predict that. What it still proves is that
-    // our own row is internally consistent: the lines we are about to send sum,
-    // with shipping and discount, to the grand total we will later invoice. A
-    // row that disagrees with itself must not reach a payment page at all.
+    // THE LOCAL INVARIANT, AND IT MEANS WHAT IT ORIGINALLY MEANT AGAIN. Under
+    // TagadaPay this could only prove our own row was self-consistent, because
+    // the provider priced from its own catalog and nothing here could predict
+    // what it would charge. We set the price now, so this check once more
+    // predicts exactly what the customer will be charged: if the lines do not
+    // sum to the stored grand total, the number we are about to send is wrong.
     const chargedTotal = this.chargedTotal(order, lines);
     if (chargedTotal !== order.grandTotal) {
       throw new CheckoutTotalMismatchError(
@@ -191,73 +184,66 @@ export class PaymentsService {
       );
     }
 
-    // No coupon primitive exists on this plane and no amount can be passed, so a
-    // discount can be neither applied nor communicated. Dropping it silently
-    // overcharges the customer; keeping it silently guarantees the webhook
-    // amount check fails and the order lands in PAYMENT_MISMATCH. Refusing is
-    // the only option that neither takes the wrong money nor pretends to.
-    if (order.discountTotal > 0) {
-      throw new DiscountsUnsupportedError(order.orderNumber);
-    }
-
-    const params: TagadaCheckoutSessionParams = {
-      storeId: this.config.TAGADA_STORE_ID,
-      items,
-      // ISO-4217 UPPERCASE. Unlike Stripe, TagadaPay is not documented as
-      // lowercase-only, and `CurrencyCode` is already uppercase.
-      currency: order.currency,
-      locale: order.locale,
-      checkoutUrl: this.config.TAGADA_CHECKOUT_URL,
+    const params: WhopCheckoutParams = {
+      accountId: this.config.WHOP_ACCOUNT_ID,
+      productId: this.config.WHOP_PRODUCT_ID,
+      // THE MONEY BOUNDARY, and the only place it is crossed on the way out.
+      // Whop prices in MAJOR units; our ledger is integer minor units.
+      // `toDecimalString` is integer/string arithmetic, so no float ever
+      // touches the figure — `grandTotal / 100` is the defect this avoids.
+      initialPrice: Number(toDecimalString(order.grandTotal, order.currency)),
+      // Whop's currency enum is LOWERCASE; `CurrencyCode` is upper.
+      currency: order.currency.toLowerCase(),
+      title: `Order ${order.orderNumber}`,
+      // Correlation. Whop copies a checkout configuration's metadata onto the
+      // payments created from it, so `order_id` is our own UUID round-tripped
+      // and comes back on the settlement webhook.
+      metadata: { order_id: order.id, order_number: order.orderNumber },
       // The browser returns to a PROCESSING screen that polls for status. It is
-      // deliberately not a success page: an order becomes PAID only via webhook,
-      // and a client-side success redirect is forged in ten seconds.
+      // deliberately not a success page: an order becomes PAID only via a
+      // verified webhook, and a client-side success redirect is forged in ten
+      // seconds.
       //
       // LOCALE-CORRECT, and built by the shared routing rule rather than by a
       // template literal here. Every storefront route is locale-scoped, so an
       // English order returning to the Spanish-default path would land a paying
-      // customer on a page in the wrong language. `storefrontUrl` applies the
-      // storefront's own `as-needed` prefix rule — the same constant
-      // `defineRouting` is fed — so the two cannot drift.
-      returnUrl: storefrontUrl(
+      // customer on a page in the wrong language.
+      redirectUrl: storefrontUrl(
         this.config.STOREFRONT_URL,
         order.locale,
         CHECKOUT_PROCESSING_PATH,
         { order: order.orderNumber },
       ),
-      // Correlation rank 2 — our own UUID, round-tripped. Independent of
-      // anything TagadaPay mints, so it survives a null-scraped checkoutToken.
-      cartToken: order.id,
-      customerEmail: order.email,
     };
 
-    const session = await this.tagada.createCheckoutSession(params, {
+    const checkout = await this.whop.createCheckoutConfiguration(params, {
       // Derived from the order AND its total: a retry of the same attempt
-      // reuses the session, but an order whose total legitimately changed gets
-      // a fresh one instead of silently reusing a session for the old amount.
+      // reuses the configuration, but an order whose total legitimately changed
+      // gets a fresh one instead of silently reusing a checkout for the old
+      // amount.
       idempotencyKey: this.idempotencyKey("checkout", order.id, order.grandTotal),
     });
 
-    // NOT a defensive nicety. The SDK does not receive this value — it scrapes
-    // it out of the 302 `Location` query string inside a try/catch, so `null` is
-    // a real production outcome. An order sent to a payment page with no
-    // correlation handle produces an unattributable webhook and hangs in
-    // AWAITING_PAYMENT forever, so we refuse before persisting anything.
-    if (session.checkoutToken === null) {
-      throw new CheckoutTokenMissingError(order.orderNumber);
+    // `purchase_url` is typed nullable on the create response, so this is a real
+    // production outcome rather than a defensive nicety. Moving the order to
+    // AWAITING_PAYMENT with nowhere for the customer to pay would strand it
+    // there: no payment page, no return, no webhook.
+    if (checkout.purchaseUrl === null) {
+      throw new CheckoutUrlMissingError(order.orderNumber);
     }
 
-    const checkoutToken = session.checkoutToken;
+    const purchaseUrl = checkout.purchaseUrl;
 
     await this.repository.runInTransaction(async (tx) => {
-      await tx.linkCheckoutToken(order.id, checkoutToken);
+      await tx.linkCheckoutId(order.id, checkout.checkoutId);
 
       await tx.recordPaymentAttempt({
         orderId: order.id,
         amount: order.grandTotal,
         currency: order.currency,
         status: "REQUIRES_PAYMENT_METHOD",
-        // No payment exists yet. TagadaPay mints its payment id when the
-        // customer submits the hosted form; the webhook backfills it.
+        // No payment exists yet. Whop mints its payment id when the customer
+        // submits the hosted form; the webhook backfills it.
         providerPaymentId: null,
       });
 
@@ -269,17 +255,17 @@ export class PaymentsService {
       await tx.appendOrderEvent({
         orderId: order.id,
         type: "checkout.session.created",
-        message: `TagadaPay checkout ${checkoutToken} opened for ${order.grandTotal} ${order.currency}`,
+        message: `Whop checkout ${checkout.checkoutId} opened for ${order.grandTotal} ${order.currency}`,
         isInternal: true,
       });
     });
 
     this.logger.info(
-      { orderNumber: order.orderNumber, checkoutToken },
+      { orderNumber: order.orderNumber, checkoutId: checkout.checkoutId },
       "Checkout session created",
     );
 
-    return { orderNumber: order.orderNumber, checkoutUrl: session.redirectUrl };
+    return { orderNumber: order.orderNumber, checkoutUrl: purchaseUrl };
   }
 
   // -------------------------------------------------------------------------
@@ -342,19 +328,13 @@ export class PaymentsService {
       throw new RefundExceedsRefundableError(requested, refundable);
     }
 
-    const raw = await this.tagada.createRefund(
+    await this.whop.refundPayment(
       {
-        // An ARRAY on this provider, not a single id. We refund exactly the one
-        // succeeded attempt we selected above; passing every payment on the
-        // order would refund declined attempts' siblings on a retry.
-        paymentIds: [providerPaymentId],
-        amount: requested,
-        metadata: {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          // Our finer-grained reason, preserved for EU returns reporting.
-          nexumReason: request.reason,
-        },
+        paymentId: providerPaymentId,
+        // MAJOR units, through the same integer/string encoder checkout uses.
+        // The ceiling was recomputed above from the order row, so this figure is
+        // ours and never the caller's.
+        partialAmount: Number(toDecimalString(requested, order.currency)),
       },
       {
         // Includes the balance BEFORE this refund, so two deliberate identical
@@ -368,10 +348,6 @@ export class PaymentsService {
         ),
       },
     );
-
-    // `createRefund` is declared `Promise<unknown>` by the SDK — there is no
-    // typed refund id to read. Parse before use; never assert.
-    const refund = tagadaRefundResultSchema.parse(raw);
 
     const refundedAfter = add(order.refundedTotal, requested);
     const targetStatus: OrderStatus =
@@ -397,10 +373,17 @@ export class PaymentsService {
         currency: order.currency,
         reason: request.reason,
         status: "SUCCEEDED",
-        // May legitimately be null — see `tagadaRefundResultSchema`. The refund
-        // is recorded either way, because the money moved regardless of what
-        // the response body looked like.
-        providerRefundId: refund.providerRefundId,
+        // ALWAYS NULL HERE, and that is a property of Whop's API rather than a
+        // shortcut. `payments.refund` returns the full `Payment`, which carries
+        // `refunded_amount` and `refunded_at` but NO refunds array — the array
+        // belongs to the webhook shape. So the refund id is not available
+        // synchronously, and the two ways to fake it are both worse: a
+        // follow-up `refunds.list` is a second network call in the window
+        // between the provider call and our transaction AND races the row
+        // materialising, while writing our own refund row id into a column
+        // named for the provider's would be a lie an operator reconciles
+        // against. `refund.created` carries the real id for reconciliation.
+        providerRefundId: null,
         note: request.note ?? null,
         actorId,
       });
@@ -453,16 +436,12 @@ export class PaymentsService {
     });
 
     this.logger.info(
-      {
-        orderNumber: order.orderNumber,
-        amount: requested,
-        providerRefundId: refund.providerRefundId,
-      },
+      { orderNumber: order.orderNumber, amount: requested },
       "Refund issued",
     );
 
     return {
-      refundId: refund.providerRefundId,
+      refundId: null,
       orderNumber: order.orderNumber,
       amount: requested,
       currency: order.currency,
@@ -502,18 +481,6 @@ export class PaymentsService {
   // Internals
   // -------------------------------------------------------------------------
 
-  /**
-   * The checkout basket, in the only shape this provider accepts:
-   * `{ variantId, quantity }`. There is no price field to fill in.
-   *
-   * THE SYNC GATE LIVES HERE. A line whose variant has never been mirrored has
-   * no `providerVariantId`, and there is no fallback available — we cannot
-   * describe the product inline the way a Stripe `price_data` block could.
-   * Skipping the line would hand the customer a hosted page that silently omits
-   * something they ordered and then charge them for it; sending a null id would
-   * be rejected downstream with an opaque provider error. Failing here names the
-   * exact SKU and makes a sync outage look like a sync outage.
-   */
   /**
    * Completes an order with no payment provider in the loop.
    *
@@ -565,18 +532,6 @@ export class PaymentsService {
         { order: order.orderNumber },
       ),
     };
-  }
-
-  private buildItems(
-    lines: readonly OrderLineSnapshot[],
-  ): { readonly variantId: string; readonly quantity: number }[] {
-    return lines.map((line) => {
-      if (line.providerVariantId === null) {
-        throw new VariantNotMirroredError(line.sku);
-      }
-
-      return { variantId: line.providerVariantId, quantity: line.quantity };
-    });
   }
 
   /**

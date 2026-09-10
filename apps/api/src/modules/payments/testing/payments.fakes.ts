@@ -2,7 +2,6 @@ import { type Minor, toMinor } from "@nexum/contracts";
 import { add, subtract } from "@nexum/money";
 
 import type {
-  CatalogProductSnapshot,
   JsonObject,
   OrderLineSnapshot,
   OrderSnapshot,
@@ -33,7 +32,7 @@ import type {
  * subset of it. Two fakes for one port is worse than none: a change that breaks
  * an invariant in one can pass every suite that uses the other, and "does the
  * repository behave like this?" acquires two answers. The webhook-specific
- * behaviours (the `provider_event` dedupe ledger with its `derived` flag, the
+ * behaviours (the `provider_event` dedupe ledger, the
  * three-way correlation lookup, the never-overwrite `providerOrderId` backfill)
  * are modelled HERE, where every suite gets them.
  */
@@ -55,8 +54,7 @@ export function orderSnapshot(overrides: Partial<OrderSnapshot> = {}): OrderSnap
     shippingTotal: toMinor(0),
     taxTotal: toMinor(867),
     refundedTotal: toMinor(0),
-    providerCheckoutToken: null,
-    providerOrderId: null,
+    providerCheckoutId: null,
   };
 
   return Object.assign({}, base, overrides);
@@ -72,10 +70,6 @@ export function orderLine(overrides: Partial<OrderLineSnapshot> = {}): OrderLine
     quantity: 1,
     unitPriceGross: toMinor(4999),
     lineTotalGross: toMinor(4999),
-    // Defaults to MIRRORED so existing callers keep working. A test that cares
-    // about the sync gate sets it to null explicitly, which reads as the thing
-    // it is testing rather than as incidental setup.
-    providerVariantId: "tgd_variant_default",
   };
 
   return Object.assign({}, base, overrides);
@@ -113,11 +107,10 @@ export interface RecordedOutbox {
   readonly payload: JsonObject;
 }
 
-/** One accepted `provider_event` row, including how its id was derived. */
+/** One accepted `provider_event` row. */
 export interface RecordedProviderEvent {
   readonly id: string;
   readonly type: string;
-  readonly derived: boolean;
 }
 
 interface StateSnapshot {
@@ -129,8 +122,7 @@ interface StateSnapshot {
   readonly disputesLength: number;
   readonly committedReservationsLength: number;
   readonly releasedReservationsLength: number;
-  readonly providerOrderLinksLength: number;
-  readonly checkoutTokenLinksLength: number;
+  readonly checkoutIdLinksLength: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -141,7 +133,6 @@ export class FakePaymentsRepository implements PaymentsRepository {
   readonly orders = new Map<string, OrderSnapshot>();
   readonly lines = new Map<string, OrderLineSnapshot[]>();
   readonly payments: PaymentSnapshot[] = [];
-  readonly catalog = new Map<string, CatalogProductSnapshot>();
 
   readonly refunds: RecordRefundInput[] = [];
   readonly disputes: RecordDisputeInput[] = [];
@@ -154,13 +145,10 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   /** Every `provider_event` row this fake accepted, in order. */
   readonly providerEvents: RecordedProviderEvent[] = [];
-  /** Every `linkProviderOrder` CALL, so a suppressed second write is assertable. */
-  readonly providerOrderLinks: { orderId: string; providerOrderId: string }[] = [];
-  readonly checkoutTokenLinks: { orderId: string; checkoutToken: string }[] = [];
+  /** Every `linkCheckoutId` call, in order. */
+  readonly checkoutIdLinks: { orderId: string; checkoutId: string }[] = [];
   /** When each order was marked paid — the settlement time the event carried. */
   readonly paidAt = new Map<string, Date>();
-  readonly linkedProviderProducts = new Map<string, string>();
-  readonly linkedProviderVariants = new Map<string, string>();
 
   /** How many times a `runOnceForEvent` body actually executed. */
   handlerRuns = 0;
@@ -175,10 +163,6 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   seedPayment(payment: PaymentSnapshot): void {
     this.payments.push(payment);
-  }
-
-  seedCatalogProduct(product: CatalogProductSnapshot): void {
-    this.catalog.set(product.id, product);
   }
 
   /** The seeded order, or a loud test-setup failure. Never silently undefined. */
@@ -217,22 +201,14 @@ export class FakePaymentsRepository implements PaymentsRepository {
     reference: ProviderOrderReference,
   ): Promise<OrderSnapshot | null> {
     switch (reference.kind) {
-      case "checkoutToken": {
-        for (const order of this.orders.values()) {
-          if (order.providerCheckoutToken === reference.id) {
-            return order;
-          }
-        }
-        return null;
-      }
-
-      // Our own order UUID, round-tripped — a primary-key lookup.
-      case "cartToken":
+      // Our own order UUID, round-tripped through the provider's metadata — a
+      // primary-key lookup.
+      case "orderId":
         return this.findOrderById(reference.id);
 
-      case "providerOrderId": {
+      case "checkoutId": {
         for (const order of this.orders.values()) {
-          if (order.providerOrderId === reference.id) {
+          if (order.providerCheckoutId === reference.id) {
             return order;
           }
         }
@@ -259,10 +235,6 @@ export class FakePaymentsRepository implements PaymentsRepository {
         (entry) => entry.orderId === orderId && entry.status === "SUCCEEDED",
       ) ?? null
     );
-  }
-
-  async findCatalogProduct(productId: string): Promise<CatalogProductSnapshot | null> {
-    return this.catalog.get(productId) ?? null;
   }
 
   // --- Writes --------------------------------------------------------------
@@ -345,26 +317,9 @@ export class FakePaymentsRepository implements PaymentsRepository {
     };
   }
 
-  async linkCheckoutToken(orderId: string, checkoutToken: string): Promise<void> {
-    this.checkoutTokenLinks.push({ orderId, checkoutToken });
-    this.mutateOrder(orderId, { providerCheckoutToken: checkoutToken });
-  }
-
-  /**
-   * Mirrors the production write: a NO-OP when the column is already set.
-   *
-   * The call is still recorded, so a test can assert the backfill was attempted
-   * once and suppressed the second time rather than merely observing that the
-   * value did not change — which would also be true if the code never ran.
-   */
-  async linkProviderOrder(orderId: string, providerOrderId: string): Promise<void> {
-    this.providerOrderLinks.push({ orderId, providerOrderId });
-
-    const order = this.orders.get(orderId);
-
-    if (order !== undefined && order.providerOrderId === null) {
-      this.mutateOrder(orderId, { providerOrderId });
-    }
+  async linkCheckoutId(orderId: string, checkoutId: string): Promise<void> {
+    this.checkoutIdLinks.push({ orderId, checkoutId });
+    this.mutateOrder(orderId, { providerCheckoutId: checkoutId });
   }
 
   async setOrderStatus(orderId: string, status: OrderSnapshot["status"]): Promise<void> {
@@ -408,14 +363,6 @@ export class FakePaymentsRepository implements PaymentsRepository {
     this.outbox.push({ topic, payload });
   }
 
-  async linkProviderProduct(productId: string, providerProductId: string): Promise<void> {
-    this.linkedProviderProducts.set(productId, providerProductId);
-  }
-
-  async linkProviderVariant(variantId: string, providerVariantId: string): Promise<void> {
-    this.linkedProviderVariants.set(variantId, providerVariantId);
-  }
-
   // --- Transactions --------------------------------------------------------
 
   /**
@@ -427,11 +374,11 @@ export class FakePaymentsRepository implements PaymentsRepository {
    * which is what the single-transaction design buys in production.
    *
    * What it CANNOT prove is that Postgres actually behaves this way under
-   * concurrency; that is what `apps/api-e2e/src/tagada-webhook-dedupe.spec.ts`
+   * concurrency; that is what `apps/api-e2e/src/whop-webhook-dedupe.spec.ts`
    * is for.
    */
   async runOnceForEvent(
-    event: { readonly id: string; readonly type: string; readonly derived: boolean },
+    event: { readonly id: string; readonly type: string },
     apply: (tx: PaymentsWriter) => Promise<void>,
   ): Promise<boolean> {
     if (this.providerEvents.some((entry) => entry.id === event.id)) {
@@ -490,8 +437,7 @@ export class FakePaymentsRepository implements PaymentsRepository {
       disputesLength: this.disputes.length,
       committedReservationsLength: this.committedReservationOrders.length,
       releasedReservationsLength: this.releasedReservationOrders.length,
-      providerOrderLinksLength: this.providerOrderLinks.length,
-      checkoutTokenLinksLength: this.checkoutTokenLinks.length,
+      checkoutIdLinksLength: this.checkoutIdLinks.length,
     };
   }
 
@@ -508,8 +454,7 @@ export class FakePaymentsRepository implements PaymentsRepository {
     this.disputes.length = snapshot.disputesLength;
     this.committedReservationOrders.length = snapshot.committedReservationsLength;
     this.releasedReservationOrders.length = snapshot.releasedReservationsLength;
-    this.providerOrderLinks.length = snapshot.providerOrderLinksLength;
-    this.checkoutTokenLinks.length = snapshot.checkoutTokenLinksLength;
+    this.checkoutIdLinks.length = snapshot.checkoutIdLinksLength;
   }
 }
 

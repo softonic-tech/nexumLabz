@@ -11,7 +11,7 @@ import {
 } from "@/lib/api/order-status";
 
 /**
- * The screen a customer lands on after the hosted TagadaPay checkout.
+ * The screen a customer lands on after the hosted Whop checkout.
  *
  * IT DELIBERATELY DOES NOT SAY "THANK YOU, PAID". The return URL is just a URL:
  * anyone can type it, and the payment provider redirects the browser before our

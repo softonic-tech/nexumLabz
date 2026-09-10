@@ -77,12 +77,15 @@ enum OrderStatus {
 }
 
 enum PaymentProvider {
-  /// ONE MEMBER, ON PURPOSE. The Stripe adapter is deleted, so `STRIPE` is
-  /// removed rather than deprecated: a value no code can produce is a value
-  /// that only ever appears in a query someone forgot to update. The migration
-  /// has never been applied and there is no production data, so this is edited
-  /// in place rather than added as an ALTER TYPE.
-  TAGADA
+  /// ONE MEMBER, ON PURPOSE. A value no code can produce is a value that only
+  /// ever appears in a query someone forgot to update.
+  ///
+  /// The migration RENAMES the `TAGADA` value rather than dropping and
+  /// recreating the type. `ALTER TYPE … RENAME VALUE` preserves every existing
+  /// row, so the change carries no data-migration question and needs no
+  /// per-environment branch — it is correct whether or not any payment has ever
+  /// been taken.
+  WHOP
 }
 
 enum PaymentStatus {
@@ -362,9 +365,6 @@ model Product {
   /// the 14-day withdrawal right. Per-SKU, never a blanket store policy.
   hygieneExempt Boolean @default(false)
 
-  /// The mirrored product in the payment provider's catalog.
-  providerProductId String? @unique
-
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
@@ -442,11 +442,6 @@ model ProductVariant {
 
   isActive Boolean @default(true)
 
-  /// The mirrored variant in the payment provider's catalog. LOAD-BEARING: a
-  /// hosted checkout session can only reference variants, never an amount, so a
-  /// NULL here means this variant cannot be sold. `startCheckout` refuses.
-  providerVariantId String? @unique
-
   /// Optimistic concurrency. A stale write is rejected, never merged.
   version Int @default(0)
 
@@ -477,11 +472,6 @@ model PriceHistory {
   priceTax   Int
   priceGross Int
   taxRateBps Int
-
-  /// The provider-side variant this historical price corresponds to. Note the
-  /// TagadaPay SDK exposes no variant- or price-level mutation, so a price
-  /// change has no in-place update path — see the integration contract, S4.
-  providerVariantId String?
 
   validFrom DateTime  @default(now())
   validTo   DateTime?
@@ -871,15 +861,16 @@ model Order {
   shippingMethodName   String? @db.VarChar(120)
   acceptedTermsVersion String? @db.VarChar(32)
 
-  /// Correlation rank 1: the token returned when the checkout session is
-  /// created. NOT NULL by the time a customer sees a payment page — the
-  /// checkout path refuses to proceed without it, because an order sent to a
-  /// payment page with no correlation handle can never be reconciled.
-  providerCheckoutToken String? @unique
-  /// Correlation rank 3: the provider's own order id, BACKFILLED on the first
-  /// correlated webhook and NEVER overwritten. It is the only identifier
-  /// guaranteed to appear on later payment-scoped events (refunds, disputes).
-  providerOrderId       String? @unique
+  /// Correlation rank 2: the `ch_…` checkout configuration this order was sent
+  /// to. Persisted BEFORE the customer reaches the payment page, so it cannot
+  /// lose a race with the webhook that settles the order.
+  ///
+  /// Rank 1 is `metadata.order_id`, which is this row's own `id` round-tripped
+  /// through the provider — see the integration contract §4. There is no rank 3
+  /// and no backfilled provider order id: those existed because TagadaPay's
+  /// payload might have carried none of our keys, and Whop documents metadata
+  /// inheritance.
+  providerCheckoutId String? @unique
 
   placedAt    DateTime  @default(now())
   paidAt      DateTime?
@@ -966,7 +957,7 @@ model Payment {
   id      String @id @default(uuid()) @db.Uuid
   orderId String @db.Uuid
 
-  provider PaymentProvider @default(TAGADA)
+  provider PaymentProvider @default(WHOP)
   status   PaymentStatus   @default(REQUIRES_PAYMENT_METHOD)
 
   amount   Int
@@ -1193,37 +1184,26 @@ model IdempotencyRecord {
 /// strictly stronger than a check-then-write, which races against the vendor's
 /// own retries.
 ///
-/// TagadaPay's CRM plane binds NO timestamp into the webhook signature, so a
-/// captured delivery is replayable forever and this table is the ONLY
-/// unconditional replay defence in the system. It may not be relaxed to an
-/// advisory check.
+/// Whop signs `{webhook-id}.{webhook-timestamp}.{body}` and enforces a 5-minute
+/// tolerance, so the transport already closes the replay window this table used
+/// to hold alone. It stays as defence in depth AND as the thing that makes a
+/// redelivery — which Whop performs up to 12 times over ~71 hours — idempotent.
 model ProviderEvent {
-  /// A vendor-supplied event id, or a `derived:<sha256>` composite. 128 chars,
-  /// not 64: no CRM event type ships in the SDK, so no vendor id length is
-  /// knowable, and silent truncation of a dedupe key is a duplicate payment.
+  /// The `webhook-id` header Whop sends on every delivery (`msg_…`), or an
+  /// `unparsable:<sha256>` synthetic key. 128 chars, not 64: silent truncation
+  /// of a dedupe key is a duplicate payment.
+  ///
+  /// THE `derived` COLUMN IS GONE, with the content-fingerprint fallback it
+  /// audited. TagadaPay might supply no event id at all, so a composite hash of
+  /// the event's financial fields had to stand in and the column existed to
+  /// report, from production, how often that weaker path was live. Whop assigns
+  /// a real id on every delivery, so there is no fallback and nothing to audit.
   id   String @id @db.VarChar(128)
   type String @db.VarChar(64)
-
-  /// FALSE when the provider supplied the id; TRUE when we synthesised a
-  /// composite. This answers, from production, whether the weaker fallback is
-  /// live at all:
-  ///
-  ///   SELECT derived, count(*) FROM provider_event
-  ///   WHERE type <> 'webhook/unparsable'
-  ///   GROUP BY derived;
-  ///
-  /// THE FILTER IS NOT OPTIONAL. The webhook route also dedupes its
-  /// signature-verified-but-unparsable alert through this table, keyed on the
-  /// SHA-256 of the raw body, so those rows are `derived = true` by
-  /// construction. Counting them would read as evidence that the synthesised-id
-  /// fallback is live on real events when it may not be — the exact question
-  /// this column exists to answer.
-  derived Boolean @default(false)
 
   processedAt DateTime @default(now())
 
   @@index([type])
-  @@index([derived])
   @@map("provider_event")
 }
 

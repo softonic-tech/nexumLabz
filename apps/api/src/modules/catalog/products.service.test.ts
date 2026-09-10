@@ -7,6 +7,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { TaxRateResolver } from "./tax-rate.resolver";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS } from "./catalog.events";
+import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -21,7 +22,7 @@ const ACTOR_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  * whole catalog-sync contract and is invisible from the return value.
  */
 interface Recorded {
-  outbox: { topic: string; payload: unknown }[];
+  outbox: { topic: string; payload: Record<string, unknown> }[];
   priceHistory: Record<string, unknown>[];
   ledger: Record<string, unknown>[];
   variantCreates: Record<string, unknown>[];
@@ -77,7 +78,7 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
     },
     mediaAsset: { create: vi.fn(async () => ({})) },
     outboxMessage: {
-      create: vi.fn(async (args: { data: { topic: string; payload: unknown } }) => {
+      create: vi.fn(async (args: { data: { topic: string; payload: Record<string, unknown> } }) => {
         recorded.outbox.push({ topic: args.data.topic, payload: args.data.payload });
         return {};
       }),
@@ -255,16 +256,35 @@ describe("ProductsService.create", () => {
   });
 
   /**
-   * The catalog-sync contract (spec §9): the outbox row and the product write
-   * commit together. A missing event means a product that silently never
-   * reaches the payment gateway.
+   * The storefront-purge contract: the outbox row and the product write commit
+   * together. A missing row means a catalogue change the storefront never learns
+   * about, serving a stale page until something else happens to purge the tag.
+   *
+   * THE `catalog.*` DOMAIN EVENTS ARE NO LONGER EMITTED. They existed for one
+   * consumer, the TagadaPay catalog mirror, because a checkout there could
+   * reference a mirrored variant and nothing else. Whop takes our computed
+   * amount on the checkout call, so the mirror is gone — and a row whose only
+   * handler is gone does not sit harmlessly, it dead-letters into /admin/jobs on
+   * every product edit. The topic survives only as the purge's `reason`.
    */
-  it("emits product.created and variant.created to the outbox", async () => {
+  it("emits a storefront purge, carrying the change that justified it", async () => {
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    const purges = harness.recorded.outbox.filter(
+      (message) => message.topic === REVALIDATION_TOPIC,
+    );
+
+    expect(purges.length).toBeGreaterThan(0);
+    expect(purges.map((message) => message.payload["reason"])).toContain(
+      CATALOG_TOPICS.productCreated,
+    );
+  });
+
+  it("emits NO catalog.* row, so nothing dead-letters on every product write", async () => {
     await harness.service.create(createInput(), ACTOR_ID);
 
     const topics = harness.recorded.outbox.map((message) => message.topic);
-    expect(topics).toContain(CATALOG_TOPICS.productCreated);
-    expect(topics).toContain(CATALOG_TOPICS.variantCreated);
+    expect(topics.every((topic) => topic === REVALIDATION_TOPIC)).toBe(true);
   });
 
   it("writes the outbox row inside the same transaction as the product", async () => {
@@ -305,7 +325,7 @@ describe("ProductsService.setPublished", () => {
       },
     });
 
-    await expect(harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID)).rejects.toThrow(
+    await expect(harness.service.setPublished(PRODUCT_ID, true)).rejects.toThrow(
       CatalogError,
     );
   });
@@ -322,7 +342,7 @@ describe("ProductsService.setPublished", () => {
       },
     });
 
-    await expect(harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID)).rejects.toThrow(
+    await expect(harness.service.setPublished(PRODUCT_ID, true)).rejects.toThrow(
       CatalogError,
     );
   });
@@ -356,7 +376,7 @@ describe("ProductsService.setPublished", () => {
     // A broken product must always be removable from the storefront, even
     // though it could not have been published in that state.
     await expect(
-      harness.service.setPublished(PRODUCT_ID, false, ACTOR_ID),
+      harness.service.setPublished(PRODUCT_ID, false),
     ).resolves.toBeDefined();
     expect(harness.recorded.productUpdates[0]?.["status"]).toBe("DRAFT");
   });
@@ -364,7 +384,7 @@ describe("ProductsService.setPublished", () => {
   it("404s on a soft-deleted product", async () => {
     const harness = await buildHarness();
     await expect(
-      harness.service.setPublished(PRODUCT_ID, true, ACTOR_ID),
+      harness.service.setPublished(PRODUCT_ID, true),
     ).rejects.toThrow(CatalogError);
   });
 });
@@ -384,7 +404,7 @@ describe("ProductsService.softDelete", () => {
       },
     );
 
-    await harness.service.softDelete(PRODUCT_ID, ACTOR_ID);
+    await harness.service.softDelete(PRODUCT_ID);
 
     const [update] = harness.recorded.productUpdates;
     // A hard delete would cascade into order lines and destroy financial
@@ -399,9 +419,9 @@ describe("ProductsService.softDelete", () => {
       { productVariant: { updateMany: vi.fn(async () => ({ count: 1 })) } },
     );
 
-    await harness.service.softDelete(PRODUCT_ID, ACTOR_ID);
+    await harness.service.softDelete(PRODUCT_ID);
 
-    expect(harness.recorded.outbox.map((m) => m.topic)).toContain(
+    expect(harness.recorded.outbox.map((m) => m.payload["reason"])).toContain(
       CATALOG_TOPICS.productArchived,
     );
   });
@@ -543,17 +563,16 @@ describe("ProductsService.updateVariant", () => {
       ACTOR_ID,
     );
 
+    // A price change still gets its own purge reason, distinct from a generic
+    // variant update, so an operator reading the outbox can tell WHY the
+    // storefront was invalidated. The old/new gross that used to ride alongside
+    // is gone with the mirror consumer that read it — our own `price_history`
+    // rows are the record of a price change, not a queue payload.
     const event = harness.recorded.outbox.find(
-      (message) => message.topic === CATALOG_TOPICS.variantPriceChanged,
+      (message) => message.payload["reason"] === CATALOG_TOPICS.variantPriceChanged,
     );
 
-    // A mirrored variant's price cannot be mutated through the gateway, so the
-    // consumer needs to know a NEW price exists — and the previous value makes
-    // an out-of-order replay detectable.
-    expect(event?.payload).toMatchObject({
-      previousPriceGross: 4999,
-      priceGross: 5999,
-    });
+    expect(event).toBeDefined();
   });
 
   it("does NOT emit price_changed when the price is untouched", async () => {
@@ -595,7 +614,7 @@ describe("ProductsService.deleteVariant", () => {
       },
     });
 
-    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).rejects.toThrow(
+    await expect(harness.service.deleteVariant(VARIANT_ID)).rejects.toThrow(
       /unpublish it first/,
     );
   });
@@ -613,7 +632,7 @@ describe("ProductsService.deleteVariant", () => {
       },
     });
 
-    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).resolves
+    await expect(harness.service.deleteVariant(VARIANT_ID)).resolves
       .toBeUndefined();
   });
 
@@ -630,7 +649,7 @@ describe("ProductsService.deleteVariant", () => {
       },
     });
 
-    await expect(harness.service.deleteVariant(VARIANT_ID, ACTOR_ID)).resolves
+    await expect(harness.service.deleteVariant(VARIANT_ID)).resolves
       .toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@ import {
 } from "./resend-signature";
 
 /**
- * Resend signs with Svix, and every difference from the TagadaPay scheme is a
+ * Resend signs with Svix, and every difference from the Whop scheme is a
  * way to get this silently wrong.
  */
 

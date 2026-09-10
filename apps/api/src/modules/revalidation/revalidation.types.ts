@@ -6,10 +6,11 @@ import { z } from "zod";
  * WHY A DEDICATED TOPIC rather than a second handler on the `catalog.*` topics:
  * `OutboxDispatcher.register` REFUSES a second, different handler for the same
  * topic, and it is right to — a silent double-binding would split delivery
- * between two implementations depending on registration order. The catalog
- * topics are already owned by the TagadaPay mirror. A separate topic gives
- * revalidation its own row, its own retry budget and its own dead-letter entry,
- * so a storefront that is down cannot delay the gateway mirror or vice versa.
+ * between two implementations depending on registration order. Those topics were
+ * owned by the TagadaPay catalog mirror at the time, and are no longer produced
+ * at all now that the mirror is gone. The separation outlived its original reason
+ * and is still correct: a purge gets its own row, its own retry budget and its own
+ * dead-letter entry, so a storefront that is down delays nothing else.
  */
 export const REVALIDATION_TOPIC = "storefront.revalidate";
 

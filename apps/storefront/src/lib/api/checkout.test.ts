@@ -52,7 +52,7 @@ const QUOTE = {
 
 const SESSION = {
   orderNumber: "NX-2026-000001",
-  checkoutUrl: "https://pay.tagadapay.test/session/abc",
+  checkoutUrl: "https://whop.com/checkout/ch_test_abc/",
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

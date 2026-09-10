@@ -8,22 +8,32 @@ Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce plat
 Bilingual throughout (Spanish default at `/`, English at `/en`, via next-intl).
 
 **WORDPRESS AND WOOCOMMERCE ARE GONE, AND THIS IS SETTLED — do not relitigate it.**
-The NestJS API + PostgreSQL + TagadaPay is THE source of truth for products, customers,
+The NestJS API + PostgreSQL + Whop is THE source of truth for products, customers,
 carts, orders, payments and email, and the storefront renders entirely off it. There is
 no `wp-json`, no CoCart, no mu-plugin, no `wp/` directory and no WP environment variable
 left in the repo. Do not reintroduce one, and do not "restore" a Woo code path found in
 git history or in an older doc.
 
+**TAGADAPAY IS GONE TOO, AND THAT IS ALSO SETTLED.** The payment provider is **Whop**
+(`@whop/sdk`). There is no `@tagadapay/node-sdk` dependency, no `payments/tagada/**`,
+no `TAGADA_*` environment variable and no catalog mirror. Do not restore any of it from
+git history — most of the current design is the deliberate INVERSE of a TagadaPay
+constraint, so a "fix" that looks like the old code is a regression.
+
 `docs/superpowers/**` is **historical context by default, never requirements** — it
 describes the superseded Woo-backed design.
 
 **One file in that tree is the exception and is BINDING:**
-`docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md`. It is the
-TagadaPay design lock — every payments decision, every recorded deviation, and the
-evidence each rests on. Where it disagrees with the code, it wins and the code is the
-defect; where the code has to deviate, the contract is amended in the same commit.
-Treating it as historical because of the directory it sits in is how the payments plane
-gets rebuilt from a superseded Woo design.
+`docs/superpowers/specs/2026-09-09-whop-integration-contract.md`. It is the Whop design
+lock — every payments decision, every recorded deviation, and the evidence each rests
+on. Where it disagrees with the code, it wins and the code is the defect; where the code
+has to deviate, the contract is amended in the same commit. Treating it as historical
+because of the directory it sits in is how the payments plane gets rebuilt from a
+superseded design.
+
+`2026-07-21-tagadapay-integration-contract.md` is its SUPERSEDED predecessor and is now
+historical like everything else in that tree. It is kept, not deleted, because it is the
+record of why several current decisions look the way they do.
 
 ## Workspace layout
 
@@ -80,12 +90,24 @@ nothing drains.
 stock decrement and no TTL reservation behind it, so overselling is possible under
 concurrency.
 
+`audit` has a concrete waiting job: six `ProductsService` mutations (`update`,
+`setPublished`, `softDelete`, `restore`, `deleteVariant`, `addMedia`) no longer accept
+an `actorId`, because the only place it was ever recorded was a catalog outbox event
+that died with the Whop migration. When `audit` ships, those signatures take it back
+alongside somewhere to put it. `price_history.changedBy` and
+`inventory_ledger_entry.actorId` still record theirs.
+
 **Two library shells** — `libs/ui` and `libs/email-templates` export only a `LIB_NAME`
 constant.
 
 Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`,
 `admin`, `email`, `discounts`, `shipping`, `checkout`, `categories`, `media`, `outbox`,
 `tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`.
+
+The outbox now has **two** registered consumers, `email` and `storefront.revalidate`.
+The catalog-mirror consumers went with the mirror; `catalog.inventory.adjusted`,
+`invoice-pdf`, `order-fulfilment` and `notifications` still dead-letter visibly at
+/admin/jobs, which is the deliberate convention for a topic whose module has not shipped.
 
 ## Commands
 
@@ -197,30 +219,46 @@ should.
 owns the fallback chain (active locale → `es` → first row). Three pages had grown their
 own near-identical copies before it existed; do not write a fourth.
 
-## Payments — this SUPERSEDES the old rules
+## Payments — this SUPERSEDES every earlier rule
 
 The former standing rules *"checkout is a redirect, never a form"* and *"never build
 payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout redirects to
-**TagadaPay hosted checkout**. There is no Stripe code in this repository; Tagada is a
-PSP orchestrator and may route card traffic over Stripe rails internally.
+**Whop hosted checkout**. There is no Stripe and no TagadaPay code in this repository.
 
-- **Our API is the source of truth; Tagada is a downstream replica.** Sync is one-way,
-  through a transactional outbox — never an inline Tagada call in a request handler.
-- **The catalog mirror is load-bearing, not an optimisation.** Tagada checkout items are
-  `{ variantId, quantity }` and an amount cannot be passed in, so a variant that has not
-  synced cannot be purchased. Sync failure is an outage.
+- **Our API is the source of truth, in the STRONG sense.** Whop's checkout call takes
+  our computed `grandTotal` directly, so the number we compute is the number charged.
+  Nothing is mirrored, so nothing can drift.
+- **THERE IS NO CATALOG MIRROR, and do not build one.** TagadaPay's checkout accepted
+  `{ variantId, quantity }` and no amount, which made a mirrored catalog the only channel
+  through which a price could reach the payment page — hence `providerVariantId`,
+  `ProductSyncService`, the `catalog.*` outbox topics and a checkout that refused to run
+  against an unmirrored variant. All of it is deleted. Publishing a product and being
+  able to sell it are no longer coupled through a queue, and sync failure is not a class
+  of outage this system has.
+- **Discounts work.** A discounted order is simply a smaller `initialPrice`. The old
+  `DiscountsUnsupportedError` refusal is gone.
 - **An order becomes PAID only via a signature-verified webhook whose reported amount
   matches our own.** The browser return URL renders a "processing" state and polls. A
   client-side success redirect is forged in ten seconds.
-- **The webhook's reported amount is untrusted input.** A mismatch — or an absent amount —
-  moves the order to `PAYMENT_MISMATCH` and alerts. It never becomes `PAID`. Our ledger
-  stays authoritative and a silent mispricing becomes a loud failure.
-- **Webhook verification is ours, not the SDK's.** `tagada.webhooks.constructEvent` is an
-  unvalidated `JSON.parse` into a caller-named generic, and the SDK's honest verifier is
-  not exported. See `payments/webhook/tagada-signature.ts`.
+- **The webhook's reported amount is untrusted input.** A mismatch — or an absent or
+  unreadable amount — moves the order to `PAYMENT_MISMATCH` and alerts. It never becomes
+  `PAID`.
+- **Compare `data.total`, NEVER `data.amount_after_fees`.** Both are on the payload; the
+  latter is net of Whop's platform fee, so comparing it would mismatch every order.
+- **Webhook verification is the VENDOR'S; parsing is ours.** This reverses the TagadaPay
+  decision on evidence: `unwrapWebhook` is exported from `@whop/sdk/helpers`, does honest
+  Standard Webhooks verification (signature AND a five-minute timestamp window), and
+  handles a `ws_`-secret base64 quirk we would get wrong by hand. But its `TEvent`
+  generic is an unchecked assertion, so it is called with NO type argument and the body
+  is parsed through zod. See `payments/webhook/whop-webhook.verify.ts`.
+- **Money crosses the boundary in exactly two functions.** Whop speaks major units in
+  three dialects (exact decimal strings on REST, floats on webhooks, floats on requests);
+  `libs/money`'s `toDecimalString` / `fromDecimalString` own all of it, with integer and
+  string arithmetic only. `fromDecimalString` REJECTS excess precision rather than
+  rounding — a total we cannot read exactly is a total we must not agree with.
 - The grand total is **always** recomputed server-side. The API never accepts an amount
   from the client.
-- Full contract: `docs/superpowers/specs/2026-07-21-tagadapay-integration-contract.md` —
+- Full contract: `docs/superpowers/specs/2026-09-09-whop-integration-contract.md` —
   **binding, not historical**, notwithstanding the `docs/superpowers/**` default above.
   It is the only file in that tree with that status; see the note at the top of this file.
 

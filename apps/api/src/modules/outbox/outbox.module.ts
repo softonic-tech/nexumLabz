@@ -3,8 +3,6 @@ import { Module } from "@nestjs/common";
 import { EmailModule } from "../email/email.module";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
 import { PaymentsModule } from "../payments/payments.module";
-import { ProductSyncService } from "../payments/product-sync.service";
-import { createCatalogSyncHandlers } from "../payments/catalog-sync.outbox-handler";
 import { RevalidationModule } from "../revalidation/revalidation.module";
 import { RevalidationOutboxHandler } from "../revalidation/revalidation.outbox-handler";
 import { AdminJobsController } from "./admin-jobs.controller";
@@ -34,15 +32,19 @@ import {
  * handler registered for each topic, and the `OutboxRunner` poll loop.
  *
  * HANDLER REGISTRATION. `OUTBOX_HANDLERS` is the list the runner registers on
- * start. It binds the `email` consumer and the catalog-mirror consumers (one
- * per `catalog.product.*` / `catalog.variant.*` topic — see
- * `createCatalogSyncHandlers`), so a catalog write actually reaches TagadaPay
- * instead of dead-lettering. That mirror is load-bearing rather than a nicety:
- * TagadaPay checkout accepts a `variantId` and no amount, so an unmirrored
- * variant is one that cannot be sold. As the invoice-pdf, order-fulfilment and
- * notifications consumers are built they are appended here the same way (and
- * until then, rows for those topics fail routing and surface in the DLQ at
- * /admin/jobs rather than being silently marked done).
+ * start: the `email` consumer and the `storefront.revalidate` consumer.
+ *
+ * THE CATALOG-MIRROR CONSUMERS ARE GONE, with the mirror itself. Under
+ * TagadaPay a checkout item was `{ variantId, quantity }` with no amount field,
+ * so every catalog write had to reach the provider before the variant could be
+ * sold and these topics were load-bearing. Whop accepts our computed amount on
+ * the checkout call, so publishing a product and being able to sell it are no
+ * longer coupled through a queue.
+ *
+ * As the invoice-pdf, order-fulfilment and notifications consumers are built
+ * they are appended here the same way (and until then, rows for those topics
+ * fail routing and surface in the DLQ at /admin/jobs rather than being silently
+ * marked done).
  *
  * The runner does NOT start on module init — see OutboxRunner for why — so
  * importing this module (as both AppModule and the integration tests do) is
@@ -58,20 +60,11 @@ import {
     { provide: OUTBOX_POLL_INTERVAL_MS, useValue: DEFAULT_OUTBOX_POLL_INTERVAL_MS },
     {
       provide: OUTBOX_HANDLERS,
-      inject: [EmailOutboxHandler, ProductSyncService, RevalidationOutboxHandler],
+      inject: [EmailOutboxHandler, RevalidationOutboxHandler],
       useFactory: (
         email: EmailOutboxHandler,
-        productSync: ProductSyncService,
         revalidation: RevalidationOutboxHandler,
-      ): readonly OutboxHandler[] => [
-        email,
-        ...createCatalogSyncHandlers(productSync),
-        // Its own topic, not a second handler on the catalog topics: the
-        // dispatcher refuses two handlers per topic, and separate rows give the
-        // storefront purge its own retry budget so a storefront mid-deploy
-        // cannot delay the TagadaPay mirror.
-        revalidation,
-      ],
+      ): readonly OutboxHandler[] => [email, revalidation],
     },
     OutboxDispatcher,
     OutboxRunner,

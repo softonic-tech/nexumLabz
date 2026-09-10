@@ -64,11 +64,11 @@ describe("isRedundantTransition", () => {
   });
 
   it("ignores a late settlement for an order already paid or beyond", () => {
-    // TagadaPay emits payment/succeeded then order/paid for one settlement, under
+    // A provider can deliver two settlement events for one settlement, under
     // distinct event ids the dedupe table cannot collapse, and applyPaid enqueues
     // fulfilment in the same transaction — so the second event can land while the order
     // is already FULFILLING/SHIPPED/DELIVERED. Those have no edge back to PAID, so this
-    // must read as redundant rather than throw a 500 that TagadaPay retries forever.
+    // must read as redundant rather than throw a 500 the provider retries forever.
     for (const status of ["FULFILLING", "SHIPPED", "DELIVERED"] as const) {
       expect(isRedundantTransition(status, "PAID")).toBe(true);
     }

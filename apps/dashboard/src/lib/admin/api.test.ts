@@ -9,7 +9,6 @@ import {
   getOrder,
   listDiscounts,
   listProducts,
-  listProductSyncStatus,
   requestRefund,
   transitionOrder,
   updateDiscount,
@@ -330,46 +329,6 @@ describe("adjustInventory", () => {
     });
 
     expect(calls[0]?.body).toEqual({ delta: -3, reason: "Damaged in transit" });
-  });
-});
-
-describe("listProductSyncStatus", () => {
-  it("returns an empty list without calling the API for no products", async () => {
-    const { http, calls } = fakeHttp(ok([]));
-    await expect(listProductSyncStatus(http, [])).resolves.toEqual([]);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("degrades to null when the endpoint does not exist yet", async () => {
-    // The sync projection is supplementary. A missing endpoint must not take the
-    // whole product list down — and must not be reported as "synced" either.
-    const { http } = fakeHttp(() => ({ status: 404, body: null }));
-
-    await expect(
-      listProductSyncStatus(http, ["22222222-2222-4222-8222-222222222222"]),
-    ).resolves.toBeNull();
-  });
-
-  it("parses a real sync projection", async () => {
-    const { http } = fakeHttp(
-      ok([
-        {
-          productId: "22222222-2222-4222-8222-222222222222",
-          state: "FAILED",
-          pendingCount: 0,
-          deadCount: 2,
-          lastSyncedAt: ISO,
-          lastError: "No such price",
-        },
-      ]),
-    );
-
-    const statuses = await listProductSyncStatus(http, [
-      "22222222-2222-4222-8222-222222222222",
-    ]);
-
-    expect(statuses?.[0]?.state).toBe("FAILED");
-    expect(statuses?.[0]?.deadCount).toBe(2);
   });
 });
 
