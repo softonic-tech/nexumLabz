@@ -619,16 +619,32 @@ describe("<ProductForm />", () => {
       />,
     );
 
-    const preview = screen.getByRole("region", { name: form.previewLabel });
-    expect(preview).toHaveTextContent("Descripción");
+    // BEHIND THE EYE NOW, not under the field. Each assertion opens the dialog
+    // and closes it again, which is the shape of the feature: the form is the
+    // form, and how the shop draws it is something you go and look at.
+    const openPreview = async () => {
+      await user.click(screen.getByRole("button", { name: form.previewProduct }));
+    };
+    const closePreview = async () => {
+      await user.click(screen.getByRole("button", { name: esMessages.ui.close }));
+    };
+
+    await openPreview();
+    expect(screen.getByRole("region", { name: form.previewLabel })).toHaveTextContent(
+      "Descripción",
+    );
+    await closePreview();
 
     // The preview belongs to the copy on screen. The fixture has no English
     // description at all, so switching must show the empty sentence rather than
     // the Spanish markup left over from the segment before.
     await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await openPreview();
     expect(screen.getByText(form.previewEmpty)).toBeInTheDocument();
+    await closePreview();
 
     await user.type(screen.getByLabelText(form.descriptionLabel), "<p>Vial</p>");
+    await openPreview();
     await waitFor(() =>
       expect(screen.getByRole("region", { name: form.previewLabel })).toHaveTextContent(
         "Vial",

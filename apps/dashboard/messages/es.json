@@ -691,6 +691,16 @@
       "sizeUnitNone": "Sin unidad",
       "addSizes": "Este producto tiene varios tamaños",
       "hideSizes": "Es de un único tamaño",
+      "previewProduct": "Ver como en la tienda",
+      "preview": {
+        "title": "Vista previa de la ficha",
+        "hint": "Así se verá en la tienda con el contenido actual, todavía sin guardar.",
+        "variantHeading": "Presentación",
+        "addToCart": "Añadir al carrito",
+        "disabledHint": "Los botones no funcionan en la vista previa.",
+        "noImages": "Este producto todavía no tiene imágenes.",
+        "soldOut": "Agotado"
+      },
       "variantHeading": "Variante {index}",
       "removeVariant": "Quitar",
       "addVariant": "Añadir variante",

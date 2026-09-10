@@ -343,6 +343,7 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
       )}
 
       <ProductForm
+        previewImages={staged}
         {...(product === undefined ? {} : { product })}
         currency={currency}
         onSubmit={handleSubmit}

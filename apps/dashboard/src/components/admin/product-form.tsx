@@ -24,7 +24,11 @@ import {
   type MoneyInputError,
 } from "@/lib/admin/money-input";
 
-import { RichTextPreview } from "./rich-text-preview";
+import {
+  ProductPreviewDialog,
+  type PreviewImage,
+  type PreviewVariant,
+} from "./product-preview-dialog";
 import { VariantImageField, type VariantImageSupport } from "./variant-image";
 
 /**
@@ -314,6 +318,12 @@ export interface ProductFormProps {
    * network call in the admin surface belongs to the client boundary above.
    */
   readonly variantImages?: VariantImageSupport;
+  /**
+   * Product-level images the caller has STAGED but not uploaded, for the eye
+   * preview. Only ever set while creating — an existing product's pictures are
+   * read from `product.media`, which this form already receives.
+   */
+  readonly previewImages?: readonly StagedImage[];
   /** Shown in the save bar — a reminder of what saving will do. */
   readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
@@ -408,6 +418,7 @@ type ListingMode = (typeof LISTING_MODES)[number];
 export function ProductForm({
   mediaSlot,
   variantImages,
+  previewImages,
   helperText = "",
   product,
   currency,
@@ -445,6 +456,7 @@ export function ProductForm({
     shouldOpenVariants(initial),
   );
   const variantsRegionId = useId();
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   /** Fallback for a rejecting `onSubmit` the parent did not surface itself. */
@@ -490,6 +502,43 @@ export function ProductForm({
   // Hiding a filled field is how data is lost.
   const multiVariant = values.variants.length > 1;
   const sizesShown = variantsExpanded || multiVariant;
+
+  // What the preview draws, resolved to the locale on screen. Staged files carry
+  // the object URL `MediaUploader` already minted and revokes — minting a second
+  // one here would leak it.
+  const previewImageList: readonly PreviewImage[] =
+    previewImages !== undefined && previewImages.length > 0
+      ? previewImages.map((image) => ({
+          url: image.previewUrl,
+          alt: activeLocale === "es" ? image.altEs : image.altEn,
+        }))
+      : (product?.media ?? []).map((asset) => ({
+          url: asset.url,
+          alt: asset.alt[activeLocale] ?? "",
+        }));
+
+  const previewVariants: readonly PreviewVariant[] = values.variants.map((variant) => {
+    const price = parseMajorUnitInput(variant.priceGross, values.currency);
+    const compareRaw = variant.compareAtGross.trim();
+    const compare =
+      compareRaw === "" ? null : parseMajorUnitInput(compareRaw, values.currency);
+    const size = variantSize(variant);
+    const carried = activeLocale === "es" ? variant.nameEs.trim() : variant.nameEn.trim();
+    const stock = Number(variant.initialStock.trim());
+
+    return {
+      key: variant.key,
+      label:
+        size !== null
+          ? buildSizeLabel(size.amount, size.unit, activeLocale)
+          : carried === ""
+            ? null
+            : carried,
+      priceGross: price.ok ? price.value : null,
+      compareAtGross: compare !== null && compare.ok ? compare.value : null,
+      soldOut: !variant.allowBackorder && Number.isFinite(stock) && stock <= 0,
+    };
+  });
 
   const dirty = !sameValues(values, initial);
   const activeCopy = translationFor(values, activeLocale);
@@ -887,12 +936,6 @@ export function ProductForm({
               {/* KEYED BY LOCALE for the same reason the inputs above are: the
                   preview belongs to the copy on screen, and a stale one after a
                   switch would show the operator the other language's markup. */}
-              <RichTextPreview
-                key={`description-preview-${activeLocale}`}
-                html={activeCopy.description}
-                label={t("previewLabel")}
-                emptyLabel={t("previewEmpty")}
-              />
             </div>
           </Panel>
 
@@ -1193,11 +1236,24 @@ export function ProductForm({
         {helperText === "" ? null : (
           <span className="text-[12px] text-[var(--label-secondary)]">{helperText}</span>
         )}
+        <div className="ms-auto flex items-center gap-2">
+        <IconButton
+          label={t("previewProduct")}
+          icon="eye"
+          variant="standard"
+          size="compact"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={previewOpen}
+          // The bar sits OUTSIDE every fieldset, so the Panel freeze does not
+          // reach it and the disable has to be said explicitly.
+          disabled={submitting}
+          onClick={() => setPreviewOpen(true)}
+        />
         <Button
           type="submit"
           variant="prominent"
           size="compact"
-          className="ms-auto"
           pending={submitting}
           // The kit's shared "Guardando…", not a product-form copy of it: the
           // in-flight label is the same sentence on every form in the product.
@@ -1206,7 +1262,20 @@ export function ProductForm({
         >
           {submitLabel}
         </Button>
+        </div>
       </div>
+
+      <ProductPreviewDialog
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        locale={activeLocale}
+        currency={values.currency}
+        name={activeCopy.name}
+        shortDescription={activeCopy.shortDescription}
+        description={activeCopy.description}
+        images={previewImageList}
+        variants={previewVariants}
+      />
     </form>
   );
 }

@@ -691,6 +691,16 @@
       "sizeUnitNone": "No unit",
       "addSizes": "This product has several sizes",
       "hideSizes": "It is a single size",
+      "previewProduct": "Preview as the shop",
+      "preview": {
+        "title": "Storefront preview",
+        "hint": "How the shop will render this with the current, unsaved copy.",
+        "variantHeading": "Presentation",
+        "addToCart": "Add to cart",
+        "disabledHint": "The buttons do nothing in the preview.",
+        "noImages": "This product has no images yet.",
+        "soldOut": "Sold out"
+      },
       "variantHeading": "Variant {index}",
       "removeVariant": "Remove",
       "addVariant": "Add Variant",
