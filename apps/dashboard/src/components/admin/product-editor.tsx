@@ -15,15 +15,25 @@ import {
   deleteProductAction,
   publishProductAction,
   unpublishProductAction,
+  translateProductCopyAction,
   updateProductAction,
   type ActionErrorCode,
   type ActionResult,
 } from "@/lib/admin/actions";
+import {
+  translateCopyReasonOf,
+  type TranslateCopyReason,
+} from "@/lib/admin/translate-copy";
 import { uploadProductImage } from "@/lib/admin/upload-product-image";
 
 import { ConfirmActionError } from "./type-to-confirm-button";
 import { DeleteProductButton } from "./delete-product-button";
-import { ProductForm } from "./product-form";
+import {
+  ProductForm,
+  TranslateCopyError,
+  type ProductCopyDraft,
+  type TranslateCopyRequest,
+} from "./product-form";
 import { StagedProductMedia } from "./product-media";
 
 export interface ProductEditorProps {
@@ -95,6 +105,31 @@ const ACTION_ERROR_KEYS: Readonly<Record<ActionErrorCode, string>> = {
   UNPARSEABLE_RESPONSE: "generic",
 };
 
+/**
+ * Every translation failure, mapped onto its own sentence.
+ *
+ * TOTAL over `TranslateCopyReason`, and that is the point: a reason added to
+ * the contract fails to compile here until somebody decides what the operator
+ * is told. They need genuinely different sentences — "nobody configured a key"
+ * is a permanent state of this deployment, "too many at once" is over in five
+ * seconds, "the quota is spent" is neither — and all three arrive as the same
+ * coarse CONFLICT, which is exactly why the envelope carries a reason.
+ *
+ * EXPORTED for its test. The alternative is asserting nine sentences through
+ * nine renders of the largest form in the app.
+ */
+export const TRANSLATE_REASON_KEYS: Readonly<Record<TranslateCopyReason, string>> = {
+  NOT_CONFIGURED: "translateErrors.NOT_CONFIGURED",
+  INVALID_KEY: "translateErrors.INVALID_KEY",
+  QUOTA_EXCEEDED: "translateErrors.QUOTA_EXCEEDED",
+  RATE_LIMITED: "translateErrors.RATE_LIMITED",
+  UNSUPPORTED_LANGUAGE: "translateErrors.UNSUPPORTED_LANGUAGE",
+  VENDOR_UNAVAILABLE: "translateErrors.VENDOR_UNAVAILABLE",
+  VENDOR_TIMEOUT: "translateErrors.VENDOR_TIMEOUT",
+  MALFORMED_RESPONSE: "translateErrors.MALFORMED_RESPONSE",
+  EMPTY_SOURCE: "translateErrors.EMPTY_SOURCE",
+};
+
 export function ProductEditor({ product, currency, mediaSlot }: ProductEditorProps) {
   const t = useTranslations("admin.productForm");
   const tErrors = useTranslations("errors");
@@ -107,10 +142,58 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
    * immediately because it already has an id.
    */
   const [staged, setStaged] = useState<readonly StagedImage[]>([]);
+  /**
+   * Set once the API says no vendor key is configured here.
+   *
+   * STICKY, because that answer cannot change while this page is open: the key
+   * is read from the API's own environment at boot. Remembering it turns a
+   * button that fails every time into one that is disabled beside a sentence
+   * saying why — and nothing else on the form is affected, which is the whole
+   * of "degrade, do not break".
+   */
+  const [translateOff, setTranslateOff] = useState<string | null>(null);
 
   /** `null` means the throw was not an API failure, so there is no code to map. */
   function messageFor(code: ActionErrorCode | null): string {
     return code === null ? t("actionFailed") : tErrors(ACTION_ERROR_KEYS[code]);
+  }
+
+  /**
+   * The form's translation seam, wired to the server action.
+   *
+   * THE ACTION IS CALLED HERE rather than in the form, for the reason the whole
+   * admin surface works this way: the API bearer lives server-side, and a
+   * DeepL-backed endpoint reachable from the browser is a metered vendor with a
+   * public door. The form owns the copy; this owns the call and the sentence.
+   *
+   * IT RETURNS THE COPY; IT DOES NOT SAVE IT. Nothing here calls
+   * `updateProductAction`. The operator reads the fill, edits it and saves
+   * deliberately — an unreviewed machine translation of a supplement label is a
+   * compliance failure, not a time saving.
+   */
+  async function handleTranslate(request: TranslateCopyRequest): Promise<ProductCopyDraft> {
+    const result = await translateProductCopyAction({
+      from: request.from,
+      to: request.to,
+      copy: request.copy,
+    });
+
+    if (result.ok) {
+      return result.data;
+    }
+
+    const reason = translateCopyReasonOf(result.reason);
+    if (reason === null) {
+      // No reason we recognise — a revoked session, an unreadable body, a
+      // network failure. The coarse code still has a sentence, and `message`
+      // stays where it belongs, in the console.
+      throw new TranslateCopyError(messageFor(result.code));
+    }
+
+    if (reason === "NOT_CONFIGURED") {
+      setTranslateOff(t(TRANSLATE_REASON_KEYS[reason]));
+    }
+    throw new TranslateCopyError(t(TRANSLATE_REASON_KEYS[reason]));
   }
 
   async function handleSubmit(value: CreateProduct): Promise<void> {
@@ -218,6 +301,9 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
         {...(product === undefined ? {} : { product })}
         currency={currency}
         onSubmit={handleSubmit}
+        onTranslate={handleTranslate}
+        // `exactOptionalPropertyTypes`: the prop is absent, never `undefined`.
+        {...(translateOff === null ? {} : { translateUnavailable: translateOff })}
         submitLabel={product === undefined ? t("submitCreate") : t("submitSave")}
         {...(error === undefined ? {} : { formError: error })}
         helperText={

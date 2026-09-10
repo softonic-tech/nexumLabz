@@ -42,6 +42,7 @@ import { RevalidationModule } from "./modules/revalidation/revalidation.module";
 import { ShippingModule } from "./modules/shipping/shipping.module";
 import { TaxModule } from "./modules/tax/tax.module";
 import { ThrottlerModule } from "./modules/throttler/throttler.module";
+import { TranslationModule } from "./modules/translation/translation.module";
 import { UsersModule } from "./modules/users/users.module";
 
 /**
@@ -108,6 +109,11 @@ import { UsersModule } from "./modules/users/users.module";
     ContactModule,
     MetricsModule,
     RevalidationModule,
+    // The DeepL vendor layer behind the admin product form. Mounts its own
+    // /admin/* controller rather than joining AdminModule, because it needs
+    // that module's guard and nothing else from its graph — see the note in
+    // translation.module.ts.
+    TranslationModule,
 
     // Admin composition layer LAST: it mounts every /admin/* controller behind
     // RolesGuard, so the privileged surface is auditable in one place.

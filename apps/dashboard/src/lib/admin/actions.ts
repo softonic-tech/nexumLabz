@@ -1,11 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { CreateProduct, ErrorCode, OrderStatus } from "@nexum/contracts";
+import {
+  translateRequestSchema,
+  type CreateProduct,
+  type ErrorCode,
+  type OrderStatus,
+} from "@nexum/contracts";
 import { createServerApiClient } from "../api/client";
 import { createAdminHttp } from "./http-adapter";
 import { AdminApiError, type AdminHttp } from "./http";
 import * as api from "./api";
+import {
+  mergeTranslations,
+  toTranslationTexts,
+  translateCopyInputSchema,
+  type ProductCopy,
+} from "./translate-copy";
 import {
   adjustInventoryRequestSchema,
   createDiscountRequestSchema,
@@ -191,6 +202,82 @@ export async function adjustInventoryAction(
     await api.adjustInventory(http, variantId, body);
     revalidatePath("/admin/products");
     return null;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Translation
+// ---------------------------------------------------------------------------
+
+/**
+ * Machine-translate one product's copy into the locale the form is showing.
+ *
+ * A SERVER ACTION RATHER THAN A BROWSER FETCH, for two reasons that do not
+ * overlap. The admin bearer is held server-side and stays there, as it does for
+ * every other action in this file. And the endpoint behind it spends money at a
+ * metered vendor per character: reachable from the browser it would be one
+ * runaway effect away from an invoice, whereas here the vendor is only ever
+ * addressed by a caller the API has already authenticated as an operator, with
+ * the contract's ceilings applied before anything is sent.
+ *
+ * IT PREFILLS; IT NEVER SAVES. Nothing in this function writes a product row.
+ * The operator reads what came back, edits it, and saves deliberately — a
+ * machine translation of EU food-supplement copy going live unreviewed is a
+ * compliance problem, not a convenience, and the form marks the filled fields
+ * as unreviewed until a human touches them.
+ */
+export async function translateProductCopyAction(
+  input: unknown,
+): Promise<ActionResult<ProductCopy>> {
+  const parsed = translateCopyInputSchema.safeParse(input);
+  if (!parsed.success) {
+    // No `reason`: the caller sent a shape this action does not accept, which
+    // is a client bug rather than one of the closed states an operator can be
+    // told something useful about.
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: null,
+      message: "The translation request was rejected before it was sent.",
+    };
+  }
+
+  const texts = toTranslationTexts(parsed.data.copy);
+  if (texts.length === 0) {
+    // ANSWERED WITHOUT A REQUEST. An all-blank source can only translate to
+    // nothing, and the vendor bills for being asked. The form disables the
+    // button in this state too; this is the half of the guard that survives a
+    // caller who is not the form.
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: "EMPTY_SOURCE",
+      message: "There is nothing to translate.",
+    };
+  }
+
+  const body = translateRequestSchema.safeParse({
+    source: parsed.data.from,
+    target: parsed.data.to,
+    texts,
+  });
+  if (!body.success) {
+    // The contract's own ceilings — per text, per batch — reached before the
+    // request rather than in the 400 that would come back from it.
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: null,
+      message: "The copy is outside the bounds the translation endpoint accepts.",
+    };
+  }
+
+  return run(async () => {
+    const http = await adminHttp();
+    const response = await api.translateCopy(http, body.data);
+    // Blank fields were dropped on the way out; they come back blank rather
+    // than carrying the source language's text into the other locale's box.
+    return mergeTranslations(response.translations);
   });
 }
 

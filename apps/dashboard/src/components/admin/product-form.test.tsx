@@ -6,9 +6,13 @@ import { toMinor, type CurrencyCode, type Product } from "@nexum/contracts";
 
 import {
   ProductForm,
+  TranslateCopyError,
   buildPayload,
+  productCopySchema,
   toFormValues,
+  type ProductCopyDraft,
   type ProductFormMessages,
+  type TranslateCopyRequest,
 } from "./product-form";
 import esMessages from "../../../messages/es.json";
 
@@ -16,6 +20,10 @@ const EUR = "EUR" as CurrencyCode;
 const ISO = "2026-07-20T10:00:00.000Z";
 
 const form = esMessages.admin.productForm;
+
+/** The copy panel's two segments, named as the operator sees them. */
+const SPANISH = /Español/;
+const ENGLISH = /English/;
 
 /**
  * The translated copy the pure builder needs, taken from the REAL catalogue.
@@ -222,7 +230,8 @@ describe("buildPayload", () => {
 
   it("maps a translation error onto its locale, not its array index", () => {
     // "translations.0.name" means nothing to an operator looking at a box under
-    // an "Español" heading.
+    // an "Español" heading — and it is also what tells the form which locale to
+    // switch to when the rejected copy is the one off screen.
     const values = validValues();
     const result = buildPayload(
       {
@@ -265,6 +274,47 @@ describe("buildPayload", () => {
   });
 });
 
+describe("productCopySchema", () => {
+  /**
+   * The guard between a translation handler and three controlled inputs.
+   *
+   * `TranslateCopy` is typed, but the value it resolves with crossed a network
+   * first — and a missing `description` landing `undefined` in a controlled
+   * input switches that field to uncontrolled, after which the operator's
+   * keystrokes are silently unmanaged. The form parses instead, and shows its
+   * own failure message.
+   */
+  it("rejects a partial payload rather than letting undefined reach an input", () => {
+    expect(productCopySchema.safeParse({ name: "BPC-157" }).success).toBe(false);
+    expect(
+      productCopySchema.safeParse({
+        name: "BPC-157",
+        shortDescription: "Peptide",
+        description: 42,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts the three fields and drops anything extra", () => {
+    const parsed = productCopySchema.safeParse({
+      name: "BPC-157",
+      shortDescription: "Peptide",
+      description: "Description",
+      // A newer server saying more than we asked for is not a failure.
+      detectedSourceLocale: "es",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    const copy: ProductCopyDraft = parsed.data;
+    expect(copy).toEqual({
+      name: "BPC-157",
+      shortDescription: "Peptide",
+      description: "Description",
+    });
+  });
+});
+
 describe("toFormValues", () => {
   it("round-trips an existing price without changing it by a cent", () => {
     // Load an existing product, build a payload from it untouched, and the price
@@ -290,14 +340,14 @@ describe("toFormValues", () => {
 
   it("exposes both locales even when the product only has one", () => {
     // Otherwise an operator can never ADD the English copy to a Spanish-only
-    // product — there would be no field to type it into.
+    // product — there would be no draft behind the English segment to type into.
     const values = toFormValues(buildProduct(), EUR);
     expect(values.translations.map((t) => t.locale)).toEqual(["es", "en"]);
   });
 
   it("carries a variant's per-locale name even though no input shows it", () => {
-    // There is no "Nombre" box for a variant, and saving must not erase what the
-    // form cannot display.
+    // There is no "Nombre" cell for a variant, and saving must not erase what
+    // the form cannot display.
     const values = toFormValues(buildProduct(), EUR);
     const rebuilt = buildPayload(values, messages);
     expect(rebuilt.ok).toBe(true);
@@ -342,13 +392,48 @@ describe("<ProductForm />", () => {
       />,
     );
 
+    // The price cell's input still has its own accessible name — the column
+    // header is not one, and `labelHidden` keeps the label in the a11y tree.
     const price = screen.getByLabelText(form.priceLabel.replace("{currency}", EUR));
     await user.clear(price);
     await user.type(price, "49.999");
     await user.click(screen.getByRole("button", { name: form.submitSave }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(await screen.findByText(esMessages.admin.common.moneyErrors.TOO_MANY_DECIMALS)).toBeInTheDocument();
+    expect(
+      await screen.findByText(esMessages.admin.common.moneyErrors.TOO_MANY_DECIMALS),
+    ).toBeInTheDocument();
+  });
+
+  it("gives every variant cell an accessible name of its own", () => {
+    // A column header does NOT name a cell's input: a screen reader moving cell
+    // by cell would reach six boxes called nothing at all. This is the assertion
+    // that fails if a future compaction drops `labelHidden` for a bare input.
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    for (const label of [
+      form.skuLabel,
+      form.priceLabel.replace("{currency}", EUR),
+      form.compareAtLabel,
+      form.initialStockLabel,
+      form.thresholdLabel,
+      form.weightLabel,
+      form.allowBackorder,
+    ]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+
+    // And the row itself is named, so "the second variant" is answerable.
+    expect(
+      screen.getByRole("rowheader", { name: form.variantHeading.replace("{index}", "1") }),
+    ).toBeInTheDocument();
   });
 
   it("announces the validation failure through role=alert", async () => {
@@ -422,10 +507,11 @@ describe("<ProductForm />", () => {
   });
 
   /**
-   * THE FREEZE, asserted directly — it had no test at all before this rewrite,
-   * which made it the easiest thing in the form to lose: swap a `<fieldset>` for
-   * a `<div>` and every panel keeps its paint while the whole form quietly stops
-   * disabling on submit.
+   * THE FREEZE, asserted directly — it is the easiest thing in the form to
+   * lose: swap a `<fieldset>` for a `<div>` and every panel keeps its paint
+   * while the whole form quietly stops disabling on submit. Now checked across
+   * a sidebar field, a table cell AND the locale switch, because the table and
+   * the switch are new boxes that a `<div>` rewrite would take with it.
    */
   it("freezes every field while the save is in flight", async () => {
     const user = userEvent.setup();
@@ -452,12 +538,12 @@ describe("<ProductForm />", () => {
     await user.click(screen.getByRole("button", { name: form.submitSave }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 
-    // Fields in DIFFERENT panels from one another: the freeze belongs to every
-    // fieldset, not to a prop threaded into one input.
+    // Fields in THREE different panels and three different shapes: the freeze
+    // belongs to every fieldset, not to a prop threaded into one input.
     expect(slug).toBeDisabled();
-    for (const name of screen.getAllByLabelText(form.nameLabel, { selector: "input" })) {
-      expect(name).toBeDisabled();
-    }
+    expect(screen.getByLabelText(form.nameLabel)).toBeDisabled();
+    expect(screen.getByLabelText(form.skuLabel)).toBeDisabled();
+    expect(screen.getByRole("radio", { name: ENGLISH })).toBeDisabled();
 
     release?.();
     await waitFor(() => expect(slug).toBeEnabled());
@@ -478,6 +564,8 @@ describe("<ProductForm />", () => {
     // Losing it is invisible on screen and total in the accessibility tree.
     expect(screen.getByRole("group", { name: form.productTitle })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: form.variantsTitle })).toBeInTheDocument();
+    // The copy panel names the language it is currently editing, so "Nombre" is
+    // never announced without saying which language that name is for.
     expect(
       screen.getByRole("group", {
         name: form.sectionCopy.replace("{language}", "Español"),
@@ -485,7 +573,37 @@ describe("<ProductForm />", () => {
     ).toBeInTheDocument();
   });
 
-  it("counts the empty fields in the locale that is behind", async () => {
+  it("edits one locale at a time and keeps the other in state", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    // ONE name field, not two: this is the density win, and the assertion that
+    // fails the day somebody re-adds the second copy card.
+    expect(screen.getAllByLabelText(form.nameLabel)).toHaveLength(1);
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("BPC-157");
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    const englishName = screen.getByLabelText(form.nameLabel);
+    expect(englishName).toHaveValue("");
+    await user.type(englishName, "BPC-157 EN");
+
+    // Back to Spanish: what was typed in English must still exist, and the
+    // Spanish copy must be exactly what it was.
+    await user.click(screen.getByRole("radio", { name: SPANISH }));
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("BPC-157");
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("BPC-157 EN");
+  });
+
+  it("counts the empty fields of the locale that is behind without switching to it", async () => {
     const user = userEvent.setup();
 
     renderForm(
@@ -498,15 +616,151 @@ describe("<ProductForm />", () => {
     );
 
     // The fixture has Spanish copy and no English at all: three empty fields,
-    // which is the whole point of drawing the two locales side by side.
+    // stated on the English segment while the Spanish copy is on screen. This
+    // is what the two side-by-side cards used to be for, and it is why the
+    // count is a full sentence rather than a bare red dot.
+    const english = screen.getByRole("radio", { name: ENGLISH });
     expect(screen.getByText("3 campos vacíos")).toBeInTheDocument();
 
-    const englishName = screen.getAllByLabelText(form.nameLabel, { selector: "input" })[1];
-    if (englishName === undefined) {
-      throw new Error("both locale columns must render a name field");
-    }
-    await user.type(englishName, "BPC-157");
+    await user.click(english);
+    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
     expect(screen.getByText("2 campos vacíos")).toBeInTheDocument();
+  });
+
+  it("switches to the offending locale when the rejected copy is off screen", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(value: unknown) => Promise<void>>(async () => {});
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    // An English name that is too long for the contract, then left behind the
+    // Spanish segment. Without the switch the save would be refused with the
+    // reason drawn on a panel nobody can see.
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(screen.getByLabelText(form.nameLabel));
+    // PASTED rather than typed: 300 keystrokes is 300 re-renders of the whole
+    // form, and the test is about where the error lands, not about typing.
+    await user.paste("x".repeat(300));
+    await user.click(screen.getByRole("radio", { name: SPANISH }));
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: ENGLISH })).toBeChecked(),
+    );
+    expect(screen.getByLabelText(form.nameLabel)).toBeInvalid();
+  });
+
+  it("offers translation only when a handler is supplied", () => {
+    // The SOURCE is the language not on screen, and the label says so: with the
+    // Spanish segment selected, the button translates FROM English.
+    const translateLabel = form.translate.replace("{language}", "English");
+
+    const { unmount } = renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+    // Unwired — which is the shipped state — the panel is exactly as it was.
+    expect(screen.queryByRole("button", { name: translateLabel })).toBeNull();
+    unmount();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => ({ name: "", shortDescription: "", description: "" })}
+        submitLabel={form.submitSave}
+      />,
+    );
+    // On the Spanish segment the source is English, which is empty here, so the
+    // button exists and refuses to spend a round trip on nothing.
+    expect(screen.getByRole("button", { name: translateLabel })).toBeDisabled();
+  });
+
+  it("fills the visible locale from the other one and never loses the source", async () => {
+    const user = userEvent.setup();
+    const onTranslate = vi.fn<(request: TranslateCopyRequest) => Promise<ProductCopyDraft>>(
+      async () => ({
+        name: "BPC-157",
+        shortDescription: "Peptide",
+        description: "Description",
+      }),
+    );
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={onTranslate}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+
+    await waitFor(() => expect(onTranslate).toHaveBeenCalledTimes(1));
+    // The direction is stated in the request, not inferred: the button says
+    // "from Spanish" while the English fields are on screen.
+    expect(onTranslate.mock.calls[0]?.[0]).toEqual({
+      from: "es",
+      to: "en",
+      copy: {
+        name: "BPC-157",
+        shortDescription: "Péptido",
+        description: "Descripción",
+      },
+    });
+
+    await waitFor(() => expect(screen.getByLabelText(form.nameLabel)).toHaveValue("BPC-157"));
+    expect(screen.getByLabelText(form.summaryLabel)).toHaveValue("Peptide");
+
+    // The source language is untouched.
+    await user.click(screen.getByRole("radio", { name: SPANISH }));
+    expect(screen.getByLabelText(form.summaryLabel)).toHaveValue("Péptido");
+  });
+
+  it("reports its own message when the translation fails", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => {
+          // The handler's own English, of the kind an upstream failure produces.
+          throw new Error("translate upstream returned 502");
+        }}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+
+    // The operator reads this form's sentence, never the handler's own English.
+    expect(await screen.findByText(form.translateFailed)).toBeInTheDocument();
+    expect(screen.queryByText(/502/)).toBeNull();
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("");
   });
 
   it("shows the unsaved-changes marker only once something has changed", async () => {
@@ -525,5 +779,235 @@ describe("<ProductForm />", () => {
 
     await user.type(screen.getByLabelText(form.slugLabel), "-x");
     expect(screen.getByText(form.unsavedChanges)).toBeInTheDocument();
+  });
+
+  it("does not treat a locale switch as an unsaved change", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    // Looking at the English copy is not editing it. The marker warns about
+    // work that would be lost, and switching a segment loses nothing.
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    expect(screen.queryByText(form.unsavedChanges)).toBeNull();
+  });
+
+  /**
+   * A product whose copy is written in BOTH languages.
+   *
+   * Every clobber assertion needs one: the button is disabled while the source
+   * is blank, so a product with Spanish only can never reach the case where the
+   * TARGET already has text in it.
+   */
+  function bilingualProduct(): Product {
+    return {
+      ...buildProduct(),
+      translations: [
+        {
+          locale: "es",
+          name: "BPC-157",
+          shortDescription: "Péptido",
+          description: "Descripción",
+        },
+        {
+          locale: "en",
+          name: "Written by a human",
+          shortDescription: "Human summary",
+          description: "Human description",
+        },
+      ],
+    };
+  }
+
+  it("asks before it overwrites copy somebody already wrote", async () => {
+    const user = userEvent.setup();
+    const onTranslate = vi.fn<(request: TranslateCopyRequest) => Promise<ProductCopyDraft>>(
+      async () => ({
+        name: "Machine name",
+        shortDescription: "Machine summary",
+        description: "Machine description",
+      }),
+    );
+
+    renderForm(
+      <ProductForm
+        product={bilingualProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={onTranslate}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+
+    // NOTHING HAS HAPPENED YET. Losing a paragraph an operator typed is worse
+    // than making them press twice, and this form has no undo.
+    expect(onTranslate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("Written by a human");
+    expect(
+      screen.getByText(form.translateOverwrite.replace("{language}", "English")),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: form.translateOverwriteConfirm }));
+
+    await waitFor(() => expect(onTranslate).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByLabelText(form.nameLabel)).toHaveValue("Machine name"),
+    );
+  });
+
+  it("keeps the written copy when the overwrite is declined", async () => {
+    const user = userEvent.setup();
+    const onTranslate = vi.fn<(request: TranslateCopyRequest) => Promise<ProductCopyDraft>>(
+      async () => ({ name: "Machine name", shortDescription: "", description: "" }),
+    );
+
+    renderForm(
+      <ProductForm
+        product={bilingualProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={onTranslate}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+    await user.click(screen.getByRole("button", { name: esMessages.ui.cancel }));
+
+    expect(onTranslate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(form.nameLabel)).toHaveValue("Written by a human");
+    expect(
+      screen.queryByText(form.translateOverwrite.replace("{language}", "English")),
+    ).toBeNull();
+  });
+
+  it("marks machine-written copy as unreviewed until somebody edits it", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        // Spanish only, so the English target is blank and no confirmation is
+        // asked for — the ordinary path this feature exists for.
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => ({
+          name: "BPC-157",
+          shortDescription: "Peptide",
+          description: "Description",
+        })}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+
+    // An operator who cannot tell their own copy from a vendor's guess ships the
+    // guess — and this is EU food-supplement copy.
+    expect(await screen.findByText(form.machineTranslated)).toBeInTheDocument();
+    // Said on the segment too, so it survives a switch to the other language.
+    expect(
+      screen.getByRole("radio", { name: new RegExp(form.machineTranslatedShort) }),
+    ).toBeInTheDocument();
+
+    // A keystroke IS the review: the operator has now taken responsibility for
+    // the text.
+    await user.type(screen.getByLabelText(form.nameLabel), "!");
+    expect(screen.queryByText(form.machineTranslated)).toBeNull();
+  });
+
+  it("clears the unreviewed marker when the operator confirms instead of editing", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => ({
+          name: "BPC-157",
+          shortDescription: "Peptide",
+          description: "Description",
+        })}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+    await user.click(await screen.findByRole("button", { name: form.markReviewed }));
+
+    // A translation that is right as it stands still has to be READ, and saying
+    // so is the whole of the review. Editing is not the only way to do it.
+    expect(screen.queryByText(form.machineTranslated)).toBeNull();
+  });
+
+  it("renders the handler's own sentence when it names the failure", async () => {
+    const user = userEvent.setup();
+    const quotaSentence = form.translateErrors.QUOTA_EXCEEDED;
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => {
+          // The seam's owner is the only side that can name the failure, and
+          // this class is what promises the string is already translated.
+          throw new TranslateCopyError(quotaSentence);
+        }}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: ENGLISH }));
+    await user.click(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "Español") }),
+    );
+
+    expect(await screen.findByText(quotaSentence)).toBeInTheDocument();
+    // Not stacked on the generic one: a specific reason replaces it.
+    expect(screen.queryByText(form.translateFailed)).toBeNull();
+  });
+
+  it("disables translation with one line when the deployment has no vendor key", async () => {
+    renderForm(
+      <ProductForm
+        product={bilingualProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        onTranslate={async () => ({ name: "", shortDescription: "", description: "" })}
+        translateUnavailable={form.translateErrors.NOT_CONFIGURED}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: form.translate.replace("{language}", "English") }),
+    ).toBeDisabled();
+    expect(screen.getByText(form.translateErrors.NOT_CONFIGURED)).toBeInTheDocument();
+    // DEGRADED, NOT BROKEN: the rest of the form is untouched.
+    expect(screen.getByRole("button", { name: form.submitSave })).toBeEnabled();
+    expect(screen.getByLabelText(form.slugLabel)).toBeEnabled();
   });
 });

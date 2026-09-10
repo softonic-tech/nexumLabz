@@ -7,6 +7,8 @@ import {
   type JobState,
   type JobsSummary,
   type Locale,
+  type TranslateRequest,
+  type TranslateResponse,
   type UpdateProduct,
   adminCustomerSchema,
   emailEventSchema,
@@ -17,6 +19,7 @@ import {
   paginatedSchema,
   productSchema,
   refundSchema,
+  translateResponseSchema,
 } from "@nexum/contracts";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
@@ -99,6 +102,31 @@ export async function createProduct(
     body,
   });
   return parseOrThrow(productSchema, response);
+}
+
+/**
+ * Machine-translate one product's copy from one locale into the other.
+ *
+ * A READ of a third-party service, not a write of ours: nothing is created and
+ * nothing is stored, which is why the API answers 200 rather than 201 and why
+ * there is no `revalidatePath` on the action that calls this. The operator sees
+ * the result in the form and saves it, or does not.
+ *
+ * The body is built by the CALLER from `translateRequestSchema`, so every
+ * ceiling that stands between this dashboard and a metered vendor account —
+ * texts per batch, characters per text, characters per request — is enforced
+ * before the request is made, not discovered in the 400 that comes back.
+ */
+export async function translateCopy(
+  http: AdminHttp,
+  body: TranslateRequest,
+): Promise<TranslateResponse> {
+  const response = await http.request({
+    method: "POST",
+    path: "/admin/translations",
+    body,
+  });
+  return parseOrThrow(translateResponseSchema, response);
 }
 
 export async function updateProduct(

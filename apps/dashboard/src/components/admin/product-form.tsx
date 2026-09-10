@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { z } from "zod";
 import {
   createProductSchema,
   type CreateProduct,
@@ -10,8 +11,9 @@ import {
   type Product,
 } from "@nexum/contracts";
 
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { MoneyField, PopupButton, TextArea, TextField } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { Checkbox } from "@/components/ui/toggle";
 import {
@@ -42,21 +44,39 @@ import {
  *    freezes during a submit without threading a prop through forty inputs; the
  *    legend is the group name a screen reader announces before each field.
  *    Rewriting a panel as a `<div>` with an `<h2>` looks identical, silently
- *    un-freezes the form, and removes the group name — so the freeze is now
- *    asserted directly in `product-form.test.tsx` rather than left to review.
+ *    un-freezes the form, and removes the group name — so the freeze is
+ *    asserted directly in `product-form.test.tsx` rather than left to review,
+ *    across a text field, a table cell AND the locale switch.
+ *
+ * WHAT THE DENSITY PASS CHANGED, AND WHY.
+ *
+ * The form was ~2000px tall for an empty product with one variant, so no
+ * operator ever saw the whole thing at once. Two things made it that tall.
+ *
+ * FIRST, THE COPY WAS WRITTEN TWICE ON SCREEN. Spanish and English sat in two
+ * side-by-side cards, each with Name, Summary and Description — six controls
+ * for three pieces of information. They are now ONE field set behind a locale
+ * switch. The reason the pair existed was visibility ("the English is behind"),
+ * and that is preserved rather than dropped: each segment carries its own
+ * completeness indicator, so an empty English is legible WITHOUT switching to
+ * it. Both locales stay in `values.translations` the whole time — switching a
+ * segment changes which draft is rendered and nothing else, so what was typed
+ * in the other language cannot be lost.
+ *
+ * SECOND, ONE VARIANT COST SIX STACKED LABELLED FIELDS. It is now one table
+ * row: the column header carries the label, the cell carries the control. The
+ * labels did not disappear — every input still has its own (`labelHidden`
+ * keeps it in the accessibility tree and out of the pixels), because a column
+ * header alone is not an accessible name for a screen reader moving cell by
+ * cell, and each row additionally carries a `<th scope="row">` naming which
+ * variant it is.
+ *
+ * There is NO sync column and no sync anything: the catalog mirror is deleted,
+ * and under Whop an unmirrored variant is not a thing that exists.
  *
  * Client-side validation is a COURTESY, never a control. The API re-validates
  * everything with the same schema plus `.strict()`, and recomputes every price
  * server-side. Nothing here is load-bearing for security.
- *
- * WHAT THE REDESIGN CHANGED. The three stacked copy panels became the drawn
- * LOCALE PAIR — Spanish and English side by side, each carrying a live count of
- * its own empty fields, so "the English is behind" is visible without clicking
- * anything. The bare inputs became the kit's `TextField`/`MoneyField`/
- * `PopupButton`, which is what brings the `aria-describedby`/`aria-invalid`
- * wiring this file used to hand-roll. And the save bar gained an unsaved-changes
- * dot. There is NO sync column and no sync anything: the catalog mirror is
- * deleted, and under Whop an unmirrored variant is not a thing that exists.
  */
 
 /** Form-local variant state. Every field is a string: that is what an input holds. */
@@ -116,6 +136,87 @@ export interface ProductFormMessages {
   readonly notWholeGrams: string;
 }
 
+/** One locale's product copy — the three fields the copy panel edits. */
+export interface ProductCopyDraft {
+  readonly name: string;
+  readonly shortDescription: string;
+  readonly description: string;
+}
+
+/**
+ * What the form asks a translator for.
+ *
+ * `from` is the locale the operator is NOT looking at and `to` is the one on
+ * screen, because the button reads "Traducir desde Español" while the English
+ * fields are visible: the direction is stated in the label, so it must be
+ * stated in the request rather than inferred by the handler.
+ */
+export interface TranslateCopyRequest {
+  readonly from: Locale;
+  readonly to: Locale;
+  readonly copy: ProductCopyDraft;
+}
+
+/**
+ * The translation seam.
+ *
+ * A PROP, not a call. This component may not reach the API — every network call
+ * in the admin surface goes through a server action owned by the client
+ * boundary above it (`ProductEditor`), which is also where a failure code is
+ * turned into a translated sentence. The form only knows how to ask, how to
+ * wait, and where to put the answer.
+ *
+ * A rejection is caught, never re-thrown. It is reported as the handler's own
+ * sentence when it rejects with a `TranslateCopyError` — the only shape that
+ * promises an already-translated string — and as this form's `translateFailed`
+ * for anything else, because any other `Error.message` here is written for a
+ * log and rule 9 keeps it away from an operator.
+ */
+export type TranslateCopy = (request: TranslateCopyRequest) => Promise<ProductCopyDraft>;
+
+/**
+ * A translation failure whose message an operator may READ.
+ *
+ * The same mechanism as `ConfirmActionError` in `ui/confirm`, and for the same
+ * reason. Only the seam's owner (`ProductEditor`) can turn a closed failure
+ * code into a sentence from the message catalogue, and a rejected promise
+ * carries nothing but an `Error`; `instanceof` is what separates that already
+ * translated sentence from an incidental `Error` whose message is the API's own
+ * English. Rule 9 governs the second, so the form swaps it for `translateFailed`
+ * rather than printing it.
+ */
+export class TranslateCopyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TranslateCopyError";
+  }
+}
+
+/**
+ * The translated copy, NARROWED rather than trusted.
+ *
+ * `TranslateCopy` says the handler resolves with three strings, but the value
+ * crosses a network boundary before it gets here and a promise's type parameter
+ * is an assertion, not a proof. A missing `description` would land `undefined`
+ * in a controlled input — React then switches the field to uncontrolled and the
+ * operator's next keystroke is silently unmanaged. Parsing turns that into a
+ * visible "could not translate" instead.
+ *
+ * EXPORTED so the handler can parse at its own boundary with the same schema
+ * rather than writing a second one. The form parses again regardless: two
+ * parses of a three-field object cost nothing, and the form cannot know whether
+ * the handler it was given did the first one.
+ *
+ * NOT `.strict()`: that rule is for REQUEST schemas, where an unknown field is
+ * an injection surface. Here an extra field is a newer server saying more than
+ * we asked for, and dropping it is the right answer.
+ */
+export const productCopySchema = z.object({
+  name: z.string(),
+  shortDescription: z.string(),
+  description: z.string(),
+});
+
 export interface ProductFormProps {
   /** Absent for create. Present for edit, and seeds every field. */
   readonly product?: Product;
@@ -127,7 +228,23 @@ export interface ProductFormProps {
   readonly onSubmit: (value: CreateProduct) => Promise<void>;
   readonly submitLabel: string;
   /**
-   * The images control, rendered under the variants.
+   * Supply it and the copy panel grows a "translate from the other language"
+   * button. Absent — the current state — and the panel renders exactly as it
+   * does today, so the seam costs nothing until it is wired.
+   */
+  readonly onTranslate?: TranslateCopy;
+  /**
+   * Why translation cannot run on this deployment at all, already translated.
+   *
+   * Set only for a refusal no retry can fix — no vendor key configured. The
+   * button then stays visible and DISABLED beside this one line, and every
+   * other control on the form keeps working: an operator told "it is not
+   * configured" writes the copy by hand, where one pressing a button that
+   * silently does nothing does not.
+   */
+  readonly translateUnavailable?: string;
+  /**
+   * The images control, rendered in the sidebar under the product settings.
    *
    * A SLOT rather than a built-in, because the two callers need different
    * behaviour: creating stages files until the product has an id, editing
@@ -148,14 +265,19 @@ type FieldErrors = Readonly<Record<string, string>>;
  * A language is named in its own language, here and in the drawn artboard.
  *
  * NOT translated, and not a message key: "Español" is "Español" to an English
- * reader picking which column to fill in, exactly as a language switcher never
- * says "Spanish / Inglés". The FIELD labels inside each column stay in the
- * operator's own locale — they describe the form, not the content.
+ * reader picking which language to fill in, exactly as a language switcher
+ * never says "Spanish / Inglés". The FIELD labels stay in the operator's own
+ * locale — they describe the form, not the content.
  */
 const LANGUAGE_NAME: Readonly<Record<Locale, string>> = {
   es: "Español",
   en: "English",
 };
+
+/** Spanish first, because it is the storefront's default and the source copy. */
+const LOCALE_ORDER: readonly Locale[] = ["es", "en"];
+
+const DEFAULT_LOCALE: Locale = "es";
 
 const PRODUCT_STATUSES: readonly ProductFormValues["status"][] = [
   "DRAFT",
@@ -169,12 +291,19 @@ const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
   "ZERO_RATED",
 ];
 
+/** Table chrome, named once so a header and its cells cannot drift apart. */
+const TH_BASE =
+  "px-[4px] pb-[5px] text-start align-bottom text-[11px] font-semibold text-[var(--label-secondary)]";
+const TD_BASE = "px-[4px] py-[3px] align-top";
+
 export function ProductForm({
   mediaSlot,
   helperText = "",
   product,
   currency,
   onSubmit,
+  onTranslate,
+  translateUnavailable,
   submitLabel,
   formError,
 }: ProductFormProps) {
@@ -196,6 +325,21 @@ export function ProductForm({
   const [submitting, setSubmitting] = useState(false);
   /** Fallback for a rejecting `onSubmit` the parent did not surface itself. */
   const [submitError, setSubmitError] = useState<string | null>(null);
+  /** Which locale's copy is on screen. Never which locales EXIST in state. */
+  const [activeLocale, setActiveLocale] = useState<Locale>(DEFAULT_LOCALE);
+  const [translating, setTranslating] = useState(false);
+  /** The last failure as a sentence the operator may read, or null. */
+  const [translateError, setTranslateError] = useState<string | null>(null);
+  /**
+   * Locales whose copy a machine wrote and no human has read since.
+   *
+   * A LIST OF LOCALES, not a boolean: the panel shows one language at a time,
+   * so "this text is a machine's guess" has to survive a switch away and back,
+   * and has to be visible on the segment of the locale that is off screen.
+   */
+  const [machineFilled, setMachineFilled] = useState<readonly Locale[]>([]);
+  /** A translate press held back because the target already has copy in it. */
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
   const messages: ProductFormMessages = {
     // Spelled out rather than derived from a key map, because a total `Record`
@@ -215,6 +359,9 @@ export function ProductForm({
   };
 
   const dirty = !sameValues(values, initial);
+  const activeCopy = translationFor(values, activeLocale);
+  const sourceLocale = otherLocale(activeLocale);
+  const sourceCopy = translationFor(values, sourceLocale);
 
   function updateVariant(key: string, patch: Partial<VariantDraft>): void {
     setValues((current) => ({
@@ -232,6 +379,23 @@ export function ProductForm({
         translation.locale === locale ? { ...translation, ...patch } : translation,
       ),
     }));
+  }
+
+  /** Drop the unreviewed marker: a human has now taken responsibility for it. */
+  function markReviewed(locale: Locale): void {
+    setMachineFilled((current) => current.filter((entry) => entry !== locale));
+  }
+
+  /**
+   * An operator's own keystroke, as distinct from a machine fill.
+   *
+   * Both end in `updateTranslation`; only this one clears the marker. Clearing
+   * inside `updateTranslation` itself would be simpler and wrong — the fill
+   * calls it too, and would erase the very warning it just raised.
+   */
+  function editTranslation(locale: Locale, patch: Partial<TranslationDraft>): void {
+    markReviewed(locale);
+    updateTranslation(locale, patch);
   }
 
   function addVariant(): void {
@@ -256,12 +420,87 @@ export function ProductForm({
     );
   }
 
+  /**
+   * The press. Runs the translation, or asks first.
+   *
+   * NEVER CLOBBER WRITTEN COPY. A vendor's guess can be asked for again; a
+   * paragraph an operator typed cannot, and there is no undo on this form. So a
+   * target with any text in it costs one extra press, and a blank one — the
+   * ordinary case, and the whole point of the feature — costs none.
+   */
+  function requestTranslate(): void {
+    setTranslateError(null);
+
+    if (isBlankCopy(activeCopy)) {
+      void handleTranslate();
+      return;
+    }
+    setConfirmOverwrite(true);
+  }
+
+  async function handleTranslate(): Promise<void> {
+    if (onTranslate === undefined || translating) {
+      return;
+    }
+
+    setConfirmOverwrite(false);
+    setTranslateError(null);
+    setTranslating(true);
+    try {
+      const parsed = productCopySchema.safeParse(
+        await onTranslate({
+          from: sourceLocale,
+          to: activeLocale,
+          copy: {
+            name: sourceCopy.name,
+            shortDescription: sourceCopy.shortDescription,
+            description: sourceCopy.description,
+          },
+        }),
+      );
+
+      if (!parsed.success) {
+        setTranslateError(t("translateFailed"));
+        return;
+      }
+
+      updateTranslation(activeLocale, parsed.data);
+      // MARKED, not silently merged. What follows is a machine's guess sitting
+      // in the same boxes as the operator's own prose, and the two are
+      // indistinguishable once they are on screen.
+      setMachineFilled((current) =>
+        current.includes(activeLocale) ? current : [...current, activeLocale],
+      );
+    } catch (cause) {
+      // A `TranslateCopyError` was written for an operator by the seam's owner,
+      // which is the only side that can name the failure. Anything else carries
+      // server-authored English, and rule 9 keeps that away from the form.
+      setTranslateError(
+        cause instanceof TranslateCopyError ? cause.message : t("translateFailed"),
+      );
+    } finally {
+      setTranslating(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
     const built = buildPayload(values, messages);
     if (!built.ok) {
       setErrors(built.errors);
+
+      // The copy panel shows ONE locale at a time, so a rejected save whose only
+      // problem is in the hidden language would look like a form that refuses to
+      // submit for no reason. Switching to the offending locale puts the error
+      // where the operator is already looking — and only when the visible locale
+      // is itself clean, so a switch never hides an error they can see.
+      if (!hasCopyError(built.errors, activeLocale)) {
+        const offending = LOCALE_ORDER.find((locale) => hasCopyError(built.errors, locale));
+        if (offending !== undefined) {
+          setActiveLocale(offending);
+        }
+      }
       return;
     }
 
@@ -286,205 +525,384 @@ export function ProductForm({
   }
 
   const shownError = formError ?? submitError ?? undefined;
+  const columns = {
+    variant: t("columns.variant"),
+    sku: t("columns.sku"),
+    price: t("columns.price"),
+    compareAt: t("columns.compareAt"),
+    stock: t("columns.stock"),
+    lowStock: t("columns.lowStock"),
+    weight: t("columns.weight"),
+    backorder: t("columns.backorder"),
+  };
 
   return (
     <form onSubmit={handleSubmit} noValidate aria-describedby={`${formId}-error`}>
-      <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-        {/* MAIN COLUMN, in the order the work happens and the order Part 5 draws:
-            the copy, then what each size costs, then the pictures. Images are no
-            longer first — the uploader now carries its own heading, empty state
-            and alt-text editor, so it no longer has to lead to be found. */}
-        <div className="grid min-w-0 gap-4 lg:col-span-2">
-          {/* THE LOCALE PAIR. Two panels side by side rather than stacked, so a
-              half-translated product is visible at a glance instead of after a
-              scroll — which is the whole reason the empty-field count exists. */}
-          <div className="grid gap-4 md:grid-cols-2">
-            {values.translations.map((translation) => {
-              const empty = emptyFieldCount(translation);
-              // The count is the panel's DESCRIPTION rather than a badge in its
-              // legend: a legend's text is the group's accessible name, and
-              // folding a changing count into it would rename the group on every
-              // keystroke. A complete non-default locale says nothing at all.
-              const annotation =
-                empty > 0
-                  ? t("emptyFields", { count: empty })
-                  : translation.locale === "es"
-                    ? t("defaultLocale")
-                    : undefined;
-
-              return (
-                <Panel
-                  key={translation.locale}
-                  title={t("sectionCopy", { language: LANGUAGE_NAME[translation.locale] })}
-                  {...(annotation === undefined ? {} : { description: annotation })}
-                  tone={empty > 0 ? "danger" : "secondary"}
-                  disabled={submitting}
-                >
-                  <div className="grid gap-3">
-                    <TextField
-                      label={t("nameLabel")}
-                      name={`name-${translation.locale}`}
-                      value={translation.name}
-                      onChange={(value) => updateTranslation(translation.locale, { name: value })}
-                      {...optionalError(errors[`translations.${translation.locale}.name`])}
-                    />
-                    <TextField
-                      label={t("summaryLabel")}
-                      name={`summary-${translation.locale}`}
-                      value={translation.shortDescription}
-                      onChange={(value) =>
-                        updateTranslation(translation.locale, { shortDescription: value })
-                      }
-                      {...optionalError(
-                        errors[`translations.${translation.locale}.shortDescription`],
-                      )}
-                    />
-                    <TextArea
-                      label={t("descriptionLabel")}
-                      name={`description-${translation.locale}`}
-                      rows={4}
-                      value={translation.description}
-                      onChange={(value) =>
-                        updateTranslation(translation.locale, { description: value })
-                      }
-                      {...optionalError(errors[`translations.${translation.locale}.description`])}
-                    />
-                  </div>
-                </Panel>
-              );
-            })}
-          </div>
-
+      {/* TWO COLUMNS, and the sidebar is a FIXED 320 rather than a fraction: it
+          holds a slug, two pop-ups and a thumbnail strip, none of which reads
+          better for being wider, and pinning it means the copy and the variant
+          table take every pixel the window adds. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div className="grid min-w-0 gap-4">
+          {/* THE COPY, ONCE. The legend names the language being edited, so the
+              group a screen reader announces before "Nombre" says which
+              language that name is for — and it changes only when the operator
+              switches, never on a keystroke. */}
           <Panel
-            title={t("variantsTitle")}
-            description={t("variantsHint")}
+            title={t("sectionCopy", { language: LANGUAGE_NAME[activeLocale] })}
             disabled={submitting}
+            actions={
+              <>
+                <LocaleSwitch
+                  label={t("localeSwitch")}
+                  name={`${formId}-copy-locale`}
+                  value={activeLocale}
+                  onChange={setActiveLocale}
+                  status={(locale) => {
+                    const empty = emptyFieldCount(translationFor(values, locale));
+                    const machine = machineFilled.includes(locale);
+                    return {
+                      empty,
+                      machine,
+                      // The sentence a screen reader hears, which is also the
+                      // one a sighted operator reads as a count chip. The
+                      // default-locale note rides along for free: it costs no
+                      // pixels and it is the fact that explains why Spanish is
+                      // first.
+                      text: [
+                        locale === DEFAULT_LOCALE ? t("defaultLocale") : null,
+                        empty > 0 ? t("emptyFields", { count: empty }) : t("localeComplete"),
+                        // Said on the segment as well as in the panel, so the
+                        // fact survives a switch to the other language — which
+                        // is exactly when an operator forgets it.
+                        machine ? t("machineTranslatedShort") : null,
+                      ]
+                        .filter((part): part is string => part !== null)
+                        .join(". "),
+                    };
+                  }}
+                />
+                {onTranslate === undefined ? null : (
+                  <Button
+                    variant="standard"
+                    size="compact"
+                    onClick={requestTranslate}
+                    pending={translating}
+                    pendingLabel={t("translating")}
+                    // Two reasons to stand down, both of them permanent until
+                    // something changes: an empty source can only translate to
+                    // nothing, and a deployment with no vendor key configured
+                    // cannot translate at all.
+                    disabled={isBlankCopy(sourceCopy) || translateUnavailable !== undefined}
+                  >
+                    {t("translate", { language: LANGUAGE_NAME[sourceLocale] })}
+                  </Button>
+                )}
+              </>
+            }
           >
-            {/* NOT a `<table>`, though the artboard draws one. A variant carries
-                nine editable fields and the drawing has room for six columns —
-                so a table would either drop compare-at, weight and backorder
-                (fields the create endpoint accepts and an operator needs) or
-                wrap every cell onto two lines, which is a table in name only.
-                Rows of labelled fields say the same thing and survive 400px. */}
-            <div className="grid gap-4">
-              {values.variants.map((variant, index) => (
-                <div
-                  key={variant.key}
-                  // KEPT. Every variant assertion in the suite counts these, and
-                  // there is no accessible name that distinguishes "the second
-                  // variant" from "the second SKU field".
-                  data-testid="variant-row"
-                  className="grid gap-3 border-t border-[var(--separator-weak)] pt-4 first:border-t-0 first:pt-0"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="m-0 text-[13px] font-semibold text-[var(--label)]">
-                      {t("variantHeading", { index: index + 1 })}
-                    </h3>
-                    {values.variants.length > 1 && (
-                      <Button
-                        variant="destructivePlain"
-                        size="compact"
-                        onClick={() => removeVariant(variant.key)}
-                      >
-                        {t("removeVariant")}
+            <div className="grid gap-2">
+              {/* DEGRADED, NOT BROKEN. `translateUnavailable` outranks the
+                  failure notice because it arrives WITH one: the press that
+                  discovered the missing key also rejected, and saying "it did
+                  not work" under "it is not configured here" is the same fact
+                  twice, the second time less usefully. */}
+              {translateUnavailable !== undefined ? (
+                <Notice tone="warning" placement="inline">
+                  {translateUnavailable}
+                </Notice>
+              ) : translateError === null ? null : (
+                <Notice tone="danger" placement="inline">
+                  {translateError}
+                </Notice>
+              )}
+              {confirmOverwrite && (
+                <Notice
+                  tone="warning"
+                  placement="inline"
+                  action={
+                    <>
+                      <Button variant="standard" size="compact" onClick={() => void handleTranslate()}>
+                        {t("translateOverwriteConfirm")}
                       </Button>
-                    )}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <TextField
-                      label={t("skuLabel")}
-                      name={`sku-${variant.key}`}
-                      value={variant.sku}
-                      onChange={(value) => updateVariant(variant.key, { sku: value })}
-                      // A SKU is compared character by character against a label
-                      // on a tub, which is what the mono face is for.
-                      mono
-                      {...optionalError(errors[`variants.${index}.sku`])}
-                    />
-                    <MoneyField
-                      label={t("priceLabel", { currency })}
-                      name={`price-${variant.key}`}
-                      value={variant.priceGross}
-                      currency={currency}
-                      hint={t("priceHint")}
-                      // `MoneyField` is `inputMode="decimal"`, never
-                      // `type="number"`: a number input's spinner and locale
-                      // coercion fight the string parsing this form depends on,
-                      // and Safari silently drops a trailing separator
-                      // mid-typing.
-                      onChange={(next) => updateVariant(variant.key, { priceGross: next.raw })}
-                      errorMessages={messages.money}
-                      {...optionalError(errors[`variants.${index}.priceGross`])}
-                    />
-                    <MoneyField
-                      label={t("compareAtLabel")}
-                      name={`compare-${variant.key}`}
-                      value={variant.compareAtGross}
-                      currency={currency}
-                      hint={t("compareAtHint")}
-                      onChange={(next) => updateVariant(variant.key, { compareAtGross: next.raw })}
-                      errorMessages={messages.money}
-                      {...optionalError(errors[`variants.${index}.compareAtGross`])}
-                    />
-                    <TextField
-                      label={t("weightLabel")}
-                      name={`weight-${variant.key}`}
-                      value={variant.weightGrams}
-                      inputMode="numeric"
-                      onChange={(value) => updateVariant(variant.key, { weightGrams: value })}
-                      {...optionalError(errors[`variants.${index}.weightGrams`])}
-                    />
-                    <TextField
-                      label={t("initialStockLabel")}
-                      name={`stock-${variant.key}`}
-                      value={variant.initialStock}
-                      inputMode="numeric"
-                      onChange={(value) => updateVariant(variant.key, { initialStock: value })}
-                      {...optionalError(errors[`variants.${index}.initialStock`])}
-                    />
-                    <TextField
-                      label={t("thresholdLabel")}
-                      name={`threshold-${variant.key}`}
-                      value={variant.lowStockThreshold}
-                      inputMode="numeric"
-                      onChange={(value) =>
-                        updateVariant(variant.key, { lowStockThreshold: value })
-                      }
-                      {...optionalError(errors[`variants.${index}.lowStockThreshold`])}
-                    />
-                  </div>
-
-                  <Checkbox
-                    label={t("allowBackorder")}
-                    checked={variant.allowBackorder}
-                    onChange={(checked) =>
-                      updateVariant(variant.key, { allowBackorder: checked })
-                    }
-                    name={`backorder-${variant.key}`}
-                  />
-                </div>
-              ))}
-
-              <Button variant="standard" size="compact" icon="plus" onClick={addVariant}>
-                {t("addVariant")}
-              </Button>
+                      <Button
+                        variant="plain"
+                        size="compact"
+                        onClick={() => setConfirmOverwrite(false)}
+                      >
+                        {tUi("cancel")}
+                      </Button>
+                    </>
+                  }
+                >
+                  {t("translateOverwrite", { language: LANGUAGE_NAME[activeLocale] })}
+                </Notice>
+              )}
+              {machineFilled.includes(activeLocale) && (
+                // WHO WROTE THIS TEXT, stated where the text is. An operator who
+                // cannot tell their own copy from a vendor's guess publishes the
+                // guess — and this is EU food-supplement copy, where the claim
+                // on the label is the regulated thing.
+                <Notice
+                  tone="warning"
+                  placement="inline"
+                  action={
+                    <Button
+                      variant="standard"
+                      size="compact"
+                      onClick={() => markReviewed(activeLocale)}
+                    >
+                      {t("markReviewed")}
+                    </Button>
+                  }
+                >
+                  {t("machineTranslated")}
+                </Notice>
+              )}
+              {/* KEYED BY LOCALE. Without the key React reuses the same input
+                  instances across a switch, and an uncommitted IME composition
+                  or a mid-word caret from the Spanish field survives into the
+                  English one. */}
+              <TextField
+                key={`name-${activeLocale}`}
+                label={t("nameLabel")}
+                name={`name-${activeLocale}`}
+                value={activeCopy.name}
+                onChange={(value) => editTranslation(activeLocale, { name: value })}
+                {...optionalError(errors[`translations.${activeLocale}.name`])}
+              />
+              <TextField
+                key={`summary-${activeLocale}`}
+                label={t("summaryLabel")}
+                name={`summary-${activeLocale}`}
+                value={activeCopy.shortDescription}
+                onChange={(value) =>
+                  editTranslation(activeLocale, { shortDescription: value })
+                }
+                {...optionalError(errors[`translations.${activeLocale}.shortDescription`])}
+              />
+              <TextArea
+                key={`description-${activeLocale}`}
+                label={t("descriptionLabel")}
+                name={`description-${activeLocale}`}
+                rows={3}
+                value={activeCopy.description}
+                onChange={(value) => editTranslation(activeLocale, { description: value })}
+                {...optionalError(errors[`translations.${activeLocale}.description`])}
+              />
             </div>
           </Panel>
 
-          {mediaSlot !== undefined && (
-            <Panel title={t("imagesTitle")} description={t("imagesHint")} disabled={submitting}>
-              {mediaSlot}
-            </Panel>
-          )}
+          <Panel title={t("variantsTitle")} description={t("variantsHint")} disabled={submitting}>
+            {/* A REAL TABLE, and not the kit's `DataTable`.
+                `DataTable` is built for READ-ONLY lists — zebra stripes, hover
+                fills, a sticky header, skeleton rows and URL-driven expansion —
+                and its cells are padded to `--cell-px`/`--row-h` for text, which
+                is most of the height this pass is here to remove. Bending it
+                would mean disabling four of its features and overriding its
+                padding, which is a fork wearing an import.
+
+                The horizontal scroller IS borrowed from it, and for its reason:
+                a wide table must scroll inside its own box, never take the page
+                sideways with it. */}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[660px] border-collapse text-[var(--font-body)]">
+                <caption className="sr-only">{t("variantsTitle")}</caption>
+                <thead>
+                  <tr className="border-b border-[var(--separator-weak)]">
+                    <th scope="col" className={`${TH_BASE} w-[1%]`}>
+                      {/* The row-number column. Named for a screen reader,
+                          silent on screen: "Variante" printed over a column of
+                          1, 2, 3 is chrome nobody reads. */}
+                      <span className="sr-only">{columns.variant}</span>
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[19%]`}>
+                      {columns.sku}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[16%] text-end`}>
+                      {columns.price}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[16%] text-end`}>
+                      {columns.compareAt}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
+                      {columns.stock}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
+                      {columns.lowStock}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[12%]`}>
+                      {columns.weight}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[1%] text-center`}>
+                      {columns.backorder}
+                    </th>
+                    <th scope="col" className={`${TH_BASE} w-[1%]`}>
+                      <span className="sr-only">{tUi("actions")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {values.variants.map((variant, index) => (
+                    <tr
+                      key={variant.key}
+                      // KEPT. Every variant assertion in the suite counts these,
+                      // and there is no accessible name that distinguishes "the
+                      // second variant" from "the second SKU field".
+                      data-testid="variant-row"
+                    >
+                      <th
+                        scope="row"
+                        // The row header, which is what a screen reader reads
+                        // BEFORE the column header when moving cell by cell —
+                        // the pairing that says "Variante 2, Precio" without
+                        // stuffing the index into forty labels.
+                        className={`${TD_BASE} pt-[9px] text-[11px] font-medium text-[var(--label-tertiary)] tabular-nums`}
+                      >
+                        <span aria-hidden="true">{index + 1}</span>
+                        <span className="sr-only">
+                          {t("variantHeading", { index: index + 1 })}
+                        </span>
+                      </th>
+                      <td className={TD_BASE}>
+                        <TextField
+                          label={t("skuLabel")}
+                          labelHidden
+                          name={`sku-${variant.key}`}
+                          value={variant.sku}
+                          onChange={(value) => updateVariant(variant.key, { sku: value })}
+                          // A SKU is compared character by character against a
+                          // label on a tub, which is what the mono face is for.
+                          mono
+                          {...optionalError(errors[`variants.${index}.sku`])}
+                        />
+                      </td>
+                      <td className={TD_BASE}>
+                        <MoneyField
+                          label={t("priceLabel", { currency })}
+                          labelHidden
+                          name={`price-${variant.key}`}
+                          value={variant.priceGross}
+                          currency={currency}
+                          // `MoneyField` is `inputMode="decimal"`, never
+                          // `type="number"`: a number input's spinner and locale
+                          // coercion fight the string parsing this form depends
+                          // on, and Safari silently drops a trailing separator
+                          // mid-typing.
+                          onChange={(next) =>
+                            updateVariant(variant.key, { priceGross: next.raw })
+                          }
+                          errorMessages={messages.money}
+                          {...optionalError(errors[`variants.${index}.priceGross`])}
+                        />
+                      </td>
+                      <td className={TD_BASE}>
+                        <MoneyField
+                          label={t("compareAtLabel")}
+                          labelHidden
+                          name={`compare-${variant.key}`}
+                          value={variant.compareAtGross}
+                          currency={currency}
+                          onChange={(next) =>
+                            updateVariant(variant.key, { compareAtGross: next.raw })
+                          }
+                          errorMessages={messages.money}
+                          {...optionalError(errors[`variants.${index}.compareAtGross`])}
+                        />
+                      </td>
+                      <td className={TD_BASE}>
+                        <TextField
+                          label={t("initialStockLabel")}
+                          labelHidden
+                          name={`stock-${variant.key}`}
+                          value={variant.initialStock}
+                          inputMode="numeric"
+                          onChange={(value) =>
+                            updateVariant(variant.key, { initialStock: value })
+                          }
+                          {...optionalError(errors[`variants.${index}.initialStock`])}
+                        />
+                      </td>
+                      <td className={TD_BASE}>
+                        <TextField
+                          label={t("thresholdLabel")}
+                          labelHidden
+                          name={`threshold-${variant.key}`}
+                          value={variant.lowStockThreshold}
+                          inputMode="numeric"
+                          onChange={(value) =>
+                            updateVariant(variant.key, { lowStockThreshold: value })
+                          }
+                          {...optionalError(errors[`variants.${index}.lowStockThreshold`])}
+                        />
+                      </td>
+                      <td className={TD_BASE}>
+                        <TextField
+                          label={t("weightLabel")}
+                          labelHidden
+                          name={`weight-${variant.key}`}
+                          value={variant.weightGrams}
+                          inputMode="numeric"
+                          onChange={(value) =>
+                            updateVariant(variant.key, { weightGrams: value })
+                          }
+                          {...optionalError(errors[`variants.${index}.weightGrams`])}
+                        />
+                      </td>
+                      <td className={`${TD_BASE} pt-[7px] text-center`}>
+                        <Checkbox
+                          label={t("allowBackorder")}
+                          labelHidden
+                          checked={variant.allowBackorder}
+                          onChange={(checked) =>
+                            updateVariant(variant.key, { allowBackorder: checked })
+                          }
+                          name={`backorder-${variant.key}`}
+                        />
+                      </td>
+                      <td className={`${TD_BASE} pt-[5px] text-end`}>
+                        {values.variants.length > 1 && (
+                          // The accessible name is the bare verb, matching the
+                          // button the stacked layout shipped. It is not
+                          // ambiguous the way three identical buttons in a list
+                          // would be: this one sits in a table cell whose row
+                          // header names the variant, so assistive tech reads
+                          // "Variante 2 … Quitar".
+                          <IconButton
+                            label={t("removeVariant")}
+                            icon="trash-2"
+                            variant="destructivePlain"
+                            size="mini"
+                            onClick={() => removeVariant(variant.key)}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    {/* The footer row, spanning the table: "add" belongs at the
+                        end of the rows it adds to, not floating beside them. */}
+                    <td colSpan={9} className="px-[4px] pt-[6px]">
+                      <Button variant="standard" size="compact" icon="plus" onClick={addVariant}>
+                        {t("addVariant")}
+                      </Button>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </Panel>
         </div>
 
-        {/* SIDEBAR. Slug, status and tax class are set once and rarely revisited;
-            keeping them out of the main flow stops them competing with the copy
-            and pricing an operator is actually here to write. */}
+        {/* SIDEBAR. Slug, status and tax class are set once and rarely revisited,
+            and the images are chosen once; keeping both out of the main flow
+            stops them competing with the copy and the pricing an operator is
+            actually here to write. */}
         <aside className="grid min-w-0 gap-4">
           <Panel title={t("productTitle")} disabled={submitting}>
-            <div className="grid gap-3">
+            <div className="grid gap-2">
               <TextField
                 label={t("slugLabel")}
                 name="slug"
@@ -515,7 +933,6 @@ export function ProductForm({
                 label={t("taxClassLabel")}
                 name="taxClass"
                 value={values.taxClass}
-                hint={t("taxClassHint")}
                 options={TAX_CLASSES.map((taxClass) => ({
                   value: taxClass,
                   label: t(`taxClasses.${taxClass}`),
@@ -525,6 +942,12 @@ export function ProductForm({
               />
             </div>
           </Panel>
+
+          {mediaSlot !== undefined && (
+            <Panel title={t("imagesTitle")} disabled={submitting}>
+              {mediaSlot}
+            </Panel>
+          )}
         </aside>
       </div>
 
@@ -538,10 +961,10 @@ export function ProductForm({
         )}
       </div>
 
-      {/* STICKY, AND GLASS. This form is long enough to scroll well past the save
-          button, and an operator who cannot see it assumes their work is unsaved.
-          The negative gutter margins let the bar span the page's full width while
-          the form keeps its own measure.
+      {/* STICKY, AND GLASS. Even at this density an edit page with six variants
+          scrolls past the save button, and an operator who cannot see it assumes
+          their work is unsaved. The negative gutter margins let the bar span the
+          page's full width while the form keeps its own measure.
 
           ONE BUTTON, not the three the artboard draws. "Guardar y publicar" would
           fold two operations the API keeps apart — publishing has its own rules
@@ -583,6 +1006,114 @@ export function ProductForm({
   );
 }
 
+// ---------------------------------------------------------------------------
+// The locale switch
+// ---------------------------------------------------------------------------
+
+/** What one segment says about its locale, beyond its name. */
+interface LocaleStatus {
+  /** How many of the three copy fields are still blank. */
+  readonly empty: number;
+  /** This locale's copy came from a machine and nobody has read it since. */
+  readonly machine: boolean;
+  /** The whole sentence — announced, and the source of the visible chip. */
+  readonly text: string;
+}
+
+interface LocaleSwitchProps {
+  /** The group's accessible name, already translated. */
+  readonly label: string;
+  /** Radio group name. Must be unique per form instance. */
+  readonly name: string;
+  readonly value: Locale;
+  readonly onChange: (locale: Locale) => void;
+  readonly status: (locale: Locale) => LocaleStatus;
+}
+
+/**
+ * The segmented control that swaps which language the copy panel is editing.
+ *
+ * WHY IT IS NOT `ui/segmented-control`. That component is a row of `<Link>`s:
+ * every segment is a URL, chosen by navigating, and the choice is read back off
+ * `searchParams`. It is exactly right for a filter over a server-rendered list
+ * and exactly wrong here — following one would remount this form and discard
+ * every unsaved keystroke in it. The paint is deliberately the same (same track
+ * fill, same concentric radii, same selected pill) so the two read as one
+ * control; only the mechanism differs.
+ *
+ * NATIVE RADIOS UNDER THE PAINT, following `ui/toggle`. A real radio group
+ * brings arrow-key movement, a single tab stop, and — the reason it matters
+ * here — it is a form control, so the enclosing `<fieldset disabled>` freezes
+ * the language switch along with everything else while a save is in flight. A
+ * row of `<button>`s would need all three re-implemented.
+ *
+ * THE COMPLETENESS INDICATOR IS THE POINT, not decoration. It is what survived
+ * from the two-card layout: an operator has to be able to see that English is
+ * empty without switching to it. The count is drawn as a chip and stated in
+ * full for a screen reader, so nothing is said in colour alone.
+ */
+function LocaleSwitch({ label, name, value, onChange, status }: LocaleSwitchProps) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex gap-[2px] rounded-[calc(var(--r-control)+2px)] bg-[var(--fill-tertiary)] p-[2px]"
+    >
+      {LOCALE_ORDER.map((locale) => {
+        const selected = locale === value;
+        const state = status(locale);
+
+        return (
+          <label
+            key={locale}
+            className={`inline-flex min-h-[var(--control-h)] cursor-pointer items-center gap-1.5 rounded-[var(--r-control)] px-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none has-[:focus-visible]:shadow-[0_0_0_4px_var(--focus-ring)] ${
+              selected
+                ? "bg-[var(--bg-grouped-secondary)] text-[var(--label)] shadow-[var(--e-0)]"
+                : "text-[var(--label-secondary)] hover:text-[var(--label)]"
+            }`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={locale}
+              checked={selected}
+              onChange={() => {
+                onChange(locale);
+              }}
+              className="sr-only"
+            />
+            <span>{LANGUAGE_NAME[locale]}</span>
+            {state.empty > 0 ? (
+              <span
+                aria-hidden="true"
+                className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-[var(--r-pill)] bg-[var(--danger-fill)] px-1 text-[10px] font-semibold text-[var(--danger-text)] tabular-nums"
+              >
+                {state.empty}
+              </span>
+            ) : state.machine ? (
+              // Complete, but not by a human. A check mark here would say the
+              // language is done, which is the one thing it is not.
+              <Icon name="triangle-alert" size={12} className="text-[var(--warning)]" />
+            ) : (
+              // `Icon` marks itself `aria-hidden` unless it is given a title,
+              // which is exactly right here: the sr-only sentence below already
+              // says "complete".
+              <Icon name="check" size={12} className="text-[var(--success-text)]" />
+            )}
+            {/* The full sentence, for the accessible name. The chip beside it is
+                the same fact drawn small, so the two can never disagree. */}
+            <span className="sr-only">{state.text}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers used by the component
+// ---------------------------------------------------------------------------
+
 /**
  * Spread onto a control only when there IS an error.
  *
@@ -594,11 +1125,45 @@ function optionalError(message: string | undefined): { readonly error?: string }
   return message === undefined ? {} : { error: message };
 }
 
-/** How much of one locale's copy is still blank. Drives the drawn red count. */
+/** How much of one locale's copy is still blank. Drives the segment's chip. */
 function emptyFieldCount(translation: TranslationDraft): number {
   return [translation.name, translation.shortDescription, translation.description].filter(
     (value) => value.trim() === "",
   ).length;
+}
+
+function isBlankCopy(translation: TranslationDraft): boolean {
+  return emptyFieldCount(translation) === 3;
+}
+
+/** With two locales, "the other one" is a function rather than a lookup. */
+function otherLocale(locale: Locale): Locale {
+  return locale === "es" ? "en" : "es";
+}
+
+/**
+ * One locale's draft, always.
+ *
+ * `toFormValues` seeds every locale in `LOCALE_ORDER`, so the fallback is
+ * unreachable — but `find` is `T | undefined` under `noUncheckedIndexedAccess`
+ * and a `!` to dodge that is banned repo-wide. An empty draft renders empty
+ * fields, which is the correct behaviour for a locale that somehow has no row,
+ * where a crash is not.
+ */
+function translationFor(values: ProductFormValues, locale: Locale): TranslationDraft {
+  return (
+    values.translations.find((translation) => translation.locale === locale) ?? {
+      locale,
+      name: "",
+      shortDescription: "",
+      description: "",
+    }
+  );
+}
+
+/** Whether any of this locale's copy fields was rejected. */
+function hasCopyError(errors: FieldErrors, locale: Locale): boolean {
+  return Object.keys(errors).some((path) => path.startsWith(`translations.${locale}.`));
 }
 
 /**
@@ -618,8 +1183,16 @@ function sameValues(a: ProductFormValues, b: ProductFormValues): boolean {
 interface PanelProps {
   readonly title: string;
   readonly description?: string;
-  /** `danger` for the empty-field count. Never for a heading. */
-  readonly tone?: "secondary" | "danger";
+  /**
+   * Controls that belong to the panel rather than to a field in it — the locale
+   * switch and the translate button.
+   *
+   * Rendered as a SIBLING of the legend, not inside it: a `<legend>` takes
+   * phrasing content, and a radio group is not phrasing content. From `sm` up
+   * it is absolutely positioned into the legend's own line, which is what keeps
+   * the header one row tall instead of two.
+   */
+  readonly actions?: ReactNode;
   readonly disabled: boolean;
   readonly children: ReactNode;
 }
@@ -632,27 +1205,26 @@ interface PanelProps {
  * `disabled` and no group name, so composing it would trade the freeze for a
  * shared import.
  */
-function Panel({ title, description, tone = "secondary", disabled, children }: PanelProps) {
+function Panel({ title, description, actions, disabled, children }: PanelProps) {
   return (
     <fieldset
       disabled={disabled}
-      className="m-0 min-w-0 rounded-[var(--r-card)] border-0 bg-[var(--bg-grouped-secondary)] p-[var(--card-p)] shadow-[var(--e-0)] disabled:opacity-60"
+      className="relative m-0 min-w-0 rounded-[var(--r-card)] border-0 bg-[var(--bg-grouped-secondary)] p-[var(--card-p)] shadow-[var(--e-0)] disabled:opacity-60"
     >
-      <legend className="float-none p-0 text-[15px] leading-5 font-semibold tracking-[-0.23px] text-[var(--label)]">
+      <legend className="float-none inline-flex min-h-[var(--control-h)] items-center p-0 text-[15px] leading-5 font-semibold tracking-[-0.23px] text-[var(--label)]">
         {title}
       </legend>
+      {actions === undefined ? null : (
+        <div className="mt-2 flex flex-wrap items-center gap-2 sm:absolute sm:top-[var(--card-p)] sm:right-[var(--card-p)] sm:mt-0">
+          {actions}
+        </div>
+      )}
       {description !== undefined && (
-        <p
-          className={`mt-1 mb-3 text-[11px] leading-4 ${
-            tone === "danger"
-              ? "font-semibold text-[var(--danger-text)]"
-              : "text-[var(--label-secondary)]"
-          }`}
-        >
+        <p className="mt-0.5 mb-2 text-[11px] leading-4 text-[var(--label-secondary)]">
           {description}
         </p>
       )}
-      {description === undefined ? <div className="mt-3">{children}</div> : children}
+      <div className={description === undefined ? "mt-2" : undefined}>{children}</div>
     </fieldset>
   );
 }
@@ -785,7 +1357,8 @@ export function buildPayload(
  *
  * `translations.0.name` is meaningless to the operator, who sees a box under a
  * "Español" heading. Rewriting the index to a locale is what lets the message
- * land under the right field.
+ * land under the right field — and, now that one locale is on screen at a time,
+ * what lets `handleSubmit` work out which language to switch to.
  */
 function mapIssuePath(
   path: readonly (string | number)[],
@@ -841,10 +1414,12 @@ export function toFormValues(
       status: "DRAFT",
       taxClass: "STANDARD",
       currency,
-      translations: [
-        { locale: "es", name: "", shortDescription: "", description: "" },
-        { locale: "en", name: "", shortDescription: "", description: "" },
-      ],
+      translations: LOCALE_ORDER.map((locale) => ({
+        locale,
+        name: "",
+        shortDescription: "",
+        description: "",
+      })),
       variants: [emptyVariant()],
     };
   }
@@ -854,7 +1429,7 @@ export function toFormValues(
     status: product.status,
     taxClass: product.taxClass,
     currency,
-    translations: (["es", "en"] as const).map((locale) => {
+    translations: LOCALE_ORDER.map((locale) => {
       const existing = product.translations.find(
         (translation) => translation.locale === locale,
       );
