@@ -189,6 +189,34 @@ are **untouched**. Do not couple either to Whop.
    Tagada this could only prove internal consistency, because Tagada priced from its own
    catalog. Under Whop we set the price, so this again predicts exactly what will be
    charged.
+
+   **The identity is the GROSS one, and it is the same one `assertTotalsBalance` enforces
+   when the order is written** (`orders/order-totals.ts`):
+
+   ```
+   chargedTotal = Σ line.lineTotalGross + (order.shippingTotal + shippingTax)
+   shippingTax  = order.taxTotal − Σ line.taxAmount
+   ```
+
+   Three facts about the stored row force this shape, and getting any of them wrong
+   mispriced the order:
+   - **Lines are stored GROSS and net of their own discount.** So `lineTotalGross` is
+     summed directly: neither the line's tax nor `order.discountTotal` is applied again.
+   - **Shipping alone is stored NET** (`shippingTotal: shipping.net`), while `grandTotal`
+     contains it gross.
+   - **`taxTotal` bundles line tax with shipping tax**, so the shipping tax is the remainder
+     after the lines claim their share — which is why `OrderLineSnapshot` carries
+     `taxAmount` (deviation D-07).
+
+   **D-07 — the guard was wrong from `ca69dda` (2026-07-20) and this contract's own
+   §3.1(3) did not catch it.** The original summed `unitPriceGross × quantity` against NET
+   shipping and ignored `taxTotal` entirely, dropping the shipping VAT, then subtracted
+   `order.discountTotal` a second time. It never fired because it runs only under
+   `PAYMENTS_ENABLED=true` and the demo path returns at step 2 — so **the first genuinely
+   enabled checkout would have returned 500 on every order with taxed shipping.** Caught on
+   the first sandbox order (NX-2026-000003: computed 2234, stored 2285, the 51 being the VAT
+   on 2.95 shipping). Regression test: *"counts the tax on SHIPPING, which is stored net
+   while the total is gross"*.
 4. **No sync gate and no discount guard.** Both deleted — see §0.1(1).
 5. Call `createCheckoutConfiguration` with
    `initialPrice: Number(toDecimalString(order.grandTotal, order.currency))`,

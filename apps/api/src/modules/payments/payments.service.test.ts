@@ -114,9 +114,14 @@ describe("checkout request contract", () => {
 
 describe("PaymentsService.startCheckout", () => {
   it("sends OUR recomputed grand total as the checkout price", async () => {
-    const order = orderSnapshot({ grandTotal: toMinor(9998) });
+    const order = orderSnapshot({ grandTotal: toMinor(9998), taxTotal: toMinor(1735) });
     repository.seedOrder(order, [
-      orderLine({ quantity: 2, unitPriceGross: toMinor(4999) }),
+      orderLine({
+        quantity: 2,
+        unitPriceGross: toMinor(4999),
+        lineTotalGross: toMinor(9998),
+        taxAmount: toMinor(1735),
+      }),
     ]);
 
     await service.startCheckout(order.id);
@@ -157,11 +162,13 @@ describe("PaymentsService.startCheckout", () => {
       grandTotal: toMinor(15_143),
       shippingTotal: toMinor(595),
       discountTotal: toMinor(1500),
+      taxTotal: toMinor(2525),
     });
     repository.seedOrder(order, [
-      orderLine({ id: "line-1", sku: "NX-CRE-500", quantity: 2, unitPriceGross: toMinor(4999) }),
-      orderLine({ id: "line-2", sku: "NX-WHE-1000", quantity: 1, unitPriceGross: toMinor(2450) }),
-      orderLine({ id: "line-3", sku: "NX-BCAA-200", quantity: 3, unitPriceGross: toMinor(1200) }),
+      // 2 x 4999 = 9998, less the 1500 discount = 8498.
+      orderLine({ id: "line-1", sku: "NX-CRE-500", quantity: 2, unitPriceGross: toMinor(4999), lineTotalGross: toMinor(8498), taxAmount: toMinor(1475) }),
+      orderLine({ id: "line-2", sku: "NX-WHE-1000", quantity: 1, unitPriceGross: toMinor(2450), lineTotalGross: toMinor(2450), taxAmount: toMinor(425) }),
+      orderLine({ id: "line-3", sku: "NX-BCAA-200", quantity: 3, unitPriceGross: toMinor(1200), lineTotalGross: toMinor(3600), taxAmount: toMinor(625) }),
     ]);
 
     await service.startCheckout(order.id);
@@ -174,12 +181,16 @@ describe("PaymentsService.startCheckout", () => {
     // could only prove our row was self-consistent, because the provider priced
     // from its own catalogue; now it predicts exactly what the customer pays, so
     // an inconsistent row must never reach a payment page.
-    const order = orderSnapshot({ grandTotal: toMinor(15_143) });
+    const order = orderSnapshot({
+      grandTotal: toMinor(15_143),
+      shippingTotal: toMinor(595),
+      taxTotal: toMinor(2525),
+    });
     repository.seedOrder(order, [
-      orderLine({ id: "line-1", quantity: 2, unitPriceGross: toMinor(4999) }),
+      orderLine({ id: "line-1", quantity: 2, unitPriceGross: toMinor(4999), lineTotalGross: toMinor(8498), taxAmount: toMinor(1475) }),
       // 2450 -> 2451: one cent of drift on one line of three.
-      orderLine({ id: "line-2", quantity: 1, unitPriceGross: toMinor(2451) }),
-      orderLine({ id: "line-3", quantity: 3, unitPriceGross: toMinor(1200) }),
+      orderLine({ id: "line-2", quantity: 1, unitPriceGross: toMinor(2451), lineTotalGross: toMinor(2451), taxAmount: toMinor(425) }),
+      orderLine({ id: "line-3", quantity: 3, unitPriceGross: toMinor(1200), lineTotalGross: toMinor(3600), taxAmount: toMinor(625) }),
     ]);
 
     await expect(service.startCheckout(order.id)).rejects.toThrow(CheckoutTotalMismatchError);
@@ -260,8 +271,15 @@ describe("PaymentsService.startCheckout", () => {
     const order = orderSnapshot({
       grandTotal: toMinor(3999),
       discountTotal: toMinor(1000),
+      taxTotal: toMinor(694),
     });
-    repository.seedOrder(order, [orderLine({ unitPriceGross: toMinor(4999) })]);
+    repository.seedOrder(order, [
+      orderLine({
+        unitPriceGross: toMinor(4999),
+        lineTotalGross: toMinor(3999),
+        taxAmount: toMinor(694),
+      }),
+    ]);
 
     const result = await service.startCheckout(order.id);
 
@@ -276,7 +294,11 @@ describe("PaymentsService.startCheckout", () => {
     // invoice we already stored. So we refuse and touch no card.
     const order = orderSnapshot({ grandTotal: toMinor(4999) });
     repository.seedOrder(order, [
-      orderLine({ unitPriceGross: toMinor(3000) }),
+      orderLine({
+        unitPriceGross: toMinor(3000),
+        lineTotalGross: toMinor(3000),
+        taxAmount: toMinor(521),
+      }),
     ]);
 
     await expect(service.startCheckout(order.id)).rejects.toThrow(
@@ -292,7 +314,7 @@ describe("PaymentsService.startCheckout", () => {
       shippingTotal: toMinor(500),
     });
     repository.seedOrder(order, [
-      orderLine({ unitPriceGross: toMinor(4999) }),
+      orderLine({ unitPriceGross: toMinor(4999), lineTotalGross: toMinor(4999) }),
     ]);
 
     // 4999 + 500 == 5499, so this passes — and the figure sent is the WHOLE
@@ -301,6 +323,32 @@ describe("PaymentsService.startCheckout", () => {
     // consistency check above has to hold before anything is sent.
     await expect(service.startCheckout(order.id)).resolves.toBeDefined();
     expect(whop.checkoutConfigurations[0]?.params.initialPrice).toBe(54.99);
+  });
+
+  it("counts the tax on SHIPPING, which is stored net while the total is gross", async () => {
+    // REGRESSION, and it reached production. Order NX-2026-000003 was a 19.90
+    // item with 2.95 letterbox shipping: lines 1990 gross (345 tax), shipping
+    // 244 NET plus 51 tax, taxTotal 396 covering BOTH, grandTotal 2285.
+    //
+    // The check used to add gross lines to NET shipping and ignore taxTotal, so
+    // it computed 2234 and refused a perfectly well-formed order. It never
+    // showed up because it only runs with PAYMENTS_ENABLED=true, and the demo
+    // path returns before it — the first real checkout would have 500'd.
+    const order = orderSnapshot({
+      grandTotal: toMinor(2285),
+      shippingTotal: toMinor(244),
+      taxTotal: toMinor(396),
+    });
+    repository.seedOrder(order, [
+      orderLine({
+        unitPriceGross: toMinor(1990),
+        lineTotalGross: toMinor(1990),
+        taxAmount: toMinor(345),
+      }),
+    ]);
+
+    await expect(service.startCheckout(order.id)).resolves.toBeDefined();
+    expect(whop.checkoutConfigurations[0]?.params.initialPrice).toBe(22.85);
   });
 
   it("moves the order to AWAITING_PAYMENT and records the attempt", async () => {
@@ -422,9 +470,13 @@ describe("PaymentsService.startCheckout", () => {
     whop = new FakeWhopGateway();
     service = buildService();
 
-    const repriced = orderSnapshot({ grandTotal: toMinor(5999) });
+    const repriced = orderSnapshot({ grandTotal: toMinor(5999), taxTotal: toMinor(1041) });
     repository.seedOrder(repriced, [
-      orderLine({ unitPriceGross: toMinor(5999) }),
+      orderLine({
+        unitPriceGross: toMinor(5999),
+        lineTotalGross: toMinor(5999),
+        taxAmount: toMinor(1041),
+      }),
     ]);
     await service.startCheckout(repriced.id);
 

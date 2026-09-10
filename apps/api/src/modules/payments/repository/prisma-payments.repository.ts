@@ -163,6 +163,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       quantity: row.quantity,
       unitPriceGross: toMinor(row.unitPriceGross),
       lineTotalGross: toMinor(row.lineTotalGross),
+      taxAmount: toMinor(row.taxAmount),
     }));
   }
 

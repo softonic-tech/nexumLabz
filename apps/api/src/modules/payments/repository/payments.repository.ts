@@ -73,6 +73,14 @@ export interface OrderLineSnapshot {
   /** VAT-INCLUSIVE unit price. EU consumer prices are displayed gross. */
   readonly unitPriceGross: Minor;
   readonly lineTotalGross: Minor;
+  /**
+   * The VAT contained in `lineTotalGross`.
+   *
+   * Carried so the payment path can separate the order's line tax from its
+   * SHIPPING tax: `taxTotal` on the order bundles both, and shipping is stored
+   * NET, so shipping gross is unrecoverable without it.
+   */
+  readonly taxAmount: Minor;
 }
 
 export interface PaymentSnapshot {

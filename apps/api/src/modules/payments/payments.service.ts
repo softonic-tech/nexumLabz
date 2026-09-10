@@ -3,7 +3,7 @@ import type { ServerEnv } from "@nexum/config";
 import type { Minor, OrderStatus } from "@nexum/contracts";
 import { storefrontUrl } from "@nexum/i18n";
 import { settleOrderPaid } from "./order-settlement";
-import { add, subtract, sum, multiply, toDecimalString, ZERO } from "@nexum/money";
+import { add, subtract, sum, toDecimalString, ZERO } from "@nexum/money";
 import type { Logger } from "@nexum/observability";
 import { createHash } from "node:crypto";
 
@@ -543,11 +543,27 @@ export class PaymentsService {
     order: OrderSnapshot,
     lines: readonly OrderLineSnapshot[],
   ): Minor {
-    const lineTotal = sum(
-      lines.map((line) => multiply(line.unitPriceGross, line.quantity)),
+    // THE GROSS IDENTITY, and deliberately the same one `assertTotalsBalance`
+    // enforces in `orders/order-totals.ts` when the row is written. This has to
+    // mirror it: that assertion is what the stored order was built to satisfy,
+    // so any other arithmetic here rejects orders that are perfectly correct.
+    //
+    // Lines are stored GROSS and already net of their own discount, so
+    // `lineTotalGross` is summed as-is — neither the line's tax nor
+    // `order.discountTotal` may be applied a second time.
+    const grossFromLines = sum(lines.map((line) => line.lineTotalGross));
+
+    // SHIPPING IS THE ONE FIGURE STORED NET, while `grandTotal` carries it
+    // gross, and `taxTotal` bundles line tax together with shipping tax. So the
+    // shipping tax is whatever `taxTotal` still holds once the lines have
+    // claimed their share. Omitting it silently under-counts every order with
+    // taxed shipping, which is exactly the defect this replaced.
+    const shippingTax = subtract(
+      order.taxTotal,
+      sum(lines.map((line) => line.taxAmount)),
     );
 
-    return subtract(add(lineTotal, order.shippingTotal), order.discountTotal);
+    return add(grossFromLines, add(order.shippingTotal, shippingTax));
   }
 
   /**

@@ -70,6 +70,9 @@ export function orderLine(overrides: Partial<OrderLineSnapshot> = {}): OrderLine
     quantity: 1,
     unitPriceGross: toMinor(4999),
     lineTotalGross: toMinor(4999),
+    // The VAT inside 4999 at the order fixture's rate, so a default line and a
+    // default order agree: taxTotal(867) - lineTax(867) leaves shipping untaxed.
+    taxAmount: toMinor(867),
   };
 
   return Object.assign({}, base, overrides);
