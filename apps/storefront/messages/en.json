@@ -536,6 +536,8 @@
     "totpLabel": "Verification code",
     "errors": {
       "credentials": "Incorrect email or password.",
+      "code": "That code is not valid. Request a new one.",
+      "captcha": "We could not verify that you are a person. Reload the page and try again.",
       "forbidden": "This account cannot sign in from the store.",
       "rateLimited": "Too many attempts. Try again in a few minutes.",
       "generic": "We could not sign you in. Please try again."
@@ -545,7 +547,11 @@
     "usingEmail": "Signing in as {email}.",
     "changeEmail": "Change",
     "emailCode": "Email me a code instead",
-    "emailCodeSoon": "Coming soon.",
+    "codeLede": "If that address has an account, we have sent it a six-digit code. It expires in a few minutes.",
+    "codeLabel": "Sign-in code",
+    "resendCode": "Send another code",
+    "usePassword": "Use my password",
+    "sendingCode": "Sending…",
     "noAccount": "Don't have an account?",
     "createAccount": "Create account"
   },

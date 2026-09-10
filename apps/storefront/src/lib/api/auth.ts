@@ -3,7 +3,9 @@ import {
   customerSchema,
   emailSchema,
   registerRequestSchema,
+  requestLoginCodeSchema,
   verifyEmailSchema,
+  verifyLoginCodeSchema,
   type Customer,
   type Locale,
 } from "@nexum/contracts";
@@ -68,6 +70,50 @@ export async function login(credentials: LoginCredentials): Promise<LoginResult>
     path: "/auth/login",
     schema: loginResultSchema,
     body: credentials,
+  });
+  return response.data;
+}
+
+/**
+ * What a caller supplies to redeem a mailed sign-in code.
+ *
+ * THE FIELD IS `loginCode`, NEVER `code`. `totpCode` is a SECOND six-digit field
+ * in the same body and the two are not interchangeable: one is a mailed bearer
+ * credential, the other proves possession of a device. Two identically-shaped
+ * fields called `code` and `totpCode` is the confusion this naming prevents.
+ */
+export interface LoginCodeCredentials {
+  readonly email: string;
+  readonly loginCode: string;
+  readonly totpCode?: string | undefined;
+}
+
+/**
+ * Redeem a mailed sign-in code.
+ *
+ * SERVER-ONLY, and that is not a style choice: this returns the SAME
+ * discriminated union as `login` — either `requiresTwoFactor: true` or a
+ * customer WITH a token pair — and that pair's contract says it must never be
+ * forwarded to a browser. It is called from `app/api/auth/otp/verify/route.ts`
+ * and from nowhere else. Its sibling `requestLoginCode` carries no token
+ * material and therefore goes direct from the browser; see the public section.
+ *
+ * THE API IS STATELESS BETWEEN THE TWO 2FA LEGS. It deliberately does not
+ * consume the code when it answers `requiresTwoFactor: true`, so the client
+ * re-posts the same `loginCode` alongside the `totpCode`. Nothing is remembered
+ * server-side between them.
+ *
+ * Throws `ApiError` on failure. Every rejection the API can produce here — a
+ * bad code, an expired one, an exhausted one, an unknown account — is the
+ * IDENTICAL 401, and no caller may reintroduce a distinction between them.
+ */
+export async function verifyLoginCode(input: LoginCodeCredentials): Promise<LoginResult> {
+  const response = await apiRequest({
+    method: "POST",
+    path: "/auth/login-code/verify",
+    schema: loginResultSchema,
+    body: verifyLoginCodeSchema.parse(input),
+    cache: "no-store",
   });
   return response.data;
 }
@@ -195,6 +241,46 @@ export async function verifyEmailToken(token: string): Promise<Acknowledgement> 
     path: "/auth/verify-email",
     schema: acknowledgementSchema,
     body: verifyEmailSchema.parse({ token }),
+    cache: "no-store",
+  });
+  return data;
+}
+
+/**
+ * Ask for a one-time sign-in code by email.
+ *
+ * DIRECT TO THE API, because nothing here can return a token and the narrow
+ * rule that earns a route handler — "it handles token material" — therefore
+ * does not apply.
+ *
+ * DO NOT REPEAT THE CONTACT-FORM ARGUMENT HERE; IT IS FALSE FOR THIS ROUTE.
+ * `lib/api/contact.ts` avoids a proxy because `/v1/contact` is guarded by
+ * `ThrottleGuard`, which keys on the socket address with `trust proxy` unset —
+ * so proxying really would collapse every caller into one bucket. The auth
+ * routes have no such guard: `AuthRateLimitGuard` is provided but installed
+ * NOWHERE (`auth.policy.ts` says so outright), and this endpoint's only budget,
+ * `loginCodeRequest`, is keyed on the EMAIL IN THE BODY at the service layer —
+ * which is unaffected by who makes the call. Keeping it direct is still right;
+ * the reason is the token rule, not a throttle that does not exist.
+ *
+ * CAPTCHA-GATED, because it sends mail to an address the CALLER names: without
+ * it, this endpoint is a free mail cannon pointed at anyone. `turnstileToken`
+ * must be non-empty; see `readTurnstileToken`.
+ *
+ * THE ANSWER IS THE SAME 202 WHETHER OR NOT THE ADDRESS HAS AN ACCOUNT, and the
+ * server burns comparable work either way. That uniformity IS the
+ * anti-enumeration control: there is nothing here to branch on, and inventing a
+ * branch in the UI would rebuild the oracle the API was built not to be.
+ */
+export async function requestLoginCode(input: {
+  readonly email: string;
+  readonly turnstileToken: string;
+}): Promise<Acknowledgement> {
+  const { data } = await apiRequest({
+    method: "POST",
+    path: "/auth/login-code/request",
+    schema: acknowledgementSchema,
+    body: requestLoginCodeSchema.parse(input),
     cache: "no-store",
   });
   return data;

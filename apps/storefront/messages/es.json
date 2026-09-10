@@ -536,6 +536,8 @@
     "totpLabel": "Código de verificación",
     "errors": {
       "credentials": "Correo o contraseña incorrectos.",
+      "code": "Ese código no es válido. Solicita uno nuevo.",
+      "captcha": "No hemos podido verificar que eres una persona. Recarga la página e inténtalo de nuevo.",
       "forbidden": "Esta cuenta no puede acceder desde la tienda.",
       "rateLimited": "Demasiados intentos. Inténtalo de nuevo en unos minutos.",
       "generic": "No hemos podido iniciar sesión. Inténtalo de nuevo."
@@ -545,7 +547,11 @@
     "usingEmail": "Vas a entrar como {email}.",
     "changeEmail": "Cambiar",
     "emailCode": "Enviarme un código por correo",
-    "emailCodeSoon": "Muy pronto.",
+    "codeLede": "Si esa dirección tiene una cuenta, te hemos enviado un código de seis dígitos. Caduca en unos minutos.",
+    "codeLabel": "Código de acceso",
+    "resendCode": "Enviar otro código",
+    "usePassword": "Usar mi contraseña",
+    "sendingCode": "Enviando…",
     "noAccount": "¿Aún no tienes cuenta?",
     "createAccount": "Crear cuenta"
   },

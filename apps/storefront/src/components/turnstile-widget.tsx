@@ -60,6 +60,43 @@ export function TurnstileWidget() {
 export const UNCONFIGURED_TURNSTILE_TOKEN = "turnstile-not-configured";
 
 /**
+ * Cloudflare's widget object, declared onto `Window` and narrowed to the ONE
+ * call made here.
+ *
+ * DECLARATION MERGING RATHER THAN A LOCAL TYPE: assigning `window` to a type
+ * whose members are all optional is rejected outright (TS2559, "no properties
+ * in common") because TypeScript treats that as a weak type. Augmenting the
+ * interface says the true thing instead — the script ADDS this property to the
+ * real window — and it needs no cast, so the optional chaining below is still
+ * doing genuine runtime narrowing rather than papering over an assertion.
+ */
+declare global {
+  interface Window {
+    /** Injected by Cloudflare's api.js; absent until that script has loaded. */
+    readonly turnstile?: { readonly reset?: () => void };
+  }
+}
+
+/**
+ * Discard the solved token and solve again.
+ *
+ * A TURNSTILE TOKEN IS SINGLE-USE. Cloudflare answers `timeout-or-duplicate` the
+ * second time one is presented, so "send another code" — which reads the same
+ * widget again — would post a spent token and be refused, every time, for every
+ * customer. The failure surfaces as a rejected request rather than anything
+ * naming the captcha, so it reads as a broken code flow.
+ *
+ * Called after each request completes, so a fresh token is ready before the
+ * customer can click again.
+ */
+export function resetTurnstile(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.turnstile?.reset?.();
+}
+
+/**
  * The widget's token, read out of a submitted form.
  *
  * WHY THIS EXISTS AT ALL, given `ContactForm` reads the same hidden input with
