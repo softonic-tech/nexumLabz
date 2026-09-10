@@ -1,11 +1,9 @@
-import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 
 import { messageKey } from "@/lib/status";
 
-import { Button } from "./button";
-import { TextField } from "./field";
 import { Icon, type IconName } from "./icon";
+import { NoteComposer, type TimelineComposer } from "./timeline-composer";
 
 /**
  * The order event rail: what happened to this order, when, and — the part this
@@ -45,12 +43,15 @@ import { Icon, type IconName } from "./icon";
  *
  * WHY THERE IS NO `"use client"` DIRECTIVE. `Timeline` is props in, markup out,
  * so a read-only rail renders inside a server component with no JavaScript at
- * all. The composer below it holds a draft in `useState`, and it is reachable
- * only from a client tree by construction — it requires an `onSubmit` function,
- * which a server component cannot hand across a boundary. This is the same
- * split `button.tsx` and `grouped-list.tsx` use for their handlers; the failure
- * mode if someone gets it wrong is a loud invalid-hook-call at render, not a
- * silent one.
+ * all — which is how the order detail page renders it.
+ *
+ * The composer that writes an internal note holds a draft in `useState`, and it
+ * lives in `timeline-composer.tsx` behind its own directive. It used to live
+ * here, on the reasoning that a component requiring an `onSubmit` function is
+ * unreachable from a server tree anyway. That is true at runtime and irrelevant
+ * at build time: Next's check is static and module-level, so importing this file
+ * from a server component failed the build on the `useState` import alone. The
+ * boundary now sits where the state does.
  */
 
 // ---------------------------------------------------------------------------
@@ -219,113 +220,6 @@ function TimelineItem({ entry, hasRail, visibility }: TimelineItemProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Composer
-// ---------------------------------------------------------------------------
-
-export interface TimelineComposer {
-  /** The field's accessible name, already translated ("Nota interna"). */
-  readonly label: string;
-  /** Already translated ("Guardar nota"). */
-  readonly submitLabel: string;
-  /**
-   * REQUIRED, for the reason `Switch` requires one: a write that fails
-   * silently has thrown away something the operator typed and cannot get back.
-   * It is a translated sentence of ours — never an `ApiError.message`, which is
-   * English written for a log.
-   */
-  readonly errorMessage: string;
-  /**
-   * Resolve to clear the field, reject to keep the draft. The rejection reason
-   * is deliberately not read: phrasing it is the caller's job.
-   */
-  readonly onSubmit: (note: string) => void | Promise<void>;
-  readonly placeholder?: string;
-  /** Standing text under the field — "El cliente nunca la ve", say. */
-  readonly hint?: string;
-  /** Already translated, and phrased as the verb in progress ("Guardando…"). */
-  readonly pendingLabel?: string;
-}
-
-/**
- * Not exported: it is used exactly once, by `Timeline` itself, and the repo
- * rule is not to create a component that has one consumer. Its PROPS are
- * exported, because they are the shape of `Timeline`'s `composer` prop.
- */
-function NoteComposer({
-  label,
-  submitLabel,
-  errorMessage,
-  onSubmit,
-  placeholder,
-  hint,
-  pendingLabel,
-}: TimelineComposer) {
-  const [note, setNote] = useState("");
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const trimmed = note.trim();
-
-  async function commit(): Promise<void> {
-    setFailed(false);
-    setPending(true);
-    try {
-      await onSubmit(trimmed);
-      // Cleared only on success. A field that empties itself on a failed write
-      // has deleted the note AND told the operator it saved.
-      setNote("");
-    } catch {
-      setFailed(true);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    // Guarded here as well as by the disabled button: Enter in a single-field
-    // form submits it without going near the button.
-    if (trimmed === "" || pending) return;
-    void commit();
-  }
-
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="mt-3 flex items-start gap-2 border-t border-[var(--separator-weak)] pt-3"
-    >
-      <TextField
-        label={label}
-        labelHidden
-        name="note"
-        value={note}
-        onChange={setNote}
-        className="min-w-0 flex-1"
-        {...(placeholder === undefined ? {} : { placeholder })}
-        {...(hint === undefined ? {} : { hint })}
-        {...(failed ? { error: errorMessage } : {})}
-      />
-      {/*
-        Disabled on an empty draft rather than accepting the press and doing
-        nothing — there is no validation message to give for "you have not
-        written anything yet", and a control that visibly cannot act is a
-        better answer than one that silently does not. It is never disabled
-        WHILE pending: `Button`'s pending state deliberately keeps the element
-        focusable so a screen-reader user is not dropped to `<body>` mid-write.
-      */}
-      <Button
-        type="submit"
-        disabled={trimmed === ""}
-        pending={pending}
-        {...(pendingLabel === undefined ? {} : { pendingLabel })}
-      >
-        {submitLabel}
-      </Button>
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Timeline
 // ---------------------------------------------------------------------------
 
@@ -347,6 +241,8 @@ interface TimelineBase {
  * home is inside a titled card, and a second heading immediately under the
  * card's own would be the same words twice.
  */
+export type { TimelineComposer };
+
 export type TimelineProps = TimelineBase &
   (
     | { readonly label: string; readonly labelledBy?: undefined }
