@@ -46,6 +46,48 @@ const STATUS_RANK: Readonly<Record<EmailStatus, number>> = {
   COMPLAINED: 4,
 };
 
+/** `email_suppression.reason` is VarChar(64); truncate before the driver rejects it. */
+const MAX_SUPPRESSION_REASON_LENGTH = 64;
+
+/**
+ * Whether this outcome should permanently stop customer mail to the address,
+ * and the operator-facing reason to record if so.
+ *
+ * HARD VERSUS SOFT IS THE WHOLE POINT. Resend reports SES's bounce taxonomy in
+ * `data.bounce.type`: `Permanent` is a mailbox that does not exist, `Transient`
+ * is a temporary condition (over quota, throttled, greylisted) that clears on
+ * its own, and `Undetermined` means the remote server said something the
+ * provider could not classify. Only `Permanent` suppresses.
+ *
+ * Everything else — Transient, Undetermined, and a bounce carrying no `bounce`
+ * object at all — deliberately does NOT. Suppression is not a queue we retry
+ * later; it silently blackholes every future order confirmation until an
+ * operator lifts it by hand. Paying that price on a full mailbox, or on a
+ * bounce the provider itself could not classify, is worse than one more
+ * delivery attempt to an address that may well be fine. The event is still
+ * recorded as BOUNCED either way, so an operator can see the pattern at
+ * /admin/email and lift or add nothing on the evidence.
+ *
+ * A complaint needs no classification: the recipient pressed "this is spam",
+ * and that is the single most expensive signal a sending domain can accumulate.
+ */
+function suppressionReason(envelope: ResendWebhookEnvelope): string | null {
+  if (envelope.type === "email.complained") {
+    return "Spam complaint reported by the recipient";
+  }
+  if (envelope.type !== "email.bounced") {
+    return null;
+  }
+
+  const bounce = envelope.data.bounce;
+  if (bounce?.type?.toLowerCase() !== "permanent") {
+    return null;
+  }
+
+  const detail = bounce.subType === undefined || bounce.subType === "" ? "" : ` (${bounce.subType})`;
+  return `Hard bounce${detail}`.slice(0, MAX_SUPPRESSION_REASON_LENGTH);
+}
+
 /**
  * Only `$transaction` is used, and narrowing to it is what lets an integration
  * test hand this a plain container-backed client instead of the Nest-managed
@@ -91,7 +133,7 @@ export class ResendWebhookService {
 
         const event = await tx.emailEvent.findFirst({
           where: { providerMessageId },
-          select: { id: true, status: true },
+          select: { id: true, status: true, recipient: true },
         });
 
         if (event === null) {
@@ -103,6 +145,35 @@ export class ResendWebhookService {
             "Resend event for an unknown message id",
           );
           return { status: "unmatched" } as const;
+        }
+
+        // SUPPRESSION, and it is written BEFORE the monotonic guard below.
+        //
+        // The guard is about `email_event.status`, which only ever moves
+        // forward. Suppression is about the ADDRESS, and a hard bounce is
+        // evidence the mailbox is dead whether or not the status column has
+        // anywhere left to move — a bounce arriving after a complaint is
+        // "stale" as a transition and still perfectly good evidence. Ordering
+        // it after the guard would drop exactly that case on the floor.
+        //
+        // In the SAME transaction as the status change, deliberately: an event
+        // recorded as BOUNCED with no suppression row is the defect this fixes,
+        // and two statements that must both hold belong in one commit.
+        //
+        // `createMany` + `skipDuplicates` rather than `create` or `upsert`:
+        // `email` is the PRIMARY KEY, so a repeat bounce for an address already
+        // suppressed would raise P2002 — which this method's catch maps to
+        // "duplicate", quietly reporting a failed write as successful dedupe.
+        // This compiles to INSERT ... ON CONFLICT DO NOTHING, so it is
+        // idempotent in the database rather than in a race window, and it keeps
+        // the ORIGINAL reason and `createdAt`: when the address was first known
+        // bad is the fact worth keeping.
+        const reason = suppressionReason(envelope);
+        if (reason !== null) {
+          await tx.emailSuppression.createMany({
+            data: [{ email: event.recipient, reason }],
+            skipDuplicates: true,
+          });
         }
 
         const current = event.status;

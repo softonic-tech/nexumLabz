@@ -27,11 +27,13 @@ import { EmailService } from "./email.service";
 /**
  * Choose the transport from VALIDATED config.
  *
- * `libs/config` already refuses to boot production with `EMAIL_TRANSPORT` set
- * to anything but "resend" (smtp points at the local Mailpit catcher, so no
- * customer would ever receive an order confirmation). This factory therefore
- * does not re-litigate that — it trusts the config, which is the point of
- * validating once at the boundary.
+ * `libs/config` refuses to boot with `EMAIL_TRANSPORT` set to anything but
+ * "resend" whenever a Resend credential is present. THERE IS NO SMTP ADAPTER —
+ * the three transports below are in-memory, logging and resend — so any other
+ * value falls through to `LoggingTransport`, which returns a fabricated
+ * `local-000001` id and DISCARDS the mail: green logs, SENT rows in the email
+ * log, and nothing delivered. This factory does not re-litigate the rule; it
+ * trusts the config, which is the point of validating once at the boundary.
  *
  * The `resend` branch asserts the key's presence through a narrowing check
  * rather than `!`: the config schema's cross-field rule already guarantees it,

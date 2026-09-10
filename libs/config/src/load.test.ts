@@ -144,6 +144,61 @@ describe("cross-field rules", () => {
     );
   });
 
+  it("REFUSES a discarding transport once a Resend credential exists", () => {
+    // THE DEFECT. There is no SMTP transport in the codebase at all — anything
+    // that is not "resend" binds LoggingTransport, which returns a fabricated
+    // `local-000001` message id and delivers NOTHING. The existing guard against
+    // that lives inside `if (NODE_ENV === "production")`, and this deployment
+    // deliberately runs NODE_ENV=development, so it never fires and every
+    // "delivered" email reaches nobody with green logs.
+    //
+    // The signal is the CREDENTIAL, not NODE_ENV: RESEND_API_KEY is the only
+    // way mail can leave this system, so holding one while binding the discard
+    // transport is never anything but a mistake. Same shape as WHOP_ENVIRONMENT
+    // — an explicit signal the operator states, not one inferred from NODE_ENV.
+    expect(() =>
+      parseServerEnv(
+        validEnv({
+          NODE_ENV: "development",
+          EMAIL_TRANSPORT: "smtp",
+          RESEND_API_KEY: "re_live_a_real_key_that_can_send_mail",
+        }),
+      ),
+    ).toThrow(/EMAIL_TRANSPORT/);
+  });
+
+  it("STILL BOOTS the deployed shape: development, smtp, no Resend key yet", () => {
+    // THE HARD CONSTRAINT, locked as a test. The deployed API runs
+    // NODE_ENV=development with EMAIL_TRANSPORT=smtp and no Resend key issued;
+    // a guard that refused a non-resend transport unconditionally would take
+    // the live API down on its next deploy. The rule above must be keyed on
+    // something this environment does not yet have.
+    const env = validEnv({
+      NODE_ENV: "development",
+      WHOP_ENVIRONMENT: "live",
+      PAYMENTS_ENABLED: "true",
+      EMAIL_TRANSPORT: "smtp",
+      SMTP_URL: "smtp://nexum-mailpit-7urpbe:1025",
+    });
+    delete env["RESEND_API_KEY"];
+
+    expect(() => parseServerEnv(env)).not.toThrow();
+  });
+
+  it("treats a bare RESEND_API_KEY= as no credential rather than a broken one", () => {
+    // `.env.example` ships `RESEND_API_KEY=` with an empty value, and the
+    // deployment's env string was seeded from it. If empty counted as "a
+    // credential exists" the rule above would fail the boot it is forbidden to
+    // fail, and if it counted as a usable key the module factory would throw at
+    // DI time instead. Empty means absent, and absent is the status quo.
+    expect(() =>
+      parseServerEnv(validEnv({ EMAIL_TRANSPORT: "smtp", RESEND_API_KEY: "" })),
+    ).not.toThrow();
+    expect(() =>
+      parseServerEnv(validEnv({ EMAIL_TRANSPORT: "smtp", RESEND_API_KEY: "   " })),
+    ).not.toThrow();
+  });
+
   it("refuses production with the Whop boot check disabled", () => {
     // WHOP_BOOT_CHECK=false exists so the stack can run locally without a Whop
     // account. If it could reach production it would silently remove the only

@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
+import { HttpException } from "@nestjs/common";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AUTH_TOKEN_PURPOSES } from "./auth.types";
 import type {
@@ -13,7 +14,7 @@ import type {
 } from "./auth.types";
 import type { AuthRepository } from "./auth.repository";
 import { DuplicateEmailError } from "./auth.errors";
-import { DEFAULT_AUTH_POLICY, type AuthPolicy } from "./auth.policy";
+import { AUTH_RATE_LIMITS, DEFAULT_AUTH_POLICY, type AuthPolicy } from "./auth.policy";
 import { AuthService } from "./auth.service";
 import { AccessTokenService } from "./crypto/access-token.service";
 import { base32Encode, DEFAULT_TOTP_OPTIONS, TotpService } from "./crypto/totp.service";
@@ -21,6 +22,11 @@ import { hashRecoveryCode } from "./crypto/opaque-token";
 import { deriveEncryptionKey, seal } from "./crypto/secret-box";
 import type { Clock } from "./ports/clock.port";
 import { InMemoryAuthEventPublisher } from "./ports/auth-events.port";
+import {
+  InMemoryAuthRateLimiter,
+  type AuthRateLimiter,
+  type RateLimitDecision,
+} from "./ports/rate-limiter.port";
 import type { PasswordHasher } from "./ports/password-hasher.port";
 
 /**
@@ -416,6 +422,7 @@ interface Harness {
   service: AuthService;
   repository: InMemoryAuthRepository;
   events: InMemoryAuthEventPublisher;
+  limiter: AuthRateLimiter;
   clock: Clock;
   advance(ms: number): void;
   setNow(date: Date): void;
@@ -424,7 +431,10 @@ interface Harness {
 
 const START = new Date("2026-07-20T12:00:00.000Z");
 
-function buildHarness(policyOverrides: Partial<AuthPolicy> = {}): Harness {
+function buildHarness(
+  policyOverrides: Partial<AuthPolicy> = {},
+  limiterOverride?: AuthRateLimiter,
+): Harness {
   let now = new Date(START);
   const clock: Clock = { now: () => new Date(now) };
 
@@ -450,6 +460,11 @@ function buildHarness(policyOverrides: Partial<AuthPolicy> = {}): Harness {
 
   const totp = new TotpService(DEFAULT_TOTP_OPTIONS, clock);
 
+  // The REAL fixed-window limiter, not a stub: the point of these tests is the
+  // key SHAPE (one bucket per address), and a stub that records calls would
+  // assert the implementation rather than the behaviour.
+  const limiter = limiterOverride ?? new InMemoryAuthRateLimiter(clock);
+
   const service = new AuthService(
     repository,
     new FakeHasher(),
@@ -461,12 +476,14 @@ function buildHarness(policyOverrides: Partial<AuthPolicy> = {}): Harness {
     logger,
     accessTokens,
     totp,
+    limiter,
   );
 
   return {
     service,
     repository,
     events,
+    limiter,
     clock,
     totp,
     advance: (ms: number) => {
@@ -658,6 +675,7 @@ describe("login", () => {
         counting.clock,
       ),
       new TotpService(DEFAULT_TOTP_OPTIONS, counting.clock),
+      counting.limiter,
     );
 
     await service
@@ -1561,5 +1579,208 @@ describe("auth token purposes", () => {
     // The column is a VarChar, not a Prisma enum, so this constant is the only
     // thing keeping the two flows from drifting into each other.
     expect(AUTH_TOKEN_PURPOSES).toEqual(["EMAIL_VERIFICATION", "PASSWORD_RESET"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Per-email rate limiting
+// ---------------------------------------------------------------------------
+
+/**
+ * These live at the SERVICE layer, not on a guard, and that is the whole point.
+ *
+ * `AuthRateLimitGuard` keys on the socket address with Express `trust proxy`
+ * deliberately unset — and every customer reaches this API through the Next BFF
+ * route handlers, so the socket address is the STOREFRONT CONTAINER's for all of
+ * them. Installing that guard puts the entire user base in one bucket: the
+ * shared `refresh` budget signs everyone out and the exhausted `login` budget
+ * stops them signing back in. A global auth lockout is strictly worse than no
+ * limit, which is why the guard installation was reverted and why the budget is
+ * enforced here, where the request body — and therefore the address — is visible.
+ *
+ * The "a DIFFERENT address is unaffected" assertion in each test below is the
+ * one that would have caught that.
+ */
+
+function statusOf(error: unknown): number | null {
+  return error instanceof HttpException ? error.getStatus() : null;
+}
+
+async function loginStatus(
+  harness: Harness,
+  email: string,
+  password = "wrong-password",
+): Promise<number | null> {
+  return harness.service
+    .login({ email, password }, CONTEXT)
+    .then(() => 200)
+    .catch((error: unknown) => statusOf(error));
+}
+
+describe("per-email rate limiting", () => {
+  const BUDGET = AUTH_RATE_LIMITS.login.limit;
+
+  it("refuses a spent per-email login budget while leaving a DIFFERENT address untouched", async () => {
+    const harness = buildHarness();
+
+    // Unknown addresses on purpose: this isolates the limiter from the durable
+    // account lockout, which is a separate control on a separate counter.
+    for (let attempt = 0; attempt < BUDGET; attempt += 1) {
+      expect(await loginStatus(harness, "victima@nexumlabs.eu")).toBe(401);
+    }
+
+    expect(await loginStatus(harness, "victima@nexumlabs.eu")).toBe(429);
+
+    // THE regression test. If this is 429, every caller shares one bucket and
+    // the platform has a global sign-in outage the moment anyone is throttled.
+    expect(await loginStatus(harness, "otra@nexumlabs.eu")).toBe(401);
+  });
+
+  it("throttles an address that does not exist exactly as one that does", async () => {
+    const harness = buildHarness();
+    harness.repository.seedCustomer({ email: "existe@nexumlabs.eu" });
+
+    for (let attempt = 0; attempt < BUDGET; attempt += 1) {
+      await loginStatus(harness, "existe@nexumlabs.eu");
+      await loginStatus(harness, "nadie@nexumlabs.eu");
+    }
+
+    // A limiter that only counted for real accounts would answer 429 here and
+    // 401 below — a working account-existence oracle, defeating the identical
+    // `invalidCredentials()` the rest of the module is built around.
+    expect(await loginStatus(harness, "existe@nexumlabs.eu")).toBe(429);
+    expect(await loginStatus(harness, "nadie@nexumlabs.eu")).toBe(429);
+  });
+
+  it("folds case and surrounding whitespace into ONE bucket", async () => {
+    const harness = buildHarness();
+
+    for (let attempt = 0; attempt < BUDGET; attempt += 1) {
+      await loginStatus(harness, "Mixta@NexumLabs.eu");
+    }
+
+    // The column is citext, so these are the same account. If they were
+    // different buckets an attacker would get an unlimited budget for free.
+    expect(await loginStatus(harness, "mixta@nexumlabs.eu")).toBe(429);
+    expect(await loginStatus(harness, "  MIXTA@nexumlabs.eu  ")).toBe(429);
+  });
+
+  it("forgives the burst once the real owner signs in", async () => {
+    const harness = buildHarness();
+    const customer = harness.repository.seedCustomer({ email: "dueno@nexumlabs.eu" });
+
+    for (let attempt = 0; attempt < BUDGET - 1; attempt += 1) {
+      expect(await loginStatus(harness, customer.email)).toBe(401);
+    }
+
+    expect(await loginStatus(harness, customer.email, PASSWORD)).toBe(200);
+
+    // Without the reset the owner would be one attempt from locking themselves
+    // out of their own account after a typo streak.
+    expect(await loginStatus(harness, customer.email)).toBe(401);
+  });
+
+  it("opens the window again once it lapses", async () => {
+    const harness = buildHarness();
+
+    for (let attempt = 0; attempt < BUDGET; attempt += 1) {
+      await loginStatus(harness, "ventana@nexumlabs.eu");
+    }
+    expect(await loginStatus(harness, "ventana@nexumlabs.eu")).toBe(429);
+
+    harness.advance(AUTH_RATE_LIMITS.login.windowMs + 1);
+    expect(await loginStatus(harness, "ventana@nexumlabs.eu")).toBe(401);
+  });
+
+  it("FAILS OPEN when the limiter store is unavailable", async () => {
+    const broken: AuthRateLimiter = {
+      consume: (): Promise<RateLimitDecision> =>
+        Promise.reject(new Error("rate_limit_counter is unreachable")),
+      reset: (): Promise<void> => Promise.reject(new Error("still unreachable")),
+    };
+    const harness = buildHarness({}, broken);
+    harness.repository.seedCustomer({ email: "abierto@nexumlabs.eu" });
+
+    // A store outage must not become a total sign-in outage. The durable
+    // account lockout (failedLoginCount/lockedUntil) still bounds brute force
+    // against any one account while the counter table is down.
+    expect(await loginStatus(harness, "abierto@nexumlabs.eu", PASSWORD)).toBe(200);
+    // ...and the failing `reset()` on the success path must not surface either.
+    expect(await loginStatus(harness, "abierto@nexumlabs.eu")).toBe(401);
+  });
+
+  it("caps outbound reset mail per address, and only for that address", async () => {
+    const harness = buildHarness();
+    harness.repository.seedCustomer({ email: "bombardeado@nexumlabs.eu" });
+    harness.repository.seedCustomer({ email: "tranquilo@nexumlabs.eu" });
+
+    const budget = AUTH_RATE_LIMITS.passwordResetRequest.limit;
+    for (let attempt = 0; attempt < budget; attempt += 1) {
+      await harness.service.requestPasswordReset("bombardeado@nexumlabs.eu");
+    }
+
+    await expect(
+      harness.service.requestPasswordReset("bombardeado@nexumlabs.eu"),
+    ).rejects.toSatisfy((error: unknown) => statusOf(error) === 429);
+
+    // Exactly `budget` mails, not one more: this is the email-bomb bound.
+    expect(harness.events.eventsOfType("auth.password_reset.requested")).toHaveLength(
+      budget,
+    );
+
+    await expect(
+      harness.service.requestPasswordReset("tranquilo@nexumlabs.eu"),
+    ).resolves.toEqual({ status: "accepted" });
+  });
+
+  it("caps verification resends per address", async () => {
+    const harness = buildHarness();
+    harness.repository.seedCustomer({
+      email: "sinverificar@nexumlabs.eu",
+      emailVerifiedAt: null,
+    });
+
+    const budget = AUTH_RATE_LIMITS.resendVerification.limit;
+    for (let attempt = 0; attempt < budget; attempt += 1) {
+      await harness.service.resendVerification("sinverificar@nexumlabs.eu");
+    }
+
+    await expect(
+      harness.service.resendVerification("sinverificar@nexumlabs.eu"),
+    ).rejects.toSatisfy((error: unknown) => statusOf(error) === 429);
+    expect(
+      harness.events.eventsOfType("auth.email_verification.requested"),
+    ).toHaveLength(budget);
+  });
+
+  it("caps registration attempts per address", async () => {
+    const harness = buildHarness();
+    const input = {
+      email: "repetido@nexumlabs.eu",
+      password: "a-sufficiently-long-password",
+      firstName: "Ana",
+      lastName: "Mestra",
+      preferredLocale: "es" as const,
+      marketingConsent: false,
+    };
+
+    const budget = AUTH_RATE_LIMITS.register.limit;
+    for (let attempt = 0; attempt < budget; attempt += 1) {
+      await harness.service.register(input);
+    }
+
+    // Every attempt after the first mails the real owner a "someone tried to
+    // sign up" notice, so an uncapped register is an email bomb aimed at a
+    // KNOWN address — which is exactly what an email-keyed budget bounds.
+    await expect(harness.service.register(input)).rejects.toSatisfy(
+      (error: unknown) => statusOf(error) === 429,
+    );
+    expect(
+      harness.events.eventsOfType("auth.registration.duplicate_attempt"),
+    ).toHaveLength(budget - 1);
+
+    await expect(
+      harness.service.register({ ...input, email: "distinto@nexumlabs.eu" }),
+    ).resolves.toEqual({ status: "accepted" });
   });
 });

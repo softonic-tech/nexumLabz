@@ -305,11 +305,118 @@ class PrismaPaymentsWriter implements PaymentsWriter {
     });
   }
 
+  /**
+   * PAID, and the gap-free invoice number that legally goes with it.
+   *
+   * ONE TRANSACTION — `this.db` is the caller's transaction client, so a
+   * settlement that rolls back leaves no number and no PAID order, and a
+   * committed settlement cannot exist without a number. That second half is the
+   * defect this closes: `settleOrderPaid` enqueues `payment-receipt` on every
+   * paid order, and its handler DEFERS while `invoiceNumber` is null, so with
+   * nothing allocating on the live path every real paid order retried until the
+   * row dead-lettered and no customer ever received a receipt.
+   *
+   * The status write stays on the Prisma delegate so `@updatedAt` is still
+   * maintained, and `version` still increments — the optimistic-concurrency
+   * counter the out-of-order webhook pair is serialised by.
+   */
   async markOrderPaid(orderId: string, paidAt: Date): Promise<void> {
+    await this.allocateInvoiceNumberIfMissing(orderId);
+
     await this.db.order.update({
       where: { id: orderId },
       data: { status: "PAID", paidAt, version: { increment: 1 } },
     });
+  }
+
+  /**
+   * Give this order an invoice number, unless it already has one.
+   *
+   * THREE STATEMENTS, AND THE ORDER OF THEM IS THE WHOLE DESIGN. The obvious
+   * one-statement version — `UPDATE "order" SET "invoiceNumber" =
+   * next_invoice_number() WHERE … AND "invoiceNumber" IS NULL` — is what this
+   * replaces, and it was wrong twice over, because `nextval` is deliberately NOT
+   * transactional. Measured on postgres:16-alpine:
+   *
+   *   - a settlement that allocated and then rolled back left the row NULL and
+   *     `invoice_number_seq.last_value` advanced 1 -> 2; and
+   *   - two overlapping settlements of ONE null row gave the winner
+   *     INV-2026-000003, the loser `UPDATE 0`, and last_value 2 -> 4 — because
+   *     the target-list `nextval` is evaluated BEFORE the tuple lock, and
+   *     EvalPlanQual then discards a number already drawn.
+   *
+   * Both leave permanent holes in a series EU member states require to be
+   * unbroken. So:
+   *
+   *   1. LOCK THE ORDER ROW AND READ IT. Under READ COMMITTED, `FOR UPDATE`
+   *      waits for any competing settlement and then returns the version that
+   *      transaction committed — so a second delivery genuinely sees the first
+   *      one's number and takes the early return. Without the lock the loser
+   *      would still be safe (step 3 refuses to renumber and the throw rolls its
+   *      allocation back) but it would fail an authentic delivery with a 500,
+   *      which is exactly the answer that makes Whop retry forever. The webhook
+   *      path already holds this lock from `findOrderByProviderReference`;
+   *      re-taking it in the same transaction costs nothing and means the local
+   *      `PAYMENTS_ENABLED=false` settlement is protected too, without relying
+   *      on its caller.
+   *
+   *   2. ALLOCATE, only now that a number is known to be needed.
+   *      `allocate_invoice_number()` increments an ordinary ROW under its own
+   *      lock, so it rolls back with this transaction — the entire point. It is
+   *      called in a plain SELECT and never in the target list of a conditional
+   *      UPDATE, because a bumped counter under a WHERE that matched nothing
+   *      would be an allocation the caller has to unwind.
+   *
+   *   3. WRITE IT, still predicated on `IS NULL`, and INSIST the write landed.
+   *      A zero-row result means something renumbered the order between the lock
+   *      and here, which should be impossible; throwing is what makes it
+   *      impossible-and-safe rather than impossible-and-silent, since the throw
+   *      rolls back step 2 and returns the number to the series.
+   */
+  private async allocateInvoiceNumberIfMissing(orderId: string): Promise<void> {
+    const locked = await this.db.$queryRaw<
+      readonly { readonly invoiceNumber: unknown }[]
+    >`
+      SELECT "invoiceNumber" FROM "order" WHERE "id" = ${orderId}::uuid FOR UPDATE
+    `;
+
+    const current = locked[0];
+
+    // No such order — leave it to the status write below to fail loudly with
+    // Prisma's own P2025 rather than inventing an error here.
+    if (current === undefined) {
+      return;
+    }
+
+    // Already numbered: a duplicate webhook or a settlement retry. It must
+    // neither consume a second number nor renumber an order whose receipt has
+    // already gone out. `$queryRaw`'s generic is an assertion, not a check, so
+    // the one field read is narrowed rather than trusted.
+    if (typeof current.invoiceNumber === "string") {
+      return;
+    }
+
+    const allocated = await this.db.$queryRaw<readonly { readonly value: unknown }[]>`
+      SELECT allocate_invoice_number() AS "value"
+    `;
+
+    const invoiceNumber = allocated[0]?.value;
+    if (typeof invoiceNumber !== "string") {
+      throw new Error("Invoice allocation returned no number");
+    }
+
+    const written = await this.db.$executeRaw`
+      UPDATE "order"
+      SET "invoiceNumber" = ${invoiceNumber}
+      WHERE "id" = ${orderId}::uuid
+        AND "invoiceNumber" IS NULL
+    `;
+
+    if (written !== 1) {
+      throw new Error(
+        `Invoice number ${invoiceNumber} could not be written to order ${orderId}; rolling back so it is not lost from the series`,
+      );
+    }
   }
 
   async addRefundedTotal(orderId: string, delta: Minor): Promise<void> {

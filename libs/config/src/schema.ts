@@ -246,7 +246,31 @@ export const serverEnvShape = z
       .transform((value) => value === "true"),
 
     // --- Email -------------------------------------------------------------
+    /**
+     * Which transport `EmailModule` binds.
+     *
+     * "smtp" IS A MISNOMER: there is no SMTP adapter. apps/api's
+     * `modules/email/adapters` holds exactly three transports — in-memory,
+     * logging and resend — and the factory binds Resend for "resend" and
+     * `LoggingTransport` for everything else. So this variable has exactly two
+     * settings: DELIVER, or DISCARD WHILE REPORTING SUCCESS.
+     *
+     * The name survives because the deployment already has it set and a
+     * schema that rejected the value would take the API down at boot, which is
+     * the failure this whole guard exists to avoid causing. It is documented
+     * honestly in `.env.example` instead, and the credential rule in the
+     * refinement below is what actually makes the discard impossible to reach
+     * once mail can be sent at all.
+     */
     EMAIL_TRANSPORT: z.enum(["resend", "smtp"]).default("smtp"),
+    /**
+     * The Resend API key — the ONLY channel by which mail leaves this system.
+     *
+     * Optional, because a deployment that has not been issued one yet must
+     * still boot. But its PRESENCE is a statement of intent, and the refinement
+     * below reads it as one: a process holding this key while `EMAIL_TRANSPORT`
+     * says anything but "resend" refuses to start.
+     */
     RESEND_API_KEY: z.string().optional(),
     /**
      * Svix signing secret for the Resend webhook (`whsec_…`).
@@ -263,6 +287,14 @@ export const serverEnvShape = z
      */
     RESEND_WEBHOOK_SECRET: z.string().min(32).optional(),
     EMAIL_FROM: z.string().email(),
+    /**
+     * VESTIGIAL. Nothing reads it: the only references outside this file are
+     * `.env.example`, docker-compose and test fixtures. It is still required
+     * alongside `EMAIL_TRANSPORT="smtp"` so that the existing deployments and
+     * fixtures which set it keep validating unchanged — dropping the rule would
+     * be a gratuitous behaviour change, and dropping the variable would break
+     * every `.env` copied from the example.
+     */
     SMTP_URL: z.string().url().optional(),
 
     // --- Object storage ----------------------------------------------------
@@ -310,11 +342,57 @@ export const serverEnvSchema = serverEnvShape
     // Cross-field rules. These are the constraints that a per-field schema
     // cannot express but that WILL take the system down if violated.
 
-    if (env.EMAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) {
+    // `""` and `"   "` are NOT credentials. `.env.example` ships a bare
+    // `RESEND_API_KEY=` and the deployment's env string was seeded from it, so
+    // an empty value is the ordinary "not issued yet" state and has to read as
+    // ABSENT on both sides of the two rules below.
+    const resendCredential = env.RESEND_API_KEY?.trim() ?? "";
+
+    if (env.EMAIL_TRANSPORT === "resend" && resendCredential.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["RESEND_API_KEY"],
         message: 'RESEND_API_KEY is required when EMAIL_TRANSPORT is "resend"',
+      });
+    }
+
+    /**
+     * The reverse, and the one that actually bites: a sending credential in the
+     * environment while the transport throws mail away.
+     *
+     * THE SIGNAL IS THE CREDENTIAL, NOT `NODE_ENV`. The production block below
+     * already refuses a non-resend transport and it NEVER FIRES on this
+     * platform, because the deployed API deliberately runs
+     * `NODE_ENV=development` — the identical trap `WHOP_ENVIRONMENT` exists to
+     * escape. Under that default every order confirmation is handed to
+     * `LoggingTransport`, which returns a fabricated `local-000001` message id
+     * and delivers nothing: green logs, an email log full of SENT rows, and no
+     * customer ever receiving anything. There is no SMTP adapter in
+     * apps/api/src/modules/email/adapters at all, so "not resend" means
+     * "discarded", full stop.
+     *
+     * Keyed on the credential it cannot take the running deployment down, which
+     * is the other half of the problem: that API holds no Resend key yet, so
+     * this rule is inert until one is issued — and the moment one is, using it
+     * stops being optional. Resend is the only way mail can leave this system,
+     * so a process holding a sending credential while binding the discard
+     * transport is a misconfiguration in every environment, with no case worth
+     * carving out.
+     *
+     * It is deliberately NOT keyed on `PAYMENTS_ENABLED` or the resolved Whop
+     * environment either: both are already `true`/`live` on the deployment, so
+     * either would refuse the very boot this rule must never refuse.
+     */
+    if (resendCredential.length > 0 && env.EMAIL_TRANSPORT !== "resend") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["EMAIL_TRANSPORT"],
+        message:
+          `RESEND_API_KEY is set, so EMAIL_TRANSPORT must be "resend" — it is ` +
+          `"${env.EMAIL_TRANSPORT}", which binds the logging transport: it reports a ` +
+          `fabricated message id and delivers nothing, so no customer would receive an ` +
+          `order confirmation. Set EMAIL_TRANSPORT=resend in the SAME edit that supplies ` +
+          `the key, or remove the key.`,
       });
     }
 
@@ -354,7 +432,7 @@ export const serverEnvSchema = serverEnvShape
           code: z.ZodIssueCode.custom,
           path: ["EMAIL_TRANSPORT"],
           message:
-            'Production must use EMAIL_TRANSPORT="resend"; smtp points at the local Mailpit catcher, so no customer would ever receive an order confirmation',
+            'Production must use EMAIL_TRANSPORT="resend"; there is no SMTP adapter at all, so any other value binds LoggingTransport, which fabricates a message id and discards the mail — no customer would ever receive an order confirmation',
         });
       }
 

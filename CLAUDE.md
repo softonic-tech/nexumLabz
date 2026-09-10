@@ -74,17 +74,30 @@ There is no `wp/` directory. It held the mu-plugin and was deleted with WordPres
 Everything below typechecks, lints and builds — it is registered and importable, and
 implements nothing. Do not mistake "the module exists" for "the feature works".
 
-**`apps/worker` — entirely empty.** `WorkerModule` has `imports: []`, `providers: []`.
-No pg-boss consumer and no cron job runs anywhere in the platform. This is the single
-largest gap: the outbox has a producer and no dispatcher, so `storefront.revalidate`,
-email delivery, invoice PDFs, GDPR exports and order fulfilment all enqueue rows that
-nothing drains.
+**`apps/worker` — entirely empty.** `WorkerModule` has `imports: []`, `providers: []`, and
+nothing starts it. It is a shell waiting for a reason to exist.
 
-**11 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
+**The outbox is NOT undrained — do not "fix" it.** There is no `pg-boss` dependency anywhere
+in this repo (every mention of it is a stale comment), and the outbox is a separate
+hand-rolled mechanism that does not live in `apps/worker`. `main.ts:190` calls
+`app.get(OutboxRunner).start()` after `listen()`, and `main.ts:196` starts the cron sweeps;
+both run IN THE API PROCESS, polling with `FOR UPDATE SKIP LOCKED`. Email really is
+delivered and pages really are revalidated in production today.
+
+Concluding otherwise leads somewhere bad: either a second dispatcher, or an attempt to
+implement `apps/worker` that hits the `@nx/enforce-module-boundaries` wall
+(`outbox.runner.ts:27-34` — worker may not import apps/api) and ends in weakening the
+boundary rule or duplicating the handlers. Both are worse than what exists.
+
+What IS true of that arrangement: every outbox job is work on the API's HTTP event loop, and
+if `listen()` never succeeds nothing drains at all — password resets and sign-up
+confirmations included. The health probe checks the database, not whether the poller ticks.
+
+**10 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
 `AppModule`, zero providers, zero tests:
 
 `audit` · `batches` · `disputes` · `fulfilment` · `gdpr` · `inventory` · `invoices` ·
-`metrics` · `notifications` · `pricing` · `returns`
+`metrics` · `notifications` · `pricing`
 
 `inventory` and `pricing` are the load-bearing two: checkout currently has no atomic
 stock decrement and no TTL reservation behind it, so overselling is possible under
@@ -102,7 +115,12 @@ constant.
 
 Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`,
 `admin`, `email`, `discounts`, `shipping`, `checkout`, `categories`, `media`, `outbox`,
-`tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`.
+`tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`, `returns`.
+
+`returns` is implemented — controller, service and a closed six-state transition map — and
+was long mislisted above as an empty placeholder. It sends NO email of any kind, so a
+"whole customer lifecycle" email pass has to treat it as a real flow needing new template
+keys, not as a module still to be built.
 
 The outbox now has **two** registered consumers, `email` and `storefront.revalidate`.
 The catalog-mirror consumers went with the mirror; `catalog.inventory.adjusted`,
@@ -209,10 +227,14 @@ or user-controlled content.
 
 Sign-in is the exception, and it is forced: `POST /v1/auth/login` returns a token pair
 whose own contract says it "must never be forwarded to a browser". So
-`apps/storefront/src/app/api/` now holds THREE route handlers — `revalidate` (inbound),
-plus `auth/login` and `auth/logout`, which hold the token pair server-side in a sealed
-httpOnly cookie. Do not widen that set: anything else the browser can call directly, it
-should.
+`apps/storefront/src/app/api/` now holds FOUR route handlers — `revalidate` (inbound),
+plus `auth/login`, `auth/logout` and `auth/session`, the first two of which hold the token
+pair server-side in a sealed httpOnly cookie. Do not widen that set casually: anything the
+browser can call directly, it should. The bar for a new one is that it handles TOKEN
+MATERIAL. Proxying an endpoint that does not is actively harmful, because the API's
+throttle guard keys on the socket address with `trust proxy` deliberately unset — routing
+it through the storefront container turns a per-IP budget into one bucket for the whole
+world (`lib/api/contact.ts:13-29` records the same reasoning).
 
 **A locale-keyed value is resolved in ONE place.** `translations[]`, `media[].alt`,
 `category.name` and `variant.name` all arrive per-locale. `apps/storefront/src/lib/catalog/view.ts`

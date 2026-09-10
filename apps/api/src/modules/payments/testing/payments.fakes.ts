@@ -119,6 +119,9 @@ export interface RecordedProviderEvent {
 interface StateSnapshot {
   readonly orders: Map<string, OrderSnapshot>;
   readonly payments: PaymentSnapshot[];
+  /** Invoice allocation rolls back with the transaction — see `invoiceNumbersIssued`. */
+  readonly invoiceNumbers: Map<string, string>;
+  readonly invoiceNumbersIssuedLength: number;
   readonly outboxLength: number;
   readonly eventsLength: number;
   readonly refundsLength: number;
@@ -152,6 +155,39 @@ export class FakePaymentsRepository implements PaymentsRepository {
   readonly checkoutIdLinks: { orderId: string; checkoutId: string }[] = [];
   /** When each order was marked paid — the settlement time the event carried. */
   readonly paidAt = new Map<string, Date>();
+
+  /**
+   * The invoice number each order was allocated. Empty until `markOrderPaid`.
+   *
+   * Held here rather than on `OrderSnapshot` because the snapshot no longer
+   * carries the field: reading it in application code is the read-then-write the
+   * real design closes by doing the check and the allocation together under one
+   * row lock.
+   */
+  readonly invoiceNumbers = new Map<string, string>();
+
+  /**
+   * Every invoice number this fake handed out, in allocation order.
+   *
+   * It exists so a test can assert what the COUNTER did, not merely what the
+   * order ended up carrying: "the order still has its first number" and "no
+   * second number was consumed" are different claims, and gap-free numbering is
+   * the one that is a legal requirement.
+   *
+   * ROLLED BACK BY `restore`, and that reverses what this fake used to model. It
+   * previously kept issued numbers across a rollback on the grounds that
+   * `nextval` is non-transactional — which was an accurate description of a
+   * BROKEN implementation. Allocation is now a row update
+   * (`allocate_invoice_number()`), so a rolled-back settlement genuinely returns
+   * its number to the series, and a fake that kept it would let a test pass
+   * against a guarantee the database now does give.
+   *
+   * WHAT THIS FAKE STILL CANNOT PROVE is that Postgres behaves this way — it
+   * models the contract rather than demonstrating it, which is the exact trap the
+   * previous attempt fell into. `apps/api-e2e/src/invoice-counter.spec.ts` is
+   * where the claim is actually tested, against a real database.
+   */
+  readonly invoiceNumbersIssued: string[] = [];
 
   /** How many times a `runOnceForEvent` body actually executed. */
   handlerRuns = 0;
@@ -329,9 +365,36 @@ export class FakePaymentsRepository implements PaymentsRepository {
     this.mutateOrder(orderId, { status });
   }
 
+  /**
+   * PAID, and the invoice number that legally goes with it, in one step.
+   *
+   * The allocation is conditional, mirroring the adapter's check-under-lock:
+   * that guard is the whole reason a duplicate webhook cannot consume a second
+   * number, so a fake that allocated unconditionally would hide exactly the
+   * defect worth testing for.
+   */
   async markOrderPaid(orderId: string, paidAt: Date): Promise<void> {
     this.paidAt.set(orderId, paidAt);
+
+    const order = this.orders.get(orderId);
+    if (order === undefined || this.invoiceNumbers.has(orderId)) {
+      this.mutateOrder(orderId, { status: "PAID" });
+      return;
+    }
+
+    // Shaped like `allocate_invoice_number()`: INV-<year>-<six digits>, from a
+    // counter that never resets per year.
+    const sequence = String(this.invoiceNumbersIssued.length + 1).padStart(6, "0");
+    const invoiceNumber = `INV-${String(paidAt.getUTCFullYear())}-${sequence}`;
+    this.invoiceNumbersIssued.push(invoiceNumber);
+    this.invoiceNumbers.set(orderId, invoiceNumber);
+
     this.mutateOrder(orderId, { status: "PAID" });
+  }
+
+  /** The number allocated to an order, or null if it has none. */
+  invoiceNumberFor(orderId: string): string | null {
+    return this.invoiceNumbers.get(orderId) ?? null;
   }
 
   async addRefundedTotal(orderId: string, delta: Minor): Promise<void> {
@@ -434,6 +497,8 @@ export class FakePaymentsRepository implements PaymentsRepository {
     return {
       orders: new Map(this.orders),
       payments: [...this.payments],
+      invoiceNumbers: new Map(this.invoiceNumbers),
+      invoiceNumbersIssuedLength: this.invoiceNumbersIssued.length,
       outboxLength: this.outbox.length,
       eventsLength: this.orderEvents.length,
       refundsLength: this.refunds.length,
@@ -451,6 +516,13 @@ export class FakePaymentsRepository implements PaymentsRepository {
     }
     this.payments.length = 0;
     this.payments.push(...snapshot.payments);
+    // The counter is a ROW, so a rolled-back settlement returns its number to
+    // the series rather than burning it.
+    this.invoiceNumbers.clear();
+    for (const [id, number] of snapshot.invoiceNumbers) {
+      this.invoiceNumbers.set(id, number);
+    }
+    this.invoiceNumbersIssued.length = snapshot.invoiceNumbersIssuedLength;
     this.outbox.length = snapshot.outboxLength;
     this.orderEvents.length = snapshot.eventsLength;
     this.refunds.length = snapshot.refundsLength;

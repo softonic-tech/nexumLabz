@@ -7,9 +7,16 @@ import {
   DuplicateEmailError,
   invalidCredentials,
   invalidToken,
+  rateLimited,
   twoFactorEnrolmentRequired,
 } from "./auth.errors";
-import { AUTH_POLICY, type AuthPolicy } from "./auth.policy";
+import {
+  AUTH_POLICY,
+  AUTH_RATE_LIMITS,
+  emailRateLimitKey,
+  type AuthPolicy,
+  type AuthRateLimitBucket,
+} from "./auth.policy";
 import type {
   AuthCustomer,
   AuthenticatedUser,
@@ -37,6 +44,11 @@ import {
   PASSWORD_HASHER,
   type PasswordHasher,
 } from "./ports/password-hasher.port";
+import {
+  AUTH_RATE_LIMITER,
+  type AuthRateLimiter,
+  type RateLimitDecision,
+} from "./ports/rate-limiter.port";
 import type {
   Acknowledgement,
   ConfirmTotpBody,
@@ -128,6 +140,7 @@ export class AuthService {
     @Inject(LOGGER) private readonly logger: AuthLogger,
     private readonly accessTokens: AccessTokenService,
     private readonly totp: TotpService,
+    @Inject(AUTH_RATE_LIMITER) private readonly rateLimiter: AuthRateLimiter,
   ) {
     this.totpKey = deriveEncryptionKey(secrets.totpEncryptionRootSecret);
   }
@@ -143,6 +156,12 @@ export class AuthService {
    * the honest way to close the loop without telling the caller anything.
    */
   async register(input: RegisterInput): Promise<Acknowledgement> {
+    // Before the lookup, so the budget is spent identically whether or not the
+    // address exists. Every attempt past the first mails the real owner a
+    // "someone tried to sign up" notice, which makes an uncapped register an
+    // email bomb aimed at a KNOWN address.
+    await this.consumeEmailBudget("register", input.email);
+
     const existing = await this.repository.findCustomerByEmail(input.email);
     if (existing !== null) {
       await this.publish({
@@ -203,6 +222,22 @@ export class AuthService {
   // -------------------------------------------------------------------------
 
   async login(input: LoginBody, context: RequestContext): Promise<LoginResult> {
+    // FIRST, before the lookup and before the deliberately expensive KDF, so
+    // that counting cannot depend on whether the address exists: a budget that
+    // only counted — or only 429ed — for real accounts would be a brand-new
+    // oracle sitting on top of the identical `invalidCredentials()` every
+    // branch below is built around.
+    //
+    // IT DOES NOT BOUND KDF AMPLIFICATION, and it must not be read as if it
+    // did. The bucket key is the address the caller supplies, so an attacker
+    // rotating `a1@…`, `a2@…` opens a fresh budget on every request and still
+    // drives one scrypt verify each time — on the one endpoint with no captcha.
+    // The only key that survives rotation is a coarse one, and every coarse key
+    // available here is the shared-bucket lockout this limiter exists to avoid.
+    // Bounding it needs a global concurrency cap around the hasher, or a real
+    // bot gate on login; both are out of scope here and neither is in place.
+    await this.consumeEmailBudget("login", input.email);
+
     const customer = await this.repository.findCustomerByEmail(input.email);
     const now = this.clock.now();
 
@@ -272,6 +307,11 @@ export class AuthService {
     }
 
     await this.repository.clearFailedLogins(customer.id);
+    // One success forgives the burst, so a typo streak does not leave the real
+    // owner one attempt from a 429 on their own account. Only reachable by a
+    // caller who has already presented the password AND any second factor, so
+    // it is not a budget an attacker can refill.
+    await this.forgiveEmailBudget("login", input.email);
 
     // Opportunistic upgrade to current KDF parameters. This is the only moment
     // the plaintext is available, so it is the only moment a rehash is possible.
@@ -578,6 +618,8 @@ export class AuthService {
 
   /** Neutral response regardless of whether the address exists or is verified. */
   async resendVerification(email: string): Promise<Acknowledgement> {
+    await this.consumeEmailBudget("resendVerification", email);
+
     const customer = await this.repository.findCustomerByEmail(email);
 
     if (
@@ -615,6 +657,8 @@ export class AuthService {
   // -------------------------------------------------------------------------
 
   async requestPasswordReset(email: string): Promise<Acknowledgement> {
+    await this.consumeEmailBudget("passwordResetRequest", email);
+
     const customer = await this.repository.findCustomerByEmail(email);
     const now = this.clock.now();
 
@@ -979,6 +1023,103 @@ export class AuthService {
         occurredAt: now,
         lockedUntil,
       });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Per-email rate limiting
+  // -------------------------------------------------------------------------
+
+  /**
+   * Spend one unit of `bucket`'s budget for `email`, refusing the request when
+   * it is exhausted.
+   *
+   * WHY THIS IS HERE AND NOT ON A GUARD. `AuthRateLimitGuard` keys on the
+   * socket address, and Express `trust proxy` is deliberately unset. Every
+   * customer reaches this API through the Next BFF route handlers, so the
+   * socket address is the storefront/dashboard CONTAINER's for all of them —
+   * one bucket for the entire user base, in which a spent `refresh` budget
+   * signs everyone out and a spent `login` budget stops them signing back in.
+   * The service layer is the first place the request BODY is visible, and the
+   * address in it is the only per-account key available. See auth.policy.ts.
+   *
+   * IT MUST BEHAVE IDENTICALLY FOR EVERY ADDRESS. Anti-enumeration in this
+   * module is structural: one `invalidCredentials()` for every rejection, and a
+   * dummy scrypt verify to equalise latency. A budget that only counted — or
+   * only 429ed — for addresses that exist would be a brand-new oracle sitting
+   * on top of all of it. So this runs before any lookup, for everyone.
+   *
+   * THE TRADE IT MAKES, STATED PLAINLY. Keying on the address means an
+   * attacker who knows one can spend its budget on purpose. Ten bad logins per
+   * window also arm `lockedUntil`, and the reset budget is small, so a victim
+   * can be held out of BOTH sign-in and account recovery for a handful of
+   * requests an hour — and recovery was previously the escape hatch from the
+   * lockout. That is the defining cost of per-account keying and it is
+   * accepted here only because the alternative, keying on the socket address,
+   * locks out every customer at once rather than one. It argues for keeping
+   * the mail-bearing budgets generous: the scarce resource on those routes is
+   * outbound mail, and re-issuing a token inside a window costs one message
+   * rather than one per attempt.
+   *
+   * The address is deliberately NOT logged. `rate_limit_counter` already holds
+   * the key, which is where an operator should look; duplicating it into the
+   * log stream turns every throttled sign-in into retained PII.
+   */
+  private async consumeEmailBudget(
+    bucket: AuthRateLimitBucket,
+    email: string,
+  ): Promise<void> {
+    const rule = AUTH_RATE_LIMITS[bucket];
+
+    let decision: RateLimitDecision;
+    try {
+      decision = await this.rateLimiter.consume(
+        emailRateLimitKey(bucket, email),
+        rule.limit,
+        rule.windowMs,
+      );
+    } catch (error: unknown) {
+      // FAIL OPEN, deliberately, and note that this is the OPPOSITE of the
+      // unused guard, which lets a store error propagate as a 500.
+      //
+      // The counter lives in one ordinary table that this process writes on
+      // every sign-in. Failing closed converts any fault on it — bloat, a lock,
+      // a migration, a permission slip — into a total authentication outage for
+      // every customer and every admin, including the admins who would fix it.
+      // Failing open costs only the throttle, and the throttle is not the only
+      // control: the DURABLE account lockout in
+      // `customer.failedLoginCount`/`lockedUntil` is on a different table,
+      // survives this one being down, and independently bounds brute force
+      // against any single account. Availability is chosen where a second
+      // control still holds; it would not be chosen if this were the only one.
+      this.logger.error(
+        { err: error, bucket },
+        "Auth rate limiter unavailable; allowing the request (account lockout still applies)",
+      );
+      return;
+    }
+
+    if (!decision.allowed) {
+      this.logger.warn({ bucket, reason: "rate-limited" }, "Auth request throttled");
+      throw rateLimited(decision.retryAfterSeconds);
+    }
+  }
+
+  /** Clear an address's budget. See the call site in `login` for why. */
+  private async forgiveEmailBudget(
+    bucket: AuthRateLimitBucket,
+    email: string,
+  ): Promise<void> {
+    try {
+      await this.rateLimiter.reset(emailRateLimitKey(bucket, email));
+    } catch (error: unknown) {
+      // A failed reset leaves a stale budget that expires on its own. Failing
+      // the login over it would turn a limiter fault into the outage the
+      // fail-open above exists to avoid.
+      this.logger.error(
+        { err: error, bucket },
+        "Failed to clear an auth rate-limit budget after a successful login",
+      );
     }
   }
 

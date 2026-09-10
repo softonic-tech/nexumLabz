@@ -82,6 +82,11 @@ function ack(response: { readonly body: unknown }): WebhookAckBody {
 const TEST_ENV: NodeJS.ProcessEnv = {
   NODE_ENV: "test",
   JWT_ACCESS_SECRET: "a".repeat(32),
+  // PINNED, exactly as the deployment pins it: the Whop environment DEFAULTS
+  // from NODE_ENV, and "test" is not "production", so without this the schema
+  // resolves to sandbox and demands the WHOP_SANDBOX_* set this suite has no
+  // reason to carry. The keys below are the live-shaped ones.
+  WHOP_ENVIRONMENT: "live",
   WHOP_API_KEY: "whop_test_abc123def456ghi789",
   WHOP_ACCOUNT_ID: "biz_test_1",
   WHOP_PRODUCT_ID: "prod_test_1",

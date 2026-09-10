@@ -29,6 +29,14 @@ export async function settleOrderPaid(
   order: OrderSnapshot,
   settlement: PaidSettlement,
 ): Promise<void> {
+  // PAID, and the gap-free invoice number allocated with it, inside the caller's
+  // transaction — so a rollback leaves neither a paid order without a number nor
+  // a number consumed by a settlement that never happened. That second half is a
+  // property of the COUNTER, not of this call site: it holds because allocation
+  // increments a row (`invoice_counter`) rather than a sequence. It did not hold
+  // while `next_invoice_number()` was behind it, and the docblock here used to
+  // claim otherwise. The `payment-receipt` queued below is unsendable until the
+  // number exists.
   await tx.markOrderPaid(order.id, settlement.occurredAt);
 
   // The sale is confirmed, so the reserved stock leaves for good — decremented in
@@ -84,8 +92,11 @@ export async function settleOrderPaid(
   //     action: "prepare", orderId: order.id, orderNumber: order.orderNumber,
   //   });
   //
-  // Gap-free invoice numbers are allocated at PAID ONLY, so this is the correct
-  // trigger point — it is the handler that is missing, not the intent. Orders
-  // paid before then need a backfill rather than a replay: the outbox is a
-  // delivery mechanism, and the `order` row is the record of what happened.
+  // The invoice NUMBER is already allocated by `markOrderPaid` above, so what is
+  // missing here is only the PDF: `invoice-pdf` renders a document for a number
+  // the order already carries, rather than allocating one. That split matters —
+  // numbering is a legal invariant and belongs in the PAID transaction, while
+  // rendering is retryable work. Orders paid before the handler lands need a
+  // backfill rather than a replay: the outbox is a delivery mechanism, and the
+  // `order` row is the record of what happened.
 }

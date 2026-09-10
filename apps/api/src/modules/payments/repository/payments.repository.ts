@@ -63,6 +63,22 @@ export interface OrderSnapshot {
   readonly providerCheckoutId: string | null;
 }
 
+/**
+ * NO `invoiceNumber` ON THIS SNAPSHOT, deliberately.
+ *
+ * It was carried here so a caller could tell an order that already has a number
+ * from one that does not — but no caller ever did, because that decision cannot
+ * safely be made in application code. "Read the number, then allocate if it was
+ * null" is a read-then-write across the transaction boundary, and the whole
+ * point of `markOrderPaid` is that the check and the allocation happen together
+ * under one row lock inside the database. Exposing the field invited exactly the
+ * race the design exists to close, while only ever being read by tests.
+ *
+ * Everything that genuinely needs the number reads the order row: the receipt
+ * handler (`email-outbox.handler`), the account and admin order views. They go
+ * through their own repositories, which project it explicitly.
+ */
+
 export interface OrderLineSnapshot {
   readonly id: string;
   readonly productName: string;
@@ -269,6 +285,36 @@ export interface PaymentsWriter {
    * the transition is legal (see OrderStatePort) — this is the dumb write.
    */
   setOrderStatus(orderId: string, status: OrderStatus): Promise<void>;
+
+  /**
+   * Move the order to PAID **and allocate its invoice number**, in the caller's
+   * transaction.
+   *
+   * THE ALLOCATION BELONGS HERE, not in a follow-up job. Gap-free numbering is a
+   * legal requirement, so a number may only be consumed by a transaction that
+   * actually commits — allocating anywhere else would burn one on a settlement
+   * that rolled back, and leave a paid order without a number if the follow-up
+   * never ran. That second half was not hypothetical: the only caller of the old
+   * `next_invoice_number()` was an OrdersService method with no production
+   * caller, so every real paid order kept `invoiceNumber = null`, and
+   * `settleOrderPaid`'s `payment-receipt` deferred on every retry until it
+   * dead-lettered. The customer never got a receipt.
+   *
+   * TWO GUARANTEES, AND AN IMPLEMENTATION MAY NOT PROVIDE ONLY THE FIRST:
+   *
+   *   a. IDEMPOTENT — a number is allocated only for an order that has none, so
+   *      a duplicate webhook or a settlement retry neither consumes a second
+   *      number nor renumbers an order whose receipt has already gone out.
+   *   b. TRANSACTIONAL — a settlement that rolls back consumes NOTHING. This is
+   *      the one a Postgres sequence cannot give: `nextval` is deliberately not
+   *      rolled back, so the previous `next_invoice_number()` implementation
+   *      satisfied (a) and silently violated (b) on every aborted settlement and
+   *      on every losing concurrent one.
+   *
+   * Proven against real Postgres, because neither property can be proven against
+   * a fake that was written to model it: see
+   * `apps/api-e2e/src/invoice-counter.spec.ts`.
+   */
   markOrderPaid(orderId: string, paidAt: Date): Promise<void>;
   addRefundedTotal(orderId: string, delta: Minor): Promise<void>;
 

@@ -5,6 +5,7 @@ import { createLogger } from "@nexum/observability";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { startCheckoutSchema } from "./dto/payments.dto";
+import { settleOrderPaid } from "./order-settlement";
 import { TransitionTableOrderState } from "./order-state.port";
 import {
   CheckoutTotalMismatchError,
@@ -992,4 +993,74 @@ describe("PaymentsService.refundOrder", () => {
     );
     return whop.refundCalls[0]?.options?.idempotencyKey ?? "";
   }
+});
+
+// ---------------------------------------------------------------------------
+// The invoice number is allocated BY the PAID transition, not after it.
+// ---------------------------------------------------------------------------
+
+/**
+ * REGRESSION (G1): `payment-receipt` dead-lettered on every real paid order.
+ *
+ * `settleOrderPaid` enqueues the receipt on every settlement, but the live paid
+ * path — `markOrderPaid` — wrote status/paidAt/version and nothing else. The
+ * only caller of the old `next_invoice_number()` was `OrdersService.markPaid`,
+ * which has no production caller, so `order.invoiceNumber` stayed null forever
+ * and `email-outbox.handler` threw "Invoice number not yet allocated" on every
+ * retry until the row dead-lettered: permanent red on /admin/jobs, and no
+ * customer ever got a receipt.
+ *
+ * Both tests below run the LIVE settlement (`PAYMENTS_ENABLED=false` reaches
+ * the same `settleOrderPaid` the webhook does — that is why it exists).
+ *
+ * WHAT THESE TWO DO NOT PROVE, AND MUST NOT BE READ AS PROVING: that a number
+ * survives nothing when a settlement rolls back, or that two racing settlements
+ * consume one number between them. Those are properties of Postgres, and a fake
+ * asserting them would only be asserting itself — which is how the first attempt
+ * at this shipped a broken allocator under a green suite. They are tested where
+ * they can actually fail: `apps/api-e2e/src/invoice-counter.spec.ts`, against a
+ * real database.
+ */
+describe("a paid order carries its invoice number", () => {
+  function withPaymentsDisabled(): void {
+    process.env = { ...TEST_ENV, PAYMENTS_ENABLED: "false" };
+    resetServerConfigCache();
+    config = loadServerConfig();
+    service = buildService();
+  }
+
+  it("allocates the number in the transaction that marks the order PAID", async () => {
+    withPaymentsDisabled();
+    const order = orderSnapshot();
+    repository.seedOrder(order, [orderLine()]);
+
+    await service.startCheckout(order.id);
+
+    expect(repository.order(order.id).status).toBe("PAID");
+    // Null here is exactly what the receipt handler defers and then
+    // dead-letters on.
+    expect(repository.invoiceNumberFor(order.id)).toMatch(/^INV-/);
+  });
+
+  it("does NOT burn a second number when the settlement runs again", async () => {
+    withPaymentsDisabled();
+    const order = orderSnapshot();
+    repository.seedOrder(order, [orderLine()]);
+
+    await service.startCheckout(order.id);
+    const allocated = repository.invoiceNumberFor(order.id);
+
+    // A duplicate webhook delivery replays the same settlement writes. Invoice
+    // numbering is gap-free by law, so the replay must not consume a number —
+    // and must not renumber an order the customer already has a receipt for.
+    await repository.runInTransaction((tx) =>
+      settleOrderPaid(tx, repository.order(order.id), {
+        occurredAt: new Date("2026-09-10T09:00:00.000Z"),
+        timelineMessage: "duplicate delivery",
+      }),
+    );
+
+    expect(repository.invoiceNumberFor(order.id)).toBe(allocated);
+    expect(repository.invoiceNumbersIssued).toHaveLength(1);
+  });
 });

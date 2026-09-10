@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * Tunable security policy for the auth module.
  *
@@ -41,7 +43,24 @@ export const DEFAULT_AUTH_POLICY: AuthPolicy = {
   recoveryCodeCount: 10,
 };
 
-/** Rate-limit budgets per endpoint, keyed by client IP. */
+/**
+ * Rate-limit budgets per endpoint.
+ *
+ * The KEY is chosen by the layer that enforces the budget, not by the budget
+ * itself, and there is only one enforcement layer that works here:
+ *
+ *  - `AuthRateLimitGuard` keys on the socket address and is installed NOWHERE.
+ *    Express `trust proxy` is deliberately unset (see rate-limit.guard.ts), and
+ *    every customer reaches this API through the Next BFF route handlers — so
+ *    the socket address is the STOREFRONT/DASHBOARD CONTAINER's for all of
+ *    them. Installing it collapses the entire user base into one bucket, where
+ *    a spent `refresh` budget signs everyone out and a spent `login` budget
+ *    stops them signing back in. A global auth lockout is strictly worse than
+ *    no limit. It was installed once and reverted; do not reinstate it.
+ *  - `AuthService` keys on the EMAIL in the request body (`emailRateLimitKey`
+ *    below), which is per-account and therefore cannot lock the platform out.
+ *    This is the live one.
+ */
 export interface RateLimitRule {
   readonly limit: number;
   readonly windowMs: number;
@@ -69,3 +88,47 @@ export const AUTH_RATE_LIMITS = {
   // 6 digits is 10^6; this budget makes online brute force hopeless.
   totp: { limit: 10, windowMs: 15 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
+
+export type AuthRateLimitBucket = keyof typeof AUTH_RATE_LIMITS;
+
+/**
+ * `rate_limit_counter.key` is `VarChar(200)`. An address long enough to
+ * overflow it would make the INSERT throw, and the limiter fails open on a
+ * store error — so an unbounded key is a rate-limit BYPASS available to anyone
+ * who registers a 200-character address, not a cosmetic concern.
+ */
+const RATE_LIMIT_KEY_MAX_LENGTH = 200;
+
+/**
+ * Fold an address onto the ONE bucket the database would treat it as.
+ *
+ * `customer.email` is `citext`, so `Ana@X.eu` and `ana@x.eu` are the same
+ * account; keying them separately would hand an attacker a fresh budget per
+ * capitalisation. Padding is trimmed for the same reason. Nothing beyond that
+ * is folded: a homoglyph address is a genuinely different account, and merging
+ * it would throttle an innocent third party.
+ */
+export function normaliseRateLimitEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * The limiter key for an email-keyed budget — the shape `RateLimitCounter`'s
+ * own docstring names (`"login:email:a@b.com"`), kept readable so an operator
+ * can find a throttled account in the table.
+ *
+ * Over-long addresses fall back to a digest of the SAME normalised value, so
+ * the bucket is still stable and still one-per-address; only its legibility is
+ * spent. The prefix stays in the clear so the endpoint remains greppable.
+ */
+export function emailRateLimitKey(bucket: AuthRateLimitBucket, email: string): string {
+  const prefix = `${bucket}:email:`;
+  const normalised = normaliseRateLimitEmail(email);
+  const key = `${prefix}${normalised}`;
+
+  if (key.length <= RATE_LIMIT_KEY_MAX_LENGTH) {
+    return key;
+  }
+
+  return `${prefix}sha256:${createHash("sha256").update(normalised).digest("hex")}`;
+}
