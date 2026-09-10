@@ -201,8 +201,17 @@ export const productVariantSchema = z
      * join this field exists to remove. Hanging it off the variant also means
      * `publicProductVariantSchema` inherits it, so it reaches the storefront
      * with no second declaration to keep in step.
+     *
+     * DEFAULTED, NOT MERELY NULLABLE — the same rollout property `listed`
+     * documents below, for the same reason, and it was missed here once.
+     * `.nullable()` accepts an explicit null; it does NOT accept an ABSENT
+     * key. This is a response schema, and the storefront deploys separately
+     * from the API, so an API that predates this column omits the key and
+     * plain `.nullable()` fails EVERY product against `.strict()` for the
+     * length of a deploy — including inside `next build`, which fetches the
+     * live API to pre-render, so the deploy does not degrade, it fails.
      */
-    image: mediaAssetSchema.nullable(),
+    image: mediaAssetSchema.nullable().default(null),
     isActive: z.boolean(),
     /** Optimistic concurrency token; a stale write is rejected, not merged. */
     version: z.number().int().min(0),

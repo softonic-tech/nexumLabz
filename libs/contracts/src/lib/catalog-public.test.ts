@@ -186,3 +186,48 @@ describe("publicProductSchema.listed", () => {
     );
   });
 });
+
+describe("publicProductSchema variant image", () => {
+  it("defaults to NO IMAGE when the field is absent", () => {
+    // THE SAME ROLLOUT PROPERTY AS `listed` ABOVE, AND IT WAS MISSED ONCE.
+    // `VARIANT` sets `image` explicitly, so every other test in this file
+    // describes a payload only the NEW api can send. An api that predates the
+    // variant-image column omits the key, and `.nullable()` alone rejects an
+    // ABSENT key — it accepts null, not undefined. That is the difference
+    // between a deploy and an outage, so it is pinned here.
+    const withoutImage: Record<string, unknown> = { ...VARIANT };
+    delete withoutImage["image"];
+
+    const parsed = publicProductSchema.parse({ ...PRODUCT, variants: [withoutImage] });
+
+    expect(parsed.variants[0]?.image).toBeNull();
+  });
+
+  it("carries an explicit asset through unchanged", () => {
+    const image = {
+      id: "44444444-4444-4444-8444-444444444444",
+      url: "https://cdn.example.com/creatine-300.jpg",
+      alt: { es: "Bote de creatina de 300 g" },
+      width: 1200,
+      height: 1200,
+      sortOrder: 0,
+    };
+
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, image }],
+    });
+
+    expect(parsed.variants[0]?.image).toEqual(image);
+  });
+
+  it("rejects a malformed asset rather than quietly dropping it to null", () => {
+    // The default exists for an ABSENT key, not for a present-but-broken one.
+    const result = publicProductSchema.safeParse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, image: { id: "not-a-uuid" } }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
