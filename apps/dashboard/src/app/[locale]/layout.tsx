@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Schibsted_Grotesk, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -15,22 +15,24 @@ import "../globals.css";
  * other, which browsers silently paper over and hydration then fails on. The
  * storefront is structured the same way.
  *
- * The three fonts are loaded with the same families, weights and CSS variable
+ * The two fonts are loaded with the same families, weights and CSS variable
  * names as the storefront so `--font-sans`/`--font-mono` in globals.css resolve
  * identically in both apps. A user moving from the shop to their account must
  * not see the typography change.
+ *
+ * INSTRUMENT SERIF IS DELIBERATELY NOT LOADED. It is the storefront's display
+ * face and no dashboard rule and no dashboard component ever asked for it — the
+ * app was downloading four woff2 files (roman and italic, two subsets) to
+ * render them zero times. `--font-serif` is declared `Georgia, serif` in
+ * globals.css precisely so dropping the load leaves no `var(--font-instrument)`
+ * leg behind: an undefined `var()` with no fallback is invalid at computed-value
+ * time and would take the whole declaration with it.
  */
 
 const schibsted = Schibsted_Grotesk({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-schibsted",
-});
-const instrument = Instrument_Serif({
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["normal", "italic"],
-  variable: "--font-instrument",
 });
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
@@ -77,10 +79,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   setRequestLocale(locale);
 
   return (
-    <html
-      lang={locale}
-      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable}`}
-    >
+    <html lang={locale} className={`${schibsted.variable} ${jetbrains.variable}`}>
       <body className="font-sans antialiased">
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>

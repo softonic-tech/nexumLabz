@@ -32,7 +32,7 @@ export default async function CustomerLayout({ children }: { readonly children: 
   }
 
   return (
-    <DashboardShell email={session.email} showAdmin={isPrivileged(session)}>
+    <DashboardShell area="account" email={session.email} showAdmin={isPrivileged(session)}>
       {children}
     </DashboardShell>
   );

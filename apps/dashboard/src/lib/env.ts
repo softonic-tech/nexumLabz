@@ -87,6 +87,15 @@ export const publicEnv = {
   apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "",
   /** Empty when Turnstile is not configured; the widget then renders nothing. */
   turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+  /**
+   * Public origin of the shop, for the account menu's "Back to the shop".
+   *
+   * The SAME variable the storefront publishes itself under, so the two cannot
+   * name different origins for one site. Empty when unset, and the account menu
+   * then omits the row entirely rather than rendering `href=""`, which the
+   * browser resolves to the current page.
+   */
+  storeUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "",
 } as const;
 
 /** True in a real deployment; drives the `Secure` cookie attribute. */

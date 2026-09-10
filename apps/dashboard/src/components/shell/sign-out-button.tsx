@@ -8,21 +8,46 @@ import { postJson } from "@/lib/bff/client";
 
 const responseSchema = z.object({ status: z.literal("signed-out") });
 
+export interface SignOutButtonProps {
+  /**
+   * The menu-item paint, handed down by `AccountMenu`.
+   *
+   * The row's geometry and its accent-fill highlight belong to the menu that
+   * owns it, not to this file — this button's job is the POST, and the four
+   * rows either side of it must not be able to drift away from it visually.
+   */
+  readonly className?: string;
+}
+
 /**
- * Sign-out.
+ * Sign-out — now the last row of the account menu.
  *
- * A BUTTON POSTING JSON, not a link. A `<Link href="/api/auth/logout">` would
+ * ONLY THE PRESENTATION MOVED. Every property below is the same one this file
+ * has always had, and each is load-bearing:
+ *
+ * A BUTTON POSTING JSON, NOT A LINK. A `<Link href="/api/auth/logout">` would
  * be a GET, and any page that could get a browser to load that URL — an
  * `<img>`, a prefetch, an overzealous link scanner — would sign the user out.
  * The BFF also requires the CSRF header, which `postJson` attaches and a plain
- * navigation cannot.
+ * navigation cannot. `role="menuitem"` is the ARIA role, which changes what a
+ * screen reader announces and changes NOTHING about the element: it is still a
+ * `<button>`, so it still cannot be triggered by a GET.
  *
- * Navigation proceeds even when the request fails: the BFF clears the cookie
- * unconditionally (see the route handler), so the local session is gone either
- * way and stranding the user on a page that no longer works would be worse than
- * a silent best-effort revocation.
+ * THE RESPONSE IS PARSED AND DELIBERATELY UNCHECKED. Navigation proceeds even
+ * when the request fails, because the BFF clears the cookie unconditionally
+ * (see the route handler) — the local session is gone either way, and
+ * stranding the user on a page that no longer works would be worse than a
+ * silent best-effort revocation.
+ *
+ * `replace` THEN `refresh`, IN THAT ORDER. `refresh()` discards the cached RSC
+ * payload rendered for the signed-in user. Without it a back-navigation can
+ * paint the previous customer's data from the client router cache, which on a
+ * shared machine is a real disclosure.
+ *
+ * THE PENDING FLAG IS NEVER RESET. Navigation follows, so the component
+ * unmounts; clearing it would be a state update on a dead tree.
  */
-export function SignOutButton() {
+export function SignOutButton({ className }: SignOutButtonProps) {
   const t = useTranslations("common");
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -40,10 +65,11 @@ export function SignOutButton() {
 
   return (
     <button
-      className="btn btn--ghost btn--sm"
+      role="menuitem"
       type="button"
       onClick={() => void handleClick()}
       disabled={pending}
+      {...(className === undefined ? {} : { className })}
     >
       {pending ? t("signingOut") : t("signOut")}
     </button>

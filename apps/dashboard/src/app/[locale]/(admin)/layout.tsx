@@ -75,7 +75,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    <DashboardShell email={current.data.email} showAdmin adminArea>
+    <DashboardShell area="admin" email={current.data.email} showAdmin>
       {children}
     </DashboardShell>
   );
