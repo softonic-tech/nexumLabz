@@ -76,6 +76,23 @@ describe("dashboard globals.css layering", () => {
     expect(isInsideLayer(css, offset, "base")).toBe(true);
   });
 
+  it("keeps the focus ring inside @layer base", () => {
+    /**
+     * The same trap one layer up, and the reason a component kit needs this.
+     * An unlayered `:focus-visible { outline: … }` beats
+     * `focus-visible:outline-none` emitted into `@layer utilities`, so a
+     * primitive that paints its own ring renders two — the browser outline and
+     * the ring — with nothing to see in a jsdom test.
+     */
+    const offset = css.indexOf(":focus-visible { outline: 2px solid var(--accent)");
+    expect(offset, "the focus ring should still exist").toBeGreaterThan(-1);
+    expect(
+      isInsideLayer(css, offset, "base"),
+      "an UNLAYERED :focus-visible outline overrides focus-visible:outline-none, " +
+        "so every primitive with its own ring paints a doubled one. Keep it in @layer base.",
+    ).toBe(true);
+  });
+
   it("still imports tailwind, so the layers exist at all", () => {
     expect(css).toContain('@import "tailwindcss"');
   });

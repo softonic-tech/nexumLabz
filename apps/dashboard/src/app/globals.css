@@ -40,7 +40,11 @@
   --color-warn: #c2442f;
 
   --font-sans: var(--font-schibsted), system-ui, sans-serif;
-  --font-serif: var(--font-instrument), Georgia, serif;
+  /* No var(--font-instrument) leg: an undefined var() with no fallback is
+     invalid-at-computed-value-time and drops the whole declaration. Read by
+     zero rules today, so this changes no pixel — but it is a recorded
+     divergence from the storefront block, not a silent one. */
+  --font-serif: Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
@@ -74,6 +78,167 @@
   --pad: clamp(20px, 5vw, 64px);
 }
 
+/* ============================================================
+   HIG role tokens — ADDITIVE. Nothing above is renamed or deleted.
+   ------------------------------------------------------------
+   The block above is the storefront's, copied verbatim, and stays the single
+   declaration site for every shared value: #ffffff, #2b2fd9 and #2326c0 are
+   each declared exactly once, up there, and the role names below alias them.
+   `--accent` is deliberately NOT redeclared here — a second declaration would
+   create two edit sites for one value whose own comment demands a mirrored
+   storefront commit.
+
+   Three divergences from the storefront are accepted and recorded (CLAUDE.md):
+     --bg-grouped #f5f5f7   vs storefront --color-surface #f3f4f8
+     --label      #1d1d1f   vs storefront ink            #0d0f15
+     --font-serif loses its var(--font-instrument) leg
+   ============================================================ */
+
+/* Density defaults on BARE :root, before the [data-density] blocks.
+   `app/[locale]/(auth)/` holds five page directories and NO layout, so auth
+   renders outside DashboardShell and can never receive a data-density
+   attribute. Without these, every h-[var(--control-h)] on the auth screens, on
+   not-found, on an error boundary and in every Vitest render resolves to
+   nothing and is dropped silently. The comfortable values are the default, so
+   an out-of-shell surface renders at touch size — correct for auth, which is
+   phone-first. */
+:root {
+  --font-body: 17px;
+  --control-h: 44px;
+  --control-px: 16px;
+  --row-h: 44px;
+  --cell-py: 11px;
+  --cell-px: 16px;
+  --card-p: 16px;
+  --badge-h: 24px;
+}
+
+:root {
+  /* backgrounds and fills */
+  --bg-grouped: #f5f5f7;
+  --bg-grouped-secondary: var(--card);
+  --fill-tertiary: #e8e8ed;
+  --fill-quaternary: #d1d1d6;
+  --separator: rgba(60, 60, 67, 0.29);
+  --separator-weak: rgba(60, 60, 67, 0.12);
+  --zebra: #f5f5f7;
+
+  /* labels */
+  --label: #1d1d1f;
+  --label-secondary: #6e6e73;
+  --label-tertiary: #aeaeb2;
+  --label-on-accent: #ffffff;
+  --chevron: #c7c7cc;
+
+  /* accent — interactive only, never a status */
+  --accent-pressed: var(--accent-ink);
+  --accent-tint: rgba(43, 47, 217, 0.12);
+  --accent-tint-strong: rgba(43, 47, 217, 0.14);
+  --accent-disabled: #9b9dff;
+  --accent-hover: #3438e0;
+  --focus-ring: rgba(43, 47, 217, 0.5);
+
+  /* state — indicator / text / fill. The text variant is the one that meets AA
+     on its own fill; the indicator is for dots and symbols only. */
+  --success: #34c759;
+  --success-text: #248a3d;
+  --success-fill: #e8f8ec;
+  --warning: #ff9500;
+  --warning-text: #c93400;
+  --warning-fill: #fff3e0;
+  --danger: #ff3b30;
+  --danger-text: #d70015;
+  --danger-fill: #ffeceb;
+  --danger-fill-pressed: #ffd9d6;
+  --danger-ring: #ffb4ad;
+  --danger-hover: #e0111f;
+  --danger-pressed: #b00011;
+  --progress: #30b0c7;
+  --progress-text: #0071a4;
+  --progress-fill: #e5f5f9;
+  --neutral: #8e8e93;
+  --neutral-text: #48484a;
+  --neutral-fill: #f2f2f7;
+
+  /* attention — exactly two uses: order PAYMENT_MISMATCH, and zero-available
+     on an ACTIVE product. A third case has to be re-argued. */
+  --attention-fill: #d70015;
+  --attention-text: #ffffff;
+
+  /* shape — pill is a state you read, rounded rect is a thing you operate */
+  --r-control: 6px;
+  --r-check: 4px;
+  --r-card: 10px;
+  --r-sheet: 12px;
+  --r-pill: 999px;
+
+  /* glass — functional layer only; the content layer never uses it */
+  --glass-fill: rgba(255, 255, 255, 0.72);
+  --glass-fill-strong: rgba(255, 255, 255, 0.92);
+  --glass-blur: blur(24px) saturate(1.4);
+
+  /* elevation — content is flat, only the functional layer floats */
+  --e-0: 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --e-1: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 16px -4px rgba(0, 0, 0, 0.14);
+  --e-2: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 16px 48px -12px rgba(0, 0, 0, 0.3);
+  --ring-control: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.06);
+
+  /* measure */
+  --w-admin: 1560px;
+  --w-reading: 880px;
+  --w-table: 1240px;
+  --toolbar-h: 52px;
+  --gutter: 16px;
+}
+
+/* Compact follows the macOS text table, comfortable the iOS one. Switched by
+   data-density on the shell, so one component set serves both. */
+[data-density="compact"] {
+  --font-body: 13px;
+  --control-h: 28px;
+  --control-px: 12px;
+  --row-h: 30px;
+  --cell-py: 5px;
+  --cell-px: 12px;
+  --card-p: 12px;
+  --badge-h: 18px;
+}
+
+[data-density="comfortable"] {
+  --font-body: 17px;
+  --control-h: 44px;
+  --control-px: 16px;
+  --row-h: 44px;
+  --cell-py: 11px;
+  --cell-px: 16px;
+  --card-p: 16px;
+  --badge-h: 24px;
+  --r-control: 10px;
+}
+
+@media (min-width: 640px) { :root { --gutter: 20px; } }
+@media (min-width: 1024px) { :root { --gutter: 24px; } }
+
+/* Opaque under Reduce Transparency. One swap, four consumers. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-fill: #ffffff;
+    --glass-fill-strong: #ffffff;
+    --glass-blur: none;
+  }
+}
+
+/* The only new class. Toolbar, sheet, popover and toast share it, so the
+   reduced-transparency swap above has exactly one place to land. Everything
+   else reads these tokens through Tailwind arbitrary values. */
+@layer components {
+  .nx-glass {
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+  }
+}
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 
@@ -99,9 +264,14 @@ body {
 @layer base {
   a { color: inherit; text-decoration: none; }
   button { font: inherit; cursor: pointer; }
-}
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  /* Same trap, and the one a component kit walks straight into. An UNLAYERED
+     `:focus-visible` outline beats `focus-visible:outline-none` from
+     `@layer utilities`, so every primitive that paints its own focus ring would
+     render two — the browser outline and the ring — with no error and nothing
+     jsdom can observe. Layered, the utility wins and a primitive can opt out. */
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+}
 
 h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; margin: 0; }
 
