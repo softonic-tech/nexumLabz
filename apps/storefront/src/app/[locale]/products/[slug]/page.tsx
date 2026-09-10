@@ -133,7 +133,7 @@ export default async function ProductPage({
   //
   // It cannot throw: `fetchAddOns` degrades every failure to an empty list, so
   // an upsell can never take down the page that sells.
-  const addOns = await fetchAddOns({ locale: activeLocale, excludeProductId: product.id });
+  const addOns = await fetchAddOns({ product });
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">

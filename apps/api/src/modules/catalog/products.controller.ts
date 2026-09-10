@@ -77,6 +77,24 @@ export class ProductsController {
   }
 
   /**
+   * The add-ons THIS product's page offers.
+   *
+   * ALSO DECLARED BEFORE `@Get(":slug")`. This pattern carries a second segment
+   * so it is unambiguous against the bare slug route, but keeping it above the
+   * detail handler keeps the rule stated above true by inspection rather than by
+   * luck — the next route added here will be read in this order.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
+  @Get(":slug/add-ons")
+  async addOnsFor(
+    @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
+  ): Promise<Paginated<PublicProduct>> {
+    return this.products.listAddOnsFor(slug);
+  }
+
+  /**
    * Resolves current slugs and historic ones alike, so a renamed product does
    * not 404 every inbound link that predates the rename.
    *

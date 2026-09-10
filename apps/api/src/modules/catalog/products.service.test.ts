@@ -38,6 +38,8 @@ interface Recorded {
   slugHistoryUpserts: Record<string, unknown>[];
   mediaCreates: Record<string, unknown>[];
   mediaDeleteWheres: Record<string, unknown>[];
+  addOnCreateManyData: Record<string, unknown>[];
+  addOnDeleteWheres: Record<string, unknown>[];
 }
 
 function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
@@ -72,6 +74,19 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
     productCategory: {
       deleteMany: vi.fn(async () => ({ count: 0 })),
       createMany: vi.fn(async () => ({ count: 0 })),
+    },
+    productAddOn: {
+      deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
+        recorded.addOnDeleteWheres.push(args.where);
+        return { count: 0 };
+      }),
+      // RECORDED, unlike productCategory's, because the ORDER is the thing under
+      // test: the array's position becomes `sortOrder`, and that is the whole
+      // reason the edge carries one.
+      createMany: vi.fn(async (args: { data: Record<string, unknown>[] }) => {
+        recorded.addOnCreateManyData.push(...args.data);
+        return { count: args.data.length };
+      }),
     },
     productSlugHistory: {
       upsert: vi.fn(async (args: Record<string, unknown>) => {
@@ -126,6 +141,8 @@ function emptyRecorded(): Recorded {
     slugHistoryUpserts: [],
     mediaCreates: [],
     mediaDeleteWheres: [],
+    addOnCreateManyData: [],
+    addOnDeleteWheres: [],
   };
 }
 
@@ -1427,3 +1444,95 @@ describe("ProductsService.getBySlugPublic — add-ons stay reachable", () => {
   });
 });
 
+
+describe("ProductsService.setAddOns", () => {
+  const ADD_ON_A = "11111111-1111-4111-8111-111111111111";
+  const ADD_ON_B = "22222222-2222-4222-8222-222222222222";
+
+  function hydrated() {
+    return {
+      id: PRODUCT_ID,
+      slug: "creatina",
+      status: "ACTIVE",
+      taxClass: "STANDARD",
+      restrictedCountries: [],
+      listed: true,
+      createdAt: new Date("2026-03-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+      deletedAt: null,
+      translations: [],
+      media: [],
+      categories: [],
+      addOns: [],
+      variants: [],
+    };
+  }
+
+  async function harnessWith(liveIds: readonly string[]) {
+    return buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID })),
+        findMany: vi.fn(async () => liveIds.map((id) => ({ id }))),
+        findUnique: vi.fn(async () => hydrated()),
+      },
+    });
+  }
+
+  it("replaces the whole list, and the array's position IS the sort order", async () => {
+    // Full replacement rather than a patch, because ordering is part of the
+    // value being set — the same shape `replaceCategories` uses.
+    const harness = await harnessWith([ADD_ON_A, ADD_ON_B]);
+
+    await harness.service.setAddOns(PRODUCT_ID, { addOnIds: [ADD_ON_B, ADD_ON_A] });
+
+    expect(harness.recorded.addOnDeleteWheres).toEqual([{ productId: PRODUCT_ID }]);
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: PRODUCT_ID, addOnId: ADD_ON_B, sortOrder: 0 },
+      { productId: PRODUCT_ID, addOnId: ADD_ON_A, sortOrder: 1 },
+    ]);
+  });
+
+  it("refuses to let a product offer itself", async () => {
+    // Named here rather than left to the table's CHECK, so the operator reads a
+    // sentence instead of a constraint violation.
+    const harness = await harnessWith([PRODUCT_ID]);
+
+    await expect(
+      harness.service.setAddOns(PRODUCT_ID, { addOnIds: [PRODUCT_ID] }),
+    ).rejects.toBeInstanceOf(CatalogError);
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("refuses an id that names no live product, rather than a foreign-key error", async () => {
+    // Only ADD_ON_A comes back live, so ADD_ON_B does not exist.
+    const harness = await harnessWith([ADD_ON_A]);
+
+    await expect(
+      harness.service.setAddOns(PRODUCT_ID, { addOnIds: [ADD_ON_A, ADD_ON_B] }),
+    ).rejects.toBeInstanceOf(CatalogError);
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("never touches `listed` on the product or on what it attaches", async () => {
+    // THE ORTHOGONALITY INVARIANT. Attaching a product as an add-on says "this
+    // page offers it", never "hide it from the grid". A write that unlisted a
+    // product on the operator's behalf would be a merchandising decision nobody
+    // made, and this is the assertion that stops one creeping in.
+    const harness = await harnessWith([ADD_ON_A]);
+
+    await harness.service.setAddOns(PRODUCT_ID, { addOnIds: [ADD_ON_A] });
+
+    for (const update of harness.recorded.productUpdates) {
+      expect(update).not.toHaveProperty("listed");
+    }
+  });
+
+  it("clears the list when given none", async () => {
+    const harness = await harnessWith([]);
+
+    await harness.service.setAddOns(PRODUCT_ID, { addOnIds: [] });
+
+    expect(harness.recorded.addOnDeleteWheres).toEqual([{ productId: PRODUCT_ID }]);
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+});

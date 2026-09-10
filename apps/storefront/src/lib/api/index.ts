@@ -50,6 +50,7 @@ export {
   productListRequestSchema,
   type CatalogFetchOptions,
   type ProductListOptions,
+  fetchProductAddOns,
 } from "./catalog";
 
 export { sendContactMessage, type ContactSubmission } from "./contact";

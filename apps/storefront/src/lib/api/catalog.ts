@@ -168,6 +168,33 @@ export async function fetchAllProducts(
  * The API resolves historic slugs too, so a renamed product keeps answering at
  * every URL it has ever had.
  */
+/**
+ * The add-ons ONE product's page offers, in the operator's order.
+ *
+ * A dedicated route rather than a filter over the catalogue: `GET /v1/products`
+ * pins `listed: true` server-side, so an unlisted product can never appear in
+ * it — which is exactly why the previous post-filtering approach returned
+ * nothing at all.
+ *
+ * Not wrapped in a try/catch here. `fetchAddOns` in `lib/catalog/add-ons.ts` is
+ * the layer that decides an upsell must never take the buy button down with it,
+ * and putting the decision in two places would hide which one made it.
+ */
+export async function fetchProductAddOns(
+  slug: string,
+  options: CatalogFetchOptions = {},
+): Promise<readonly PublicProduct[]> {
+  const { data } = await apiRequest({
+    path: `/products/${encodeURIComponent(slug)}/add-ons`,
+    schema: paginatedSchema(publicProductSchema),
+    revalidate: CATALOG_REVALIDATE_SECONDS,
+    tags: [REVALIDATE_TAG_PRODUCTS],
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+
+  return data.items;
+}
+
 export async function fetchProductBySlug(
   slug: string,
   options: { readonly locale?: Locale } & CatalogFetchOptions = {},

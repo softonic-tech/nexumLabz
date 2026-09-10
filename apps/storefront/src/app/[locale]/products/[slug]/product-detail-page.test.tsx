@@ -18,12 +18,17 @@ import enMessages from "../../../../../messages/en.json";
  * size but the default unbuyable.
  */
 
-const { fetchProductBySlug, fetchAllProducts } = vi.hoisted(() => ({
+const { fetchProductBySlug, fetchAllProducts, fetchProductAddOns } = vi.hoisted(() => ({
   fetchProductBySlug: vi.fn(),
   fetchAllProducts: vi.fn(),
+  fetchProductAddOns: vi.fn(async () => []),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchProductBySlug, fetchAllProducts }));
+// NAMES EVERY EXPORT THIS PAGE'S TREE IMPORTS, including `fetchProductAddOns`
+// which `lib/catalog/add-ons.ts` reaches for. A factory that omits one does not
+// return undefined — the import THROWS — so a fixture that ever grows an add-on
+// ref would take this whole suite down rather than fail one assertion.
+vi.mock("@/lib/api", () => ({ fetchProductBySlug, fetchAllProducts, fetchProductAddOns }));
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => (

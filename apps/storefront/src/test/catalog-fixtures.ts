@@ -149,6 +149,14 @@ export interface ProductOverrides {
    * written before the column existed was.
    */
   readonly listed?: boolean;
+  /**
+   * The add-ons this product's page offers, as REFERENCES.
+   *
+   * Defaulted by `publicProductSchema` for the same rollout reason `listed` is,
+   * so a fixture that omits it is a product with no add-ons — which is what
+   * every fixture written before the join table existed meant.
+   */
+  readonly addOns?: ReadonlyArray<{ id: string; slug: string; sortOrder: number }>;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -174,6 +182,7 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     variants: overrides.variants ?? [buildVariant({ productId: id })],
     media: overrides.media ?? [],
     categories: overrides.categories ?? [],
+    addOns: overrides.addOns ?? [],
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

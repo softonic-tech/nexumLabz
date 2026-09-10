@@ -3,26 +3,38 @@ import { ADD_ON_LIMIT, fetchAddOns } from "@/lib/catalog/add-ons";
 import { buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
 
 /**
- * WHICH products may be offered as add-ons.
+ * WHICH add-ons a product page offers, now that the answer belongs to the
+ * product rather than to the catalogue.
  *
- * The rule is one flag — `listed: false` — but the two failure modes it guards
- * are not symmetrical. Showing a LISTED product in the strip is merely
- * redundant; the reverse, a strip that dies when the API hiccups, takes the buy
- * button down with it on the page that sells. Hence the last test here.
+ * The two failure modes are not symmetrical. Offering one add-on too many is
+ * merely untidy; a strip that dies when the API hiccups takes the buy button
+ * down with it on the page that sells. Hence the last test here.
  */
 
-const { fetchAllProducts } = vi.hoisted(() => ({ fetchAllProducts: vi.fn() }));
-vi.mock("@/lib/api", () => ({ fetchAllProducts }));
+const { fetchProductAddOns } = vi.hoisted(() => ({ fetchProductAddOns: vi.fn() }));
+vi.mock("@/lib/api", () => ({ fetchProductAddOns }));
 
 /** A product with a distinct id per slot, so a filtered list is unambiguous. */
-function product(slot: number, slug: string, listed: boolean, overrides = {}) {
+function product(slot: number, slug: string, overrides = {}) {
   const id = fixtureId(slot);
   return buildProduct({
     id,
     slug,
-    listed,
     variants: [buildVariant({ id: fixtureId(slot + 1), productId: id, sku: `NX-${slug}` })],
     ...overrides,
+  });
+}
+
+/** The page's own product, naming `count` add-ons it offers. */
+function host(count: number) {
+  return buildProduct({
+    id: fixtureId(90),
+    slug: "creatina",
+    addOns: Array.from({ length: count }, (_unused, index) => ({
+      id: fixtureId(index * 2),
+      slug: `addon-${index}`,
+      sortOrder: index,
+    })),
   });
 }
 
@@ -30,27 +42,27 @@ describe("fetchAddOns", () => {
   beforeEach(() => {
     // Braced: an arrow returning the mock would be read by Vitest as a TEARDOWN
     // callback and re-invoked after every test.
-    fetchAllProducts.mockReset();
+    fetchProductAddOns.mockReset();
   });
 
-  it("returns the unlisted products and none of the listed ones", async () => {
-    const water = product(0, "agua-bacteriostatica", false);
-    const syringes = product(2, "jeringas", false);
-    fetchAllProducts.mockResolvedValue([product(4, "creatina", true), water, syringes]);
+  it("makes no request at all when the product names no add-ons", async () => {
+    // THE COMMON CASE, and the reason the refs travel on the product. Most
+    // products offer nothing, and they should cost nothing to render. It is
+    // also what keeps an old API uneventful: the contract defaults `addOns` to
+    // [], so a server that predates the join table simply yields no strip.
+    const result = await fetchAddOns({ product: host(0) });
 
-    const result = await fetchAddOns({ locale: "es" });
-
-    expect(result.map((entry) => entry.slug)).toEqual(["agua-bacteriostatica", "jeringas"]);
+    expect(result).toEqual([]);
+    expect(fetchProductAddOns).not.toHaveBeenCalled();
   });
 
-  it("never offers the product whose page this is", async () => {
-    // An add-on has a detail page of its own, and that page runs this code.
-    const self = product(0, "agua-bacteriostatica", false);
-    fetchAllProducts.mockResolvedValue([self, product(2, "jeringas", false)]);
+  it("asks for the add-ons of THIS product, by slug", async () => {
+    fetchProductAddOns.mockResolvedValue([product(0, "agua-bacteriostatica")]);
 
-    const result = await fetchAddOns({ locale: "es", excludeProductId: self.id });
+    const result = await fetchAddOns({ product: host(1) });
 
-    expect(result.map((entry) => entry.slug)).toEqual(["jeringas"]);
+    expect(fetchProductAddOns).toHaveBeenCalledWith("creatina");
+    expect(result.map((entry) => entry.slug)).toEqual(["agua-bacteriostatica"]);
   });
 
   it("drops an add-on nothing can be bought from", async () => {
@@ -58,14 +70,13 @@ describe("fetchAddOns", () => {
     const soldOut = buildProduct({
       id,
       slug: "jeringas",
-      listed: false,
       variants: [
         buildVariant({ id: fixtureId(1), productId: id, available: 0, allowBackorder: false }),
       ],
     });
-    fetchAllProducts.mockResolvedValue([soldOut, product(2, "agua", false)]);
+    fetchProductAddOns.mockResolvedValue([soldOut, product(2, "agua")]);
 
-    const result = await fetchAddOns({ locale: "es" });
+    const result = await fetchAddOns({ product: host(2) });
 
     expect(result.map((entry) => entry.slug)).toEqual(["agua"]);
   });
@@ -75,31 +86,30 @@ describe("fetchAddOns", () => {
     const backorder = buildProduct({
       id,
       slug: "jeringas",
-      listed: false,
       variants: [
         buildVariant({ id: fixtureId(1), productId: id, available: 0, allowBackorder: true }),
       ],
     });
-    fetchAllProducts.mockResolvedValue([backorder]);
+    fetchProductAddOns.mockResolvedValue([backorder]);
 
-    expect(await fetchAddOns({ locale: "es" })).toHaveLength(1);
+    expect(await fetchAddOns({ product: host(1) })).toHaveLength(1);
   });
 
   it("caps the strip rather than turning it into a second catalog", async () => {
-    fetchAllProducts.mockResolvedValue(
+    fetchProductAddOns.mockResolvedValue(
       Array.from({ length: ADD_ON_LIMIT + 3 }, (_unused, index) =>
-        product(index * 2, `addon-${index}`, false),
+        product(index * 2, `addon-${index}`),
       ),
     );
 
-    expect(await fetchAddOns({ locale: "es" })).toHaveLength(ADD_ON_LIMIT);
+    expect(await fetchAddOns({ product: host(ADD_ON_LIMIT + 3) })).toHaveLength(ADD_ON_LIMIT);
   });
 
-  it("returns nothing — and does NOT throw — when the catalog read fails", async () => {
+  it("returns nothing — and does NOT throw — when the read fails", async () => {
     // The product page renders this. An upsell may never break the page that
     // sells, so every failure has to arrive here as "no strip".
-    fetchAllProducts.mockRejectedValue(new Error("API request failed (503)"));
+    fetchProductAddOns.mockRejectedValue(new Error("API request failed (503)"));
 
-    await expect(fetchAddOns({ locale: "es" })).resolves.toEqual([]);
+    await expect(fetchAddOns({ product: host(1) })).resolves.toEqual([]);
   });
 });

@@ -288,6 +288,54 @@ export class ProductsService {
    * at its old URL instead of 404ing every inbound link, search result and
    * shared post that predates the rename.
    */
+  /**
+   * The add-ons THIS product's page offers, in the operator's order.
+   *
+   * REUSES `getBySlugPublic`, and that is the point: slug-history resolution
+   * lives and is tested there, so a renamed product's strip survives the rename
+   * without a second copy of that logic. The refs it returns are already ordered
+   * by the edge's `sortOrder`.
+   *
+   * NO KEYSET, DELIBERATELY. `setAddOnsSchema` caps a page's add-ons at 20, so
+   * the whole set fits in one response and there is nothing to paginate.
+   * Ordering by the edge through the shared query builder would instead need a
+   * new sort plan whose keyset predicate matched its direction exactly, and a
+   * mismatch there does not fail — it silently repeats a page.
+   *
+   * A REF THAT RESOLVES TO NOTHING SHORTENS THE STRIP rather than failing it.
+   * `status` changes without anyone touching the edge, so an add-on that was
+   * archived should stop being offered, not 500 the page that offers it.
+   */
+  async listAddOnsFor(slug: string): Promise<Paginated<PublicProduct>> {
+    const host = await this.getBySlugPublic(slug);
+
+    if (host.addOns.length === 0) {
+      return { items: [], nextCursor: null, hasMore: false };
+    }
+
+    const rows = await this.prisma.product.findMany({
+      where: {
+        id: { in: host.addOns.map((ref) => ref.id) },
+        deletedAt: null,
+        status: "ACTIVE",
+      },
+      include: productInclude,
+    });
+
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const items: PublicProduct[] = [];
+
+    for (const ref of host.addOns) {
+      const row = byId.get(ref.id);
+      if (row === undefined || !row.variants.some((variant) => variant.isActive)) {
+        continue;
+      }
+      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true })));
+    }
+
+    return { items, nextCursor: null, hasMore: false };
+  }
+
   async getBySlugPublic(slug: string): Promise<PublicProduct> {
     const direct = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, status: "ACTIVE" },

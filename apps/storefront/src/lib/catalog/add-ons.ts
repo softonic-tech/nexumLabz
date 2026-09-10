@@ -1,24 +1,23 @@
-import type { Locale, PublicProduct } from "@nexum/contracts";
-import { fetchAllProducts } from "@/lib/api";
+import type { PublicProduct } from "@nexum/contracts";
+import { fetchProductAddOns } from "@/lib/api";
 import { isPurchasable } from "./view";
 
 /**
- * The ADD-ONS a product page may offer.
+ * The ADD-ONS a product page offers.
  *
- * An add-on is a product with `listed: false`: it is deliberately absent from
- * the catalog index, but it is a perfectly normal ACTIVE product with a slug, a
- * detail page and variants a shopper can buy. Bacteriostatic water, syringes,
- * an extra scoop — things nobody browses for and everybody needs at checkout.
+ * An add-on is a product with `listed: false`: deliberately absent from the
+ * catalog index, but a perfectly normal ACTIVE product with a slug, a detail
+ * page and variants a shopper can buy. Bacteriostatic water, syringes, an extra
+ * scoop — things nobody browses for and everybody needs at checkout.
  *
- * WHY THE FILTER IS HERE AND NOT IN THE QUERY. `GET /v1/products` has no
- * `listed` parameter yet: `productListQuerySchema` is `.strict()` and carries
- * `category`, `search`, `sort`, `cursor` and `limit` only, so asking the API for
- * add-ons is not currently expressible. The moment the public list learns to
- * filter on the column — which is also what stops add-ons appearing on
- * `/products` — this function should pass it and stop post-filtering, and it
- * MUST be changed in the same commit: a public list that hides unlisted rows
- * would leave this reading a page that can no longer contain one, and the strip
- * would silently empty rather than fail.
+ * PER PRODUCT NOW, NOT A GLOBAL POOL. This used to read the whole catalogue and
+ * post-filter `!product.listed`, which had two problems. The small one is that
+ * every page offered the same four add-ons, so a peptide and a powder were sold
+ * the same accessories. The large one is that it stopped working: `listPublic`
+ * pins `listed: true` server-side, so the list it filtered could no longer
+ * contain a single unlisted row and the strip has been silently empty in
+ * production ever since. The header this file used to carry predicted exactly
+ * that and asked for both halves to land together; only one did.
  */
 
 /**
@@ -31,44 +30,47 @@ import { isPurchasable } from "./view";
 export const ADD_ON_LIMIT = 4;
 
 export interface AddOnOptions {
-  readonly locale: Locale;
-  /** The product whose page this is — a page never offers itself as an add-on. */
-  readonly excludeProductId?: string;
+  /** The product whose page this is. Its `addOns` say what to fetch, and whether to. */
+  readonly product: PublicProduct;
   readonly limit?: number;
 }
 
 /**
  * Add-ons for the current page, or an EMPTY LIST if anything at all went wrong.
  *
- * THE CATCH IS THE FEATURE. This runs on the product detail page — the page
- * that sells — and an add-on strip is an upsell, not the product. An API blip,
- * a schema drift, a timeout: none of them may take the buy button down with
- * them, so every failure degrades to "no strip" rather than propagating into
- * the page's render. That is also why it swallows the error rather than
- * rethrowing a narrower one: there is no caller who could do anything with it.
+ * THE CATCH IS THE FEATURE. This runs on the page that sells, and an add-on
+ * strip is an upsell, not the product. An API blip, a schema drift, a timeout:
+ * none of them may take the buy button down with them, so every failure
+ * degrades to "no strip" rather than propagating into the page's render. That
+ * is also why it swallows rather than rethrowing something narrower — there is
+ * no caller who could do anything with it.
  *
- * Reads the WHOLE catalog (`fetchAllProducts` follows the cursor to
- * exhaustion), because add-ons are a handful of rows scattered through it and
- * one page of results is not guaranteed to contain them. Both the request and
- * its pages are cached under the `products` tag with the same 60-second ISR
- * window as everything else on this page, so a warm render costs nothing.
+ * NO REQUEST AT ALL when the product names no add-ons, which is most products.
+ * The refs travel on the product the page has already fetched, so the common
+ * case costs nothing — and on an API that predates the join table the contract
+ * defaults them to `[]`, which means an old server simply yields no strip
+ * rather than an error.
  */
 export async function fetchAddOns({
-  locale,
-  excludeProductId,
+  product,
   limit = ADD_ON_LIMIT,
 }: AddOnOptions): Promise<readonly PublicProduct[]> {
-  try {
-    const all = await fetchAllProducts({ sort: "name", locale });
+  if (product.addOns.length === 0) {
+    return [];
+  }
 
-    return all
-      .filter((product) => !product.listed)
-      .filter((product) => product.id !== excludeProductId)
-      // A product whose every variant is inactive or sold out with no backorder
-      // has nothing to add. Offering it renders a card whose only control is a
-      // disabled button — an advertisement for something we cannot sell.
-      .filter((product) => product.variants.some(isPurchasable))
-      .slice(0, limit);
+  try {
+    const addOns = await fetchProductAddOns(product.slug);
+
+    return (
+      addOns
+        // A product whose every variant is inactive or sold out with no
+        // backorder has nothing to add. The API filters these too; this stays
+        // as a second line of defence, because the promise this function makes
+        // to its caller should not rest on an invariant it cannot see.
+        .filter((addOn) => addOn.variants.some(isPurchasable))
+        .slice(0, limit)
+    );
   } catch {
     return [];
   }
