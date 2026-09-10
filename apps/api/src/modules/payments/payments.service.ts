@@ -185,8 +185,8 @@ export class PaymentsService {
     }
 
     const params: WhopCheckoutParams = {
-      accountId: this.config.WHOP_ACCOUNT_ID,
-      productId: this.config.WHOP_PRODUCT_ID,
+      accountId: this.config.whop.accountId,
+      productId: this.config.whop.productId,
       // THE MONEY BOUNDARY, and the only place it is crossed on the way out.
       // Whop prices in MAJOR units; our ledger is integer minor units.
       // `toDecimalString` is integer/string arithmetic, so no float ever

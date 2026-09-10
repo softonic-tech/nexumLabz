@@ -256,6 +256,16 @@ payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout redirec
   `libs/money`'s `toDecimalString` / `fromDecimalString` own all of it, with integer and
   string arithmetic only. `fromDecimalString` REJECTS excess precision rather than
   rounding — a total we cannot read exactly is a total we must not agree with.
+- **SANDBOX AND LIVE ARE SEPARATE WHOP ACCOUNTS**, selected at boot by
+  `WHOP_ENVIRONMENT` (`sandbox` | `live`), which DEFAULTS from `NODE_ENV` but is
+  pinned explicitly on the deployment. That pin is load-bearing: the deployed API
+  deliberately runs `NODE_ENV=development`, so the default alone would resolve the
+  LIVE deployment to sandbox and mark real customers' orders `PAID` without taking
+  money. Unprefixed `WHOP_*` is the LIVE set; `WHOP_SANDBOX_*` is the other one.
+  There is no `WHOP_BASE_URL` — it is derived, because a live key 401s against the
+  sandbox host and two variables that must agree is a way to get it wrong.
+- **Everything reads `config.whop`**, resolved once in `libs/config`. No consumer
+  picks an environment for itself.
 - The grand total is **always** recomputed server-side. The API never accepts an amount
   from the client.
 - Full contract: `docs/superpowers/specs/2026-09-09-whop-integration-contract.md` —

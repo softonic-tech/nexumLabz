@@ -28,12 +28,7 @@ import {
  */
 export type WhopGatewayConfig = Pick<
   ServerEnv,
-  | "WHOP_API_KEY"
-  | "WHOP_BASE_URL"
-  | "WHOP_ACCOUNT_ID"
-  | "WHOP_PRODUCT_ID"
-  | "WHOP_API_VERSION_DATE"
-  | "WHOP_BOOT_CHECK"
+  "whop" | "WHOP_API_VERSION_DATE" | "WHOP_BOOT_CHECK"
 >;
 
 /**
@@ -71,13 +66,18 @@ export class LiveWhopGateway implements WhopGateway, OnModuleInit {
     @Inject(LOGGER) private readonly logger: Logger,
   ) {
     this.client = new WhopClient({
+      // The credentials are ALREADY RESOLVED — sandbox or live was decided once,
+      // at boot, in `libs/config`. This adapter must not re-derive it: a gateway
+      // talking to one environment while the webhook verifies against the other
+      // is a payment taken in sandbox and settled against production.
+      //
       // `token`, NOT `apiKey`. The SDK's bearer provider names its option
       // `token` and every field on `BaseClientOptions` is optional, so an
       // `apiKey` key would be a compile error here (there is no index
       // signature) — which is the good outcome, and worth noting because the
       // quickstart docs write `apiKey`.
-      token: config.WHOP_API_KEY,
-      baseUrl: config.WHOP_BASE_URL,
+      token: config.whop.apiKey,
+      baseUrl: config.whop.baseUrl,
       // ALWAYS PINNED. Whop's payload shape is versioned by date, and the
       // webhook body in particular (`PaymentLegacy`) is what our settlement
       // check reads. Unpinned, a vendor-side version roll could change `total`
@@ -89,9 +89,20 @@ export class LiveWhopGateway implements WhopGateway, OnModuleInit {
   /**
    * Prove the credentials are real before the first customer does it for us.
    *
-   * `accounts.me()` is the cheapest authenticated call in the API and needs no
-   * fixture data to exist. A wrong or revoked key must kill the boot — the
-   * alternative is a green deploy whose first checkout 500s.
+   * IT LISTS PRODUCTS, AND DELIBERATELY NOT `accounts.me()`. That was the
+   * obvious "cheapest authenticated call", and it is the wrong one: it requires
+   * the `company:balance:read` scope, which this integration never uses, and a
+   * perfectly valid sandbox key returns 403 on it. Measured — the live key
+   * answers 200 to both calls, the sandbox key answers 403 to `accounts.me` and
+   * 200 to this. A boot check that kills the container on a good credential is
+   * worse than no boot check at all.
+   *
+   * Listing one product against the configured account also tests the thing the
+   * credential is actually FOR: the account and the product a checkout plan
+   * hangs off. A key that can do this can open a checkout.
+   *
+   * A wrong or revoked key must still kill the boot — the alternative is a green
+   * deploy whose first checkout 500s.
    */
   async onModuleInit(): Promise<void> {
     if (!this.config.WHOP_BOOT_CHECK) {
@@ -103,14 +114,21 @@ export class LiveWhopGateway implements WhopGateway, OnModuleInit {
     }
 
     try {
-      const account = await this.client.accounts.me();
+      await this.client.products.list({
+        account_id: this.config.whop.accountId,
+        first: 1,
+      });
 
       this.logger.info(
-        { accountId: account.id, configuredAccountId: this.config.WHOP_ACCOUNT_ID },
+        {
+          accountId: this.config.whop.accountId,
+          productId: this.config.whop.productId,
+          environment: this.config.whop.environment,
+        },
         "Whop credentials verified at boot",
       );
     } catch (error) {
-      throw new WhopBootCheckFailedError(this.config.WHOP_ACCOUNT_ID, describe(error));
+      throw new WhopBootCheckFailedError(this.config.whop.accountId, describe(error));
     }
   }
 

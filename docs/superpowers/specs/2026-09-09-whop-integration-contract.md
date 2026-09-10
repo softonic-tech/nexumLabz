@@ -439,13 +439,65 @@ const refunded = await this.whop.refundPayment(
 | `TAGADA_WEBHOOK_SECRET` | `WHOP_WEBHOOK_SECRET` — `secret()`, **must start `ws_`** (W6: the prefix is part of the signing key; stripping it produces a wrong key, not an error) |
 | `TAGADA_STORE_ID` | `WHOP_ACCOUNT_ID` — must start `biz_` |
 | `TAGADA_CHECKOUT_URL` | *(gone — `purchase_url` comes back on the response)* |
-| `TAGADA_BASE_URL` | `WHOP_BASE_URL` — default `https://api.whop.com/api/v1` |
+| `TAGADA_BASE_URL` | *(gone — derived from `WHOP_ENVIRONMENT`, see §8.1)* |
 | `TAGADA_BOOT_CHECK` | `WHOP_BOOT_CHECK` — same production refinement |
 | — | `WHOP_PRODUCT_ID` — must start `prod_`; the single Whop product every per-order plan hangs off |
 | — | `WHOP_API_VERSION_DATE` — `YYYY-MM-DD`, **required** (W13) |
 
 `PAYMENTS_ENABLED`'s production refinement is unchanged. `.env.example` and
 `libs/config/src/env-example.test.ts` move together — that test asserts the two agree.
+
+### 8.1 AMENDMENT, 2026-09-10 — sandbox and live, selected at boot
+
+Whop's sandbox is a **wholly separate account**, not a mode flag: its own dashboard
+at `sandbox.whop.com`, its own `biz_`/`prod_` ids, its own keys and its own webhook
+secret. Verified: the live key returns `200` from `api.whop.com/api/v1/accounts/me`
+and `401` from `sandbox-api.whop.com`. There is no shared credential to reuse, which
+is why this is a second credential SET rather than a boolean.
+
+| Variable | Meaning |
+| --- | --- |
+| `WHOP_ENVIRONMENT` | `sandbox` \| `live`. Optional; defaults from `NODE_ENV` (development → sandbox, production → live). |
+| `WHOP_*` (unprefixed) | The **LIVE** credential set. Unchanged. |
+| `WHOP_SANDBOX_API_KEY` / `_ACCOUNT_ID` / `_PRODUCT_ID` / `_WEBHOOK_SECRET` | The sandbox set. Optional. |
+
+**`WHOP_BASE_URL` IS DELETED AND DERIVED.** `live` →
+`https://api.whop.com/api/v1`, `sandbox` → `https://sandbox-api.whop.com/api/v1`.
+The two must never disagree — a live key against the sandbox host 401s and vice
+versa — and two variables that have to agree is a way to point real credentials at
+a fake processor by editing one of them.
+
+**THE DEFAULT IS NOT THE RULE, AND ON THIS PLATFORM THAT IS LOAD-BEARING.** The
+deployed API deliberately runs `NODE_ENV=development` (§9 of
+`nexumlabs-dokploy-deployment`: the schema refuses `PAYMENTS_ENABLED=false` in
+production, and this deployment ran credential-free). A pure `NODE_ENV` rule would
+therefore resolve the LIVE deployment to sandbox, and the moment payments were
+enabled real customers would be handed a sandbox payment page and their orders
+marked `PAID` having taken no money — the same fraud the `PAYMENTS_ENABLED` guard
+exists to prevent, arriving through another door. **The deployment pins
+`WHOP_ENVIRONMENT=live` explicitly**, and the default governs only a developer's
+laptop.
+
+Two refinements enforce the rest:
+
+- `NODE_ENV=production` with `WHOP_ENVIRONMENT=sandbox` is refused outright. An
+  override may correct the default; it may never invert the one case where the
+  answer is not a judgement call.
+- The sandbox set is required only when sandbox is resolved **AND**
+  `PAYMENTS_ENABLED=true`. With payments off, checkout settles in-process and never
+  reaches Whop, so demanding four sandbox credentials would stop a fresh clone
+  booting merely to look at the shop — the same reasoning as `WHOP_BOOT_CHECK`.
+
+**RESOLVED ONCE, AT BOOT.** `libs/config` exposes `config.whop`
+(`{ environment, apiKey, accountId, productId, webhookSecret, baseUrl }`) and every
+consumer reads it. The gateway, the webhook controller and `startCheckout` do not
+each decide which account they are talking to: a gateway on one environment while
+the webhook verifies against the other is a payment taken in sandbox and settled
+against production.
+
+Sandbox test cards (any future expiry, any CVV): `4242 4242 4242 4242` succeeds,
+`4000 0000 0000 0002` declines, `4000 0000 0000 0341` saves then later declines,
+`5385 3083 6013 5181` triggers 3-D Secure (code `Checkout1!`).
 
 ---
 

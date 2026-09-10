@@ -40,7 +40,48 @@ const secret = (name: string) =>
 export const nodeEnvSchema = z.enum(["development", "test", "production"]);
 export type NodeEnv = z.infer<typeof nodeEnvSchema>;
 
-export const serverEnvSchema = z
+/**
+ * The two Whop environments, and the only two base URLs that exist.
+ *
+ * DERIVED, NOT CONFIGURED. This was a free-form `WHOP_BASE_URL` and is now a
+ * consequence of `WHOP_ENVIRONMENT`, because the pair must never disagree: a
+ * live key against the sandbox host returns 401, and a sandbox key against the
+ * live host does too. Two variables that must agree is a way to point real
+ * credentials at a fake processor by editing one of them.
+ */
+const WHOP_BASE_URLS = {
+  live: "https://api.whop.com/api/v1",
+  sandbox: "https://sandbox-api.whop.com/api/v1",
+} as const;
+
+export type WhopEnvironment = keyof typeof WHOP_BASE_URLS;
+
+/**
+ * Which environment applies, from the explicit override or `NODE_ENV`.
+ *
+ * ONE FUNCTION, used by both the refinement and the transform below. They have
+ * to agree — a refinement that validates the sandbox set while the transform
+ * hands out the live one is a config that passes boot and charges real cards.
+ */
+function resolveWhopEnvironment(
+  explicit: WhopEnvironment | undefined,
+  nodeEnv: string,
+): WhopEnvironment {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  return nodeEnv === "production" ? "live" : "sandbox";
+}
+
+/**
+ * The declared variables, before refinement or resolution.
+ *
+ * EXPORTED so `.env.example`'s cross-check can read the key list without
+ * unwrapping effects. `serverEnvSchema` is a `ZodEffects` around this — two of
+ * them now, a refinement and a transform — and `.innerType().innerType()` is a
+ * chain that silently breaks the moment another is added.
+ */
+export const serverEnvShape = z
   .object({
     NODE_ENV: nodeEnvSchema.default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3333),
@@ -74,10 +115,14 @@ export const serverEnvSchema = z
     // that cannot reach TagadaPay — an operator would reasonably conclude the
     // key is live and rotate it on a schedule, forever.
     /**
-     * Whop API key. NO PREFIX CHECK: Whop issues several credential types and
-     * the docs do not commit to a single stable prefix for server keys, so
-     * asserting one would reject a key the API honours. Length is the only
-     * shape assertion that is safe to make here.
+     * Whop LIVE API key — the unprefixed `WHOP_*` set is the production one.
+     *
+     * NO PREFIX CHECK: Whop issues several credential types and the docs do not
+     * commit to a single stable prefix for server keys, so asserting one would
+     * reject a key the API honours. Length is the only shape assertion that is
+     * safe to make here — which is also why a sandbox key pasted here would be
+     * accepted, and why `WHOP_ENVIRONMENT` decides which set is used rather than
+     * anything inferred from the value.
      */
     WHOP_API_KEY: z.string().min(20),
     /** `biz_…`. The account every checkout configuration is created under. */
@@ -107,8 +152,46 @@ export const serverEnvSchema = z
      * order paid. Hence the 32-char floor `secret()` applies.
      */
     WHOP_WEBHOOK_SECRET: secret("WHOP_WEBHOOK_SECRET").startsWith("ws_"),
-    /** SDK default. Overridable for sandbox. */
-    WHOP_BASE_URL: z.string().url().default("https://api.whop.com/api/v1"),
+    /**
+     * Which Whop environment the credentials above are used against.
+     *
+     * DEFAULTS FROM `NODE_ENV` — development means sandbox, production means
+     * live — so a developer gets test cards without configuring anything, and a
+     * production build cannot quietly point at a fake processor.
+     *
+     * IT IS OVERRIDABLE, AND ON THIS PLATFORM THAT IS LOAD-BEARING RATHER THAN A
+     * CONVENIENCE. The deployed API deliberately runs `NODE_ENV=development`,
+     * because the guard below refuses `PAYMENTS_ENABLED=false` in production and
+     * this deployment ran credential-free for a while. A pure `NODE_ENV` rule
+     * would therefore resolve the LIVE deployment to sandbox, and the moment
+     * payments were enabled real customers would be handed a sandbox checkout
+     * and their orders marked PAID having taken no money — the same fraud the
+     * `PAYMENTS_ENABLED` guard exists to prevent, arriving through another door.
+     * So the deployment pins `WHOP_ENVIRONMENT=live` explicitly and the default
+     * only governs a developer's laptop.
+     *
+     * The refinement below still refuses sandbox under `NODE_ENV=production`
+     * outright: an override may correct the default, never invert the one case
+     * where the answer is not a judgement call.
+     */
+    WHOP_ENVIRONMENT: z.enum(["sandbox", "live"]).optional(),
+
+    // --- Sandbox credentials ------------------------------------------------
+    //
+    // A WHOLLY SEPARATE ACCOUNT, not a mode flag. Whop's sandbox lives at
+    // sandbox.whop.com with its own dashboard, its own `biz_`/`prod_` ids and
+    // its own keys; a live key returns 401 against `sandbox-api.whop.com` and
+    // vice versa. That is why these are four more variables rather than one
+    // boolean — there is no shared credential to reuse.
+    //
+    // ALL OPTIONAL, and required only when sandbox is the resolved environment
+    // (see the refinement). A live-only deployment sets none of them.
+    WHOP_SANDBOX_API_KEY: z.string().min(20).optional(),
+    WHOP_SANDBOX_ACCOUNT_ID: z.string().startsWith("biz_").optional(),
+    WHOP_SANDBOX_PRODUCT_ID: z.string().startsWith("prod_").optional(),
+    WHOP_SANDBOX_WEBHOOK_SECRET: secret("WHOP_SANDBOX_WEBHOOK_SECRET")
+      .startsWith("ws_")
+      .optional(),
     /**
      * The dated API version every request is pinned to.
      *
@@ -199,7 +282,9 @@ export const serverEnvSchema = z
     TURNSTILE_SECRET_KEY: z.string().optional(),
     SENTRY_DSN: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
-  })
+  });
+
+export const serverEnvSchema = serverEnvShape
   .superRefine((env, ctx) => {
     // Cross-field rules. These are the constraints that a per-field schema
     // cannot express but that WILL take the system down if violated.
@@ -271,6 +356,82 @@ export const serverEnvSchema = z
         }
       }
     }
+
+    // --- Whop environment selection -------------------------------------
+    const whopEnvironment = resolveWhopEnvironment(env.WHOP_ENVIRONMENT, env.NODE_ENV);
+
+    if (env.NODE_ENV === "production" && whopEnvironment === "sandbox") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["WHOP_ENVIRONMENT"],
+        message:
+          'WHOP_ENVIRONMENT cannot be "sandbox" in production: checkout would hand real customers a sandbox payment page and mark their orders PAID without taking any money',
+      });
+    }
+
+    // ONLY WHEN PAYMENTS ARE ACTUALLY ENGAGED. With `PAYMENTS_ENABLED=false`
+    // checkout settles in-process and never reaches Whop, so demanding a full
+    // sandbox credential set would stop a fresh clone booting to look at the
+    // shop — the same reason `WHOP_BOOT_CHECK` can be turned off. The moment
+    // payments are switched on in a sandbox environment, the keys become
+    // mandatory and their absence is a boot failure rather than a 500 at the
+    // first checkout.
+    if (whopEnvironment === "sandbox" && env.PAYMENTS_ENABLED) {
+      // Named individually rather than as one "sandbox is incomplete": a boot
+      // failure should say which variable to go and fetch.
+      const sandbox = {
+        WHOP_SANDBOX_API_KEY: env.WHOP_SANDBOX_API_KEY,
+        WHOP_SANDBOX_ACCOUNT_ID: env.WHOP_SANDBOX_ACCOUNT_ID,
+        WHOP_SANDBOX_PRODUCT_ID: env.WHOP_SANDBOX_PRODUCT_ID,
+        WHOP_SANDBOX_WEBHOOK_SECRET: env.WHOP_SANDBOX_WEBHOOK_SECRET,
+      };
+
+      for (const [name, value] of Object.entries(sandbox)) {
+        if (value === undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [name],
+            message: `${name} is required when the Whop environment resolves to "sandbox". Sandbox is a separate Whop account with its own credentials — create one at sandbox.whop.com, or set WHOP_ENVIRONMENT=live to use the production keys.`,
+          });
+        }
+      }
+    }
+  })
+  /**
+   * Resolve the ACTIVE Whop credentials once, at boot.
+   *
+   * Consumers read `config.whop` and never choose. Leaving the choice to each
+   * call site would mean the gateway, the webhook controller and the checkout
+   * service each deciding which account they are talking to, and the failure
+   * when one of them disagrees is a payment taken in one environment and
+   * verified against another.
+   */
+  .transform((env) => {
+    const environment = resolveWhopEnvironment(env.WHOP_ENVIRONMENT, env.NODE_ENV);
+
+    // The refinement above guarantees these are present whenever sandbox is the
+    // resolved environment, so the fallbacks are unreachable — they exist so the
+    // types stay honest without a non-null assertion.
+    const whop =
+      environment === "sandbox"
+        ? {
+            environment,
+            apiKey: env.WHOP_SANDBOX_API_KEY ?? "",
+            accountId: env.WHOP_SANDBOX_ACCOUNT_ID ?? "",
+            productId: env.WHOP_SANDBOX_PRODUCT_ID ?? "",
+            webhookSecret: env.WHOP_SANDBOX_WEBHOOK_SECRET ?? "",
+            baseUrl: WHOP_BASE_URLS.sandbox,
+          }
+        : {
+            environment,
+            apiKey: env.WHOP_API_KEY,
+            accountId: env.WHOP_ACCOUNT_ID,
+            productId: env.WHOP_PRODUCT_ID,
+            webhookSecret: env.WHOP_WEBHOOK_SECRET,
+            baseUrl: WHOP_BASE_URLS.live,
+          };
+
+    return { ...env, whop };
   });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

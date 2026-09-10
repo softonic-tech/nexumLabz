@@ -175,7 +175,10 @@ export class WhopWebhookController {
     const verified = verifyWhopWebhook(
       rawBody,
       signatureHeaders(request.headers),
-      this.config.WHOP_WEBHOOK_SECRET,
+      // The ACTIVE environment's secret. Sandbox and live are separate Whop
+      // accounts with separate signing secrets, so verifying with the wrong one
+      // rejects every genuine delivery.
+      this.config.whop.webhookSecret,
     );
 
     if (!verified.ok) {

@@ -19,6 +19,9 @@ function validEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
     WHOP_PRODUCT_ID: "prod_test_1",
     WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
     WHOP_API_VERSION_DATE: "2026-08-14",
+    // PINNED, exactly as the deployment does. Unset, NODE_ENV=development would
+    // resolve to sandbox and demand a sandbox credential set.
+    WHOP_ENVIRONMENT: "live",
     EMAIL_TRANSPORT: "smtp",
     SMTP_URL: "smtp://localhost:1025",
     EMAIL_FROM: "no-reply@example.com",
@@ -37,6 +40,14 @@ function validEnv(overrides: Record<string, string> = {}): NodeJS.ProcessEnv {
 beforeEach(() => {
   resetServerConfigCache();
 });
+
+/** A complete sandbox credential set, for the environment-selection tests. */
+const SANDBOX_ENV = {
+  WHOP_SANDBOX_API_KEY: "whop_sandbox_abc123def456ghi789",
+  WHOP_SANDBOX_ACCOUNT_ID: "biz_sandbox_1",
+  WHOP_SANDBOX_PRODUCT_ID: "prod_sandbox_1",
+  WHOP_SANDBOX_WEBHOOK_SECRET: `ws_${"s".repeat(32)}`,
+} as const;
 
 describe("parseServerEnv", () => {
   it("accepts a valid environment and applies defaults", () => {
@@ -193,9 +204,50 @@ describe("cross-field rules", () => {
     ).toThrow(/plaintext origin/);
   });
 
-  it("applies the documented WHOP_BASE_URL default", () => {
-    const config = parseServerEnv(validEnv());
-    expect(config.WHOP_BASE_URL).toBe("https://api.whop.com/api/v1");
+  it("resolves to SANDBOX outside production, and derives the sandbox base URL", () => {
+    // A developer gets test cards without configuring anything. The base URL is
+    // derived, never configured: a live key against the sandbox host 401s, so
+    // two variables that must agree is a way to point real credentials at a fake
+    // processor by editing one of them.
+    const config = parseServerEnv(
+      validEnv({ ...SANDBOX_ENV, PAYMENTS_ENABLED: "true", WHOP_ENVIRONMENT: "sandbox" }),
+    );
+
+    expect(config.whop.environment).toBe("sandbox");
+    expect(config.whop.baseUrl).toBe("https://sandbox-api.whop.com/api/v1");
+    expect(config.whop.apiKey).toBe(SANDBOX_ENV.WHOP_SANDBOX_API_KEY);
+    expect(config.whop.accountId).toBe("biz_sandbox_1");
+  });
+
+  it("resolves to LIVE when told to, whatever NODE_ENV says", () => {
+    // THE CASE THIS DEPLOYMENT DEPENDS ON. The deployed API deliberately runs
+    // NODE_ENV=development, so a pure NODE_ENV rule would hand real customers a
+    // sandbox checkout and mark their orders PAID without taking money.
+    const config = parseServerEnv(
+      validEnv({ ...SANDBOX_ENV, NODE_ENV: "development", WHOP_ENVIRONMENT: "live" }),
+    );
+
+    expect(config.whop.environment).toBe("live");
+    expect(config.whop.baseUrl).toBe("https://api.whop.com/api/v1");
+    expect(config.whop.apiKey).toBe("whop_test_abc123def456ghi789");
+  });
+
+  it("REFUSES to boot with sandbox selected while the sandbox keys are absent", () => {
+    // Naming the variable, not "sandbox is incomplete" — a boot failure should
+    // say which credential to go and fetch.
+    // Only once payments are actually engaged: with them off, checkout never
+    // reaches Whop and a fresh clone must still boot.
+    expect(() =>
+      parseServerEnv(validEnv({ PAYMENTS_ENABLED: "true", WHOP_ENVIRONMENT: "sandbox" })),
+    ).toThrow(/WHOP_SANDBOX_API_KEY/);
+    expect(() =>
+      parseServerEnv(validEnv({ PAYMENTS_ENABLED: "false", WHOP_ENVIRONMENT: "sandbox" })),
+    ).not.toThrow();
+  });
+
+  it("applies the documented WHOP_BASE_URL default in the live case", () => {
+    const config = parseServerEnv(validEnv({ WHOP_ENVIRONMENT: "live" }));
+    expect(config.whop.baseUrl).toBe("https://api.whop.com/api/v1");
   });
 
   it("rejects a weak WHOP_WEBHOOK_SECRET — it is the only forgery defence", () => {
@@ -264,7 +316,9 @@ describe("redactedConfig", () => {
     expect(redacted["NODE_ENV"]).toBe("development");
     // Identifiers and endpoints are operationally useful and carry no secret.
     expect(redacted["WHOP_ACCOUNT_ID"]).toBe("biz_test_1");
-    expect(redacted["WHOP_BASE_URL"]).toBe("https://api.whop.com/api/v1");
+    // WHICH ENVIRONMENT the process resolved to — the single most useful line in
+    // a startup log when a payment behaves unexpectedly, and it names no secret.
+    expect(redacted["WHOP_ENVIRONMENT"]).toBe("live");
   });
 
   it("omits every secret — allowlist, so new secrets are excluded by default", () => {

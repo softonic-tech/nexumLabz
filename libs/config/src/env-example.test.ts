@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { serverEnvSchema } from "./schema";
+import { serverEnvShape } from "./schema";
 
 /**
  * Guards the documentation against the code.
@@ -42,9 +42,10 @@ function commentedKeys(contents: string): Set<string> {
 
 /** The schema's own key list, so the test cannot drift from the schema either. */
 function schemaShape() {
-  // `serverEnvSchema` is a ZodEffects (it has a superRefine), so unwrap to the
-  // underlying object before reading its shape.
-  return serverEnvSchema.innerType().shape;
+  // The object schema directly, NOT `serverEnvSchema.innerType()`. That one is
+  // wrapped in effects — a refinement and a transform — and unwrapping by hand
+  // breaks silently the next time one is added.
+  return serverEnvShape.shape;
 }
 
 describe(".env.example", () => {

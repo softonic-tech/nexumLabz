@@ -37,6 +37,24 @@ const FAKE_CONFIG = {
   WHOP_PRODUCT_ID: "prod_test_1",
   WHOP_WEBHOOK_SECRET: `ws_${"c".repeat(32)}`,
   WHOP_API_VERSION_DATE: "2026-08-14",
+  WHOP_ENVIRONMENT: "live",
+  /**
+   * THE RESOLVED CREDENTIALS the schema normally derives at boot.
+   *
+   * A cast fixture has to carry this or the payments module throws while Nest is
+   * still wiring it up. Consumers read `config.whop` and never choose between
+   * sandbox and live themselves — a gateway talking to one environment while the
+   * webhook verifies against the other is a payment taken in sandbox and settled
+   * against production.
+   */
+  whop: {
+    environment: "live",
+    apiKey: "whop_test_abc123def456ghi789",
+    accountId: "biz_test_1",
+    productId: "prod_test_1",
+    webhookSecret: `ws_${"c".repeat(32)}`,
+    baseUrl: "https://api.whop.com/api/v1",
+  },
 } as unknown as ServerEnv;
 
 const FAKE_LOGGER = {

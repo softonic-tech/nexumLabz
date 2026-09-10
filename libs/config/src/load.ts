@@ -94,7 +94,10 @@ const LOGGABLE_KEYS = [
   // so re-adding one is a failing test.
   "WHOP_ACCOUNT_ID",
   "WHOP_PRODUCT_ID",
-  "WHOP_BASE_URL",
+  // Which environment the process actually resolved to. The single most useful
+  // line in a startup log when a payment behaves unexpectedly, and it carries no
+  // secret — the credentials it selects are redacted by omission like the rest.
+  "WHOP_ENVIRONMENT",
   "WHOP_API_VERSION_DATE",
   "S3_ENDPOINT",
   "S3_BUCKET",

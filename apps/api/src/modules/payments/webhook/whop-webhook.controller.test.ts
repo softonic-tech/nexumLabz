@@ -33,6 +33,11 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   WHOP_PRODUCT_ID: "prod_test_1",
   WHOP_WEBHOOK_SECRET: TEST_WHOP_WEBHOOK_SECRET,
   WHOP_API_VERSION_DATE: "2026-08-14",
+  // PINNED, as every real deployment does. Unset, NODE_ENV="test" is not
+  // production, so the environment resolves to SANDBOX and the schema demands a
+  // sandbox credential set — the parse throws in beforeEach and takes the whole
+  // suite with it. These suites exercise the live-credential path.
+  WHOP_ENVIRONMENT: "live",
   EMAIL_TRANSPORT: "smtp",
   SMTP_URL: "smtp://localhost:1025",
   EMAIL_FROM: "no-reply@example.com",
