@@ -344,6 +344,11 @@ export function mapProduct(
     })),
     restrictedCountries: product.restrictedCountries,
     listed: product.listed,
+    // Both plain scalars. The composite foreign key that guarantees the default
+    // variant belongs to THIS product lives in SQL, not in the Prisma schema —
+    // modelling it would mean putting `Product.id` into a relation's `fields`.
+    offerOnNewProducts: product.offerOnNewProducts,
+    newProductDefaultVariantId: product.newProductDefaultVariantId,
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

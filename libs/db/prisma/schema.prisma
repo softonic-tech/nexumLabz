@@ -413,6 +413,23 @@ model Product {
   /// today with no backfill.
   listed Boolean @default(true)
 
+  /// Attach this product, as an add-on, to every product created FROM NOW ON.
+  ///
+  /// It materialises real `ProductAddOn` rows at creation time rather than
+  /// being consulted on read, so the join table stays the single source of
+  /// truth and removing the add-on from one product is still just deleting
+  /// that edge.
+  offerOnNewProducts Boolean @default(false)
+
+  /// Which of THIS product's variants those automatic edges pre-select.
+  ///
+  /// NO PRISMA RELATION, on purpose. The database enforces ownership with a
+  /// composite foreign key on ("id", "newProductDefaultVariantId") -> 
+  /// product_variant("productId", "id"); modelling that here would put this
+  /// model's own @id into a relation's `fields`. The service only ever reads
+  /// and writes the scalar.
+  newProductDefaultVariantId String? @db.Uuid
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?

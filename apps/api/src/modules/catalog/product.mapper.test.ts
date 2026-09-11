@@ -85,6 +85,11 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     restrictedCountries: ["US"],
     hygieneExempt: true,
     listed: true,
+    // RAW COLUMNS, not contract fields: this fixture is a HydratedProduct, the
+    // Prisma row the mapper takes as INPUT. Regenerating the client widened
+    // `Prisma.ProductGetPayload`, so the row now carries both.
+    offerOnNewProducts: false,
+    newProductDefaultVariantId: null,
     addOns: [],
     createdAt: CREATED,
     updatedAt: CREATED,

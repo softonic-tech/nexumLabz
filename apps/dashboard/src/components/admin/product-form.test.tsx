@@ -11,6 +11,8 @@ import {
   ProductForm,
   TranslateCopyError,
   buildPayload,
+  tierPercent,
+  tierPriceFromPercent,
   productCopySchema,
   stagedVariantImages,
   toFormValues,
@@ -108,6 +110,8 @@ function buildProduct(): Product {
     addOns: [],
     restrictedCountries: [],
     listed: true,
+    offerOnNewProducts: false,
+    newProductDefaultVariantId: null,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -145,6 +149,8 @@ function validValues() {
     status: "DRAFT" as const,
     taxClass: "STANDARD" as const,
     listed: true,
+    offerOnNewProducts: false,
+    newProductDefaultVariantId: null as string | null,
     currency: EUR,
     // Annotated structurally rather than via an import, exactly as
     // `priceTiers` below is: a bare [] infers as never[], which would make
@@ -553,6 +559,122 @@ describe("buildPayload — volume tiers", () => {
     expect(result.value.variants[0]?.priceTiers.map((tier) => tier.minQuantity)).toEqual([
       3, 10,
     ]);
+  });
+});
+
+describe("tier percentages", () => {
+  /** The single variant from the standard fixture, narrowed for the compiler. */
+  function draft() {
+    const variant = validValues().variants[0];
+    if (variant === undefined) throw new Error("fixture must define a variant");
+    return variant;
+  }
+
+  it("derives the discount from the base price and the tier price", () => {
+    // 44.99 against a 49.99 base is 10 % off. The percentage is COMPUTED, never
+    // stored — `priceTiers` holds the absolute unit price because that is the
+    // figure the cart charges.
+    expect(tierPercent(draft(), tierDraft("5", "44.99"), EUR)).toBe("10");
+    expect(tierPercent(draft(), tierDraft("10", "29.99"), EUR)).toBe("40");
+  });
+
+  it("says nothing when there is no base price to measure against", () => {
+    // A percentage of nothing is not 0 %, it is not a question.
+    const blank = { ...draft(), priceGross: "" };
+    expect(tierPercent(blank, tierDraft("5", "44.99"), EUR)).toBe("");
+  });
+
+  it("turns a typed percentage into the unit price that will be stored", () => {
+    // 10 % off 49.99 is 44.991 -> 4499 minor units. Rounded ONCE, here, so the
+    // cart never rounds money at charge time.
+    expect(tierPriceFromPercent(draft(), "10", EUR)).toBe("44.99");
+    expect(tierPriceFromPercent(draft(), "40", EUR)).toBe("29.99");
+  });
+
+  it("round-trips: a derived percent rebuilds the same price", () => {
+    const price = tierPriceFromPercent(draft(), "30", EUR);
+    expect(price).not.toBeNull();
+    if (price === null) return;
+    expect(tierPercent(draft(), tierDraft("5", price), EUR)).toBe("30");
+  });
+
+  it("refuses a percentage outside 1-99 rather than writing a nonsense price", () => {
+    // 100 % is excluded deliberately: a free tier is a price of zero, which the
+    // operator types and sees, not something a discount field produces.
+    for (const bad of ["0", "100", "-5", "12.5", "abc", ""]) {
+      expect(tierPriceFromPercent(draft(), bad, EUR)).toBeNull();
+    }
+  });
+
+  it("leaves the price alone when the base price cannot be parsed", () => {
+    const blank = { ...draft(), priceGross: "forty nine" };
+    expect(tierPriceFromPercent(blank, "10", EUR)).toBeNull();
+  });
+});
+
+describe("<ProductForm /> — offering an add-on on NEW products", () => {
+  it("is product STATE, so ticking it is an unsaved change", async () => {
+    // The distinction from "offer on every existing product" one panel up: that
+    // one is an action taken once and deliberately not part of the values, so
+    // ticking it is not a dirty edit. This one is saved WITH the product, so it
+    // must be.
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), listed: false }}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.queryByText(form.unsavedChanges)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: form.offerNewProducts }));
+
+    expect(screen.getByText(form.unsavedChanges)).toBeInTheDocument();
+  });
+
+  it("travels on the PAYLOAD, not as the fan-out intent", async () => {
+    // Two controls, two destinations: the flag is persisted product state, the
+    // fan-out is a one-off action against a different endpoint.
+    const user = userEvent.setup();
+    const onSubmit =
+      vi.fn<(value: unknown, images: unknown, offer?: unknown) => Promise<void>>(
+        async () => {},
+      );
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), listed: false }}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: form.offerNewProducts }));
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ offerOnNewProducts: true });
+    expect(onSubmit.mock.calls[0]?.[2]).toMatchObject({ everywhere: false });
+  });
+
+  it("is offered only for a product that is itself an add-on", () => {
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("checkbox", { name: form.offerNewProducts }),
+    ).not.toBeInTheDocument();
   });
 });
 

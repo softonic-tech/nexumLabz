@@ -189,6 +189,39 @@ describe("publicProductSchema.listed", () => {
   });
 });
 
+describe("publicProductSchema.offerOnNewProducts", () => {
+  it("defaults to NOT offering on new products when the field is absent", () => {
+    // THE ROLLOUT PROPERTY, for the fourth field to need it. `PRODUCT` carries
+    // no such key, which is the response an API that predates the column sends.
+    // Defaulting to FALSE matters beyond parsing: true would make every add-on
+    // in the catalogue silently attach itself to every product created next.
+    const parsed = publicProductSchema.parse(PRODUCT);
+
+    expect(parsed.offerOnNewProducts).toBe(false);
+    expect(parsed.newProductDefaultVariantId).toBeNull();
+  });
+
+  it("carries the flag and its pre-selected variant when the API sends them", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      offerOnNewProducts: true,
+      newProductDefaultVariantId: "11111111-1111-4111-8111-111111111111",
+    });
+
+    expect(parsed.offerOnNewProducts).toBe(true);
+    expect(parsed.newProductDefaultVariantId).toBe("11111111-1111-4111-8111-111111111111");
+  });
+
+  it("refuses a default that is not an id", () => {
+    const result = publicProductSchema.safeParse({
+      ...PRODUCT,
+      newProductDefaultVariantId: "the-free-one",
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
 describe("publicProductSchema variant image", () => {
   it("defaults to NO IMAGE when the field is absent", () => {
     // THE SAME ROLLOUT PROPERTY AS `listed` ABOVE, AND IT WAS MISSED ONCE.

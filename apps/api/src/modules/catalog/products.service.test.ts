@@ -53,6 +53,10 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
         recorded.productUpdates.push(args.data);
         return { id: PRODUCT_ID };
       }),
+      // Asked by `attachStickyAddOns` on every create. Empty means "no add-on
+      // asked to be on new products", which is what every test here assumes
+      // unless it overrides this model.
+      findMany: vi.fn(async () => [] as { id: string; newProductDefaultVariantId: string | null }[]),
     },
     productVariant: {
       create: vi.fn(async (args: { data: Record<string, unknown> }) => {
@@ -1452,6 +1456,146 @@ describe("ProductsService.getBySlugPublic — add-ons stay reachable", () => {
   });
 });
 
+
+describe("ProductsService.create — add-ons that asked for new products", () => {
+  const STICKY_A = "77777777-7777-4777-8777-777777777777";
+  const STICKY_B = "88888888-8888-4888-8888-888888888888";
+  const STICKY_VARIANT = "99999999-9999-4999-8999-999999999999";
+
+  /** The readback `create` performs after writing. Shape only; nothing asserts on it. */
+  function readback() {
+    return {
+      id: PRODUCT_ID,
+      slug: "creatina",
+      status: "DRAFT",
+      taxClass: "STANDARD",
+      restrictedCountries: [],
+      listed: true,
+      offerOnNewProducts: false,
+      newProductDefaultVariantId: null,
+      createdAt: new Date("2026-03-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+      deletedAt: null,
+      translations: [],
+      media: [],
+      categories: [],
+      addOns: [],
+      variants: [],
+    };
+  }
+
+  /**
+   * Overriding `product` on the transaction REPLACES the whole model, so
+   * `create` and `update` have to be restated alongside `findMany` or the
+   * write path loses them.
+   */
+  async function harnessWithSticky(
+    sticky: readonly { id: string; newProductDefaultVariantId: string | null }[],
+  ) {
+    // TYPED WITH A PARAMETER so `mock.calls[0][0]` is indexable: an untyped
+    // `vi.fn(async () => …)` records zero-length tuples and the index is a type
+    // error. The query itself is returned so a test can inspect what was ASKED,
+    // which is the only way to check a `where` clause against a fake that does
+    // not interpret one.
+    const stickyQuery = vi.fn<(args: unknown) => Promise<typeof sticky>>(
+      async () => sticky,
+    );
+
+    const harness = await buildHarness(
+      { product: { findUnique: vi.fn(async () => readback()) } },
+      {
+        product: {
+          create: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+          update: vi.fn(async () => ({ id: PRODUCT_ID })),
+          findMany: stickyQuery,
+        },
+      },
+    );
+
+    return { ...harness, stickyQuery };
+  }
+
+  it("attaches every add-on that asked, in one write", async () => {
+    const harness = await harnessWithSticky([
+      { id: STICKY_A, newProductDefaultVariantId: null },
+      { id: STICKY_B, newProductDefaultVariantId: STICKY_VARIANT },
+    ]);
+
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: PRODUCT_ID, addOnId: STICKY_A, sortOrder: 0, defaultVariantId: null },
+      // Each add-on brings ITS OWN pre-selected variant — the flag and the
+      // default travel together, so the automatic edges are not default-less.
+      {
+        productId: PRODUCT_ID,
+        addOnId: STICKY_B,
+        sortOrder: 1,
+        defaultVariantId: STICKY_VARIANT,
+      },
+    ]);
+  });
+
+  it("writes nothing when no add-on asked", async () => {
+    // The overwhelmingly common case, and the one every other test in this file
+    // relies on: creating a product must not acquire add-ons by accident.
+    const harness = await harnessWithSticky([]);
+
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("APPENDS after the operator's own choices rather than reordering them", async () => {
+    // What they ticked was nested-created with the product a statement earlier,
+    // so the automatic edges start at the next sortOrder. A flag set by someone
+    // else last month must not reshuffle the arrangement chosen today.
+    const harness = await harnessWithSticky([
+      { id: STICKY_A, newProductDefaultVariantId: null },
+    ]);
+
+    await harness.service.create(
+      createInput({ addOns: [{ id: STICKY_B, defaultVariantId: null }] }),
+      ACTOR_ID,
+    );
+
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: PRODUCT_ID, addOnId: STICKY_A, sortOrder: 1, defaultVariantId: null },
+    ]);
+  });
+
+  it("does not attach one the operator already chose", async () => {
+    // It is already an edge, nested-created with the product. Writing it again
+    // is a duplicate-key error on the composite primary key.
+    const harness = await harnessWithSticky([
+      { id: STICKY_A, newProductDefaultVariantId: null },
+    ]);
+
+    await harness.service.create(
+      createInput({ addOns: [{ id: STICKY_A, defaultVariantId: null }] }),
+      ACTOR_ID,
+    );
+
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("asks only for flagged, live, OTHER products — the exclusions are in the query", async () => {
+    // ASSERTED ON THE QUERY, not on the result. Self-exclusion, the deleted
+    // filter and the flag are all `where` clauses, and this fake returns
+    // whatever array it was given without interpreting one — so a test that
+    // fed it the product itself and then checked the rows would only be
+    // proving the stub is naive. What IS observable, and what actually
+    // matters, is the query the service issues.
+    const harness = await harnessWithSticky([]);
+
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    expect(harness.stickyQuery).toHaveBeenCalledTimes(1);
+    expect(harness.stickyQuery.mock.calls[0]?.[0]).toMatchObject({
+      where: { offerOnNewProducts: true, deletedAt: null, id: { not: PRODUCT_ID } },
+    });
+  });
+});
 
 describe("ProductsService.offerEverywhere", () => {
   const ADD_ON = "11111111-1111-4111-8111-111111111111";

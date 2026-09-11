@@ -726,7 +726,7 @@
       "priceHint": "What the customer pays. Net and tax are derived by the API.",
       "compareAtLabel": "Compare-at price (optional)",
       "compareAtHint": "The pre-discount reference price. Must be at or above the selling price.",
-      "weightLabel": "Weight (grams)",
+      "weightLabel": "Shipping weight (g)",
       "initialStockLabel": "Initial stock",
       "thresholdLabel": "Low-stock threshold",
       "allowBackorder": "Allow backorder",
@@ -826,7 +826,12 @@
       "offerEverywhereFailed": "The product was saved, but it could not be offered on every product.",
       "defaultVariantLabel": "Pre-selected",
       "defaultVariantNone": "None",
-      "defaultVariantFree": "Free"
+      "defaultVariantFree": "Free",
+      "weightHint": "What the parcel weighs, not what is inside it: a 5 mg vial ships as about 20 g of glass and packaging. It decides the shipping bracket.",
+      "tierPercentLabel": "Discount (%)",
+      "tierPercentHint": "Stored as a unit price, not as a percentage: the cart charges exactly the figure shown.",
+      "offerNewProducts": "Also offer on new products",
+      "offerNewProductsHint": "Every product you create from now on will include this add-on automatically. You can still remove it from any single product."
     },
     "customers": {
       "title": "Customers",

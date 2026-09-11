@@ -11,7 +11,7 @@ import {
   type Product,
   type ProductAddOnInput,
 } from "@nexum/contracts";
-import { formatMoney } from "@nexum/money";
+import { formatMoney, toMinor } from "@nexum/money";
 import { sanitizeRichText } from "@nexum/rich-text";
 
 import { Button, IconButton } from "@/components/ui/button";
@@ -192,6 +192,16 @@ export interface ProductFormValues {
    * overlapping enums would produce ACTIVE+HIDDEN with no defined winner.
    */
   readonly listed: boolean;
+  /**
+   * Offer this product as an add-on on every product created FROM NOW ON.
+   *
+   * PRODUCT STATE, so it lives here and is saved with the product — unlike
+   * "offer on every existing product", which is an ACTION taken once and kept
+   * outside these values so ticking it is not an unsaved change.
+   */
+  readonly offerOnNewProducts: boolean;
+  /** Which variant those automatic edges pre-select. Settable only when editing. */
+  readonly newProductDefaultVariantId: string | null;
   readonly currency: CurrencyCode;
   /**
    * The add-ons this product's page offers, in the operator's order.
@@ -561,7 +571,6 @@ export function ProductForm({
    * to a different write.
    */
   const [offerEverywhere, setOfferEverywhere] = useState(false);
-  const [offerDefaultVariantId, setOfferDefaultVariantId] = useState<string | null>(null);
   /** A translate press held back because the target already has copy in it. */
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
@@ -899,7 +908,10 @@ export function ProductForm({
       // value the operator typed rather than by array position.
       await onSubmit(built.value, stagedVariantImages(values), {
         everywhere: offerEverywhere,
-        defaultVariantId: product === undefined ? null : offerDefaultVariantId,
+        // ONE selector serves both: the fan-out that runs now and the flag that
+        // catches future products. "Offer the water everywhere, 3 ml free" is a
+        // single decision, and two controls for it would invite them to differ.
+        defaultVariantId: product === undefined ? null : values.newProductDefaultVariantId,
       });
     } catch (cause) {
       // CAUGHT, not merely re-thrown into the void. `handleSubmit` is an async
@@ -1228,6 +1240,7 @@ export function ProductForm({
                         label={t("weightLabel")}
                         name={`weight-${variant.key}`}
                         value={variant.weightGrams}
+                        hint={t("weightHint")}
                         inputMode="numeric"
                         onChange={(value) =>
                           updateVariant(variant.key, { weightGrams: value })
@@ -1265,7 +1278,7 @@ export function ProductForm({
                         <ul className="mt-2 grid gap-2">
                           {variant.priceTiers.map((tier, tierIndex) => (
                             <li key={tier.key} className="flex items-start gap-2">
-                              <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                              <div className="grid flex-1 gap-2 sm:grid-cols-3">
                                 <TextField
                                   label={t("tierQuantityLabel")}
                                   name={`tier-qty-${tier.key}`}
@@ -1285,6 +1298,28 @@ export function ProductForm({
                                       `variants.${index}.priceTiers.${tierIndex}.minQuantity`
                                     ],
                                   )}
+                                />
+                                <TextField
+                                  label={t("tierPercentLabel")}
+                                  name={`tier-percent-${tier.key}`}
+                                  value={tierPercent(variant, tier, values.currency)}
+                                  hint={t("tierPercentHint")}
+                                  inputMode="numeric"
+                                  onChange={(value) => {
+                                    const priced = tierPriceFromPercent(
+                                      variant,
+                                      value,
+                                      values.currency,
+                                    );
+                                    if (priced === null) return;
+                                    updateVariant(variant.key, {
+                                      priceTiers: variant.priceTiers.map((row) =>
+                                        row.key === tier.key
+                                          ? { ...row, unitPriceGross: priced }
+                                          : row,
+                                      ),
+                                    });
+                                  }}
                                 />
                                 <MoneyField
                                   label={t("tierPriceLabel", { currency })}
@@ -1384,20 +1419,39 @@ export function ProductForm({
               disabled={submitting}
             >
               <div className="grid gap-2">
+                {/* AN ACTION: runs once, against the products that exist now. */}
                 <Checkbox
                   label={t("offerEverywhere")}
                   name="offer-everywhere"
                   checked={offerEverywhere}
                   onChange={setOfferEverywhere}
                 />
+                {/* A SETTING: saved with the product, and applied to every
+                    product created afterwards. Deliberately a second control
+                    rather than one that means both — an operator attaching this
+                    to today's catalogue has not necessarily decided anything
+                    about tomorrow's. */}
+                <Checkbox
+                  label={t("offerNewProducts")}
+                  name="offer-new-products"
+                  checked={values.offerOnNewProducts}
+                  onChange={(checked) =>
+                    setValues((current) => ({ ...current, offerOnNewProducts: checked }))
+                  }
+                />
+                <p className="text-[11px] leading-4 text-[var(--label-secondary)]">
+                  {t("offerNewProductsHint")}
+                </p>
                 {/* ONLY WHEN EDITING. While creating, the variants have no ids
                     yet, so there is nothing to name — the operator sets a
                     default afterwards, on this same form. */}
-                {offerEverywhere && product !== undefined && product.variants.length > 0 && (
+                {(offerEverywhere || values.offerOnNewProducts) &&
+                  product !== undefined &&
+                  product.variants.length > 0 && (
                   <PopupButton<string>
                     label={t("defaultVariantLabel")}
                     name="offer-everywhere-default"
-                    value={offerDefaultVariantId ?? ""}
+                    value={values.newProductDefaultVariantId ?? ""}
                     options={[
                       { value: "", label: t("defaultVariantNone") },
                       ...product.variants
@@ -1410,7 +1464,12 @@ export function ProductForm({
                               : `${variant.name?.[activeLocale] ?? variant.sku} · ${formatMoney(variant.price.gross, variant.price.currency, activeLocale)}`,
                         })),
                     ]}
-                    onChange={(id) => setOfferDefaultVariantId(id === "" ? null : id)}
+                    onChange={(id) =>
+                      setValues((current) => ({
+                        ...current,
+                        newProductDefaultVariantId: id === "" ? null : id,
+                      }))
+                    }
                   />
                 )}
               </div>
@@ -1860,6 +1919,55 @@ export function stagedVariantImages(
  * here would be a third copy of rules that already live in the schema. Every
  * message this file DECIDES on is translated and arrives through `messages`.
  */
+/**
+ * The discount a tier represents, as a whole percent of the variant's own price.
+ *
+ * DERIVED, NEVER STORED. `priceTiers` holds an absolute unit price because that
+ * is the figure the cart charges — storing a percentage would move the rounding
+ * to charge time and let the page and the checkout disagree by a cent. So the
+ * percentage is recomputed from the two prices on every render.
+ *
+ * Empty when either price is unparseable or the base is zero: a percentage of
+ * nothing is not 0 %, it is not a question.
+ */
+export function tierPercent(
+  variant: VariantDraft,
+  tier: TierDraft,
+  currency: CurrencyCode,
+): string {
+  const base = parseMajorUnitInput(variant.priceGross, currency);
+  const tierPrice = parseMajorUnitInput(tier.unitPriceGross, currency);
+
+  if (!base.ok || !tierPrice.ok || base.value <= 0) return "";
+
+  return String(Math.round((1 - tierPrice.value / base.value) * 100));
+}
+
+/**
+ * The unit price a typed percentage means, formatted for the money input.
+ *
+ * `null` when it cannot be computed — an unparseable base price, or a figure
+ * outside 1-99 — and the caller then leaves the price alone rather than writing
+ * a nonsense one. 100 % is excluded deliberately: a free tier is a price of
+ * zero, which the operator can type directly and see, rather than something a
+ * discount field produces by accident.
+ */
+export function tierPriceFromPercent(
+  variant: VariantDraft,
+  percent: string,
+  currency: CurrencyCode,
+): string | null {
+  const base = parseMajorUnitInput(variant.priceGross, currency);
+  const typed = percent.trim();
+
+  if (!base.ok || !/^\d{1,2}$/.test(typed)) return null;
+
+  const value = Number(typed);
+  if (value < 1 || value > 99) return null;
+
+  return formatMinorAsInput(toMinor(Math.round(base.value * (1 - value / 100))), currency);
+}
+
 export function buildPayload(
   values: ProductFormValues,
   messages: ProductFormMessages,
@@ -2019,6 +2127,9 @@ export function buildPayload(
     status: values.status,
     taxClass: values.taxClass,
     listed: values.listed,
+    offerOnNewProducts: values.offerOnNewProducts,
+    // Update-only: while creating, the variants have no ids for it to name.
+    newProductDefaultVariantId: values.newProductDefaultVariantId,
     addOns: values.addOns,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
@@ -2189,6 +2300,8 @@ export function toFormValues(
       listed: true,
       currency,
       addOns: [],
+      offerOnNewProducts: false,
+      newProductDefaultVariantId: null,
       translations: LOCALE_ORDER.map((locale) => ({
         locale,
         name: "",
@@ -2204,6 +2317,8 @@ export function toFormValues(
     status: product.status,
     taxClass: product.taxClass,
     listed: product.listed,
+    offerOnNewProducts: product.offerOnNewProducts,
+    newProductDefaultVariantId: product.newProductDefaultVariantId,
     currency,
     // Already ordered by the edge's `sortOrder`, so the operator's arrangement
     // survives a round trip through the form untouched.

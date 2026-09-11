@@ -726,7 +726,7 @@
       "priceHint": "Lo que paga el cliente. La API calcula la base imponible y el IVA.",
       "compareAtLabel": "Precio anterior (opcional)",
       "compareAtHint": "El precio de referencia antes del descuento. Debe ser igual o superior al de venta.",
-      "weightLabel": "Peso (gramos)",
+      "weightLabel": "Peso de envío (g)",
       "initialStockLabel": "Existencias iniciales",
       "thresholdLabel": "Umbral de stock bajo",
       "allowBackorder": "Permitir pedidos sin existencias",
@@ -826,7 +826,12 @@
       "offerEverywhereFailed": "El producto se guardó, pero no se pudo ofrecer en todos los productos.",
       "defaultVariantLabel": "Preseleccionado",
       "defaultVariantNone": "Ninguno",
-      "defaultVariantFree": "Gratis"
+      "defaultVariantFree": "Gratis",
+      "weightHint": "Lo que pesa el paquete, no lo que contiene: un vial de 5 mg se envía con unos 20 g de vidrio y embalaje. Decide el tramo de envío.",
+      "tierPercentLabel": "Descuento (%)",
+      "tierPercentHint": "Se guarda como precio unitario, no como porcentaje: el carrito cobra exactamente la cifra que se ve.",
+      "offerNewProducts": "Ofrecer también en los productos nuevos",
+      "offerNewProductsHint": "Cada producto que crees a partir de ahora incluirá este complemento automáticamente. Puedes quitarlo de un producto concreto cuando quieras."
     },
     "customers": {
       "title": "Clientes",

@@ -456,6 +456,8 @@ export class ProductsService {
         select: { id: true, slug: true },
       });
 
+      await this.attachStickyAddOns(tx, product.id, addOnInput);
+
       for (const { variant, taxRateBps } of priced) {
         await this.insertVariant(tx, product.id, variant, taxRateBps, actorId);
       }
@@ -496,6 +498,16 @@ export class ProductsService {
       await this.assertDefaultVariantsBelong(addOnInput);
     }
 
+    // The STICKY default names a variant of this product itself — it is the one
+    // those automatic edges pre-select — so the same ownership check applies
+    // with the product standing in as its own add-on. Update only: at create
+    // time the variants do not exist yet, so there is no id to name.
+    if (input.newProductDefaultVariantId != null) {
+      await this.assertDefaultVariantsBelong([
+        { id, defaultVariantId: input.newProductDefaultVariantId },
+      ]);
+    }
+
     const { stored, sanitizedLocales } =
       input.translations === undefined
         ? { stored: [], sanitizedLocales: [] }
@@ -527,6 +539,15 @@ export class ProductsService {
             ? {}
             : { restrictedCountries: input.restrictedCountries }),
           ...(input.listed === undefined ? {} : { listed: input.listed }),
+          // WITHOUT THESE TWO THE UPDATE VALIDATES AND THEN DISCARDS. That is
+          // exactly how `listed` used to be lost: the field reached the service,
+          // passed every check, and never made it into `data`.
+          ...(input.offerOnNewProducts === undefined
+            ? {}
+            : { offerOnNewProducts: input.offerOnNewProducts }),
+          ...(input.newProductDefaultVariantId === undefined
+            ? {}
+            : { newProductDefaultVariantId: input.newProductDefaultVariantId }),
         },
       });
 
@@ -1142,6 +1163,55 @@ export class ProductsService {
           "A pre-selected add-on variant must belong to that add-on",
         );
       }
+    }
+  }
+
+  /**
+   * Attach every add-on that asked to be on NEW products.
+   *
+   * Runs inside the creating transaction, right after the product row exists,
+   * so a product is never briefly visible without the add-ons it is supposed to
+   * carry. The flag MATERIALISES ORDINARY EDGES rather than being consulted on
+   * read — which is what keeps the join table the single source of truth and
+   * lets an operator remove the add-on from one product by deleting one edge.
+   *
+   * THE OPERATOR'S OWN CHOICES WIN AND COME FIRST. Anything they ticked on the
+   * form was nested-created with the product a statement ago; those ids are
+   * skipped here, and the automatic ones are appended after them, so the
+   * arrangement they chose is not reordered by a flag they did not set today.
+   *
+   * NOT FILTERED ON `listed`. The flag is the intent, and the form only offers
+   * it for a product that is already an add-on. A flagged-but-listed product
+   * silently doing nothing would be a worse failure than one that does what its
+   * flag says.
+   */
+  private async attachStickyAddOns(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    explicit: readonly ProductAddOnInput[],
+  ): Promise<void> {
+    const sticky = await tx.product.findMany({
+      where: { offerOnNewProducts: true, deletedAt: null, id: { not: productId } },
+      select: { id: true, newProductDefaultVariantId: true },
+    });
+
+    if (sticky.length === 0) return;
+
+    const chosen = new Set(explicit.map((entry) => entry.id));
+    const room = Math.max(0, ADD_ON_MAX - explicit.length);
+
+    const data = sticky
+      .filter((addOn) => !chosen.has(addOn.id))
+      .slice(0, room)
+      .map((addOn, index) => ({
+        productId,
+        addOnId: addOn.id,
+        sortOrder: explicit.length + index,
+        defaultVariantId: addOn.newProductDefaultVariantId,
+      }));
+
+    if (data.length > 0) {
+      await tx.productAddOn.createMany({ data });
     }
   }
 

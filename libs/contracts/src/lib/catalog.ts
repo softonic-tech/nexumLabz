@@ -381,6 +381,20 @@ export const productSchema = z
      * `.strict()` parsing for the length of a deploy.
      */
     listed: z.boolean().default(true),
+    /**
+     * Does every NEWLY CREATED product offer this one as an add-on?
+     *
+     * The sticky companion to `POST :id/offer-everywhere`, which only ever
+     * attaches to products that already exist. This flag makes the API write a
+     * real edge whenever a product is created — so the join table remains the
+     * single source of truth and removing the add-on from one product is still
+     * just deleting that edge, with no "except these" mechanism to invent.
+     *
+     * DEFAULTED for the same rollout reason as `listed` above.
+     */
+    offerOnNewProducts: z.boolean().default(false),
+    /** Which of this product's variants those automatic edges pre-select. */
+    newProductDefaultVariantId: idSchema.nullable().default(null),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -592,6 +606,18 @@ export const createProductSchema = z
      * leaves the flag alone rather than silently re-listing an add-on.
      */
     listed: z.boolean().default(true),
+    /**
+     * Offer this product as an add-on on every product created from now on.
+     *
+     * `.optional()` AND NOT `.default(false)`, unlike `listed` beside it: a
+     * default is applied at parse time, which makes the field REQUIRED in the
+     * inferred output type and forces every existing caller — and every test
+     * fixture in four projects — to pass it just to mean "unchanged".
+     */
+    offerOnNewProducts: z.boolean().optional(),
+    /** Must name a variant of THIS product. Checked in the service and by a
+     * composite foreign key. */
+    newProductDefaultVariantId: idSchema.nullable().optional(),
   })
   .strict();
 

@@ -108,6 +108,11 @@ function buildProduct(): Product {
     addOns: [],
     restrictedCountries: [],
     listed: true,
+    // Required in the inferred type because `productSchema` DEFAULTS them for
+    // rollout safety — a default is applied at parse time, which makes the
+    // field mandatory for anything hand-building the shape.
+    offerOnNewProducts: false,
+    newProductDefaultVariantId: null,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
