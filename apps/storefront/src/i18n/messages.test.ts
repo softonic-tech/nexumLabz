@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { SIGN_IN_ERROR_KEY } from "@/components/sign-in-form";
 import { SIGN_UP_ERROR_KEY } from "@/components/sign-up-form";
+import { ADD_TO_CART_ERROR_KEY } from "@/lib/cart/add-error";
 
 import { MessageCatalogError, loadMessages, messageCatalogSchema } from "./messages";
 
@@ -250,11 +251,18 @@ describe("every error key a form can render exists in BOTH catalogs", () => {
   const CASES: readonly (readonly [string, Readonly<Record<string, string>>])[] = [
     ["signIn.errors", SIGN_IN_ERROR_KEY],
     ["signUp.errors", SIGN_UP_ERROR_KEY],
+    // The namespace is bare `product` because this map's VALUES already carry
+    // the `errors.` segment — the buy column reads them through
+    // `useTranslations("product")`, so the resolved path is the concatenation.
+    ["product", ADD_TO_CART_ERROR_KEY],
   ];
 
-  it("covers both forms, so a deleted map cannot make this vacuous", () => {
-    expect(CASES.length).toBe(2);
+  it("covers every map, so a deleted one cannot make this vacuous", () => {
+    expect(CASES.length).toBe(3);
     expect(Object.keys(SIGN_IN_ERROR_KEY).length).toBeGreaterThan(5);
+    // Every ErrorCode the contract defines must be spoken for; a map that lost
+    // entries would still pass the resolution assertion below.
+    expect(Object.keys(ADD_TO_CART_ERROR_KEY).length).toBeGreaterThan(10);
   });
 
   for (const [namespace, map] of CASES) {

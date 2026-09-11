@@ -57,6 +57,16 @@ export interface VariantOverrides {
    * variants are ever photographed, and the hero falls back to the gallery.
    */
   readonly image?: MediaAsset | null;
+  /**
+   * Volume pricing for this variant. Empty (the default) is every variant that
+   * existed before the tier table — `publicProductSchema` defaults the field for
+   * exactly that reason, so a fixture that omits it is a flat-priced variant.
+   *
+   * MINOR UNITS, like `priceGross`: a tier is a substitute unit price, not a
+   * percentage, because a percentage would reintroduce rounding at display time
+   * on a figure the cart charges.
+   */
+  readonly priceTiers?: readonly { minQuantity: number; unitPriceGross: number }[];
 }
 
 /**
@@ -91,6 +101,7 @@ export function buildVariant(overrides: VariantOverrides = {}): unknown {
     },
     batch: null,
     image: overrides.image ?? null,
+    priceTiers: overrides.priceTiers ?? [],
     isActive: overrides.isActive ?? true,
     version: 0,
   };

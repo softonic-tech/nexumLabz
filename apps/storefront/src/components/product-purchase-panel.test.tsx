@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
@@ -17,13 +17,31 @@ import esMessages from "../../messages/es.json";
  * was silently unsellable, with nothing failing anywhere.
  */
 
-vi.mock("@/components/add-to-cart", () => ({
-  AddToCart: ({ variantId, disabled }: { variantId: string; disabled?: boolean }) => (
-    <button type="button" data-testid="add-to-cart" data-variant-id={variantId} disabled={disabled}>
-      add
-    </button>
-  ),
+/**
+ * THE SEAM IS NOW THE CART HOOK, not a stand-in button.
+ *
+ * The panel used to delegate to `<AddToCart>`, so a test could read the target
+ * variant off an attribute without the cart existing. The buy column owns its
+ * own button — one button adds the product AND the chosen add-ons — so what is
+ * worth asserting is the sequence of `add` calls it makes, which is exactly
+ * what the shopper is charged for.
+ */
+const { addMock } = vi.hoisted(() => ({ addMock: vi.fn(async () => {}) }));
+
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ add: addMock }),
+  MAX_LINE_QUANTITY: 99,
 }));
+
+beforeEach(() => {
+  addMock.mockClear();
+  addMock.mockImplementation(async () => {});
+});
+
+/** Click the one button, and report what reached the cart. */
+async function addToCart(): Promise<void> {
+  await userEvent.click(screen.getByTestId("add-to-cart"));
+}
 
 function variants(...specs: Parameters<typeof buildVariant>[0][]): readonly PublicProductVariant[] {
   return buildProduct({ variants: specs.map((spec) => buildVariant(spec)) }).variants;
@@ -91,12 +109,14 @@ describe("ProductPurchasePanel", () => {
     renderPanel(list);
 
     expect(screen.getByTestId("selected-price")).toHaveTextContent("34,50");
-    expect(screen.getByTestId("add-to-cart")).toHaveAttribute("data-variant-id", TEN_MG.id);
+    await addToCart();
+    expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 1);
 
     await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
 
     expect(screen.getByTestId("selected-price")).toHaveTextContent("59,00");
-    expect(screen.getByTestId("add-to-cart")).toHaveAttribute("data-variant-id", TWENTY_MG.id);
+    await addToCart();
+    expect(addMock).toHaveBeenLastCalledWith(TWENTY_MG.id, 1);
   });
 
   it("defaults to a variant that can actually be bought", async () => {
@@ -108,7 +128,8 @@ describe("ProductPurchasePanel", () => {
     );
     renderPanel(list);
 
-    expect(screen.getByTestId("add-to-cart")).toHaveAttribute("data-variant-id", TWENTY_MG.id);
+    await addToCart();
+    expect(addMock).toHaveBeenCalledWith(TWENTY_MG.id, 1);
   });
 
   it("disables an unbuyable variant's option instead of hiding it", async () => {

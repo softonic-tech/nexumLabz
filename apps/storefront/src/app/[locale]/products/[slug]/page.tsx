@@ -5,13 +5,14 @@ import type { PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchAllProducts, fetchProductBySlug } from "@/lib/api";
 import {
+  categoryName,
   mediaAlt,
   pickTranslation,
   primaryMedia,
   purchasableVariants,
 } from "@/lib/catalog/view";
 import { fetchAddOns } from "@/lib/catalog/add-ons";
-import { AddOnStrip } from "@/components/add-on-strip";
+import { Link } from "@/i18n/navigation";
 import { ProductDescription } from "@/components/product-description";
 import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
@@ -117,6 +118,7 @@ export default async function ProductPage({
   const { locale, slug } = await params;
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: "product" });
+  const tNav = await getTranslations({ locale, namespace: "products" });
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
 
   const product: PublicProduct | null = await fetchProductBySlug(slug, { locale: activeLocale });
@@ -125,6 +127,13 @@ export default async function ProductPage({
   const translation = pickTranslation(product, activeLocale);
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
+  const category = product.categories.at(0);
+  // The first batch figure the product carries. Variants are batched
+  // individually, so this is "this product is batch-tested, here is a figure",
+  // not a claim about the specific vial that ships — which is what the
+  // certificate on the order is for.
+  const purity =
+    product.variants.find((variant) => variant.batch !== null)?.batch?.purityPercent ?? null;
 
   // AFTER the product, not alongside it, for two reasons: `notFound()` above
   // means a bad slug never spends this request at all, and excluding the page's
@@ -151,16 +160,56 @@ export default async function ProductPage({
         <div className="grid gap-10 lg:grid-cols-2">
           <ProductHeroImage product={product} locale={activeLocale} name={name} />
           <div>
-            <h1 className="text-3xl font-semibold text-ink">{name}</h1>
+            {/* THE EYEBROW IS NAVIGATION, NOT DECORATION. A research compound
+                arrives from a category page or a search, and "where am I in the
+                catalogue?" is the first orientation question. Rendered only when
+                the product actually carries a category rather than inventing a
+                crumb for one that does not. */}
+            <nav aria-label={tNav("title")} className="text-xs text-muted2">
+              <Link href="/products" className="hover:text-accent">
+                {tNav("title")}
+              </Link>
+              {category !== undefined && (
+                <>
+                  <span aria-hidden="true"> / </span>
+                  <Link
+                    href={`/products?category=${category.slug}`}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    {categoryName(category, activeLocale)}
+                  </Link>
+                </>
+              )}
+            </nav>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink">{name}</h1>
             {translation && translation.shortDescription.length > 0 && (
-              <div className="mt-4 whitespace-pre-line text-muted">
+              <div className="mt-3 whitespace-pre-line text-muted">
                 {translation.shortDescription}
               </div>
             )}
             {/* Client component: choosing a variant is state, and the price, the
-                stock line and the add button all follow from that choice. */}
-            <ProductPurchasePanel locale={activeLocale} product={product} />
-            <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">{t("usageNote")}</p>
+                volume table, the add-ons and the add button all follow from that
+                choice — which is why they are ONE component and ONE button. */}
+            <ProductPurchasePanel
+              locale={activeLocale}
+              product={product}
+              addOns={addOns}
+            />
+
+            {/* THE REASSURANCE ROW, and every claim on it is substantiated by
+                data on this page. Purity is the batch's own figure, so a product
+                with no batch shows no purity rather than a rounded boast; the
+                batch-testing claim is the one the catalogue already makes in
+                `products.intro`. Nothing here is a marketing line invented to
+                fill the row. */}
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-6 text-xs text-muted">
+              {purity !== null && (
+                <li className="font-mono">{t("trust.purity", { value: purity })}</li>
+              )}
+              <li>{t("trust.batchTested")}</li>
+            </ul>
+
+            <p className="mt-6 text-xs text-muted2">{t("usageNote")}</p>
           </div>
         </div>
       </SelectedVariantProvider>
@@ -183,18 +232,6 @@ export default async function ProductPage({
           <ProductDescription description={translation.description} />
         </div>
       )}
-      {/* ADD-ONS: products flagged `listed: false`, which never appear on
-          /products and are met HERE, beside the thing they accompany. Rendered
-          from a fetch that cannot fail loudly, and absent entirely when there
-          is nothing to offer. */}
-      <div className="max-w-5xl">
-        <AddOnStrip
-          addOns={addOns}
-          locale={activeLocale}
-          heading={t("addOns.heading")}
-          intro={t("addOns.intro")}
-        />
-      </div>
     </div>
   );
 }

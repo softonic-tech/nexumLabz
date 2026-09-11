@@ -1,52 +1,81 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
-import { formatMoney } from "@nexum/money";
-import { AddToCart } from "@/components/add-to-cart";
+import {
+  resolveUnitPrice,
+  type Locale,
+  type PublicProduct,
+  type PublicProductVariant,
+} from "@nexum/contracts";
+import { formatMoney, multiply } from "@nexum/money";
+import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
+import { PriceTierTable } from "@/components/price-tier-table";
+import {
+  ProductAddOnsField,
+  type AddOnSelection,
+} from "@/components/product-add-ons-field";
 import { useSelectedVariant } from "@/components/selected-variant";
+import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, variantLabel, variantMedia } from "@/lib/catalog/view";
 
 /**
- * Price, stock and the buy button for ONE chosen variant.
+ * THE BUY COLUMN: everything between "which one" and "it is in the basket".
  *
- * WHY THIS EXISTS. The detail page previously rendered the first purchasable
- * variant and nothing else, so a product with three sizes had two SKUs that no
- * customer could ever reach — not a missing feature so much as silently
- * unsellable inventory. The variant is the sellable unit; choosing one is
- * therefore the page's primary interaction and it is stateful, which is why this
- * slice is a client component and the page around it stays a server component.
+ * IT IS ONE DECISION, SO IT IS ONE BUTTON. The column runs stock → size →
+ * price → volume table → add-ons → quantity → add, which is the order the
+ * shopper actually asks the questions in. Add-ons used to sit in a strip below
+ * the description with a button each, which made buying a peptide and the water
+ * it needs two separate purchases — the second one after scrolling past
+ * everything, which is where attention has already gone.
  *
  * A SINGLE-VARIANT PRODUCT SHOWS NO PICKER. `variant.name` is `null` in the
  * contract precisely to say "there is nothing to choose between here", and
- * rendering one radio button labelled with the product's own name is worse than
- * rendering none.
+ * rendering one button labelled with the product's own name is worse than none.
  *
- * THE SELECTION ITSELF IS NOT HELD HERE. It moved up to `SelectedVariantProvider`
- * when the hero image started following it: the picture and the price must name
- * the same SKU, and two `useState`s in two columns is exactly how they stop
- * doing that. This panel now OWNS the interaction and READS the state.
+ * THE SELECTION ITSELF IS NOT HELD HERE. It lives in `SelectedVariantProvider`
+ * because the page's server-rendered markup sits between the consumers; this
+ * panel OWNS the interaction and READS the state.
+ *
+ * THE PRICE SHOWN IS THE PRICE CHARGED. The headline follows `resolveUnitPrice`
+ * from `@nexum/contracts` — the same function the cart charges through — so
+ * raising the quantity past a tier threshold moves the quoted figure and the
+ * charged figure together, by construction rather than by agreement.
  */
 interface ProductPurchasePanelProps {
   locale: Locale;
   /**
-   * The whole product, for the option thumbnails.
-   *
-   * `variantMedia` already owns the rule "this variant's image, or the
-   * product's" and is tested for it, so the product comes in whole rather than
-   * as a pre-resolved fallback image — the alternative was inlining that rule
-   * here and leaving the helper with no callers.
+   * The whole product, for the option thumbnails. `variantMedia` already owns
+   * the rule "this variant's image, or the product's" and is tested for it.
    */
   product: PublicProduct;
+  /**
+   * The add-ons this page offers, already filtered and capped by `fetchAddOns`.
+   * Empty for the overwhelming majority of products, which then render no
+   * add-on section at all.
+   */
+  addOns?: readonly PublicProduct[];
 }
+
+type Status = "idle" | "adding" | "added" | "error";
 
 /** Below this many units we say so; above it we say nothing rather than a number. */
 const LOW_STOCK_THRESHOLD = 5;
 
-export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelProps) {
+export function ProductPurchasePanel({
+  locale,
+  product,
+  addOns = [],
+}: ProductPurchasePanelProps) {
   const t = useTranslations("product");
   const { variants, selected, select } = useSelectedVariant();
+  const { add } = useCart();
+
+  const [quantity, setQuantity] = useState(1);
+  const [addOnSelection, setAddOnSelection] = useState<readonly AddOnSelection[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const [errorKey, setErrorKey] = useState<string | null>(null);
 
   if (selected === undefined) return null;
 
@@ -57,17 +86,66 @@ export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelPr
   const showPicker = variants.length > 1 && labels.some((label) => label !== null);
 
   const buyable = isPurchasable(selected);
-  const stockLabel = stockLabelKey(selected);
+  const stock = stockLabelKey(selected);
+  const currency = selected.price.currency;
+
+  // THE TIER-AWARE UNIT PRICE, from the contract's own resolver. At quantity 1,
+  // or on a variant with no tiers, this is exactly `price.gross` — which is why
+  // the headline needs no special case for the common product.
+  const unitPrice = resolveUnitPrice(selected.price.gross, selected.priceTiers, quantity);
+  const lineTotal = multiply(unitPrice, quantity);
+
+  async function handleAdd(): Promise<void> {
+    if (selected === undefined) return;
+    setStatus("adding");
+    setErrorKey(null);
+    try {
+      // SEQUENTIAL, AND THE PRODUCT FIRST. There is no batch route — the cart
+      // API takes one item per call — and every call mutates the same cart row,
+      // so firing them together races on it. Doing the product first means a
+      // failure part-way leaves the basket holding the thing the shopper came
+      // for rather than only its accessories.
+      await add(selected.id, quantity);
+      for (const entry of addOnSelection) {
+        await add(entry.variantId, 1);
+      }
+      setStatus("added");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch (error: unknown) {
+      // The cart may now hold SOME of what was asked for. That is why the error
+      // is shown rather than swallowed: the drawer beside it is the truth, and
+      // a silent partial add is the one outcome a shopper cannot detect.
+      setStatus("error");
+      setErrorKey(addToCartMessageKey(error));
+    }
+  }
 
   return (
     <div>
-      <p data-testid="selected-price" className="mt-4 font-mono text-3xl text-ink">
-        {formatMoney(selected.price.gross, selected.price.currency, locale)}
+      {/* STOCK FIRST, as a dot plus a word. It is the question that decides
+          whether any of the rest matters, and the dot is what makes it legible
+          at a glance without reading. */}
+      <p className="flex items-center gap-2 text-sm">
+        <span
+          aria-hidden="true"
+          className={`inline-block h-2 w-2 rounded-full ${
+            stock === "soldOut"
+              ? "bg-muted2"
+              : stock === "backorder"
+                ? "bg-amber-500"
+                : "bg-emerald-500"
+          }`}
+        />
+        <span className={stock === "soldOut" ? "text-muted2" : "text-ink"}>{t(stock)}</span>
+      </p>
+
+      <p data-testid="selected-price" className="mt-3 font-mono text-3xl text-ink">
+        {formatMoney(unitPrice, currency, locale)}
       </p>
       {selected.price.compareAtGross !== null &&
         selected.price.compareAtGross > selected.price.gross && (
           <p className="mt-1 font-mono text-sm text-muted2 line-through">
-            {formatMoney(selected.price.compareAtGross, selected.price.currency, locale)}
+            {formatMoney(selected.price.compareAtGross, currency, locale)}
           </p>
         )}
 
@@ -114,15 +192,9 @@ export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelPr
                     {/* THE PRICE ON THE OPTION ITSELF. With several sizes,
                         "which one is this?" and "what does it cost?" are the
                         same question, and answering only the first makes a
-                        shopper click every option to compare. It is the
-                        variant's own figure, so it cannot disagree with the
-                        price above once that option is selected. */}
+                        shopper click every option to compare. */}
                     <span className="font-mono text-xs opacity-70">
-                      {formatMoney(
-                        variant.price.gross,
-                        variant.price.currency,
-                        locale,
-                      )}
+                      {formatMoney(variant.price.gross, variant.price.currency, locale)}
                     </span>
                   </span>
                 </button>
@@ -132,22 +204,107 @@ export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelPr
         </fieldset>
       )}
 
-      <p className="mt-4 font-mono text-xs uppercase tracking-widest text-muted2">
-        {t("refLabel")} {selected.sku} · {t(stockLabel)}
+      <PriceTierTable
+        basePriceGross={selected.price.gross}
+        tiers={selected.priceTiers}
+        currency={currency}
+        locale={locale}
+        quantity={quantity}
+      />
+
+      <ProductAddOnsField
+        addOns={addOns}
+        locale={locale}
+        selected={addOnSelection}
+        onChange={setAddOnSelection}
+        disabled={status === "adding"}
+      />
+
+      <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted2">
+        {t("refLabel")} {selected.sku}
       </p>
 
-      <div className="mt-6">
-        {/* Keyed on the variant so switching selection resets the quantity input
-            and any error alert — an "out of stock" message left standing next to
-            a different SKU is a lie about the SKU on screen. */}
-        <AddToCart key={selected.id} variantId={selected.id} disabled={!buyable} />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {/* A STEPPER, NOT A BARE NUMBER FIELD. Quantity is what moves a shopper
+            down the tier table, so the two controls that change it by one are
+            the ones the table is arguing for. The text input stays for typing a
+            larger figure directly. */}
+        <div className="flex items-center rounded border border-line">
+          <button
+            type="button"
+            aria-label={t("decrease")}
+            disabled={quantity <= 1}
+            onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+            className="px-3 py-3 text-ink transition hover:text-accent disabled:opacity-40"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            min={1}
+            max={MAX_LINE_QUANTITY}
+            value={quantity}
+            aria-label={t("quantity")}
+            onChange={(event) => setQuantity(clampQuantity(event.target.value))}
+            className="w-14 border-x border-line bg-paper py-3 text-center text-ink"
+          />
+          <button
+            type="button"
+            aria-label={t("increase")}
+            disabled={quantity >= MAX_LINE_QUANTITY}
+            onClick={() =>
+              setQuantity((current) => Math.min(MAX_LINE_QUANTITY, current + 1))
+            }
+            className="px-3 py-3 text-ink transition hover:text-accent disabled:opacity-40"
+          >
+            +
+          </button>
+        </div>
+
+        <button
+          type="button"
+          data-testid="add-to-cart"
+          onClick={() => void handleAdd()}
+          disabled={!buyable || status === "adding"}
+          className="rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          {status === "adding"
+            ? t("adding")
+            : status === "added"
+              ? t("added")
+              : t("addSelected")}
+        </button>
       </div>
+
+      {/* The line total, stated once the quantity is more than one — below that
+          it would only restate the headline. */}
+      {quantity > 1 && (
+        <p className="mt-2 text-sm text-muted">
+          {t("lineTotal")}{" "}
+          <span data-testid="line-total" className="font-mono text-ink">
+            {formatMoney(lineTotal, currency, locale)}
+          </span>
+        </p>
+      )}
+
+      {status === "error" && errorKey !== null && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {t(errorKey)}
+        </p>
+      )}
     </div>
   );
 }
 
+/** Clamped to the API's per-line ceiling AND its floor: posting 100 is a 400. */
+function clampQuantity(raw: string): number {
+  return Math.min(MAX_LINE_QUANTITY, Math.max(1, parseInt(raw, 10) || 1));
+}
+
 /** Which stock message the chosen variant deserves. */
-function stockLabelKey(variant: PublicProductVariant): "soldOut" | "backorder" | "lowStock" | "inStock" {
+function stockLabelKey(
+  variant: PublicProductVariant,
+): "soldOut" | "backorder" | "lowStock" | "inStock" {
   if (variant.inventory.available > 0) {
     return variant.inventory.available < LOW_STOCK_THRESHOLD ? "lowStock" : "inStock";
   }

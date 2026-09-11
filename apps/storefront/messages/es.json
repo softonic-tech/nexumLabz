@@ -267,7 +267,32 @@
       "heading": "Complementos",
       "intro": "Añádelos a tu pedido sin salir de esta página.",
       "variantLabel": "Presentación de {name}"
-    }
+    },
+    "breadcrumbHome": "Inicio",
+    "tiers": {
+      "heading": "Precio por volumen",
+      "caption": "Cuantas más unidades, menor es el precio unitario.",
+      "quantity": "Cantidad",
+      "total": "Total",
+      "perUnit": "Por unidad",
+      "saving": "Ahorro",
+      "bestPrice": "Mejor precio",
+      "units": "{count, plural, one {# unidad} other {# unidades}}"
+    },
+    "addOnsPicker": {
+      "heading": "Completa tu pedido",
+      "optional": "Opcional",
+      "otherGroup": "Otros complementos",
+      "draftNotice": ""
+    },
+    "trust": {
+      "purity": "Pureza {value} %",
+      "batchTested": "Analizado por lote"
+    },
+    "decrease": "Quitar una unidad",
+    "increase": "Añadir una unidad",
+    "addSelected": "Añadir al carrito",
+    "lineTotal": "Total"
   },
   "cart": {
     "heading": "Carrito",

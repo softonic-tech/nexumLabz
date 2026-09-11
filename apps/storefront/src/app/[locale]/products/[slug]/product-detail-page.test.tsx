@@ -59,12 +59,17 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-vi.mock("@/components/add-to-cart", () => ({
-  AddToCart: ({ variantId }: { variantId: string }) => (
-    <button type="button" data-testid="add-to-cart" data-variant-id={variantId}>
-      add
-    </button>
-  ),
+/**
+ * The page renders the REAL buy column now, so the cart hook has to exist —
+ * `useCart` throws outside its provider by design. Mocking the module rather
+ * than wrapping in a provider keeps this suite about the PAGE: what it fetches,
+ * which locale it resolves and which variant the buy column ends up targeting.
+ */
+const { addMock } = vi.hoisted(() => ({ addMock: vi.fn(async () => {}) }));
+
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ add: addMock }),
+  MAX_LINE_QUANTITY: 99,
 }));
 
 import ProductPage, { generateMetadata, generateStaticParams, revalidate } from "./page";
@@ -194,6 +199,7 @@ function renderPage(element: React.ReactElement, locale: "es" | "en" = "es") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  addMock.mockImplementation(async () => {});
 });
 
 describe("ProductPage", () => {
@@ -234,10 +240,8 @@ describe("ProductPage", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     const stocked = product.variants[1];
-    expect(screen.getByTestId("add-to-cart")).toHaveAttribute(
-      "data-variant-id",
-      stocked?.id ?? "",
-    );
+    await userEvent.click(screen.getByTestId("add-to-cart"));
+    expect(addMock).toHaveBeenCalledWith(stocked?.id ?? "", 1);
     // The headline price follows the variant that is actually sellable.
     expect(screen.getByTestId("selected-price")).toHaveTextContent("49,50");
   });

@@ -267,7 +267,32 @@
       "heading": "Add-ons",
       "intro": "Add them to your order without leaving this page.",
       "variantLabel": "Option for {name}"
-    }
+    },
+    "breadcrumbHome": "Home",
+    "tiers": {
+      "heading": "Volume pricing",
+      "caption": "The more units, the lower the price per unit.",
+      "quantity": "Quantity",
+      "total": "Total",
+      "perUnit": "Per unit",
+      "saving": "Saving",
+      "bestPrice": "Best price",
+      "units": "{count, plural, one {# unit} other {# units}}"
+    },
+    "addOnsPicker": {
+      "heading": "Complete your order",
+      "optional": "Optional",
+      "otherGroup": "Other add-ons",
+      "draftNotice": ""
+    },
+    "trust": {
+      "purity": "{value} % purity",
+      "batchTested": "Batch-tested"
+    },
+    "decrease": "Remove one unit",
+    "increase": "Add one unit",
+    "addSelected": "Add to cart",
+    "lineTotal": "Total"
   },
   "cart": {
     "heading": "Cart",
