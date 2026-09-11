@@ -1453,6 +1453,126 @@ describe("ProductsService.getBySlugPublic — add-ons stay reachable", () => {
 });
 
 
+describe("ProductsService.offerEverywhere", () => {
+  const ADD_ON = "11111111-1111-4111-8111-111111111111";
+  const HOST_A = "33333333-3333-4333-8333-333333333333";
+  const HOST_B = "44444444-4444-4444-8444-444444444444";
+  const ADD_ON_VARIANT = "55555555-5555-4555-8555-555555555555";
+
+  /**
+   * `buildTx` spreads its overrides at the TOP level, so supplying `product`
+   * replaces that model wholesale — which is fine here, because this path only
+   * ever reads hosts. `productVariant.findMany` lives on the PRISMA side, not
+   * the transaction: the ownership check runs before the write opens.
+   */
+  function harnessWithHosts(
+    hosts: readonly { id: string; addOns: { addOnId: string; sortOrder: number }[] }[],
+    variantRows: readonly { id: string; productId: string }[] = [],
+  ) {
+    return buildHarness(
+      {
+        product: { findFirst: vi.fn(async () => ({ id: ADD_ON })) },
+        productVariant: { findMany: vi.fn(async () => variantRows) },
+      },
+      { product: { findMany: vi.fn(async () => hosts) } },
+    );
+  }
+
+  it("appends to every host that does not already offer it", async () => {
+    // APPENDS. Each host keeps what it had, and the new edge takes the next
+    // sortOrder — replacing their lists would silently drop a colleague's work.
+    const harness = await harnessWithHosts([
+      { id: HOST_A, addOns: [] },
+      { id: HOST_B, addOns: [{ addOnId: "other", sortOrder: 0 }] },
+    ]);
+
+    const result = await harness.service.offerEverywhere(ADD_ON, { defaultVariantId: null });
+
+    expect(result).toEqual({ attached: 2, alreadyPresent: 0, skippedAtCap: 0 });
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: HOST_A, addOnId: ADD_ON, sortOrder: 0, defaultVariantId: null },
+      // After the one it already had, not over it.
+      { productId: HOST_B, addOnId: ADD_ON, sortOrder: 1, defaultVariantId: null },
+    ]);
+    // NEVER a delete: this is not the replacement route.
+    expect(harness.recorded.addOnDeleteWheres).toEqual([]);
+  });
+
+  it("is idempotent — a second run attaches nothing", async () => {
+    const harness = await harnessWithHosts([
+      { id: HOST_A, addOns: [{ addOnId: ADD_ON, sortOrder: 0 }] },
+      { id: HOST_B, addOns: [{ addOnId: ADD_ON, sortOrder: 3 }] },
+    ]);
+
+    const result = await harness.service.offerEverywhere(ADD_ON, { defaultVariantId: null });
+
+    expect(result).toEqual({ attached: 0, alreadyPresent: 2, skippedAtCap: 0 });
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("skips a host already at the cap rather than pushing it over", async () => {
+    // `setAddOnsSchema` refuses a 21st add-on, so writing one here would put a
+    // host into a state its own edit form could never save.
+    const full = Array.from({ length: 20 }, (_, index) => ({
+      addOnId: `other-${index}`,
+      sortOrder: index,
+    }));
+    const harness = await harnessWithHosts([
+      { id: HOST_A, addOns: full },
+      { id: HOST_B, addOns: [] },
+    ]);
+
+    const result = await harness.service.offerEverywhere(ADD_ON, { defaultVariantId: null });
+
+    expect(result).toEqual({ attached: 1, alreadyPresent: 0, skippedAtCap: 1 });
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: HOST_B, addOnId: ADD_ON, sortOrder: 0, defaultVariantId: null },
+    ]);
+  });
+
+  it("writes the pre-selected variant onto every edge it creates", async () => {
+    const harness = await harnessWithHosts(
+      [{ id: HOST_A, addOns: [] }],
+      [{ id: ADD_ON_VARIANT, productId: ADD_ON }],
+    );
+
+    await harness.service.offerEverywhere(ADD_ON, { defaultVariantId: ADD_ON_VARIANT });
+
+    expect(harness.recorded.addOnCreateManyData).toEqual([
+      { productId: HOST_A, addOnId: ADD_ON, sortOrder: 0, defaultVariantId: ADD_ON_VARIANT },
+    ]);
+  });
+
+  it("refuses a default variant that belongs to a DIFFERENT product", async () => {
+    // The composite foreign key would reject it too, as a constraint violation
+    // mapped to a conflict. Named here, it is a 400 that says what is wrong.
+    const harness = await harnessWithHosts(
+      [{ id: HOST_A, addOns: [] }],
+      [{ id: ADD_ON_VARIANT, productId: "someone-else" }],
+    );
+
+    await expect(
+      harness.service.offerEverywhere(ADD_ON, { defaultVariantId: ADD_ON_VARIANT }),
+    ).rejects.toBeInstanceOf(CatalogError);
+    expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+
+  it("revalidates only when something actually changed", async () => {
+    // Every host page now offers something new — but a run that attached
+    // nothing has invalidated nothing, and enqueueing anyway would wake the
+    // whole catalogue for a no-op.
+    const quiet = await harnessWithHosts([
+      { id: HOST_A, addOns: [{ addOnId: ADD_ON, sortOrder: 0 }] },
+    ]);
+    await quiet.service.offerEverywhere(ADD_ON, { defaultVariantId: null });
+    expect(quiet.recorded.outbox).toEqual([]);
+
+    const busy = await harnessWithHosts([{ id: HOST_A, addOns: [] }]);
+    await busy.service.offerEverywhere(ADD_ON, { defaultVariantId: null });
+    expect(busy.recorded.outbox.length).toBeGreaterThan(0);
+  });
+});
+
 describe("ProductsService.setAddOns", () => {
   const ADD_ON_A = "11111111-1111-4111-8111-111111111111";
   const ADD_ON_B = "22222222-2222-4222-8222-222222222222";
@@ -1495,8 +1615,11 @@ describe("ProductsService.setAddOns", () => {
 
     expect(harness.recorded.addOnDeleteWheres).toEqual([{ productId: PRODUCT_ID }]);
     expect(harness.recorded.addOnCreateManyData).toEqual([
-      { productId: PRODUCT_ID, addOnId: ADD_ON_B, sortOrder: 0 },
-      { productId: PRODUCT_ID, addOnId: ADD_ON_A, sortOrder: 1 },
+      // `defaultVariantId` rides along on every edge now. Null here because
+      // this call names no default — the shape is asserted in full so a field
+      // silently going missing fails rather than passing a partial match.
+      { productId: PRODUCT_ID, addOnId: ADD_ON_B, sortOrder: 0, defaultVariantId: null },
+      { productId: PRODUCT_ID, addOnId: ADD_ON_A, sortOrder: 1, defaultVariantId: null },
     ]);
   });
 

@@ -819,7 +819,14 @@
       "tierQuantityLabel": "From (units)",
       "tierPriceLabel": "Unit price ({currency})",
       "addTier": "Add tier",
-      "removeTier": "Remove tier"
+      "removeTier": "Remove tier",
+      "offerEverywhere": "Offer on every product",
+      "offerEverywhereHint": "On save, adds it to every product that exists now. Products you create later will not include it automatically.",
+      "offerEverywhereResult": "Added to {attached} products. {alreadyPresent} already offered it and {skippedAtCap} are at the limit.",
+      "offerEverywhereFailed": "The product was saved, but it could not be offered on every product.",
+      "defaultVariantLabel": "Pre-selected",
+      "defaultVariantNone": "None",
+      "defaultVariantFree": "Free"
     },
     "customers": {
       "title": "Customers",

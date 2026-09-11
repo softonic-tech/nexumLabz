@@ -9,7 +9,9 @@ import {
   type CurrencyCode,
   type Locale,
   type Product,
+  type ProductAddOnInput,
 } from "@nexum/contracts";
+import { formatMoney } from "@nexum/money";
 import { sanitizeRichText } from "@nexum/rich-text";
 
 import { Button, IconButton } from "@/components/ui/button";
@@ -194,11 +196,14 @@ export interface ProductFormValues {
   /**
    * The add-ons this product's page offers, in the operator's order.
    *
-   * IDS, AND THE ORDER IS THE VALUE. The array's position becomes the edge's
-   * `sortOrder` server-side, so this is a list rather than a set — ticking a box
-   * appends, and re-ordering here re-orders the strip in the shop.
+   * ENTRIES, AND THE ORDER IS THE VALUE. The array's position becomes the
+   * edge's `sortOrder` server-side, so this is a list rather than a set —
+   * ticking a box appends, and re-ordering here re-orders the strip in the shop.
+   *
+   * Each entry also names the variant that host page PRE-SELECTS, which is a
+   * fact about the pair rather than about either product.
    */
-  readonly addOnIds: readonly string[];
+  readonly addOns: readonly ProductAddOnInput[];
   readonly translations: readonly TranslationDraft[];
   readonly variants: readonly VariantDraft[];
 }
@@ -307,6 +312,24 @@ export const productCopySchema = z.object({
   description: z.string(),
 });
 
+/**
+ * "Also offer this add-on on every existing product", as the form reports it.
+ *
+ * A THIRD ARGUMENT TO `onSubmit`, not a field on the payload: it is a SECOND
+ * write against a different endpoint, and only the caller knows whether the
+ * first one succeeded. The form states the intent; the editor decides when —
+ * and whether — to act on it.
+ */
+export interface OfferEverywhereIntent {
+  readonly everywhere: boolean;
+  /**
+   * Which variant every host pre-selects. Null while CREATING, always: the
+   * variants have no ids until the product exists, and naming one before then
+   * would mean inventing it. The edit page is where a default is chosen.
+   */
+  readonly defaultVariantId: string | null;
+}
+
 export interface ProductFormProps {
   /** Absent for create. Present for edit, and seeds every field. */
   readonly product?: Product;
@@ -325,6 +348,7 @@ export interface ProductFormProps {
   readonly onSubmit: (
     value: CreateProduct,
     variantImages: readonly StagedVariantImage[],
+    offer?: OfferEverywhereIntent,
   ) => Promise<void>;
   readonly submitLabel: string;
   /**
@@ -528,6 +552,16 @@ export function ProductForm({
    * and has to be visible on the segment of the locale that is off screen.
    */
   const [machineFilled, setMachineFilled] = useState<readonly Locale[]>([]);
+  /**
+   * "Offer this add-on on every product", and which variant they pre-select.
+   *
+   * HELD OUTSIDE `ProductFormValues` on purpose, exactly as `variantsExpanded`
+   * is: `dirty` compares the value object structurally, so anything parked in
+   * there would report an unsaved change for merely ticking a box that belongs
+   * to a different write.
+   */
+  const [offerEverywhere, setOfferEverywhere] = useState(false);
+  const [offerDefaultVariantId, setOfferDefaultVariantId] = useState<string | null>(null);
   /** A translate press held back because the target already has copy in it. */
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
@@ -634,8 +668,8 @@ export function ProductForm({
   const previewAddOns: readonly PreviewAddOn[] =
     addOnCandidates === undefined
       ? []
-      : values.addOnIds.flatMap((id) => {
-          const candidate = addOnCandidates.find((row) => row.id === id);
+      : values.addOns.flatMap((entry) => {
+          const candidate = addOnCandidates.find((row) => row.id === entry.id);
           return candidate === undefined
             ? []
             : [
@@ -863,7 +897,10 @@ export function ProductForm({
       // The staged files are tagged with the SKU that is being submitted in the
       // same call, so the caller matches them onto the created variants by a
       // value the operator typed rather than by array position.
-      await onSubmit(built.value, stagedVariantImages(values));
+      await onSubmit(built.value, stagedVariantImages(values), {
+        everywhere: offerEverywhere,
+        defaultVariantId: product === undefined ? null : offerDefaultVariantId,
+      });
     } catch (cause) {
       // CAUGHT, not merely re-thrown into the void. `handleSubmit` is an async
       // DOM event handler, so a rejection escaping here becomes an unhandled
@@ -1330,11 +1367,53 @@ export function ProductForm({
             >
               <AddOnPicker
                 candidates={addOnCandidates}
-                selected={values.addOnIds}
-                onChange={(addOnIds) =>
-                  setValues((current) => ({ ...current, addOnIds }))
-                }
+                selected={values.addOns}
+                locale={activeLocale}
+                onChange={(addOns) => setValues((current) => ({ ...current, addOns }))}
               />
+            </Panel>
+          )}
+
+          {/* THE OTHER DIRECTION. The panel above chooses what THIS page
+              offers; this one offers THIS product on everyone else's page, and
+              it only makes sense for a product that is itself an add-on. */}
+          {!values.listed && (
+            <Panel
+              title={t("offerEverywhere")}
+              description={t("offerEverywhereHint")}
+              disabled={submitting}
+            >
+              <div className="grid gap-2">
+                <Checkbox
+                  label={t("offerEverywhere")}
+                  name="offer-everywhere"
+                  checked={offerEverywhere}
+                  onChange={setOfferEverywhere}
+                />
+                {/* ONLY WHEN EDITING. While creating, the variants have no ids
+                    yet, so there is nothing to name — the operator sets a
+                    default afterwards, on this same form. */}
+                {offerEverywhere && product !== undefined && product.variants.length > 0 && (
+                  <PopupButton<string>
+                    label={t("defaultVariantLabel")}
+                    name="offer-everywhere-default"
+                    value={offerDefaultVariantId ?? ""}
+                    options={[
+                      { value: "", label: t("defaultVariantNone") },
+                      ...product.variants
+                        .filter((variant) => variant.isActive)
+                        .map((variant) => ({
+                          value: variant.id,
+                          label:
+                            variant.price.gross === 0
+                              ? `${variant.name?.[activeLocale] ?? variant.sku} · ${t("defaultVariantFree")}`
+                              : `${variant.name?.[activeLocale] ?? variant.sku} · ${formatMoney(variant.price.gross, variant.price.currency, activeLocale)}`,
+                        })),
+                    ]}
+                    onChange={(id) => setOfferDefaultVariantId(id === "" ? null : id)}
+                  />
+                )}
+              </div>
             </Panel>
           )}
         </div>
@@ -1940,7 +2019,7 @@ export function buildPayload(
     status: values.status,
     taxClass: values.taxClass,
     listed: values.listed,
-    addOnIds: values.addOnIds,
+    addOns: values.addOns,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
       .map((translation) => ({
@@ -2109,7 +2188,7 @@ export function toFormValues(
       // choice, never the one made by forgetting.
       listed: true,
       currency,
-      addOnIds: [],
+      addOns: [],
       translations: LOCALE_ORDER.map((locale) => ({
         locale,
         name: "",
@@ -2128,7 +2207,10 @@ export function toFormValues(
     currency,
     // Already ordered by the edge's `sortOrder`, so the operator's arrangement
     // survives a round trip through the form untouched.
-    addOnIds: product.addOns.map((ref) => ref.id),
+    addOns: product.addOns.map((ref) => ({
+      id: ref.id,
+      defaultVariantId: ref.defaultVariantId,
+    })),
     translations: LOCALE_ORDER.map((locale) => {
       const existing = product.translations.find(
         (translation) => translation.locale === locale,

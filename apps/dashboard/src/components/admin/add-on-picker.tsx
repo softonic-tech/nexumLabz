@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import type { CurrencyCode, Locale, ProductAddOnInput } from "@nexum/contracts";
+import { formatMoney, toMinor } from "@nexum/money";
 
-import { TextField } from "@/components/ui/field";
+import { PopupButton, TextField } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/toggle";
 
 /**
@@ -45,15 +47,37 @@ export interface AddOnCandidate {
    */
   readonly priceGross?: number | null;
   readonly currency?: string | null;
+  /**
+   * Every variant, so a default can be chosen. Absent is treated as "none
+   * known", which simply hides the default control for that row rather than
+   * failing — the picker is usable before the loader carries them.
+   */
+  readonly variants?: readonly AddOnCandidateVariant[];
+}
+
+/** One variant of a candidate, as the picker needs it. */
+export interface AddOnCandidateVariant {
+  readonly id: string;
+  readonly label: string;
+  readonly priceGross: number;
+  readonly currency: string;
+  readonly isActive: boolean;
 }
 
 export interface AddOnPickerProps {
   readonly candidates: readonly AddOnCandidate[];
-  readonly selected: readonly string[];
-  readonly onChange: (ids: readonly string[]) => void;
+  /**
+   * THE SELECTION IS NOW A LIST OF OBJECTS, not ids. Each entry carries which
+   * variant the shop should pre-select for this host — "3 ml, free, already
+   * ticked" — which is a fact about the PAIR and so travels with the edge.
+   */
+  readonly selected: readonly ProductAddOnInput[];
+  readonly onChange: (next: readonly ProductAddOnInput[]) => void;
+  /** The locale being edited, so prices read the way the operator expects. */
+  readonly locale: Locale;
 }
 
-export function AddOnPicker({ candidates, selected, onChange }: AddOnPickerProps) {
+export function AddOnPicker({ candidates, selected, onChange, locale }: AddOnPickerProps) {
   const t = useTranslations("admin.productForm");
   const [filter, setFilter] = useState("");
 
@@ -75,8 +99,30 @@ export function AddOnPicker({ candidates, selected, onChange }: AddOnPickerProps
 
   function toggle(id: string, checked: boolean): void {
     onChange(
-      checked ? [...selected, id] : selected.filter((candidate) => candidate !== id),
+      checked
+        ? [...selected, { id, defaultVariantId: null }]
+        : selected.filter((entry) => entry.id !== id),
     );
+  }
+
+  /** Set (or clear, with "") which variant this add-on pre-selects. */
+  function setDefaultVariant(id: string, variantId: string): void {
+    onChange(
+      selected.map((entry) =>
+        entry.id === id
+          ? { ...entry, defaultVariantId: variantId === "" ? null : variantId }
+          : entry,
+      ),
+    );
+  }
+
+  /** A price, or the word for nothing — `formatMoney(0)` would read "0,00 €". */
+  function variantLabel(variant: AddOnCandidateVariant): string {
+    const price =
+      variant.priceGross === 0
+        ? t("defaultVariantFree")
+        : formatMoney(toMinor(variant.priceGross), variant.currency as CurrencyCode, locale);
+    return `${variant.label} · ${price}`;
   }
 
   return (
@@ -91,23 +137,53 @@ export function AddOnPicker({ candidates, selected, onChange }: AddOnPickerProps
         {t("addOnsSelected", { count: selected.length })}
       </p>
       <ul className="grid max-h-[220px] gap-1 overflow-y-auto">
-        {shown.map((candidate) => (
-          <li key={candidate.id}>
-            <Checkbox
-              label={candidate.name}
-              name={`add-on-${candidate.id}`}
-              checked={selected.includes(candidate.id)}
-              onChange={(checked) => toggle(candidate.id, checked)}
-            />
-            {candidate.status === "DRAFT" && (
-              // Said beside the row rather than as a disabled state: the choice
-              // is legitimate, the consequence is just not obvious.
-              <p className="ms-6 text-[11px] text-[var(--label-tertiary)]">
-                {t("addOnsDraft")}
-              </p>
-            )}
-          </li>
-        ))}
+        {shown.map((candidate) => {
+          const entry = selected.find((row) => row.id === candidate.id);
+          const variants = candidate.variants ?? [];
+
+          return (
+            <li key={candidate.id}>
+              <Checkbox
+                label={candidate.name}
+                name={`add-on-${candidate.id}`}
+                checked={entry !== undefined}
+                onChange={(checked) => toggle(candidate.id, checked)}
+              />
+              {candidate.status === "DRAFT" && (
+                // Said beside the row rather than as a disabled state: the
+                // choice is legitimate, the consequence is just not obvious.
+                <p className="ms-6 text-[11px] text-[var(--label-tertiary)]">
+                  {t("addOnsDraft")}
+                </p>
+              )}
+              {/* ONLY ONCE TICKED. A default is a property of an attachment, so
+                  offering one for an add-on this page does not carry would be
+                  asking a question with no subject. */}
+              {entry !== undefined && variants.length > 0 && (
+                <div className="ms-6 mt-1">
+                  <PopupButton<string>
+                    label={t("defaultVariantLabel")}
+                    name={`add-on-default-${candidate.id}`}
+                    size="small"
+                    value={entry.defaultVariantId ?? ""}
+                    options={[
+                      { value: "", label: t("defaultVariantNone") },
+                      ...variants
+                        // An inactive variant cannot be sold, so pre-selecting
+                        // one would promise something the shop then refuses.
+                        .filter((variant) => variant.isActive)
+                        .map((variant) => ({
+                          value: variant.id,
+                          label: variantLabel(variant),
+                        })),
+                    ]}
+                    onChange={(variantId) => setDefaultVariant(candidate.id, variantId)}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

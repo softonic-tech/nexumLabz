@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { PublicProductVariant } from "@nexum/contracts";
+import type { PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 import { buildMedia, buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
@@ -26,7 +26,13 @@ import esMessages from "../../messages/es.json";
  * worth asserting is the sequence of `add` calls it makes, which is exactly
  * what the shopper is charged for.
  */
-const { addMock } = vi.hoisted(() => ({ addMock: vi.fn(async () => {}) }));
+// TYPED WITH THE REAL SIGNATURE, which `CartContextValue.add` declares as
+// `(variantId, quantity?) => Promise<void>`. An untyped `vi.fn(async () => {})`
+// records calls as ZERO-LENGTH tuples, so `mock.calls[n][0]` is a type error —
+// and `toHaveBeenCalledWith` silently hides that by never indexing them.
+const { addMock } = vi.hoisted(() => ({
+  addMock: vi.fn<(variantId: string, quantity?: number) => Promise<void>>(async () => {}),
+}));
 
 vi.mock("@/components/cart-provider", () => ({
   useCart: () => ({ add: addMock }),
@@ -61,6 +67,7 @@ function variants(...specs: Parameters<typeof buildVariant>[0][]): readonly Publ
 function renderPanel(
   list: readonly PublicProductVariant[],
   productOverrides: Parameters<typeof buildProduct>[0] = {},
+  addOns: readonly PublicProduct[] = [],
 ) {
   // The product carries the SAME variants when there are any, so the option
   // thumbnails resolve. When there are none it keeps the fixture's default one:
@@ -73,7 +80,7 @@ function renderPanel(
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <SelectedVariantProvider variants={list}>
-        <ProductPurchasePanel locale="es" product={product} />
+        <ProductPurchasePanel locale="es" product={product} addOns={addOns} />
       </SelectedVariantProvider>
     </NextIntlClientProvider>,
   );
@@ -182,6 +189,89 @@ describe("ProductPurchasePanel", () => {
     // component that takes the whole page down when the contract slips.
     const { container } = renderPanel([]);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("ProductPurchasePanel — a pre-selected add-on", () => {
+  const WATER_ID = fixtureId(3);
+  const WATER_FREE = fixtureId(4);
+
+  /** Bacteriostatic water whose 3 ml is free. */
+  function water(available = 6) {
+    return buildProduct({
+      id: WATER_ID,
+      slug: "agua-bacteriostatica",
+      listed: false,
+      translations: [{ locale: "es", name: "Agua bacteriostática" }],
+      variants: [
+        buildVariant({
+          id: WATER_FREE,
+          productId: WATER_ID,
+          sku: "NX-BW-3",
+          priceGross: 0,
+          available,
+        }),
+      ],
+    });
+  }
+
+  it("arrives already ticked, without the shopper doing anything", async () => {
+    // THE WIRING, not the rule. `defaultAddOnSelection` is tested on its own;
+    // this proves the panel actually seeds its state from it — the panel held
+    // an empty array here until the host's edges were read.
+    renderPanel(
+      variants({ name: null }),
+      {
+        addOns: [
+          {
+            id: WATER_ID,
+            slug: "agua-bacteriostatica",
+            sortOrder: 0,
+            defaultVariantId: WATER_FREE,
+          },
+        ],
+      },
+      [water()],
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Agua bacteriostática/ })).toBeChecked();
+  });
+
+  it("adds the pre-selected add-on with the SAME button, after the product", async () => {
+    // One decision, one button — and the product first, so a failure part-way
+    // leaves the basket holding the thing they came for.
+    const list = variants({ name: null });
+    renderPanel(
+      list,
+      {
+        addOns: [
+          { id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId: WATER_FREE },
+        ],
+      },
+      [water()],
+    );
+
+    await addToCart();
+
+    expect(addMock).toHaveBeenCalledTimes(2);
+    expect(addMock.mock.calls[0]?.[0]).toBe(list[0]?.id);
+    expect(addMock.mock.calls[1]?.[0]).toBe(WATER_FREE);
+  });
+
+  it("does NOT tick a default whose variant is sold out", () => {
+    // The API returns the operator's stored choice without checking stock.
+    // Pre-ticking a sold-out freebie would promise what the button then refuses.
+    renderPanel(
+      variants({ name: null }),
+      {
+        addOns: [
+          { id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId: WATER_FREE },
+        ],
+      },
+      [water(0)],
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Agua bacteriostática/ })).not.toBeChecked();
   });
 });
 

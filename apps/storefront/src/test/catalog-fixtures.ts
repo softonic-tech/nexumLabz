@@ -167,7 +167,17 @@ export interface ProductOverrides {
    * so a fixture that omits it is a product with no add-ons — which is what
    * every fixture written before the join table existed meant.
    */
-  readonly addOns?: ReadonlyArray<{ id: string; slug: string; sortOrder: number }>;
+  readonly addOns?: ReadonlyArray<{
+    id: string;
+    slug: string;
+    sortOrder: number;
+    /**
+     * The variant this host pre-selects. Omitted is the ordinary case —
+     * `productAddOnRefSchema` defaults it to null, exactly as an API that
+     * predates the column would leave it.
+     */
+    defaultVariantId?: string | null;
+  }>;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */

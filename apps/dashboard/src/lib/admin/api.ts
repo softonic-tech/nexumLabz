@@ -7,6 +7,8 @@ import {
   type JobState,
   type JobsSummary,
   type Locale,
+  type OfferEverywhere,
+  type OfferEverywhereResult,
   type TranslateRequest,
   type TranslateResponse,
   type UpdateProduct,
@@ -14,6 +16,7 @@ import {
   emailEventSchema,
   jobSchema,
   jobsSummarySchema,
+  offerEverywhereResultSchema,
   orderSchema,
   paginatedInventorySchema,
   paginatedSchema,
@@ -60,6 +63,30 @@ export interface AdminProductListParams {
   readonly locale?: "es" | "en";
   readonly cursor?: string;
   readonly limit?: number;
+}
+
+/**
+ * Offer ONE add-on on every product page, in a single server-side write.
+ *
+ * POST on the ADD-ON's id, not on a host's. `PUT :id/add-ons` replaces one
+ * host's list; this runs the other way and appends to all of them. Looping the
+ * replace route from here would be a read-modify-write per host over the
+ * network, which races with anyone else editing one of those products.
+ *
+ * Returns counts, not a product: there is no single product this acted on.
+ */
+export async function offerEverywhere(
+  http: AdminHttp,
+  id: string,
+  input: OfferEverywhere,
+): Promise<OfferEverywhereResult> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/products/${encodeURIComponent(id)}/offer-everywhere`,
+    body: input,
+  });
+
+  return parseOrThrow(offerEverywhereResultSchema, response);
 }
 
 export async function listProducts(

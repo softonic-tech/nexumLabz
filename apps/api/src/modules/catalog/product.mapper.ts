@@ -331,6 +331,16 @@ export function mapProduct(
       id: edge.addOn.id,
       slug: edge.addOn.slug,
       sortOrder: edge.sortOrder,
+      // THE OPERATOR'S CHOICE, AS STORED — not filtered against the variant's
+      // current state. Checking whether the default is still purchasable would
+      // mean joining the add-on's variants on EVERY catalogue read, and
+      // `GET /v1/products` returns up to 100 products each carrying up to 20
+      // add-ons. The composite foreign key already guarantees the variant
+      // belongs to this add-on; whether it is sellable TODAY is a question the
+      // storefront answers for free, because `fetchProductAddOns` has already
+      // loaded those products in full. The admin surface needs the raw value
+      // regardless, to show what was actually configured.
+      defaultVariantId: edge.defaultVariantId,
     })),
     restrictedCountries: product.restrictedCountries,
     listed: product.listed,

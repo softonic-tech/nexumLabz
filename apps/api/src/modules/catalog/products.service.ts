@@ -7,8 +7,11 @@ import {
   type CreateProduct,
   type CreateVariant,
   type Locale,
+  type OfferEverywhere,
+  type OfferEverywhereResult,
   type Paginated,
   type Product,
+  type ProductAddOnInput,
   type ProductListQuery,
   type ProductTranslation,
   type ProductVariant,
@@ -43,6 +46,16 @@ import type {
 
 /** Raw id rows from the pagination query. Validated, never cast. */
 const idRowsSchema = z.array(z.object({ id: z.string().uuid() }));
+
+/**
+ * The most add-ons one product page may offer.
+ *
+ * Mirrors the cap `setAddOnsSchema` and `createProductSchema` already enforce.
+ * It matters here because `offerEverywhere` writes to hosts it never validated
+ * a body for: a host already holding twenty is skipped and counted, rather than
+ * pushed over a limit the dedicated route would have refused.
+ */
+const ADD_ON_MAX = 20;
 
 /**
  * The outcome of a write that stored product COPY.
@@ -393,6 +406,12 @@ export class ProductsService {
   async create(input: CreateProduct, actorId: string): Promise<ProductWriteResult> {
     this.assertUniqueSkus(input.variants.map((variant) => variant.sku));
 
+    // BEFORE the transaction. The composite foreign key would catch a default
+    // naming another product's variant, but as a constraint violation mapped to
+    // a conflict; checked here it is a 400 that names what is wrong.
+    const addOnInput = ProductsService.resolveAddOnInput(input);
+    await this.assertDefaultVariantsBelong(addOnInput);
+
     // Sanitised OUTSIDE the transaction: it is pure string work, and holding a
     // Postgres transaction open across a parse of up to 20,000 characters per
     // locale buys nothing and locks rows for longer.
@@ -427,9 +446,10 @@ export class ProductsService {
           // product fails on the foreign key, the same way a bad categoryId
           // already does on this path.
           addOns: {
-            create: input.addOnIds.map((addOnId, index) => ({
-              addOnId,
+            create: addOnInput.map((entry, index) => ({
+              addOnId: entry.id,
               sortOrder: index,
+              defaultVariantId: entry.defaultVariantId,
             })),
           },
         },
@@ -462,8 +482,18 @@ export class ProductsService {
     // The table's CHECK would catch it, but as a constraint violation mapped to
     // a conflict; named here it is a 400 an operator can read, matching what
     // `setAddOns` already answers on the dedicated route.
-    if (input.addOnIds !== undefined && input.addOnIds.includes(id)) {
+    // EITHER FIELD MEANS "the caller is changing add-ons". `addOnIds` is the
+    // shape the previous dashboard build sends and is accepted for one release;
+    // `addOns` is the same choice plus a default variant per add-on.
+    const addOnsTouched = input.addOns !== undefined || input.addOnIds !== undefined;
+    const addOnInput = addOnsTouched ? ProductsService.resolveAddOnInput(input) : [];
+
+    if (addOnsTouched && addOnInput.some((entry) => entry.id === id)) {
       throw CatalogError.validation("A product cannot offer itself as an add-on");
+    }
+
+    if (addOnsTouched) {
+      await this.assertDefaultVariantsBelong(addOnInput);
     }
 
     const { stored, sanitizedLocales } =
@@ -519,8 +549,8 @@ export class ProductsService {
         await this.replaceCategories(tx, id, input.categoryIds);
       }
 
-      if (input.addOnIds !== undefined) {
-        await this.replaceAddOns(tx, id, input.addOnIds);
+      if (addOnsTouched) {
+        await this.replaceAddOns(tx, id, addOnInput);
       }
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
@@ -1006,23 +1036,27 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
-    if (input.addOnIds.includes(productId)) {
+    const addOnInput = ProductsService.resolveAddOnInput(input);
+
+    if (addOnInput.some((entry) => entry.id === productId)) {
       throw CatalogError.validation("A product cannot offer itself as an add-on");
     }
 
-    if (input.addOnIds.length > 0) {
+    if (addOnInput.length > 0) {
       const live = await this.prisma.product.findMany({
-        where: { id: { in: [...input.addOnIds] }, deletedAt: null },
+        where: { id: { in: addOnInput.map((entry) => entry.id) }, deletedAt: null },
         select: { id: true },
       });
 
-      if (live.length !== input.addOnIds.length) {
+      if (live.length !== addOnInput.length) {
         throw CatalogError.notFound("Product");
       }
     }
 
+    await this.assertDefaultVariantsBelong(addOnInput);
+
     await this.runWrite(
-      async (tx) => this.replaceAddOns(tx, productId, input.addOnIds),
+      async (tx) => this.replaceAddOns(tx, productId, addOnInput),
       "AddOn",
     );
 
@@ -1032,14 +1066,171 @@ export class ProductsService {
   private async replaceAddOns(
     tx: Prisma.TransactionClient,
     productId: string,
-    addOnIds: readonly string[],
+    addOns: readonly ProductAddOnInput[],
   ): Promise<void> {
     // Delete-then-recreate inside the transaction, so the array's position IS
     // the sort order — the shape `replaceCategories` below already uses.
     await tx.productAddOn.deleteMany({ where: { productId } });
     await tx.productAddOn.createMany({
-      data: addOnIds.map((addOnId, index) => ({ productId, addOnId, sortOrder: index })),
+      data: addOns.map((entry, index) => ({
+        productId,
+        addOnId: entry.id,
+        sortOrder: index,
+        defaultVariantId: entry.defaultVariantId,
+      })),
     });
+  }
+
+  /**
+   * The add-on list a write actually acts on.
+   *
+   * TWO FIELDS, ONE MEANING, FOR ONE RELEASE. `addOns` carries a default variant
+   * per add-on; `addOnIds` is what the previous dashboard build sends and cannot
+   * be dropped yet, because request schemas are `.strict()` and the dashboard is
+   * deployed AFTER the API — an API accepting only the new shape would reject
+   * every save from the build still running.
+   *
+   * NON-EMPTY WINS, rather than "defined wins". Both fields carry `.default([])`,
+   * so after parsing they are ALWAYS present and "the caller sent this" is no
+   * longer distinguishable from "zod filled it in". Every real case still
+   * resolves correctly: the old client sends ids with `addOns` defaulted empty,
+   * the new client sends `addOns` with ids defaulted empty, and a caller clearing
+   * its add-ons sends both empty, which means the same thing either way.
+   */
+  private static resolveAddOnInput(input: {
+    readonly addOns?: readonly ProductAddOnInput[] | undefined;
+    readonly addOnIds?: readonly string[] | undefined;
+  }): readonly ProductAddOnInput[] {
+    const rich = input.addOns ?? [];
+    if (rich.length > 0) return rich;
+    return (input.addOnIds ?? []).map((id) => ({ id, defaultVariantId: null }));
+  }
+
+  /**
+   * A default add-on variant must belong to the add-on it is a default FOR.
+   *
+   * The composite foreign key guarantees this too, and that is deliberate
+   * belt-and-braces — the database is the only thing that holds for writers this
+   * service never sees. What it cannot do is say WHICH field is wrong, so this
+   * runs first and answers with a named 400.
+   *
+   * SOFT-DELETED VARIANTS ARE REJECTED. A deleted variant still satisfies the
+   * foreign key (the row is present), but pre-selecting one would put a dead SKU
+   * in front of a shopper.
+   */
+  private async assertDefaultVariantsBelong(
+    addOns: readonly ProductAddOnInput[],
+  ): Promise<void> {
+    const wanted = addOns.flatMap((entry) =>
+      entry.defaultVariantId === null
+        ? []
+        : [{ addOnId: entry.id, variantId: entry.defaultVariantId }],
+    );
+
+    if (wanted.length === 0) return;
+
+    const rows = await this.prisma.productVariant.findMany({
+      where: { id: { in: wanted.map((entry) => entry.variantId) }, deletedAt: null },
+      select: { id: true, productId: true },
+    });
+
+    const owner = new Map(rows.map((row) => [row.id, row.productId]));
+
+    for (const entry of wanted) {
+      if (owner.get(entry.variantId) !== entry.addOnId) {
+        throw CatalogError.validation(
+          "A pre-selected add-on variant must belong to that add-on",
+        );
+      }
+    }
+  }
+
+  /**
+   * Offer ONE add-on on every product page, in a single transaction.
+   *
+   * A ONE-TIME ATTACH. It writes an edge to every product that exists right now;
+   * products created later do not inherit it. The alternative — a flag unioned
+   * in at read time — would stop the edge table being the whole truth and would
+   * need an "except these" mechanism before anyone could remove the add-on from
+   * a single page.
+   *
+   * IT APPENDS AND NEVER REPLACES. Each host keeps the add-ons it already had,
+   * in the order it already had them, and the new edge takes the next
+   * `sortOrder`. Doing this as N calls to `PUT :id/add-ons` would be a
+   * read-modify-write per host, which races with a colleague editing one of them
+   * and can silently drop their change.
+   *
+   * IDEMPOTENT, AND HONEST ABOUT WHAT IT SKIPPED. Running it twice attaches
+   * nothing the second time, and hosts already at `ADD_ON_MAX` are counted
+   * rather than pushed past a cap the dedicated route would have refused.
+   *
+   * ONLY LISTED HOSTS. Offering bacteriostatic water on the bacteriostatic water
+   * page is noise, and an add-on's own page is not a shop window for other
+   * add-ons.
+   */
+  async offerEverywhere(
+    addOnId: string,
+    input: OfferEverywhere,
+  ): Promise<OfferEverywhereResult> {
+    const addOn = await this.prisma.product.findFirst({
+      where: { id: addOnId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (addOn === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    await this.assertDefaultVariantsBelong([
+      { id: addOnId, defaultVariantId: input.defaultVariantId },
+    ]);
+
+    return this.runWrite(async (tx) => {
+      const hosts = await tx.product.findMany({
+        where: { deletedAt: null, listed: true, id: { not: addOnId } },
+        select: { id: true, addOns: { select: { addOnId: true, sortOrder: true } } },
+      });
+
+      const data: {
+        productId: string;
+        addOnId: string;
+        sortOrder: number;
+        defaultVariantId: string | null;
+      }[] = [];
+      let alreadyPresent = 0;
+      let skippedAtCap = 0;
+
+      for (const host of hosts) {
+        if (host.addOns.some((edge) => edge.addOnId === addOnId)) {
+          alreadyPresent += 1;
+          continue;
+        }
+
+        if (host.addOns.length >= ADD_ON_MAX) {
+          skippedAtCap += 1;
+          continue;
+        }
+
+        const nextOrder =
+          host.addOns.reduce((max, edge) => Math.max(max, edge.sortOrder), -1) + 1;
+
+        data.push({
+          productId: host.id,
+          addOnId,
+          sortOrder: nextOrder,
+          defaultVariantId: input.defaultVariantId,
+        });
+      }
+
+      if (data.length > 0) {
+        await tx.productAddOn.createMany({ data });
+        // Every host's page now offers something new, so every host's page is
+        // stale. One event for the catalogue rather than one per product.
+        await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
+      }
+
+      return { attached: data.length, alreadyPresent, skippedAtCap };
+    }, "AddOn");
   }
 
   private async replaceCategories(

@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  offerEverywhereSchema,
   translateRequestSchema,
   updateProductSchema,
   type CreateProduct,
   type ErrorCode,
+  type OfferEverywhereResult,
   type OrderStatus,
 } from "@nexum/contracts";
 import { createServerApiClient } from "../api/client";
@@ -208,6 +210,36 @@ export async function publishProductAction(id: string): Promise<ActionResult<nul
     revalidatePath("/admin/products");
     revalidatePath(`/admin/products/${id}`);
     return null;
+  });
+}
+
+/**
+ * Offer this add-on on every existing product page.
+ *
+ * SEPARATE FROM THE SAVE, and called after it. The two are different writes with
+ * different failure modes: the product itself saving is what the operator asked
+ * for, and a failure to fan the add-on out across the catalogue must not be
+ * reported as "the product was not saved" — it was. The caller surfaces the
+ * counts, or the fan-out's own failure, without touching the save's result.
+ *
+ * Parsed, not trusted. A server action is a public endpoint with a generated
+ * name, reachable by anyone who reads the page bundle.
+ */
+export async function offerProductEverywhereAction(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<OfferEverywhereResult>> {
+  return run(async () => {
+    const body = offerEverywhereSchema.parse(input);
+    const http = await adminHttp();
+    const result = await api.offerEverywhere(http, id, body);
+
+    // Every product page's admin view now lists one more add-on, and the
+    // storefront revalidation is enqueued API-side by the service itself.
+    revalidatePath("/admin/products");
+    revalidatePath(`/admin/products/${id}`);
+
+    return result;
   });
 }
 

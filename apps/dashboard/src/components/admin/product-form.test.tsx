@@ -146,7 +146,11 @@ function validValues() {
     taxClass: "STANDARD" as const,
     listed: true,
     currency: EUR,
-    addOnIds: [] as readonly string[],
+    // Annotated structurally rather than via an import, exactly as
+    // `priceTiers` below is: a bare [] infers as never[], which would make
+    // `withVariant`/override helpers a type error the moment a test supplies a
+    // real entry.
+    addOns: [] as readonly { id: string; defaultVariantId: string | null }[],
     translations: [
       {
         locale: "es" as const,
@@ -759,6 +763,105 @@ describe("<ProductForm />", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ listed: false });
+  });
+
+  it("offers the fan-out only for a product that is itself an add-on", async () => {
+    // Offering a CATALOGUE product on every other product's page is not a thing
+    // anyone wants, so the control does not exist until the product is an
+    // add-on. Hiding it is the honest shape: a disabled checkbox would invite
+    // the question "why can I not tick this?".
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("checkbox", { name: form.offerEverywhere }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(form.listingLabel), "ADDON");
+
+    expect(screen.getByRole("checkbox", { name: form.offerEverywhere })).toBeInTheDocument();
+  });
+
+  it("reports the fan-out as a THIRD argument, never as part of the payload", async () => {
+    // It is a SECOND write against a different endpoint. Folding it into
+    // `CreateProduct` would put a cross-catalogue merchandising action inside
+    // the contract for one product, and the API would have to ignore it.
+    const user = userEvent.setup();
+    const onSubmit =
+      vi.fn<(value: unknown, images: unknown, offer?: unknown) => Promise<void>>(
+        async () => {},
+      );
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), listed: false }}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: form.offerEverywhere }));
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[2]).toMatchObject({ everywhere: true });
+    // And the payload itself is untouched by it.
+    expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("everywhere");
+  });
+
+  it("says nothing when the box is left alone", async () => {
+    const user = userEvent.setup();
+    const onSubmit =
+      vi.fn<(value: unknown, images: unknown, offer?: unknown) => Promise<void>>(
+        async () => {},
+      );
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), listed: false }}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[2]).toMatchObject({ everywhere: false });
+  });
+
+  it("does not count ticking it as an unsaved change", async () => {
+    // THE REASON IT IS HELD OUTSIDE `ProductFormValues`. `dirty` compares that
+    // object structurally, so parking this there would mark the form dirty for
+    // a box that changes nothing about the product itself. Starts from a
+    // product that is ALREADY an add-on, because switching the listing control
+    // genuinely IS an edit and would mask what this asserts.
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), listed: false }}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.queryByText(form.unsavedChanges)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: form.offerEverywhere }));
+
+    expect(screen.queryByText(form.unsavedChanges)).not.toBeInTheDocument();
   });
 
   it("previews the description as the shop will render it, per locale", async () => {

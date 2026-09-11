@@ -283,7 +283,9 @@
       "heading": "Completa tu pedido",
       "optional": "Opcional",
       "otherGroup": "Otros complementos",
-      "draftNotice": ""
+      "draftNotice": "",
+      "free": "Gratis",
+      "none": "No, gracias"
     },
     "trust": {
       "purity": "Pureza {value} %",

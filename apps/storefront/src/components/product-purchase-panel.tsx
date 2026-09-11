@@ -13,6 +13,7 @@ import { formatMoney, multiply } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { PriceTierTable } from "@/components/price-tier-table";
 import {
+  defaultAddOnSelection,
   ProductAddOnsField,
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
@@ -73,7 +74,16 @@ export function ProductPurchasePanel({
   const { add } = useCart();
 
   const [quantity, setQuantity] = useState(1);
-  const [addOnSelection, setAddOnSelection] = useState<readonly AddOnSelection[]>([]);
+  // PRE-SELECTED FROM THE HOST'S OWN EDGES. An operator may nominate a variant
+  // per add-on — "3 ml of water, free, with this peptide" — and it arrives
+  // ticked rather than waiting to be found. A lazy initialiser, so the list is
+  // computed once: these are server props and do not change under the panel.
+  //
+  // `defaultAddOnSelection` drops a default whose variant cannot currently be
+  // bought, which is why this cannot be a plain map over the refs.
+  const [addOnSelection, setAddOnSelection] = useState<readonly AddOnSelection[]>(() =>
+    defaultAddOnSelection(product, addOns),
+  );
   const [status, setStatus] = useState<Status>("idle");
   const [errorKey, setErrorKey] = useState<string | null>(null);
 

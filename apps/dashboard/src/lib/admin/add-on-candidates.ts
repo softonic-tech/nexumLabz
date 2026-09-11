@@ -41,6 +41,26 @@ export interface AddOnCandidateRow {
    */
   readonly priceGross: number | null;
   readonly currency: string | null;
+  /**
+   * EVERY variant, so the operator can choose which one a product page
+   * pre-selects — "3 ml, free" rather than "bacteriostatic water, somehow".
+   *
+   * All of them, including inactive ones, and each carries `isActive` so the
+   * picker can show a variant it will not let you choose. Filtering them out
+   * here would make a variant that exists look like one that does not, and the
+   * operator would go looking for it.
+   */
+  readonly variants: readonly AddOnCandidateVariant[];
+}
+
+/** One variant of an add-on, resolved for the picker. */
+export interface AddOnCandidateVariant {
+  readonly id: string;
+  /** Already resolved to the operator's locale, falling back to the SKU. */
+  readonly label: string;
+  readonly priceGross: number;
+  readonly currency: string;
+  readonly isActive: boolean;
 }
 
 export async function loadAddOnCandidates(
@@ -62,6 +82,20 @@ export async function loadAddOnCandidates(
         status: product.status,
         priceGross: sellable?.price.gross ?? null,
         currency: sellable?.price.currency ?? null,
+        variants: product.variants.map((variant) => ({
+          id: variant.id,
+          // The same fallback chain the product name uses: the operator's
+          // locale, then whichever translation exists, then the SKU — which is
+          // always present and always unique.
+          label:
+            variant.name?.[locale] ??
+            variant.name?.es ??
+            variant.name?.en ??
+            variant.sku,
+          priceGross: variant.price.gross,
+          currency: variant.price.currency,
+          isActive: variant.isActive,
+        })),
         // Same fallback chain the product pages already use for a title:
         // the operator's locale, then whatever translation exists, then the
         // slug — which is always present and always unique.

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { PublicProduct } from "@nexum/contracts";
 import {
+  defaultAddOnSelection,
   ProductAddOnsField,
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
@@ -15,15 +16,15 @@ import esMessages from "../../messages/es.json";
  * The add-on picker inside the buy column.
  *
  * WHAT IS ACTUALLY AT RISK. The cart takes a VARIANT uuid, so an add-on offered
- * without a size choice adds whichever variant sorted first and charges for it.
- * That is the behaviour the picker tests below protect — and the reason a
- * multi-variant add-on gets a control here even when its variants carry no
- * labels, which is the opposite of what the product's own picker does.
+ * without a visible choice adds whichever variant sorted first and charges for
+ * it. And an add-on that is FREE in one size and paid in another is making an
+ * offer the shopper cannot see unless both sizes are on screen — which is why
+ * every variant is rendered rather than collapsed into a dropdown.
  */
 
 const WATER_ID = fixtureId(0);
-const WATER_10 = fixtureId(1);
-const WATER_30 = fixtureId(2);
+const WATER_3 = fixtureId(1);
+const WATER_10 = fixtureId(2);
 
 const CONSUMABLES = buildCategory({
   id: fixtureId(4),
@@ -31,7 +32,8 @@ const CONSUMABLES = buildCategory({
   name: { es: "Consumibles", en: "Consumables" },
 });
 
-function water(): PublicProduct {
+/** Bacteriostatic water: 3 ml free, 10 ml paid — the case this all exists for. */
+function water(overrides: { available10?: number } = {}): PublicProduct {
   return buildProduct({
     id: WATER_ID,
     slug: "agua-bacteriostatica",
@@ -39,8 +41,21 @@ function water(): PublicProduct {
     categories: [CONSUMABLES],
     translations: [{ locale: "es", name: "Agua bacteriostática" }],
     variants: [
-      buildVariant({ id: WATER_10, productId: WATER_ID, sku: "NX-BW-10", name: { es: "10 ml" }, priceGross: 900 }),
-      buildVariant({ id: WATER_30, productId: WATER_ID, sku: "NX-BW-30", name: { es: "30 ml" }, priceGross: 1900 }),
+      buildVariant({
+        id: WATER_3,
+        productId: WATER_ID,
+        sku: "NX-BW-3",
+        name: { es: "3 ml" },
+        priceGross: 0,
+      }),
+      buildVariant({
+        id: WATER_10,
+        productId: WATER_ID,
+        sku: "NX-BW-10",
+        name: { es: "10 ml" },
+        priceGross: 845,
+        available: overrides.available10 ?? 6,
+      }),
     ],
   });
 }
@@ -57,16 +72,12 @@ function simple(slot: number, slug: string, name: string, categories = [CONSUMAB
   });
 }
 
-/**
- * Selection is LIFTED to the panel in production, so the harness owns it here
- * too: a test that passed a frozen array would never see the component's own
- * change semantics, which is the entire surface worth testing.
- */
-function renderField(addOns: readonly PublicProduct[]) {
+/** Selection is lifted in production, so the harness owns it here too. */
+function renderField(addOns: readonly PublicProduct[], initial: readonly AddOnSelection[] = []) {
   const seen: AddOnSelection[][] = [];
 
   function Harness() {
-    const [selected, setSelected] = useState<readonly AddOnSelection[]>([]);
+    const [selected, setSelected] = useState<readonly AddOnSelection[]>(initial);
     return (
       <ProductAddOnsField
         addOns={addOns}
@@ -91,8 +102,6 @@ function renderField(addOns: readonly PublicProduct[]) {
 
 describe("ProductAddOnsField", () => {
   it("renders nothing when the product offers no add-ons", () => {
-    // Which is most products — and a heading over an empty box reads as a
-    // failure on a page that is otherwise complete.
     const { container } = render(
       <NextIntlClientProvider locale="es" messages={esMessages}>
         <ProductAddOnsField addOns={[]} locale="es" selected={[]} onChange={() => {}} />
@@ -101,15 +110,14 @@ describe("ProductAddOnsField", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("reports the product AND the variant when one is ticked", async () => {
+  it("reports the product AND the variant when a single-variant add-on is ticked", () => {
     const { latest } = renderField([simple(0, "jeringas", "Jeringas 1 ml")]);
-
-    await userEvent.click(screen.getByRole("checkbox", { name: /Jeringas 1 ml/ }));
-
-    expect(latest()).toEqual([{ productId: fixtureId(0), variantId: fixtureId(1) }]);
+    return userEvent.click(screen.getByRole("checkbox", { name: /Jeringas 1 ml/ })).then(() => {
+      expect(latest()).toEqual([{ productId: fixtureId(0), variantId: fixtureId(1) }]);
+    });
   });
 
-  it("unticking removes it again", async () => {
+  it("unticking a single-variant add-on removes it again", async () => {
     const { latest } = renderField([simple(0, "jeringas", "Jeringas 1 ml")]);
     const box = screen.getByRole("checkbox", { name: /Jeringas 1 ml/ });
 
@@ -119,46 +127,66 @@ describe("ProductAddOnsField", () => {
     expect(latest()).toEqual([]);
   });
 
-  it("offers a real size choice for a multi-variant add-on", async () => {
-    // The only place this product is ever offered, so a hidden default would
-    // charge for a size nobody chose.
-    renderField([water()]);
-    expect(
-      screen.getByRole("combobox", { name: "Presentación de Agua bacteriostática" }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows no size control for a single-variant add-on", () => {
+  it("uses a checkbox, not a radio group, when there is only one variant", () => {
+    // A radio pair of "yes" and "no thanks" for a single option is a checkbox
+    // wearing two controls.
     renderField([simple(0, "jeringas", "Jeringas 1 ml")]);
+
+    expect(screen.getByRole("checkbox")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("shows EVERY variant of a multi-variant add-on, never a dropdown", () => {
+    // THE POINT OF THE WHOLE CHANGE. A `<select>` hides the free size behind
+    // the paid one, so the shopper cannot see what they are being given.
+    renderField([water()]);
+
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /3 ml/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /10 ml/ })).toBeInTheDocument();
   });
 
-  it("ticks the CHOSEN size, not the cheapest, once a size has been picked", async () => {
+  it("renders a zero price as FREE, never as 0,00 €", () => {
+    renderField([water()]);
+
+    expect(screen.getByText("Gratis")).toBeInTheDocument();
+    expect(screen.queryByText(/0,00/)).not.toBeInTheDocument();
+    // The paid size still shows its money.
+    expect(screen.getByText("8,45 €")).toBeInTheDocument();
+  });
+
+  it("reports the variant whose radio was chosen", async () => {
     const { latest } = renderField([water()]);
 
-    await userEvent.click(screen.getByRole("checkbox", { name: /Agua bacteriostática/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /10 ml/ }));
+
     expect(latest()).toEqual([{ productId: WATER_ID, variantId: WATER_10 }]);
-
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Presentación de Agua bacteriostática" }),
-      WATER_30,
-    );
-
-    expect(latest()).toEqual([{ productId: WATER_ID, variantId: WATER_30 }]);
   });
 
-  it("does NOT tick an add-on merely because its size was changed", async () => {
-    // Comparing sizes is not buying. Auto-ticking here would put something in
-    // the basket that the shopper never agreed to.
-    const { latest } = renderField([water()]);
+  it("offers an explicit way to decline, which a pre-selected add-on needs", async () => {
+    // There is no way to untick a radio. Without this option a default could
+    // never be refused — which would make it compulsory, and it is not.
+    const { latest } = renderField([water()], [{ productId: WATER_ID, variantId: WATER_3 }]);
 
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Presentación de Agua bacteriostática" }),
-      WATER_30,
-    );
+    await userEvent.click(screen.getByRole("radio", { name: "No, gracias" }));
 
     expect(latest()).toEqual([]);
-    expect(screen.getByRole("checkbox", { name: /Agua bacteriostática/ })).not.toBeChecked();
+  });
+
+  it("arrives with the pre-selected variant checked", () => {
+    renderField([water()], [{ productId: WATER_ID, variantId: WATER_3 }]);
+
+    expect(screen.getByRole("radio", { name: /3 ml/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "No, gracias" })).not.toBeChecked();
+  });
+
+  it("disables a variant that cannot be bought instead of hiding it", () => {
+    // Hiding it makes the range look smaller than it is; disabling says "this
+    // exists, just not today".
+    renderField([water({ available10: 0 })]);
+
+    expect(screen.getByRole("radio", { name: /10 ml/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /3 ml/ })).toBeEnabled();
   });
 
   it("groups by the add-on's own category once there is more than one kind", () => {
@@ -179,11 +207,49 @@ describe("ProductAddOnsField", () => {
   });
 
   it("keeps an uncategorised add-on rather than dropping it", () => {
-    // A product with no category is a content gap, not a reason to make it
-    // unbuyable — which is what filtering it out would quietly do.
     renderField([simple(0, "jeringas", "Jeringas 1 ml"), simple(2, "viales", "Viales", [])]);
 
     expect(screen.getByRole("checkbox", { name: /Viales/ })).toBeInTheDocument();
     expect(screen.getByText("Otros complementos")).toBeInTheDocument();
+  });
+});
+
+describe("defaultAddOnSelection", () => {
+  /** A host product that pre-selects one of the water variants. */
+  function host(defaultVariantId: string | null): PublicProduct {
+    return buildProduct({
+      id: fixtureId(3),
+      slug: "retatrutide",
+      addOns: [{ id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId }],
+    });
+  }
+
+  it("pre-selects the variant the operator nominated", () => {
+    expect(defaultAddOnSelection(host(WATER_3), [water()])).toEqual([
+      { productId: WATER_ID, variantId: WATER_3 },
+    ]);
+  });
+
+  it("selects nothing when the edge nominates nothing", () => {
+    expect(defaultAddOnSelection(host(null), [water()])).toEqual([]);
+  });
+
+  it("DROPS a default whose variant cannot be bought", () => {
+    // The API returns the operator's stored choice without checking today's
+    // stock — deliberately, because that check would cost a join per add-on on
+    // every catalogue read. Pre-ticking a sold-out freebie would promise
+    // something the add button then refuses.
+    const soldOut = water({ available10: 0 });
+    expect(defaultAddOnSelection(host(WATER_10), [soldOut])).toEqual([]);
+  });
+
+  it("ignores a default for an add-on this page is not offering", () => {
+    // `fetchAddOns` filters and caps, so the refs and the resolved products can
+    // legitimately disagree.
+    expect(defaultAddOnSelection(host(WATER_3), [])).toEqual([]);
+  });
+
+  it("ignores a default naming a variant that no longer exists", () => {
+    expect(defaultAddOnSelection(host(fixtureId(5)), [water()])).toEqual([]);
   });
 });

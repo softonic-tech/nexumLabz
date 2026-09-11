@@ -6,6 +6,7 @@ import {
   localeSchema,
   nonNegativeMinorSchema,
   priceTierSchema,
+  productAddOnInputSchema,
   productListQuerySchema,
   productStatusSchema,
   slugSchema,
@@ -212,10 +213,37 @@ export type SetCategories = z.infer<typeof setCategoriesSchema>;
  */
 export const setAddOnsSchema = z
   .object({
+    /**
+     * DEPRECATED, AND ACCEPTED FOR EXACTLY ONE RELEASE.
+     *
+     * Defaulted rather than required so a caller may send `addOns` alone. It
+     * stays only because request schemas are `.strict()` and the dashboard is
+     * deployed AFTER the API: an API that accepted just `addOns` would reject
+     * every save from the dashboard still running the previous build. Delete it
+     * once that deploy has landed.
+     */
     addOnIds: z
       .array(idSchema)
       .max(20)
-      .refine((ids) => new Set(ids).size === ids.length, "An add-on may appear only once"),
+      .refine((ids) => new Set(ids).size === ids.length, "An add-on may appear only once")
+      .default([]),
+    /**
+     * The same choice, plus which variant each host page pre-selects.
+     *
+     * `.optional()` rather than `.default([])`: a default is applied at parse
+     * time and therefore makes the field REQUIRED in the inferred output type,
+     * so every direct caller — the service's own tests included — would have to
+     * pass an empty array to mean "nothing". Optional reads identically over
+     * HTTP and keeps `SetAddOns` usable from TypeScript.
+     */
+    addOns: z
+      .array(productAddOnInputSchema)
+      .max(20)
+      .refine(
+        (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
+        "An add-on may appear only once",
+      )
+      .optional(),
   })
   .strict();
 

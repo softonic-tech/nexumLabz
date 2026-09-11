@@ -517,9 +517,16 @@ model ProductVariant {
   cartItems    CartItem[]
   ledger       InventoryLedgerEntry[]
   reservations StockReservation[]
+  /// Edges that pre-select this variant. Back-reference only; nothing reads it.
+  defaultForAddOns ProductAddOn[] @relation("ProductAddOnDefaultVariant")
 
   @@index([productId])
   @@index([isActive, deletedAt])
+  /// REDUNDANT WITH THE PRIMARY KEY, AND THAT IS THE POINT. `id` alone proves a
+  /// variant exists but not whose it is; this is what a COMPOSITE foreign key
+  /// can reference, which is how "a default add-on variant belongs to that
+  /// add-on" becomes a database guarantee.
+  @@unique([productId, id])
   @@map("product_variant")
 }
 
@@ -727,9 +734,18 @@ model ProductAddOn {
   /// `ProductCategory` keeps it, because the same product can sit differently
   /// on two different pages.
   sortOrder Int    @default(0)
+  /// The add-on VARIANT this host page arrives with pre-selected, or null.
+  /// A variant rather than a boolean: an add-on sold in two sizes has no single
+  /// thing to pre-select. A suggestion the shopper may decline, never a
+  /// compulsory line.
+  defaultVariantId String? @db.Uuid
 
   product Product @relation("ProductAddOnHost", fields: [productId], references: [id], onDelete: Cascade)
   addOn   Product @relation("ProductAddOnOffered", fields: [addOnId], references: [id], onDelete: Cascade)
+  /// COMPOSITE, carrying `addOnId` into the reference so the database itself
+  /// rejects a default naming some other product's variant. Needs
+  /// `@@unique([productId, id])` on ProductVariant to point at.
+  defaultVariant ProductVariant? @relation("ProductAddOnDefaultVariant", fields: [addOnId, defaultVariantId], references: [productId, id])
 
   @@id([productId, addOnId])
   /// For the addOnId cascade only. `sortOrder` orders add-ons within one host,

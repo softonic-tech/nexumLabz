@@ -15,23 +15,27 @@ import {
  * The add-ons a shopper may bolt onto THIS purchase, chosen inside the buy
  * column and bought by the SAME button.
  *
- * WHY IT MOVED INTO THE BUY COLUMN. Add-ons used to live in a strip far below
- * the fold, each card carrying its own add-to-cart. That asked the shopper to
- * complete two separate purchases for one intent — and the second one after
- * scrolling past the description, which is where attention has already gone. The
- * accessory a peptide needs is a decision taken AT the point of buying it, so it
- * belongs beside the quantity and under the same button.
+ * EVERY VARIANT IS SHOWN, not collapsed into a `<select>`. An add-on that comes
+ * free in one size and costs money in another is making an offer, and a
+ * dropdown hides half of it: the shopper cannot see they are being given
+ * something unless the free option is on screen next to the paid one. This is
+ * the difference between "bacteriostatic water — 8,45 €" and "3 ml free, 10 ml
+ * for 8,45 €", which are the same data and not the same page.
  *
- * GROUPED, BECAUSE THE CHOICE IS "WHICH KIND", NOT "WHICH ROW". Bacteriostatic
- * water in two volumes and syringes in two gauges are four products but two
- * decisions, and a flat list of four checkboxes hides that. Grouping is by the
- * add-on's own category — real catalogue structure rather than a second
+ * GROUPED, BECAUSE THE CHOICE IS "WHICH KIND", NOT "WHICH ROW". Grouping is by
+ * the add-on's own category — real catalogue structure rather than a second
  * taxonomy invented here — and anything uncategorised falls into one trailing
  * group rather than being dropped.
  *
+ * A PRE-SELECTION IS A SUGGESTION. The host product may nominate a default
+ * variant per add-on (`product.addOns[].defaultVariantId`); it arrives ticked
+ * and the shopper may decline it, which is why a multi-variant add-on carries an
+ * explicit "no thanks" option rather than relying on them finding a way to
+ * untick a radio. Nothing here can put a line in the basket that cannot be
+ * taken out again.
+ *
  * SELECTION IS LIFTED. The panel owns it because the panel owns the button that
- * acts on it; this component renders the choice and reports changes. Holding it
- * here would put the state one level below the only thing that reads it.
+ * acts on it; this component renders the choice and reports changes.
  */
 
 /** One chosen add-on: which product, and which of its variants. */
@@ -76,41 +80,28 @@ export function ProductAddOnsField({
 
   const groups = groupByCategory(addOns, locale, t("addOnsPicker.otherGroup"));
 
+  /** The variant currently chosen for this add-on, or null for "not included". */
   function chosenVariantId(product: PublicProduct): string | null {
     return selected.find((entry) => entry.productId === product.id)?.variantId ?? null;
   }
 
-  /** The variant a row acts on: the chosen one, else the cheapest buyable. */
-  function activeVariant(product: PublicProduct): PublicProductVariant | undefined {
-    const variants = purchasableVariants(product);
-    const chosen = chosenVariantId(product);
-    if (chosen !== null) {
-      const match = variants.find((variant) => variant.id === chosen);
-      if (match !== undefined) return match;
-    }
-    return variants.find(isPurchasable) ?? variants.at(0);
-  }
-
-  function toggle(product: PublicProduct, variantId: string, checked: boolean): void {
+  /** Replace this add-on's entry, or drop it when `variantId` is null. */
+  function choose(product: PublicProduct, variantId: string | null): void {
     const without = selected.filter((entry) => entry.productId !== product.id);
-    onChange(checked ? [...without, { productId: product.id, variantId }] : without);
+    onChange(variantId === null ? without : [...without, { productId: product.id, variantId }]);
   }
 
-  function chooseVariant(product: PublicProduct, variantId: string): void {
-    // Changing the size of an add-on that is NOT ticked must not tick it: the
-    // shopper is comparing, not buying.
-    if (chosenVariantId(product) === null) return;
-    onChange(
-      selected.map((entry) =>
-        entry.productId === product.id ? { ...entry, variantId } : entry,
-      ),
-    );
+  /** A price, or the word for nothing. `formatMoney(0)` would read "0,00 €". */
+  function priceLabel(variant: PublicProductVariant): string {
+    return variant.price.gross === 0
+      ? t("addOnsPicker.free")
+      : formatMoney(variant.price.gross, variant.price.currency, locale);
   }
 
   return (
     <fieldset className="mt-6 border-t border-line pt-5" disabled={disabled}>
       <legend className="flex items-baseline gap-2 text-xs font-medium uppercase tracking-widest text-muted2">
-        {t("addOnsPicker.heading")}
+        <span>{t("addOnsPicker.heading")}</span>
         <span className="font-normal normal-case tracking-normal text-muted2">
           {t("addOnsPicker.optional")}
         </span>
@@ -128,65 +119,100 @@ export function ProductAddOnsField({
             )}
             <ul className="mt-2 grid gap-2">
               {group.items.map((product) => {
-                const variant = activeVariant(product);
-                if (variant === undefined) return null;
+                const variants = purchasableVariants(product);
+                const first = variants.at(0);
+                if (first === undefined) return null;
 
                 const name = productName(product, locale);
-                const checked = chosenVariantId(product) !== null;
-                const variants = purchasableVariants(product);
-                // WHENEVER THERE IS MORE THAN ONE, unlike the product's own
-                // picker, which hides itself when no variant carries a label.
-                // This is the only place an add-on is ever offered, so an
-                // unlabelled multi-variant add-on with no picker would be a
-                // silent default charging for a size nobody chose. An SKU is a
-                // poor label; it is still a choice.
-                const showPicker = variants.length > 1;
+                const chosen = chosenVariantId(product);
 
+                // ONE VARIANT IS A CHECKBOX. A radio pair of "yes" and "no
+                // thanks" for a single option is a checkbox wearing two controls.
+                if (variants.length === 1) {
+                  return (
+                    <li
+                      key={product.id}
+                      className={`rounded-[12px] border p-3 transition ${
+                        chosen !== null ? "border-accent bg-accent/5" : "border-line bg-paper"
+                      }`}
+                    >
+                      <label className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={chosen !== null}
+                          disabled={!isPurchasable(first)}
+                          onChange={(event) =>
+                            choose(product, event.target.checked ? first.id : null)
+                          }
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="text-sm text-ink">{name}</span>
+                          <span
+                            className={`font-mono text-sm ${
+                              first.price.gross === 0 ? "text-accent" : "text-ink"
+                            }`}
+                          >
+                            {priceLabel(first)}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                }
+
+                // SEVERAL VARIANTS ARE A RADIO GROUP, every one of them on
+                // screen, plus an explicit way to decline — which a pre-selected
+                // add-on needs, because there is no other way to untick a radio.
                 return (
                   <li
                     key={product.id}
                     className={`rounded-[12px] border p-3 transition ${
-                      checked ? "border-accent bg-accent/5" : "border-line bg-paper"
+                      chosen !== null ? "border-accent bg-accent/5" : "border-line bg-paper"
                     }`}
                   >
-                    <label className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={!isPurchasable(variant)}
-                        onChange={(event) =>
-                          toggle(product, variant.id, event.target.checked)
-                        }
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                      />
-                      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <span className="text-sm text-ink">{name}</span>
-                        <span className="font-mono text-sm text-ink">
-                          {formatMoney(variant.price.gross, variant.price.currency, locale)}
-                        </span>
-                      </span>
-                    </label>
-
-                    {showPicker && (
-                      <select
-                        // Named per product: several rows would otherwise present
-                        // controls a screen reader announces identically.
-                        aria-label={t("addOns.variantLabel", { name })}
-                        value={variant.id}
-                        onChange={(event) => chooseVariant(product, event.target.value)}
-                        className="mt-2 w-full rounded border border-line bg-paper px-2 py-1.5 text-sm text-ink"
-                      >
-                        {variants.map((option) => (
-                          <option
-                            key={option.id}
-                            value={option.id}
-                            disabled={!isPurchasable(option)}
+                    <fieldset>
+                      <legend className="text-sm text-ink">{name}</legend>
+                      <div className="mt-2 grid gap-1">
+                        {variants.map((variant) => (
+                          <label
+                            key={variant.id}
+                            className="flex items-baseline justify-between gap-3 text-sm"
                           >
-                            {variantLabel(option, locale) ?? option.sku}
-                          </option>
+                            <span className="flex items-baseline gap-2">
+                              <input
+                                type="radio"
+                                name={`add-on-${product.id}`}
+                                checked={chosen === variant.id}
+                                disabled={!isPurchasable(variant)}
+                                onChange={() => choose(product, variant.id)}
+                                className="h-3.5 w-3.5 accent-[var(--color-accent)]"
+                              />
+                              <span className={isPurchasable(variant) ? "text-ink" : "text-muted2"}>
+                                {variantLabel(variant, locale) ?? variant.sku}
+                              </span>
+                            </span>
+                            <span
+                              className={`font-mono ${
+                                variant.price.gross === 0 ? "text-accent" : "text-muted"
+                              }`}
+                            >
+                              {priceLabel(variant)}
+                            </span>
+                          </label>
                         ))}
-                      </select>
-                    )}
+                        <label className="flex items-baseline gap-2 text-sm">
+                          <input
+                            type="radio"
+                            name={`add-on-${product.id}`}
+                            checked={chosen === null}
+                            onChange={() => choose(product, null)}
+                            className="h-3.5 w-3.5 accent-[var(--color-accent)]"
+                          />
+                          <span className="text-muted2">{t("addOnsPicker.none")}</span>
+                        </label>
+                      </div>
+                    </fieldset>
                   </li>
                 );
               })}
@@ -196,6 +222,38 @@ export function ProductAddOnsField({
       </div>
     </fieldset>
   );
+}
+
+/**
+ * The add-on selections a product page ARRIVES with.
+ *
+ * IT LIVES HERE, beside the component that renders them, rather than in the
+ * panel that holds the state — the rule "a default only counts if you could
+ * actually buy it" belongs with the rule that decides what a row may offer.
+ *
+ * A DEFAULT IS DROPPED WHEN ITS VARIANT IS NOT PURCHASABLE. The API returns the
+ * operator's stored choice without checking today's stock, deliberately: that
+ * check would cost a join per add-on on every catalogue read, and the admin
+ * needs the raw value anyway. Here the add-on products are already loaded in
+ * full, so it costs nothing — and pre-ticking a sold-out freebie would promise
+ * something the add button then refuses.
+ */
+export function defaultAddOnSelection(
+  product: PublicProduct,
+  addOns: readonly PublicProduct[],
+): readonly AddOnSelection[] {
+  return product.addOns.flatMap((ref) => {
+    const defaultVariantId = ref.defaultVariantId;
+    if (defaultVariantId === null) return [];
+
+    const offered = addOns.find((candidate) => candidate.id === ref.id);
+    if (offered === undefined) return [];
+
+    const variant = offered.variants.find((row) => row.id === defaultVariantId);
+    if (variant === undefined || !isPurchasable(variant)) return [];
+
+    return [{ productId: ref.id, variantId: variant.id }];
+  });
 }
 
 /**

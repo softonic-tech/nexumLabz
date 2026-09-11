@@ -283,7 +283,9 @@
       "heading": "Complete your order",
       "optional": "Optional",
       "otherGroup": "Other add-ons",
-      "draftNotice": ""
+      "draftNotice": "",
+      "free": "Free",
+      "none": "No, thanks"
     },
     "trust": {
       "purity": "{value} % purity",

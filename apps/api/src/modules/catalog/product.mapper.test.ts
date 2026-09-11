@@ -351,6 +351,9 @@ describe("mapProduct — add-ons", () => {
           productId: PRODUCT_ID,
           addOnId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
           sortOrder: 0,
+          // Null is the ordinary case: most edges pre-select nothing. A
+          // populated one is exercised in its own test below.
+          defaultVariantId: null,
           addOn: {
             id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
             slug: "agua-bacteriostatica",
@@ -366,6 +369,10 @@ describe("mapProduct — add-ons", () => {
         id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
         slug: "agua-bacteriostatica",
         sortOrder: 0,
+        // Asserted in FULL, not with objectContaining: the storefront parses
+        // this against a `.strict()` schema, so a field the mapper stops
+        // emitting is a parse failure in production, not a smaller object.
+        defaultVariantId: null,
       },
     ]);
   });

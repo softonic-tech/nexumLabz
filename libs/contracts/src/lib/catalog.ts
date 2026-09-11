@@ -307,6 +307,29 @@ export const productAddOnRefSchema = z
     id: idSchema,
     slug: slugSchema,
     sortOrder: z.number().int().min(0),
+    /**
+     * The add-on VARIANT this page arrives with already selected, or null.
+     *
+     * ON THE EDGE, NOT ON THE ADD-ON. "Free bacteriostatic water with this
+     * peptide" is a fact about the PAIR: the same water may be free beside one
+     * product, an upsell beside another, and absent from a third. This table is
+     * an explicit join precisely because the edge carries data — `sortOrder`
+     * lives here for the same reason.
+     *
+     * A VARIANT ID, NOT A BOOLEAN. An add-on sold in two sizes has no single
+     * thing to pre-select, and "the free one" is not something a flag can name.
+     *
+     * IT IS A SUGGESTION THE SHOPPER MAY DECLINE. Nothing downstream treats a
+     * default as compulsory: the storefront ticks it, and unticking it is an
+     * ordinary interaction. A line the customer cannot remove would need the
+     * cart to enforce it server-side, which is a different feature.
+     *
+     * DEFAULTED FOR THE ROLLOUT REASON `listed`, `image`, `addOns` and
+     * `priceTiers` all state: this is a response schema, the apps deploy
+     * separately from the API, and absent must mean what it meant before the
+     * column existed — no default.
+     */
+    defaultVariantId: idSchema.nullable().default(null),
   })
   .strict();
 
@@ -450,6 +473,72 @@ export const createVariantSchema = z
 
 export type CreateVariant = z.infer<typeof createVariantSchema>;
 
+/**
+ * An add-on as an operator CHOSES it: which product, and optionally which of its
+ * variants the page should arrive with selected.
+ *
+ * DELIBERATELY NOT NAMED `AddOnSelection`. The storefront has a type by that
+ * name for what the SHOPPER has ticked; this is what the OPERATOR configured,
+ * and the two travel in opposite directions.
+ *
+ * `defaultVariantId` must name a variant OF `id`. That is checked in the
+ * service, which can answer with a named 400, and again by a composite foreign
+ * key in the database — because the service is not the only writer a database
+ * ever has.
+ */
+export const productAddOnInputSchema = z
+  .object({
+    id: idSchema,
+    defaultVariantId: idSchema.nullable().default(null),
+  })
+  .strict();
+
+export type ProductAddOnInput = z.infer<typeof productAddOnInputSchema>;
+
+/**
+ * "Offer this add-on on every product page", as a request.
+ *
+ * A ONE-TIME ATTACH, and the name is chosen to say so. It writes an edge to
+ * every product that exists at the moment it runs; products created afterwards
+ * do not inherit it. The alternative — a sticky flag unioned in at read time —
+ * would make the edge table stop being the whole truth and would need an
+ * "except these" mechanism before anyone could remove the add-on from a single
+ * product. Re-running this is cheap and idempotent; that exception mechanism
+ * would not be.
+ *
+ * IT APPENDS, NEVER REPLACES. Each host keeps the add-ons it already had, in
+ * the order it already had them.
+ */
+export const offerEverywhereSchema = z
+  .object({
+    /** Applied to every edge it writes. Must name a variant of the add-on itself. */
+    defaultVariantId: idSchema.nullable().default(null),
+  })
+  .strict();
+
+export type OfferEverywhere = z.infer<typeof offerEverywhereSchema>;
+
+/**
+ * What attaching everywhere actually did — three counts, because "done" is not
+ * an honest answer when some hosts were deliberately left alone.
+ *
+ * IN CONTRACTS RATHER THAN THE API's DTO, unlike `setAddOnsSchema`. The
+ * dashboard calls this endpoint and has to parse what comes back, and
+ * `@nx/enforce-module-boundaries` stops it importing anything from `apps/api`.
+ */
+export const offerEverywhereResultSchema = z
+  .object({
+    /** Hosts that gained the edge. */
+    attached: z.number().int().min(0),
+    /** Hosts that already offered it — re-running changes nothing for them. */
+    alreadyPresent: z.number().int().min(0),
+    /** Hosts already carrying 20 add-ons, the cap both write paths share. */
+    skippedAtCap: z.number().int().min(0),
+  })
+  .strict();
+
+export type OfferEverywhereResult = z.infer<typeof offerEverywhereResultSchema>;
+
 export const createProductSchema = z
   .object({
     slug: slugSchema,
@@ -475,6 +564,26 @@ export const createProductSchema = z
      * disagree about how many a page may offer.
      */
     addOnIds: z.array(idSchema).max(20).default([]),
+    /**
+     * The same choice as `addOnIds`, plus which variant each one pre-selects.
+     *
+     * BOTH FIELDS EXIST ON PURPOSE, AND ONLY FOR ONE RELEASE. Request schemas
+     * are `.strict()`, so an API that accepted only this would reject every save
+     * from a dashboard that has not been redeployed yet — and the dashboard is
+     * deployed after the API, always. The service prefers this field and falls
+     * back to `addOnIds` when it is empty.
+     *
+     * FOLLOW-UP, NAMED SO IT IS NOT FORGOTTEN: delete `addOnIds` once the
+     * dashboard deploy has landed. Two ways to say the same thing is a defect
+     * with a deadline, not a design.
+     *
+     * `.optional()` RATHER THAN `.default([])`, unlike its neighbours. A default
+     * is applied at parse time, which makes the field REQUIRED in the inferred
+     * output type — so every direct TypeScript caller would have to pass
+     * `addOns: []` to say nothing, including every existing test. Optional says
+     * the same thing to an HTTP caller and costs them nothing.
+     */
+    addOns: z.array(productAddOnInputSchema).max(20).optional(),
     restrictedCountries: z.array(countryCodeSchema).default([]),
     /**
      * Defaults to LISTED, matching the column default, so an admin surface that

@@ -261,12 +261,88 @@ describe("publicProductSchema.addOns", () => {
     ]);
   });
 
+  it("defaults a reference to PRE-SELECTING NOTHING", () => {
+    // THE SAME ROLLOUT PROPERTY AGAIN, one level down. These refs carry no
+    // `defaultVariantId`, which is the response an API that predates that
+    // column sends — and `.strict()` would reject the whole product if the
+    // field were merely `.nullable()` rather than defaulted.
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      addOns: [
+        { id: "55555555-5555-4555-8555-555555555555", slug: "agua-bacteriostatica", sortOrder: 0 },
+      ],
+    });
+
+    expect(parsed.addOns[0]?.defaultVariantId).toBeNull();
+  });
+
+  it("carries a pre-selected variant when the edge names one", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      addOns: [
+        {
+          id: "55555555-5555-4555-8555-555555555555",
+          slug: "agua-bacteriostatica",
+          sortOrder: 0,
+          defaultVariantId: "77777777-7777-4777-8777-777777777777",
+        },
+      ],
+    });
+
+    expect(parsed.addOns[0]?.defaultVariantId).toBe("77777777-7777-4777-8777-777777777777");
+  });
+
+  it("refuses a default that is not an id", () => {
+    // The default exists for an ABSENT key, not for a present-but-broken one.
+    const result = publicProductSchema.safeParse({
+      ...PRODUCT,
+      addOns: [
+        { id: "55555555-5555-4555-8555-555555555555", slug: "a", sortOrder: 0, defaultVariantId: "nope" },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
   it("refuses a nested product where a reference belongs", () => {
     // The shape is deliberately an edge, not an entity: a product embedding
     // products is a tree, and `.strict()` is what stops one growing here.
     const result = publicProductSchema.safeParse({
       ...PRODUCT,
       addOns: [{ ...PRODUCT, sortOrder: 0 }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("publicProductSchema variant priceTiers", () => {
+  it("defaults to NO TIERS when the field is absent", () => {
+    // THE ROLLOUT PROPERTY, PINNED LATE. `priceTiers` was given `.default([])`
+    // for exactly the reason `listed`, `image` and `addOns` document — an API
+    // that predates the tier table omits the key — but unlike those three it
+    // shipped with nothing here asserting it. `VARIANT` carries no `priceTiers`
+    // key, so this is that response.
+    const parsed = publicProductSchema.parse(PRODUCT);
+
+    expect(parsed.variants[0]?.priceTiers).toEqual([]);
+  });
+
+  it("carries tiers through when the API sends them", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, priceTiers: [{ minQuantity: 3, unitPriceGross: 1790 }] }],
+    });
+
+    expect(parsed.variants[0]?.priceTiers).toEqual([
+      { minQuantity: 3, unitPriceGross: 1790 },
+    ]);
+  });
+
+  it("refuses a tier at quantity 1, which is the variant's own price", () => {
+    const result = publicProductSchema.safeParse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, priceTiers: [{ minQuantity: 1, unitPriceGross: 1790 }] }],
     });
 
     expect(result.success).toBe(false);

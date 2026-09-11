@@ -16,10 +16,13 @@ import type { Response } from "express";
 import {
   createProductSchema,
   idSchema,
+  offerEverywhereSchema,
   updateProductSchema,
   type CreateProduct,
   type CreateVariant,
   type InventoryItem,
+  type OfferEverywhere,
+  type OfferEverywhereResult,
   type Paginated,
   type Product,
   type ProductVariant,
@@ -294,6 +297,28 @@ export class AdminProductsController {
     @Body(new ZodValidationPipe(setAddOnsSchema)) body: SetAddOns,
   ): Promise<Product> {
     return this.products.setAddOns(id, body);
+  }
+
+  /**
+   * Offer ONE add-on on every product page, in a single write.
+   *
+   * POST, NOT PUT, AND ON THE ADD-ON'S OWN ID. `PUT :id/add-ons` above is
+   * idempotent replacement of one host's list; this runs the other way — it
+   * takes the add-on and appends it to every host — so it is neither the same
+   * resource nor a replacement. Doing it as N calls to the route above would be
+   * a read-modify-write per host, which races with any concurrent edit and can
+   * silently drop add-ons a colleague added between the read and the write.
+   *
+   * It returns COUNTS rather than a Product: there is no single product this
+   * acted on, and "attached 14, 2 already had it, 1 at the cap" is the only
+   * honest answer.
+   */
+  @Post(":id/offer-everywhere")
+  async offerEverywhere(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+    @Body(new ZodValidationPipe(offerEverywhereSchema)) body: OfferEverywhere,
+  ): Promise<OfferEverywhereResult> {
+    return this.products.offerEverywhere(id, body);
   }
 
   @Put(":id/restrictions")

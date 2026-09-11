@@ -819,7 +819,14 @@
       "tierQuantityLabel": "Desde (uds.)",
       "tierPriceLabel": "Precio unitario ({currency})",
       "addTier": "Añadir tramo",
-      "removeTier": "Quitar tramo"
+      "removeTier": "Quitar tramo",
+      "offerEverywhere": "Ofrecer en todos los productos",
+      "offerEverywhereHint": "Al guardar, se añade a todos los productos que existen ahora. Los que crees después no lo incluirán automáticamente.",
+      "offerEverywhereResult": "Añadido a {attached} productos. {alreadyPresent} ya lo ofrecían y {skippedAtCap} han llegado al límite.",
+      "offerEverywhereFailed": "El producto se guardó, pero no se pudo ofrecer en todos los productos.",
+      "defaultVariantLabel": "Preseleccionado",
+      "defaultVariantNone": "Ninguno",
+      "defaultVariantFree": "Gratis"
     },
     "customers": {
       "title": "Clientes",

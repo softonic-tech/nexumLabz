@@ -7,6 +7,7 @@ import type { CreateProduct, CurrencyCode, Product } from "@nexum/contracts";
 import { useRouter } from "@/i18n/navigation";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import type { StagedImage } from "@/components/ui/media-uploader";
 import type { AddOnCandidate } from "./add-on-picker";
 import {
@@ -14,6 +15,7 @@ import {
   createMediaUploadUrlAction,
   createProductAction,
   deleteProductAction,
+  offerProductEverywhereAction,
   publishProductAction,
   removeProductMediaAction,
   unpublishProductAction,
@@ -33,6 +35,7 @@ import { DeleteProductButton } from "./delete-product-button";
 import {
   ProductForm,
   TranslateCopyError,
+  type OfferEverywhereIntent,
   type ProductCopyDraft,
   type StagedVariantImage,
   type TranslateCopyRequest,
@@ -151,6 +154,14 @@ export function ProductEditor({
   const tErrors = useTranslations("errors");
 
   const [error, setError] = useState<string | undefined>(undefined);
+  /**
+   * What the fan-out did, as a sentence.
+   *
+   * SEPARATE FROM `error`, because it reports a DIFFERENT write. The save
+   * already succeeded by the time this is set, so folding it into the form's
+   * error region would put a success message where an operator reads failures.
+   */
+  const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   /**
    * Images chosen before the product exists. Only meaningful while CREATING —
@@ -212,11 +223,45 @@ export function ProductEditor({
     throw new TranslateCopyError(t(TRANSLATE_REASON_KEYS[reason]));
   }
 
+  /**
+   * Offer this product on every existing product page, AFTER its own save.
+   *
+   * A SEPARATE WRITE WITH A SEPARATE FAILURE. The save is what the operator
+   * asked for and it has already succeeded by the time this runs, so a failure
+   * here must never be reported as "the product was not saved" — it was. It
+   * surfaces its own sentence and leaves the save's outcome alone.
+   */
+  async function offerEverywhere(
+    productId: string,
+    offer: OfferEverywhereIntent | undefined,
+  ): Promise<void> {
+    if (offer === undefined || !offer.everywhere) return;
+
+    const result = await offerProductEverywhereAction(productId, {
+      defaultVariantId: offer.defaultVariantId,
+    });
+
+    if (!result.ok) {
+      setError(t("offerEverywhereFailed"));
+      return;
+    }
+
+    setNotice(
+      t("offerEverywhereResult", {
+        attached: result.data.attached,
+        alreadyPresent: result.data.alreadyPresent,
+        skippedAtCap: result.data.skippedAtCap,
+      }),
+    );
+  }
+
   async function handleSubmit(
     value: CreateProduct,
     variantImages: readonly StagedVariantImage[],
+    offer?: OfferEverywhereIntent,
   ): Promise<void> {
     setError(undefined);
+    setNotice(undefined);
 
     // SPLIT ON THE OPERATION rather than sharing one `result`. Only a create
     // hands back the variants a staged variant image has to be matched against,
@@ -230,7 +275,10 @@ export function ProductEditor({
         // would trip its generic catch as well, so the operator would read a
         // specific message stacked on a fallback that says nothing.
         setError(messageFor(updated.code));
+        return;
       }
+
+      await offerEverywhere(product.id, offer);
       return;
     }
 
@@ -241,6 +289,12 @@ export function ProductEditor({
     }
 
     const productId = created.data.id;
+
+    // The product exists, so it can be offered elsewhere. Before the image
+    // uploads rather than after: those deliberately do not throw, so putting the
+    // fan-out behind them would make its outcome depend on how many pictures
+    // happened to succeed.
+    await offerEverywhere(productId, offer);
 
     // The product exists now, so its images can finally be uploaded — this is
     // the whole reason they were staged rather than sent with the form.
@@ -354,6 +408,12 @@ export function ProductEditor({
             </Button>
           )}
         </div>
+      )}
+
+      {notice !== undefined && (
+        <Notice tone="success" placement="inline">
+          {notice}
+        </Notice>
       )}
 
       <ProductForm
