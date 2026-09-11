@@ -27,7 +27,9 @@ import {
 import { AddOnPicker, type AddOnCandidate } from "./add-on-picker";
 import {
   ProductPreviewDialog,
+  type PreviewAddOn,
   type PreviewImage,
+  type PreviewStock,
   type PreviewVariant,
 } from "./product-preview-dialog";
 import { VariantImageField, type VariantImageSupport } from "./variant-image";
@@ -543,10 +545,29 @@ export function ProductForm({
       compareRaw === "" ? null : parseMajorUnitInput(compareRaw, values.currency);
     const size = variantSize(variant);
     const carried = activeLocale === "es" ? variant.nameEs.trim() : variant.nameEn.trim();
-    const stock = Number(variant.initialStock.trim());
+
+    // The shop's four states and its threshold of five, mirrored.
+    const typed = Number(variant.initialStock.trim());
+    const onHand = Number.isFinite(typed) ? typed : 0;
+    const stock: PreviewStock =
+      onHand <= 0
+        ? variant.allowBackorder
+          ? "backorder"
+          : "soldOut"
+        : onHand <= 5
+          ? "lowStock"
+          : "inStock";
+
+    // A STAGED file while creating; the STORED image while editing. `VariantDraft`
+    // deliberately never carries the stored one — it is read from `product` at
+    // render time so a live upload shows without a remount — so the preview has
+    // to look it up the same way.
+    const stored =
+      product?.variants.find((row) => row.id === variant.key)?.image?.url ?? null;
 
     return {
       key: variant.key,
+      sku: variant.sku.trim(),
       label:
         size !== null
           ? buildSizeLabel(size.amount, size.unit, activeLocale)
@@ -555,9 +576,30 @@ export function ProductForm({
             : carried,
       priceGross: price.ok ? price.value : null,
       compareAtGross: compare !== null && compare.ok ? compare.value : null,
-      soldOut: !variant.allowBackorder && Number.isFinite(stock) && stock <= 0,
+      imageUrl: variant.stagedImage?.previewUrl ?? stored,
+      stock,
     };
   });
+
+  // IN THE OPERATOR'S ORDER, because the array's position is what becomes the
+  // edge's `sortOrder` — so the strip below previews the arrangement that will
+  // actually be saved.
+  const previewAddOns: readonly PreviewAddOn[] =
+    addOnCandidates === undefined
+      ? []
+      : values.addOnIds.flatMap((id) => {
+          const candidate = addOnCandidates.find((row) => row.id === id);
+          return candidate === undefined
+            ? []
+            : [
+                {
+                  id: candidate.id,
+                  name: candidate.name,
+                  priceGross: candidate.priceGross ?? null,
+                  currency: candidate.currency ?? null,
+                },
+              ];
+        });
 
   const dirty = !sameValues(values, initial);
   const activeCopy = translationFor(values, activeLocale);
@@ -1310,6 +1352,7 @@ export function ProductForm({
         description={activeCopy.description}
         images={previewImageList}
         variants={previewVariants}
+        addOns={previewAddOns}
       />
     </form>
   );

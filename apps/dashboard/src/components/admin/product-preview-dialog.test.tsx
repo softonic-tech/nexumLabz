@@ -12,10 +12,12 @@ const form = esMessages.admin.productForm;
 function variant(overrides: Partial<PreviewVariant> = {}): PreviewVariant {
   return {
     key: "v1",
+    sku: "NX-5",
     label: "5 mg",
     priceGross: toMinor(4999),
     compareAtGross: null,
-    soldOut: false,
+    imageUrl: null,
+    stock: "inStock" as const,
     ...overrides,
   };
 }
@@ -33,6 +35,7 @@ function renderPreview(overrides: Partial<Parameters<typeof ProductPreviewDialog
         description="<p>Descripción</p>"
         images={[]}
         variants={[variant()]}
+        addOns={[]}
         {...overrides}
       />
     </NextIntlClientProvider>,
@@ -96,9 +99,48 @@ describe("<ProductPreviewDialog />", () => {
     expect(screen.getByText(form.preview.disabledHint)).toBeInTheDocument();
   });
 
-  it("says so when there are no images, rather than drawing an empty frame", () => {
+  it("draws the shop's own empty hero when there are no images", () => {
+    // The storefront renders the wordmark inside the same bordered square, so
+    // the preview does too. A dashboard-only sentence here would be the one
+    // place the mirror stopped being a mirror.
     renderPreview({ images: [] });
 
-    expect(screen.getByText(form.preview.noImages)).toBeInTheDocument();
+    expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
+  });
+});
+
+describe("<ProductPreviewDialog /> — add-on strip", () => {
+  const WATER = {
+    id: "ao-1",
+    name: "Agua bacteriostática",
+    priceGross: 1250,
+    currency: "EUR",
+  } as const;
+
+  it("draws the add-ons the operator chose, with their prices", () => {
+    // The shop's strip shows a name and a price per card, so the preview does
+    // too — this is the half of the page that was missing entirely before.
+    renderPreview({ addOns: [WATER] });
+
+    expect(screen.getByText("Agua bacteriostática")).toBeInTheDocument();
+    expect(screen.getByText(/12,50/)).toBeInTheDocument();
+    expect(screen.getByText(form.preview.addOnsHeading)).toBeInTheDocument();
+  });
+
+  it("shows no strip at all when none are chosen", () => {
+    // Nothing to offer is not an empty state: the storefront renders `null`
+    // rather than a heading over an empty box, and so does this.
+    renderPreview({ addOns: [] });
+
+    expect(screen.queryByText(form.preview.addOnsHeading)).not.toBeInTheDocument();
+  });
+
+  it("still names an add-on whose price is unknown", () => {
+    // A product with no sellable variant has no price to show. The shop would
+    // not offer it at all; here the operator has explicitly chosen it, so it is
+    // named rather than silently dropped from their own selection.
+    renderPreview({ addOns: [{ ...WATER, priceGross: null, currency: null }] });
+
+    expect(screen.getByText("Agua bacteriostática")).toBeInTheDocument();
   });
 });

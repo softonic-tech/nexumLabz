@@ -78,3 +78,36 @@ describe("<AddOnPicker />", () => {
     expect(screen.getByRole("checkbox", { name: "Jeringas" })).not.toBeChecked();
   });
 });
+
+describe("<AddOnPicker /> — draft add-ons", () => {
+  const DRAFT: readonly AddOnCandidate[] = [
+    { id: "a", slug: "agua-bacteriostatica", name: "Agua bacteriostática", status: "DRAFT" },
+    { id: "b", slug: "jeringas", name: "Jeringas", status: "ACTIVE" },
+  ];
+
+  it("warns that a DRAFT add-on will not appear in the shop", () => {
+    // THE FAILURE THIS EXISTS TO PREVENT. The storefront serves only ACTIVE
+    // products, so attaching a draft produced a product page with no add-on
+    // strip and nothing anywhere saying why.
+    renderPicker([], vi.fn(), DRAFT);
+
+    expect(screen.getByText(form.addOnsDraft)).toBeInTheDocument();
+  });
+
+  it("still lets a draft be attached — the order of work is legitimate", () => {
+    // Attach the add-on, publish it afterwards. Disabling the row would break
+    // that; labelling it explains it.
+    const onChange = renderPicker([], vi.fn(), DRAFT);
+
+    expect(
+      screen.getByRole("checkbox", { name: "Agua bacteriostática" }),
+    ).not.toBeDisabled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about a published one", () => {
+    renderPicker([], vi.fn(), [DRAFT[1] as AddOnCandidate]);
+
+    expect(screen.queryByText(form.addOnsDraft)).not.toBeInTheDocument();
+  });
+});

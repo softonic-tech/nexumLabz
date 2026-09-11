@@ -314,7 +314,11 @@ const DIALOG_PANEL_CLASS: Readonly<
     regular: "max-h-full w-full max-w-[420px] overflow-y-auto rounded-[var(--r-sheet)]",
     // Wide enough to re-render a product page's two columns without pretending
     // to be the page. Still `w-full` below the cap, so a phone is unaffected.
-    wide: "max-h-full w-full max-w-[760px] overflow-y-auto rounded-[var(--r-sheet)]",
+    //
+    // 1120 AND NOT 760, because Tailwind's `lg:` keys off the VIEWPORT, not the
+    // container: a two-column storefront layout inside a 760px panel still
+    // resolves to two columns on any desktop, and gives each of them 360px.
+    wide: "max-h-full w-full max-w-[1120px] overflow-y-auto rounded-[var(--r-sheet)]",
   },
   start: {
     regular: "h-full w-[300px] max-w-[86vw] overflow-y-auto rounded-e-[var(--r-sheet)]",

@@ -695,11 +695,18 @@
       "preview": {
         "title": "Storefront preview",
         "hint": "How the shop will render this with the current, unsaved copy.",
-        "variantHeading": "Presentation",
+        "variantHeading": "Option",
         "addToCart": "Add to cart",
         "disabledHint": "The buttons do nothing in the preview.",
-        "noImages": "This product has no images yet.",
-        "soldOut": "Sold out"
+        "soldOut": "Sold out",
+        "usageNote": "For laboratory research use only. Not for human or veterinary use.",
+        "descriptionHeading": "Description",
+        "refLabel": "REF",
+        "backorder": "On backorder",
+        "inStock": "In stock",
+        "lowStock": "Only a few left",
+        "addOnsHeading": "Add-ons",
+        "addOnsIntro": "Add them to your order without leaving this page."
       },
       "variantHeading": "Variant {index}",
       "removeVariant": "Remove",
@@ -792,7 +799,8 @@
         "busy": "Deleting…",
         "cancel": "Cancel",
         "fallback": "The product was not deleted."
-      }
+      },
+      "addOnsDraft": "Draft — it will not appear in the shop until it is published"
     },
     "customers": {
       "title": "Customers",

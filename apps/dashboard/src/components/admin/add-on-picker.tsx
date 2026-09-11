@@ -28,6 +28,23 @@ export interface AddOnCandidate {
   readonly slug: string;
   /** Already resolved to the operator's locale by the caller. */
   readonly name: string;
+  /**
+   * DRAFT ADD-ONS ARE OFFERED BUT LABELLED.
+   *
+   * The storefront serves only ACTIVE products, so attaching a draft produces a
+   * product page with no strip at all — and nothing anywhere says why. That is
+   * how this was found. Hiding drafts would break a legitimate order of work
+   * (attach the add-on, publish it after), so the honest fix is to let the
+   * operator attach one and tell them what will happen.
+   */
+  readonly status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  /**
+   * The first sellable variant's price, carried only so the PREVIEW's add-on
+   * card can show one — the shop's card does, and a preview without it would
+   * not be the mirror it claims to be. The picker itself never renders it.
+   */
+  readonly priceGross?: number | null;
+  readonly currency?: string | null;
 }
 
 export interface AddOnPickerProps {
@@ -82,6 +99,13 @@ export function AddOnPicker({ candidates, selected, onChange }: AddOnPickerProps
               checked={selected.includes(candidate.id)}
               onChange={(checked) => toggle(candidate.id, checked)}
             />
+            {candidate.status === "DRAFT" && (
+              // Said beside the row rather than as a disabled state: the choice
+              // is legitimate, the consequence is just not obvious.
+              <p className="ms-6 text-[11px] text-[var(--label-tertiary)]">
+                {t("addOnsDraft")}
+              </p>
+            )}
           </li>
         ))}
       </ul>

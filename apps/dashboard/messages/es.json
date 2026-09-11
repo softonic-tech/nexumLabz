@@ -698,8 +698,15 @@
         "variantHeading": "Presentación",
         "addToCart": "Añadir al carrito",
         "disabledHint": "Los botones no funcionan en la vista previa.",
-        "noImages": "Este producto todavía no tiene imágenes.",
-        "soldOut": "Agotado"
+        "soldOut": "Agotado",
+        "usageNote": "Solo para uso en investigación de laboratorio. No apto para uso humano ni veterinario.",
+        "descriptionHeading": "Descripción",
+        "refLabel": "REF",
+        "backorder": "Bajo pedido",
+        "inStock": "En stock",
+        "lowStock": "Últimas unidades",
+        "addOnsHeading": "Complementos",
+        "addOnsIntro": "Añádelos a tu pedido sin salir de esta página."
       },
       "variantHeading": "Variante {index}",
       "removeVariant": "Quitar",
@@ -792,7 +799,8 @@
         "busy": "Eliminando…",
         "cancel": "Cancelar",
         "fallback": "El producto no se ha eliminado."
-      }
+      },
+      "addOnsDraft": "Borrador — no aparecerá en la tienda hasta que se publique"
     },
     "customers": {
       "title": "Clientes",

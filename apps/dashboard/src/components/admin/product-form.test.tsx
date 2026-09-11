@@ -637,12 +637,17 @@ describe("<ProductForm />", () => {
     );
     await closePreview();
 
-    // The preview belongs to the copy on screen. The fixture has no English
-    // description at all, so switching must show the empty sentence rather than
-    // the Spanish markup left over from the segment before.
+    // The preview belongs to the copy on screen, and it now mirrors the shop:
+    // the storefront omits the description SECTION entirely when there is no
+    // description, so the preview shows no region at all rather than a
+    // dashboard-only "nothing here yet" sentence. The fixture has no English
+    // description, so switching must drop the section — not carry the Spanish
+    // markup over from the segment before.
     await user.click(screen.getByRole("radio", { name: ENGLISH }));
     await openPreview();
-    expect(screen.getByText(form.previewEmpty)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: form.previewLabel }),
+    ).not.toBeInTheDocument();
     await closePreview();
 
     await user.type(screen.getByLabelText(form.descriptionLabel), "<p>Vial</p>");

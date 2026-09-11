@@ -22,6 +22,25 @@ export interface AddOnCandidateRow {
   readonly id: string;
   readonly slug: string;
   readonly name: string;
+  /**
+   * DRAFT add-ons are offered but flagged, and that is the point.
+   *
+   * The storefront serves only ACTIVE products, so attaching a draft produces a
+   * page that silently shows no strip — which is exactly how this was
+   * discovered. Hiding drafts from the picker would be worse: attaching an
+   * add-on before publishing it is a legitimate order of work. So it is
+   * offered, and labelled.
+   */
+  readonly status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  /**
+   * The first active variant's price, for the preview's add-on card.
+   *
+   * The shop's card shows a price, so a preview without one would not be the
+   * "exactly like the storefront" it claims to be. Null when the product has no
+   * active variant — in which case the shop would not offer it either.
+   */
+  readonly priceGross: number | null;
+  readonly currency: string | null;
 }
 
 export async function loadAddOnCandidates(
@@ -35,9 +54,14 @@ export async function loadAddOnCandidates(
     return page.items
       .filter((product) => !product.listed)
       .filter((product) => product.id !== excludeProductId)
-      .map((product) => ({
+      .map((product) => {
+        const sellable = product.variants.find((variant) => variant.isActive);
+        return {
         id: product.id,
         slug: product.slug,
+        status: product.status,
+        priceGross: sellable?.price.gross ?? null,
+        currency: sellable?.price.currency ?? null,
         // Same fallback chain the product pages already use for a title:
         // the operator's locale, then whatever translation exists, then the
         // slug — which is always present and always unique.
@@ -46,7 +70,8 @@ export async function loadAddOnCandidates(
             ?.name ??
           product.translations[0]?.name ??
           product.slug,
-      }));
+        };
+      });
   } catch {
     return [];
   }
