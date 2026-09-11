@@ -393,6 +393,23 @@ export const createProductSchema = z
     translations: z.array(productTranslationSchema).min(1),
     variants: z.array(createVariantSchema).min(1),
     categoryIds: z.array(idSchema).default([]),
+    /**
+     * The add-ons this product's page offers, in the order given.
+     *
+     * SET AT CREATE, exactly as `categoryIds` is, rather than only through the
+     * dedicated `PUT :id/add-ons` route. An operator who chose add-ons while
+     * building a product should not have to save, reopen and choose again.
+     *
+     * A REQUEST field, so the `.default([])` here means "omitted means none" —
+     * the ordinary meaning of a default. It is NOT the rollout default that
+     * `addOns` on the response schema carries, and the two should not be read as
+     * the same decision: one spares a caller from restating nothing, the other
+     * keeps a new client parsing an old server.
+     *
+     * Capped at 20 to match `setAddOnsSchema`, so the two write paths cannot
+     * disagree about how many a page may offer.
+     */
+    addOnIds: z.array(idSchema).max(20).default([]),
     restrictedCountries: z.array(countryCodeSchema).default([]),
     /**
      * Defaults to LISTED, matching the column default, so an admin surface that

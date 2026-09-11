@@ -420,6 +420,18 @@ export class ProductsService {
               sortOrder: index,
             })),
           },
+          // Nested-created with the product, exactly as the categories above
+          // are, so an operator who chose add-ons while building a product does
+          // not have to save, reopen and choose again. Self-reference is not
+          // possible here — the product has no id yet — and an id naming no
+          // product fails on the foreign key, the same way a bad categoryId
+          // already does on this path.
+          addOns: {
+            create: input.addOnIds.map((addOnId, index) => ({
+              addOnId,
+              sortOrder: index,
+            })),
+          },
         },
         select: { id: true, slug: true },
       });
@@ -444,6 +456,14 @@ export class ProductsService {
 
     if (existing === null) {
       throw CatalogError.notFound("Product");
+    }
+
+    // UNLIKE CREATE, an update CAN name the product itself — it has an id now.
+    // The table's CHECK would catch it, but as a constraint violation mapped to
+    // a conflict; named here it is a 400 an operator can read, matching what
+    // `setAddOns` already answers on the dedicated route.
+    if (input.addOnIds !== undefined && input.addOnIds.includes(id)) {
+      throw CatalogError.validation("A product cannot offer itself as an add-on");
     }
 
     const { stored, sanitizedLocales } =
@@ -497,6 +517,10 @@ export class ProductsService {
 
       if (input.categoryIds !== undefined) {
         await this.replaceCategories(tx, id, input.categoryIds);
+      }
+
+      if (input.addOnIds !== undefined) {
+        await this.replaceAddOns(tx, id, input.addOnIds);
       }
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);

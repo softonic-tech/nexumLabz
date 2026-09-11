@@ -218,6 +218,7 @@ function createInput(overrides: Partial<CreateProduct> = {}): CreateProduct {
       },
     ],
     categoryIds: [],
+    addOnIds: [],
     restrictedCountries: [],
     listed: true,
     ...overrides,

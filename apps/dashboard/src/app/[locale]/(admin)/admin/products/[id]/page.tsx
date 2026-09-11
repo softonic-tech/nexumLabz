@@ -17,6 +17,7 @@ import {
   createMediaUploadUrlAction,
   removeProductMediaAction,
 } from "@/lib/admin/actions";
+import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
 import { getProduct } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -80,6 +81,14 @@ export default async function EditProductPage({
   // `DEFAULT_CURRENCY` covers a product with no variants yet — see its own note
   // for why the assumption lives in exactly one place.
   const currency = product.variants[0]?.price.currency ?? DEFAULT_CURRENCY;
+
+  // Excludes this product: a page cannot offer itself, and showing it in the
+  // list only invites the 400 the service would answer with.
+  const addOnCandidates = await loadAddOnCandidates(
+    createAdminHttp(await createServerApiClient()),
+    locale,
+    product.id,
+  );
 
   const variantColumns: readonly Column<ProductVariant>[] = [
     {
@@ -195,6 +204,7 @@ export default async function EditProductPage({
         <ProductEditor
           product={product}
           currency={currency}
+          addOnCandidates={addOnCandidates}
           // Built here because it binds server actions to an id that exists.
           // The labels are assembled inside `LiveProductMedia`, which is a
           // client component for a structural reason: three of them are

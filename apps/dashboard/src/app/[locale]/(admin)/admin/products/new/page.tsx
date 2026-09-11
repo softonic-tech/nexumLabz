@@ -2,7 +2,10 @@ import { getTranslations } from "next-intl/server";
 
 import { ProductEditor } from "@/components/admin/product-editor";
 import { PageTemplate } from "@/components/shell/page-template";
+import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
+import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
+import { createServerApiClient } from "@/lib/api/client";
 
 /**
  * Create a product.
@@ -20,12 +23,28 @@ import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
  * every current market; a wrong assumption threaded through the form in two
  * spellings would not be.
  */
-export default async function NewProductPage() {
+export default async function NewProductPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale = rawLocale === "en" ? "en" : "es";
+
   const t = await getTranslations("admin.productForm");
+
+  // The add-on choices. `loadAddOnCandidates` never throws — this page had no
+  // failure mode before the picker, and a picker is not worth giving it one: an
+  // API blip should leave an operator able to write a product, not staring at an
+  // error where the form should be.
+  const addOnCandidates = await loadAddOnCandidates(
+    createAdminHttp(await createServerApiClient()),
+    locale,
+  );
 
   return (
     <PageTemplate title={t("newTitle")} description={t("newDescription")} width="admin">
-      <ProductEditor currency={DEFAULT_CURRENCY} />
+      <ProductEditor currency={DEFAULT_CURRENCY} addOnCandidates={addOnCandidates} />
     </PageTemplate>
   );
 }

@@ -8,6 +8,7 @@ import { useRouter } from "@/i18n/navigation";
 
 import { Button } from "@/components/ui/button";
 import type { StagedImage } from "@/components/ui/media-uploader";
+import type { AddOnCandidate } from "./add-on-picker";
 import {
   addProductMediaAction,
   createMediaUploadUrlAction,
@@ -50,6 +51,14 @@ export interface ProductEditorProps {
    * staged uploader instead.
    */
   readonly mediaSlot?: ReactNode;
+  /**
+   * The products that MAY be offered as add-ons, fetched by the page.
+   *
+   * Threaded rather than fetched here for the same reason `mediaSlot` is: every
+   * admin request belongs on the server side of this boundary, and a client
+   * component reaching for the catalogue would move one across it.
+   */
+  readonly addOnCandidates?: readonly AddOnCandidate[];
 }
 
 /**
@@ -132,7 +141,12 @@ export const TRANSLATE_REASON_KEYS: Readonly<Record<TranslateCopyReason, string>
   EMPTY_SOURCE: "translateErrors.EMPTY_SOURCE",
 };
 
-export function ProductEditor({ product, currency, mediaSlot }: ProductEditorProps) {
+export function ProductEditor({
+  product,
+  currency,
+  mediaSlot,
+  addOnCandidates,
+}: ProductEditorProps) {
   const t = useTranslations("admin.productForm");
   const tErrors = useTranslations("errors");
 
@@ -344,6 +358,7 @@ export function ProductEditor({ product, currency, mediaSlot }: ProductEditorPro
 
       <ProductForm
         previewImages={staged}
+        {...(addOnCandidates === undefined ? {} : { addOnCandidates })}
         {...(product === undefined ? {} : { product })}
         currency={currency}
         onSubmit={handleSubmit}

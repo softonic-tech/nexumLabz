@@ -24,6 +24,7 @@ import {
   type MoneyInputError,
 } from "@/lib/admin/money-input";
 
+import { AddOnPicker, type AddOnCandidate } from "./add-on-picker";
 import {
   ProductPreviewDialog,
   type PreviewImage,
@@ -158,6 +159,14 @@ export interface ProductFormValues {
    */
   readonly listed: boolean;
   readonly currency: CurrencyCode;
+  /**
+   * The add-ons this product's page offers, in the operator's order.
+   *
+   * IDS, AND THE ORDER IS THE VALUE. The array's position becomes the edge's
+   * `sortOrder` server-side, so this is a list rather than a set — ticking a box
+   * appends, and re-ordering here re-orders the strip in the shop.
+   */
+  readonly addOnIds: readonly string[];
   readonly translations: readonly TranslationDraft[];
   readonly variants: readonly VariantDraft[];
 }
@@ -324,6 +333,15 @@ export interface ProductFormProps {
    * read from `product.media`, which this form already receives.
    */
   readonly previewImages?: readonly StagedImage[];
+  /**
+   * The products that MAY be offered as add-ons — the unlisted ones.
+   *
+   * ABSENT MEANS NO PANEL, rather than an empty one: the candidates are fetched
+   * by the page, and a caller that has not fetched them has nothing to offer.
+   * The form owns where the picker sits; it never fetches, the same division
+   * `mediaSlot` and `variantImages` already draw.
+   */
+  readonly addOnCandidates?: readonly AddOnCandidate[];
   /** Shown in the save bar — a reminder of what saving will do. */
   readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
@@ -419,6 +437,7 @@ export function ProductForm({
   mediaSlot,
   variantImages,
   previewImages,
+  addOnCandidates,
   helperText = "",
   product,
   currency,
@@ -1118,6 +1137,22 @@ export function ProductForm({
               )}
             </ul>
           </Panel>
+
+          {addOnCandidates === undefined ? null : (
+            <Panel
+              title={t("addOnsTitle")}
+              description={t("addOnsHint")}
+              disabled={submitting}
+            >
+              <AddOnPicker
+                candidates={addOnCandidates}
+                selected={values.addOnIds}
+                onChange={(addOnIds) =>
+                  setValues((current) => ({ ...current, addOnIds }))
+                }
+              />
+            </Panel>
+          )}
         </div>
 
         {/* SIDEBAR. Slug, status and tax class are set once and rarely revisited,
@@ -1672,6 +1707,7 @@ export function buildPayload(
     status: values.status,
     taxClass: values.taxClass,
     listed: values.listed,
+    addOnIds: values.addOnIds,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
       .map((translation) => ({
@@ -1840,6 +1876,7 @@ export function toFormValues(
       // choice, never the one made by forgetting.
       listed: true,
       currency,
+      addOnIds: [],
       translations: LOCALE_ORDER.map((locale) => ({
         locale,
         name: "",
@@ -1856,6 +1893,9 @@ export function toFormValues(
     taxClass: product.taxClass,
     listed: product.listed,
     currency,
+    // Already ordered by the edge's `sortOrder`, so the operator's arrangement
+    // survives a round trip through the form untouched.
+    addOnIds: product.addOns.map((ref) => ref.id),
     translations: LOCALE_ORDER.map((locale) => {
       const existing = product.translations.find(
         (translation) => translation.locale === locale,

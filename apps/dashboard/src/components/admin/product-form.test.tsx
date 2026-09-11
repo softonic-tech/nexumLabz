@@ -142,6 +142,7 @@ function validValues() {
     taxClass: "STANDARD" as const,
     listed: true,
     currency: EUR,
+    addOnIds: [] as readonly string[],
     translations: [
       {
         locale: "es" as const,
