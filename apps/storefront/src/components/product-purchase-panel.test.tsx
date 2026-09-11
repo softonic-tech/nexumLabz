@@ -82,7 +82,7 @@ describe("ProductPurchasePanel", () => {
     // `variant.name === null` is the contract saying there is nothing to choose
     // between; one radio labelled with the product's own name is worse than none.
     renderPanel(variants({ name: null }));
-    expect(screen.queryByRole("button", { name: "10 mg" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /10 mg/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
   });
 
@@ -90,12 +90,12 @@ describe("ProductPurchasePanel", () => {
     const list = variants(TEN_MG, TWENTY_MG);
     renderPanel(list);
 
-    expect(screen.getByText(/34,50/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("34,50");
     expect(screen.getByTestId("add-to-cart")).toHaveAttribute("data-variant-id", TEN_MG.id);
 
-    await userEvent.click(screen.getByRole("button", { name: "20 mg" }));
+    await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
 
-    expect(screen.getByText(/59,00/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("59,00");
     expect(screen.getByTestId("add-to-cart")).toHaveAttribute("data-variant-id", TWENTY_MG.id);
   });
 
@@ -115,13 +115,13 @@ describe("ProductPurchasePanel", () => {
     // Hiding it makes the range look smaller than it is; disabling it says
     // "this exists, just not today".
     renderPanel(variants(TEN_MG, { ...TWENTY_MG, available: 0 }));
-    expect(screen.getByRole("button", { name: "20 mg" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /20 mg/ })).toBeDisabled();
   });
 
   it("marks the selected option with aria-pressed so it is audible, not just visible", async () => {
     renderPanel(variants(TEN_MG, TWENTY_MG));
-    expect(screen.getByRole("button", { name: "10 mg" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "20 mg" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /10 mg/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /20 mg/ })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("distinguishes sold out from backorder — they are not the same answer", () => {
@@ -142,6 +142,9 @@ describe("ProductPurchasePanel", () => {
 
   it("shows a compare-at price only when it is genuinely higher", () => {
     renderPanel(variants({ name: null, priceGross: 3450, compareAtGross: 4500 }));
+    // 45,00 is the COMPARE-AT; the headline is 34,50. A single-variant fixture
+    // draws no option picker, so this figure appears exactly once and needs no
+    // scoping — unlike the headline assertions above.
     expect(screen.getByText(/45,00/)).toBeInTheDocument();
   });
 
@@ -177,8 +180,8 @@ describe("ProductPurchasePanel — option thumbnails", () => {
     // operator uploaded per size would appear nowhere on the page.
     renderPanel(variants(TEN_WITH_IMAGE, TWENTY_WITH_IMAGE));
 
-    const ten = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
-    const twenty = screen.getByRole("button", { name: "20 mg" }).querySelector("img");
+    const ten = screen.getByRole("button", { name: /10 mg/ }).querySelector("img");
+    const twenty = screen.getByRole("button", { name: /20 mg/ }).querySelector("img");
 
     expect(ten?.getAttribute("src")).toContain("vial-10");
     expect(twenty?.getAttribute("src")).toContain("vial-20");
@@ -187,11 +190,11 @@ describe("ProductPurchasePanel — option thumbnails", () => {
   it("keeps the thumbnail DECORATIVE, so the option is still named by its size", () => {
     // `alt=""` on purpose: the size beside it already names the option, and real
     // alt text here would make a screen reader read every option twice — and
-    // would break every `getByRole("button", { name: "10 mg" })` in this file,
+    // would break every `getByRole("button", { name: /10 mg/ })` in this file,
     // for a reason that would not be obvious to whoever hit it.
     renderPanel(variants(TEN_WITH_IMAGE, TWENTY_WITH_IMAGE));
 
-    const img = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
+    const img = screen.getByRole("button", { name: /10 mg/ }).querySelector("img");
 
     expect(img).not.toBeNull();
     expect(img?.getAttribute("alt")).toBe("");
@@ -209,7 +212,7 @@ describe("ProductPurchasePanel — option thumbnails", () => {
       ],
     });
 
-    const ten = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
+    const ten = screen.getByRole("button", { name: /10 mg/ }).querySelector("img");
 
     expect(ten?.getAttribute("src")).toContain("gallery");
     expect(ten?.getAttribute("src")).not.toContain("vial-20");

@@ -437,6 +437,11 @@ export const createVariantSchema = z
     compareAtGross: nonNegativeMinorSchema.nullable().default(null),
     currency: currencyCodeSchema,
     weightGrams: z.number().int().positive().nullable().default(null),
+    /**
+     * Volume pricing. Omitted means one price at every quantity, which is what
+     * every existing caller sends — so this is additive for them.
+     */
+    priceTiers: z.array(priceTierSchema).max(10).default([]),
     initialStock: z.number().int().min(0).default(0),
     lowStockThreshold: z.number().int().min(0).default(5),
     allowBackorder: z.boolean().default(false),

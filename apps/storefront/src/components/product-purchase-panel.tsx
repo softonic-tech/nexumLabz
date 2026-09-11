@@ -61,7 +61,7 @@ export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelPr
 
   return (
     <div>
-      <p className="mt-4 font-mono text-3xl text-ink">
+      <p data-testid="selected-price" className="mt-4 font-mono text-3xl text-ink">
         {formatMoney(selected.price.gross, selected.price.currency, locale)}
       </p>
       {selected.price.compareAtGross !== null &&
@@ -109,7 +109,22 @@ export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelPr
                       className="h-7 w-7 shrink-0 rounded-full object-cover"
                     />
                   )}
-                  <span>{label}</span>
+                  <span className="flex flex-col items-start leading-tight">
+                    <span>{label}</span>
+                    {/* THE PRICE ON THE OPTION ITSELF. With several sizes,
+                        "which one is this?" and "what does it cost?" are the
+                        same question, and answering only the first makes a
+                        shopper click every option to compare. It is the
+                        variant's own figure, so it cannot disagree with the
+                        price above once that option is selected. */}
+                    <span className="font-mono text-xs opacity-70">
+                      {formatMoney(
+                        variant.price.gross,
+                        variant.price.currency,
+                        locale,
+                      )}
+                    </span>
+                  </span>
                 </button>
               );
             })}

@@ -209,7 +209,7 @@ describe("ProductPage", () => {
     expect(screen.getByRole("heading", { name: "Creatina Monohidrato" })).toBeInTheDocument();
     expect(screen.getByText("Pureza verificada por LC-MS.")).toBeInTheDocument();
     // 3450 minor units formatted through @nexum/money for es-ES.
-    expect(screen.getByText(/34,50/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("34,50");
   });
 
   it("renders the English translation and en-IE formatting at /en", async () => {
@@ -239,7 +239,7 @@ describe("ProductPage", () => {
       stocked?.id ?? "",
     );
     // The headline price follows the variant that is actually sellable.
-    expect(screen.getByText(/49,50/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("49,50");
   });
 
   it("still shows a sold-out product with its price", async () => {
@@ -249,7 +249,7 @@ describe("ProductPage", () => {
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByText(/34,50/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("34,50");
     expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
   });
 
@@ -328,7 +328,7 @@ describe("ProductPage", () => {
     renderPage(await ProductPage(params("es")), "es");
     expect(screen.getByAltText("Bote")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "20 mg" }));
+    await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
 
     // Still the product's photograph.
     expect(screen.getByAltText("Bote")).toBeInTheDocument();
@@ -338,7 +338,7 @@ describe("ProductPage", () => {
     expect(screen.queryByAltText("Vial de 20 mg")).not.toBeInTheDocument();
     // The price followed the same click — one selection, and it moves what it
     // should.
-    expect(screen.getByText(/59,00/)).toBeInTheDocument();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("59,00");
   });
 
   it("keeps the OG share image at PRODUCT level — a crawler has no selection", async () => {

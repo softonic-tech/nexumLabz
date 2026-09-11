@@ -5,6 +5,7 @@ import {
   idSchema,
   localeSchema,
   nonNegativeMinorSchema,
+  priceTierSchema,
   productListQuerySchema,
   productStatusSchema,
   slugSchema,
@@ -51,6 +52,11 @@ export const updateVariantSchema = z
     compareAtGross: nonNegativeMinorSchema.nullable().optional(),
     taxRateBps: z.number().int().min(0).max(10_000).optional(),
     weightGrams: z.number().int().positive().nullable().optional(),
+    /**
+     * FULL REPLACEMENT when present, absent leaves them alone — the same shape
+     * `setCategories` uses, because ordering and membership are one value.
+     */
+    priceTiers: z.array(priceTierSchema).max(10).optional(),
     isActive: z.boolean().optional(),
   })
   .strict();

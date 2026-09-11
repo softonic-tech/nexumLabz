@@ -739,6 +739,24 @@ export class ProductsService {
         throw CatalogError.staleWrite("Variant");
       }
 
+      // FULL REPLACEMENT, and only when asked: absent leaves the tiers alone,
+      // an empty array clears them. `updateMany` cannot nest a relation write,
+      // so this is explicit rather than part of the data literal above.
+      //
+      // AFTER THE STALE-WRITE GUARD, deliberately. A write that lost its version
+      // race must change nothing at all; tiers replaced before that check would
+      // outlive the update the check just rejected.
+      if (input.priceTiers !== undefined) {
+        await tx.productVariantPriceTier.deleteMany({ where: { variantId } });
+        await tx.productVariantPriceTier.createMany({
+          data: input.priceTiers.map((tier) => ({
+            variantId,
+            minQuantity: tier.minQuantity,
+            unitPriceGross: tier.unitPriceGross,
+          })),
+        });
+      }
+
       if (priceChanged || rateChanged) {
         await this.recordPriceChange(tx, variantId, {
           currency: existing.currency,
@@ -1066,6 +1084,12 @@ export class ProductsService {
         compareAtGross: input.compareAtGross,
         taxRateBps,
         weightGrams: input.weightGrams,
+        priceTiers: {
+          create: input.priceTiers.map((tier) => ({
+            minQuantity: tier.minQuantity,
+            unitPriceGross: tier.unitPriceGross,
+          })),
+        },
         inventory: {
           create: {
             onHand: input.initialStock,

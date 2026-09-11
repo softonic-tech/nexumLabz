@@ -212,6 +212,8 @@ function createInput(overrides: Partial<CreateProduct> = {}): CreateProduct {
         compareAtGross: null,
         currency: "EUR",
         weightGrams: 500,
+        // No volume pricing by default; the tier tests pass their own.
+        priceTiers: [],
         initialStock: 10,
         lowStockThreshold: 5,
         allowBackorder: false,
