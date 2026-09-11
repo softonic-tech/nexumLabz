@@ -273,10 +273,14 @@ describe("ProductPage", () => {
     expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
   });
 
-  it("leads with the SELECTED variant's image, not the gallery's first", async () => {
-    // The sellable unit is the variant, and a variant may have its own
-    // photograph — a 10 mg vial next to a 20 mg price is a picture of a
-    // different product than the one being bought.
+  it("leads with the PRODUCT's image, not a variant's", async () => {
+    // REVERSED DELIBERATELY. The old rule was "the sellable unit is the variant,
+    // so show the variant's photograph"; in practice it meant the hero was
+    // whichever variant sorted first, and the image chosen as the product's
+    // primary — the one the listing card shows — never appeared on the product's
+    // own page. Variant photographs now sit beside their sizes in the picker.
+    // (This fixture has ONE variant, so there is no picker at all and its
+    // photograph is correctly nowhere on the page.)
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
         media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
@@ -288,8 +292,8 @@ describe("ProductPage", () => {
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
-    expect(screen.queryByAltText("Bote")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Bote")).toBeInTheDocument();
+    expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
   });
 
   it("falls back to the product's primary image when the variant has none", async () => {
@@ -305,12 +309,15 @@ describe("ProductPage", () => {
     expect(screen.getByAltText("Bote")).toBeInTheDocument();
   });
 
-  it("swaps the hero when a different variant is chosen, from the other column", async () => {
-    // The picker is a client component and the page is a server component; this
-    // is the assertion that the selection actually crosses that boundary, with
-    // no second fetch and without the page becoming a client component.
+  it("does NOT swap the hero when a different variant is chosen", async () => {
+    // THE REVERSAL, PINNED AT PAGE LEVEL. The hero is the product's own image
+    // and stays put; the PRICE is what follows the selection. The picker is a
+    // client component and the page is a server component, so the second half of
+    // this — the price moving — is still the assertion that the selection
+    // crosses that boundary with no second fetch.
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
+        media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
         variants: [
           { gross: 3450, available: 5, name: { es: "10 mg", en: "10 mg" }, image: { url: "https://cdn.test/vial-10.png", alt: { es: "Vial de 10 mg", en: "10 mg vial" } } },
           { gross: 5900, available: 3, name: { es: "20 mg", en: "20 mg" }, image: { url: "https://cdn.test/vial-20.png", alt: { es: "Vial de 20 mg", en: "20 mg vial" } } },
@@ -319,13 +326,18 @@ describe("ProductPage", () => {
     );
 
     renderPage(await ProductPage(params("es")), "es");
-    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+    expect(screen.getByAltText("Bote")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "20 mg" }));
 
-    expect(screen.getByAltText("Vial de 20 mg")).toBeInTheDocument();
-    expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
-    // The price followed the same click — one selection, both columns.
+    // Still the product's photograph.
+    expect(screen.getByAltText("Bote")).toBeInTheDocument();
+    // The variant photographs are decorative thumbnails inside the options —
+    // `alt=""`, because the size beside each one already names it — so they are
+    // deliberately not reachable by alt text.
+    expect(screen.queryByAltText("Vial de 20 mg")).not.toBeInTheDocument();
+    // The price followed the same click — one selection, and it moves what it
+    // should.
     expect(screen.getByText(/59,00/)).toBeInTheDocument();
   });
 

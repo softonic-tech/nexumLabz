@@ -1,21 +1,25 @@
-"use client";
-
 import Image from "next/image";
 import type { Locale, PublicProduct } from "@nexum/contracts";
-import { mediaAlt, variantMedia } from "@/lib/catalog/view";
-import { useSelectedVariant } from "@/components/selected-variant";
+import { mediaAlt, primaryMedia } from "@/lib/catalog/view";
 
 /**
- * The detail page's lead image, following the SELECTED variant.
+ * The detail page's lead image: THE PRODUCT'S OWN, always.
  *
- * A variant may carry one image of its own; when it does, picking that size must
- * show that size — a 10 mg vial next to a 20 mg price is a picture of the wrong
- * product. When it does not, the product gallery's primary image stands in, so a
- * catalog where only some variants have been photographed still renders.
+ * IT USED TO FOLLOW THE SELECTED VARIANT, and that was a deliberate decision
+ * reversed deliberately. The argument for following was "a 10 mg vial next to a
+ * 20 mg price is a picture of the wrong product"; in practice it meant landing
+ * on a page whose hero was whichever variant happened to sort first, so the
+ * product's own photograph — the one chosen as primary, and the one the listing
+ * card shows — never appeared on its own page. The listing and the detail page
+ * now agree about what a product looks like.
  *
- * It is a client component only because the SELECTION is client state (see
- * `selected-variant.tsx`); everything it renders comes from props the server
- * already fetched, so there is no second request behind the swap.
+ * The variant photographs are not lost: each one is rendered beside its size in
+ * the option picker, which is where "what does this size look like?" is actually
+ * asked.
+ *
+ * A SERVER COMPONENT AGAIN. It was a client component only because it read the
+ * selection; with nothing stateful left it renders on the server, and the page
+ * ships less JavaScript than it did before this change.
  */
 interface ProductHeroImageProps {
   readonly product: PublicProduct;
@@ -30,8 +34,7 @@ interface ProductHeroImageProps {
 }
 
 export function ProductHeroImage({ product, locale, name }: ProductHeroImageProps) {
-  const { selected } = useSelectedVariant();
-  const image = variantMedia(product, selected);
+  const image = primaryMedia(product);
 
   return (
     // `fill` inside a fixed aspect-square frame, NOT the asset's own width and

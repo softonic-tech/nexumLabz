@@ -1,11 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import { useTranslations } from "next-intl";
-import type { Locale, PublicProductVariant } from "@nexum/contracts";
+import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { formatMoney } from "@nexum/money";
 import { AddToCart } from "@/components/add-to-cart";
 import { useSelectedVariant } from "@/components/selected-variant";
-import { isPurchasable, variantLabel } from "@/lib/catalog/view";
+import { isPurchasable, variantLabel, variantMedia } from "@/lib/catalog/view";
 
 /**
  * Price, stock and the buy button for ONE chosen variant.
@@ -29,12 +30,21 @@ import { isPurchasable, variantLabel } from "@/lib/catalog/view";
  */
 interface ProductPurchasePanelProps {
   locale: Locale;
+  /**
+   * The whole product, for the option thumbnails.
+   *
+   * `variantMedia` already owns the rule "this variant's image, or the
+   * product's" and is tested for it, so the product comes in whole rather than
+   * as a pre-resolved fallback image — the alternative was inlining that rule
+   * here and leaving the helper with no callers.
+   */
+  product: PublicProduct;
 }
 
 /** Below this many units we say so; above it we say nothing rather than a number. */
 const LOW_STOCK_THRESHOLD = 5;
 
-export function ProductPurchasePanel({ locale }: ProductPurchasePanelProps) {
+export function ProductPurchasePanel({ locale, product }: ProductPurchasePanelProps) {
   const t = useTranslations("product");
   const { variants, selected, select } = useSelectedVariant();
 
@@ -70,6 +80,7 @@ export function ProductPurchasePanel({ locale }: ProductPurchasePanelProps) {
             {variants.map((variant, index) => {
               const label = labels[index] ?? variant.sku;
               const active = variant.id === selected.id;
+              const thumb = variantMedia(product, variant);
               return (
                 <button
                   key={variant.id}
@@ -80,13 +91,25 @@ export function ProductPurchasePanel({ locale }: ProductPurchasePanelProps) {
                   aria-pressed={active}
                   onClick={() => select(variant.id)}
                   disabled={!isPurchasable(variant)}
-                  className={`rounded-full border px-4 py-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  className={`flex items-center gap-2 rounded-full border py-1.5 pe-4 ps-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
                     active
                       ? "border-accent bg-accent/10 text-accent"
                       : "border-line text-muted hover:border-ink hover:text-ink"
                   }`}
                 >
-                  {label}
+                  {thumb && (
+                    // DECORATIVE, so `alt=""`. The size beside it already names
+                    // the option; alt text here would make a screen reader read
+                    // every option twice.
+                    <Image
+                      src={thumb.url}
+                      alt=""
+                      width={28}
+                      height={28}
+                      className="h-7 w-7 shrink-0 rounded-full object-cover"
+                    />
+                  )}
+                  <span>{label}</span>
                 </button>
               );
             })}

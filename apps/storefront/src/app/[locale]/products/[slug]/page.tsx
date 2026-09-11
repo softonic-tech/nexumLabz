@@ -159,7 +159,7 @@ export default async function ProductPage({
             )}
             {/* Client component: choosing a variant is state, and the price, the
                 stock line and the add button all follow from that choice. */}
-            <ProductPurchasePanel locale={activeLocale} />
+            <ProductPurchasePanel locale={activeLocale} product={product} />
             <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">{t("usageNote")}</p>
           </div>
         </div>

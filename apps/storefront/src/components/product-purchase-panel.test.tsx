@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { SelectedVariantProvider } from "@/components/selected-variant";
-import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
+import { buildMedia, buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
 import esMessages from "../../messages/es.json";
 
 /**
@@ -30,15 +30,32 @@ function variants(...specs: Parameters<typeof buildVariant>[0][]): readonly Publ
 }
 
 /**
- * The selection moved up to `SelectedVariantProvider` when the hero image
- * started following it — the picture and the price must name the same SKU — so
- * the panel is now mounted inside it, exactly as the detail page mounts it.
+ * The selection lives in `SelectedVariantProvider` rather than in this panel,
+ * because the price, the stock line and the buy button all follow one choice and
+ * two `useState`s in two places is how they stop agreeing. (It was ALSO read by
+ * the hero image once; the hero now shows the product's own photograph and no
+ * longer follows anything, but the provider is still the right home for a
+ * selection several controls read.)
+ *
+ * The panel takes the whole product for the option thumbnails: `variantMedia`
+ * owns "this variant's image, or the product's" and is tested for it.
  */
-function renderPanel(list: readonly PublicProductVariant[]) {
+function renderPanel(
+  list: readonly PublicProductVariant[],
+  productOverrides: Parameters<typeof buildProduct>[0] = {},
+) {
+  // The product carries the SAME variants when there are any, so the option
+  // thumbnails resolve. When there are none it keeps the fixture's default one:
+  // `publicProductSchema` requires at least one variant, so a zero-variant
+  // product is not a shape the contract can express — and the empty case here is
+  // about the PROVIDER's list, which is what the panel actually reads.
+  const product = buildProduct(
+    list.length > 0 ? { variants: [...list], ...productOverrides } : productOverrides,
+  );
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <SelectedVariantProvider variants={list}>
-        <ProductPurchasePanel locale="es" />
+        <ProductPurchasePanel locale="es" product={product} />
       </SelectedVariantProvider>
     </NextIntlClientProvider>,
   );
@@ -141,5 +158,60 @@ describe("ProductPurchasePanel", () => {
     // component that takes the whole page down when the contract slips.
     const { container } = renderPanel([]);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("ProductPurchasePanel — option thumbnails", () => {
+  const TEN_WITH_IMAGE = {
+    ...TEN_MG,
+    image: buildMedia({ id: fixtureId(7), url: "https://media.test/vial-10.jpg", alt: { es: "Vial de 10 mg" } }),
+  } as const;
+  const TWENTY_WITH_IMAGE = {
+    ...TWENTY_MG,
+    image: buildMedia({ id: fixtureId(8), url: "https://media.test/vial-20.jpg", alt: { es: "Vial de 20 mg" } }),
+  } as const;
+
+  it("shows each variant's OWN image inside its option", () => {
+    // This is where the variant photographs live now. The hero shows the
+    // product's own image and no longer swaps, so without this the pictures an
+    // operator uploaded per size would appear nowhere on the page.
+    renderPanel(variants(TEN_WITH_IMAGE, TWENTY_WITH_IMAGE));
+
+    const ten = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
+    const twenty = screen.getByRole("button", { name: "20 mg" }).querySelector("img");
+
+    expect(ten?.getAttribute("src")).toContain("vial-10");
+    expect(twenty?.getAttribute("src")).toContain("vial-20");
+  });
+
+  it("keeps the thumbnail DECORATIVE, so the option is still named by its size", () => {
+    // `alt=""` on purpose: the size beside it already names the option, and real
+    // alt text here would make a screen reader read every option twice — and
+    // would break every `getByRole("button", { name: "10 mg" })` in this file,
+    // for a reason that would not be obvious to whoever hit it.
+    renderPanel(variants(TEN_WITH_IMAGE, TWENTY_WITH_IMAGE));
+
+    const img = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
+
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("alt")).toBe("");
+  });
+
+  it("falls back to the PRODUCT's image for a variant that has none", () => {
+    // A half-photographed catalogue is the normal case, and an option with no
+    // picture beside options that have one reads as a missing image rather than
+    // as a deliberate blank. `variantMedia` owns this rule; this asserts the
+    // panel actually uses it, and that what it falls back to is the product's
+    // own image rather than some other variant's.
+    renderPanel(variants(TEN_MG, TWENTY_WITH_IMAGE), {
+      media: [
+        buildMedia({ id: fixtureId(9), url: "https://media.test/gallery.jpg", alt: { es: "Bote" } }),
+      ],
+    });
+
+    const ten = screen.getByRole("button", { name: "10 mg" }).querySelector("img");
+
+    expect(ten?.getAttribute("src")).toContain("gallery");
+    expect(ten?.getAttribute("src")).not.toContain("vial-20");
   });
 });
