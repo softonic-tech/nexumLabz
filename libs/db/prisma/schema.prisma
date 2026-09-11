@@ -490,6 +490,9 @@ model ProductVariant {
   saleEndsAt   DateTime?
 
   /// Grams. Required for weight-based shipping and any carrier quote.
+  /// Volume pricing. Empty means one price at every quantity.
+  priceTiers ProductVariantPriceTier[]
+
   weightGrams Int?
   lengthMm    Int?
   widthMm     Int?
@@ -695,6 +698,25 @@ model Category {
 /// decides whether a product is merchandised on /products at all — a property
 /// of the product. This decides which products a given page offers — a property
 /// of the PAIR. Attaching a product here never changes its own `listed` flag.
+/// Volume pricing for one variant: the unit price once a line reaches
+/// `minQuantity`. Quantity 1 is the variant's own `priceGross`.
+///
+/// NOT A DISCOUNT. `Discount` is a coupon — a code, redemption counts, stacking
+/// rules. This is a property of the variant, applied automatically and visible
+/// before anything is in the cart.
+model ProductVariantPriceTier {
+  id             String @id @default(uuid()) @db.Uuid
+  variantId      String @db.Uuid
+  /// >= 2, enforced by a CHECK: quantity 1 is the variant's own price.
+  minQuantity    Int
+  unitPriceGross Int
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, minQuantity])
+  @@map("product_variant_price_tier")
+}
+
 model ProductAddOn {
   /// The product whose page offers the add-on.
   productId String @db.Uuid

@@ -29,6 +29,7 @@ function variantFixture(overrides: Partial<HydratedVariant> = {}): HydratedVaria
     lengthMm: null,
     widthMm: null,
     heightMm: null,
+    priceTiers: [],
     isActive: true,
     version: 3,
     createdAt: CREATED,

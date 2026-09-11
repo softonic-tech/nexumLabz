@@ -87,6 +87,7 @@ function buildProduct(): Product {
           compareAtGross: null,
           taxRateBps: 2100,
         },
+        priceTiers: [],
         weightGrams: 20,
         inventory: {
           variantId: "11111111-1111-4111-8111-111111111111",

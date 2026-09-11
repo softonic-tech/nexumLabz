@@ -1,4 +1,4 @@
-import type { Minor } from "@nexum/contracts";
+import type { Minor, PriceTier } from "@nexum/contracts";
 
 /**
  * The cart persistence PORT.
@@ -65,8 +65,16 @@ export interface VariantSnapshot {
   readonly sku: string;
   readonly imageUrl: string | null;
   readonly currency: string;
-  /** LIVE gross price in integer minor units. */
+  /** LIVE gross price in integer minor units. The price at quantity ONE. */
   readonly priceGross: number;
+  /**
+   * Volume pricing, ascending. Empty means one price at every quantity.
+   *
+   * CARRIED ON THE SNAPSHOT because the cart prices from this projection, not
+   * from `PublicProduct` — so a tier that reached the product page but not here
+   * would quote one number and charge another.
+   */
+  readonly priceTiers: readonly PriceTier[];
   readonly taxRateBps: number;
   /**
    * Grams, per unit. Null on a variant with no recorded weight.

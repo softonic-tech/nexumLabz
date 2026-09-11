@@ -6,6 +6,9 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import type { Cart, CartItem, CartProblem, Minor } from "@nexum/contracts";
+// A value, not a type: the cart CHARGES from this, and the product page quotes
+// from the same function.
+import { resolveUnitPrice } from "@nexum/contracts";
 import { ZERO, multiply, toMinor } from "@nexum/money";
 
 import type { CartActor } from "./cart-actor";
@@ -208,8 +211,14 @@ export class CartService {
       cartId: record.id,
       variantId: dto.variantId,
       quantity: desiredQuantity,
-      // Re-snapshotted to the LIVE price on every write.
-      unitPriceGross: toMinor(variant.priceGross),
+      // Re-snapshotted to the LIVE price on every write — at the tier the
+      // RESULTING quantity reaches, so a line that crosses a threshold is not
+      // then reported as "the price of this product has changed".
+      unitPriceGross: resolveUnitPrice(
+        toMinor(variant.priceGross),
+        variant.priceTiers,
+        desiredQuantity,
+      ),
       currency: variant.currency,
     });
 
@@ -241,7 +250,11 @@ export class CartService {
         cartId: record.id,
         variantId: line.variantId,
         quantity: dto.quantity,
-        unitPriceGross: toMinor(variant.priceGross),
+        unitPriceGross: resolveUnitPrice(
+          toMinor(variant.priceGross),
+          variant.priceTiers,
+          dto.quantity,
+        ),
         currency: variant.currency,
       });
     }
@@ -397,7 +410,11 @@ export class CartService {
         cartId: target.id,
         variantId: guestItem.variantId,
         quantity: merged,
-        unitPriceGross: toMinor(variant.priceGross),
+        unitPriceGross: resolveUnitPrice(
+          toMinor(variant.priceGross),
+          variant.priceTiers,
+          merged,
+        ),
         currency: variant.currency,
       });
     }
@@ -753,7 +770,15 @@ export class CartService {
     const problems: CartProblem[] = [];
     let countsTowardTotals = true;
 
-    const livePrice: Minor = toMinor(variant.priceGross);
+    // THE PRICE IS A FUNCTION OF THE QUANTITY, not of the variant alone. This
+    // single expression is what makes the cart, its totals and the checkout sum
+    // agree about volume pricing: `lineTotalGross` and `totalsLine` below are
+    // both derived from it, and checkout sums `lineTotalGross`.
+    const livePrice: Minor = resolveUnitPrice(
+      toMinor(variant.priceGross),
+      variant.priceTiers,
+      line.quantity,
+    );
 
     if (!variant.isPurchasable) {
       problems.push({

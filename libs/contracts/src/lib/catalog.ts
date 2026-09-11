@@ -7,7 +7,7 @@ import {
   localeSchema,
   slugSchema,
 } from "./common";
-import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
+import { currencyCodeSchema, nonNegativeMinorSchema, type Minor } from "./money";
 
 /**
  * Catalog: products, variants, prices, media, categories, batches, inventory.
@@ -165,6 +165,57 @@ export const inventoryItemSchema = z
 
 export type InventoryItem = z.infer<typeof inventoryItemSchema>;
 
+/**
+ * A volume price: the unit price once a line reaches `minQuantity`.
+ *
+ * MIN 2, because quantity one is the variant's own `priceGross` — one place
+ * claims the price at qty 1, so the two cannot disagree.
+ *
+ * THE UNIT PRICE ONLY. A line total and a "−15 %" badge are both derived from
+ * this and the base price at render time; storing them would let a rounding
+ * change drift the badge away from the money actually charged.
+ */
+export const priceTierSchema = z
+  .object({
+    minQuantity: z.number().int().min(2),
+    unitPriceGross: nonNegativeMinorSchema,
+  })
+  .strict();
+
+export type PriceTier = z.infer<typeof priceTierSchema>;
+
+/**
+ * The unit price for a given quantity: the highest tier whose threshold the
+ * quantity reaches, or the variant's own price when it reaches none.
+ *
+ * IT LIVES HERE, IN CONTRACTS, AND THAT IS THE POINT. The cart CHARGES from
+ * this and the product page QUOTES from it. Two implementations of "which tier
+ * applies" is exactly how a page advertises 49,49 € and a checkout takes
+ * 54,99 € — so there is one, on the boundary both sides already import, with no
+ * dependency beyond zod.
+ *
+ * Tiers need not arrive sorted: the caller's ordering is a convenience, never a
+ * correctness assumption, because a resolver that silently depended on it would
+ * be wrong only for whoever forgot.
+ */
+export function resolveUnitPrice(
+  basePriceGross: Minor,
+  tiers: readonly PriceTier[],
+  quantity: number,
+): Minor {
+  let price = basePriceGross;
+  let threshold = 1;
+
+  for (const tier of tiers) {
+    if (tier.minQuantity <= quantity && tier.minQuantity > threshold) {
+      price = tier.unitPriceGross;
+      threshold = tier.minQuantity;
+    }
+  }
+
+  return price;
+}
+
 export const productVariantSchema = z
   .object({
     id: idSchema,
@@ -212,6 +263,15 @@ export const productVariantSchema = z
      * live API to pre-render, so the deploy does not degrade, it fails.
      */
     image: mediaAssetSchema.nullable().default(null),
+    /**
+     * Volume pricing, ascending by `minQuantity`. Empty means one price at every
+     * quantity, which is every variant that exists today.
+     *
+     * DEFAULTED FOR THE ROLLOUT REASON `listed`, `image` and `addOns` all state:
+     * this is a response schema, the apps deploy separately from the API, and
+     * absent must mean what it meant before the table existed.
+     */
+    priceTiers: z.array(priceTierSchema).default([]),
     isActive: z.boolean(),
     /** Optimistic concurrency token; a stale write is rejected, not merged. */
     version: z.number().int().min(0),

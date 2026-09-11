@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toMinor } from "./money";
 
 import {
   categoryListQuerySchema,
@@ -7,6 +8,7 @@ import {
   productSortSchema,
   publicInventorySchema,
   publicProductSchema,
+  resolveUnitPrice,
 } from "./catalog";
 
 const VARIANT = {
@@ -268,5 +270,51 @@ describe("publicProductSchema.addOns", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("resolveUnitPrice", () => {
+  const TIERS = [
+    { minQuantity: 2, unitPriceGross: toMinor(4949) },
+    { minQuantity: 5, unitPriceGross: toMinor(3849) },
+    { minQuantity: 10, unitPriceGross: toMinor(3299) },
+  ];
+  const BASE = toMinor(5499);
+
+  it("charges the base price below the first threshold", () => {
+    // Quantity one is the variant's own price — the tiers do not claim it.
+    expect(resolveUnitPrice(BASE, TIERS, 1)).toBe(5499);
+  });
+
+  it("takes the highest threshold the quantity reaches", () => {
+    expect(resolveUnitPrice(BASE, TIERS, 2)).toBe(4949);
+    expect(resolveUnitPrice(BASE, TIERS, 4)).toBe(4949);
+    expect(resolveUnitPrice(BASE, TIERS, 5)).toBe(3849);
+    expect(resolveUnitPrice(BASE, TIERS, 9)).toBe(3849);
+    expect(resolveUnitPrice(BASE, TIERS, 10)).toBe(3299);
+    expect(resolveUnitPrice(BASE, TIERS, 99)).toBe(3299);
+  });
+
+  it("does not depend on the order the tiers arrive in", () => {
+    // A resolver that quietly required sorted input would be wrong only for
+    // whoever forgot to sort — which is the worst kind of wrong for money.
+    const shuffled = [TIERS[2], TIERS[0], TIERS[1]].filter(
+      (tier): tier is (typeof TIERS)[number] => tier !== undefined,
+    );
+
+    expect(resolveUnitPrice(BASE, shuffled, 6)).toBe(3849);
+  });
+
+  it("returns the base price when there are no tiers at all", () => {
+    // Every variant that exists today, and the reason the column is additive.
+    expect(resolveUnitPrice(BASE, [], 7)).toBe(5499);
+  });
+
+  it("honours a tier that is DEARER than the base price", () => {
+    // Strange pricing is a merchant's decision, not an impossible state — the
+    // resolver applies what is stored rather than second-guessing it.
+    expect(resolveUnitPrice(BASE, [{ minQuantity: 2, unitPriceGross: toMinor(9999) }], 3)).toBe(
+      9999,
+    );
   });
 });

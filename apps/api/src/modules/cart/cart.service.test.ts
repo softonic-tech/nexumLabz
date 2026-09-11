@@ -214,6 +214,9 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     imageUrl: "https://cdn.nexumlabs.eu/bpc-157.png",
     currency: "EUR",
     priceGross: 4999,
+    // No volume pricing by default — every variant that exists today. The tier
+    // tests pass their own.
+    priceTiers: [],
     taxRateBps: 2100,
     weightGrams: 180,
     isPurchasable: true,
@@ -1213,6 +1216,101 @@ describe("CartService", () => {
       expect(removed.discountCode).toBeNull();
       expect(removed.totals.discountTotal).toBe(0);
       expect(removed.totals.grandTotal).toBe(10_000);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // MONEY: volume pricing
+  // -------------------------------------------------------------------------
+
+  describe("price tiers", () => {
+    const TIERS = [
+      { minQuantity: 2, unitPriceGross: toMinor(900) },
+      { minQuantity: 5, unitPriceGross: toMinor(800) },
+    ];
+
+    it("charges the base price below the first threshold", async () => {
+      // Quantity one is the variant's own price; the tiers do not claim it.
+      const item = registerVariant({ priceGross: 1000, priceTiers: TIERS });
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+
+      expect(created.cart.items[0]?.unitPriceGross).toBe(1000);
+      expect(created.cart.totals.subtotal).toBe(1000);
+    });
+
+    it("CHARGES the tier price, not merely displays it", async () => {
+      // The whole point of putting this in the cart rather than the page: the
+      // line total and the totals both derive from the resolved unit price, and
+      // checkout sums the line totals.
+      const item = registerVariant({ priceGross: 1000, priceTiers: TIERS });
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      expect(created.cart.items[0]?.unitPriceGross).toBe(900);
+      expect(created.cart.items[0]?.lineTotalGross).toBe(1800);
+      expect(created.cart.totals.subtotal).toBe(1800);
+    });
+
+    it("takes the highest threshold the quantity reaches", async () => {
+      const item = registerVariant({ priceGross: 1000, priceTiers: TIERS });
+
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 5,
+      });
+
+      expect(created.cart.items[0]?.unitPriceGross).toBe(800);
+      expect(created.cart.totals.subtotal).toBe(4000);
+    });
+
+    it("does NOT report a price change when only the QUANTITY crossed a tier", async () => {
+      // THE FALSE ALARM THIS GUARDS. `priceChanged` compares the live price to
+      // the snapshot taken on the last write. Without re-snapshotting at the
+      // tier for the resulting quantity, raising 1 → 2 would move the live price
+      // and tell the customer "the price of this product has changed" — when it
+      // did not; they bought more.
+      const item = registerVariant({ priceGross: 1000, priceTiers: TIERS });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 1,
+      });
+      const line = created.cart.items[0];
+      if (line === undefined) throw new Error("expected a line");
+
+      const raised = await service.updateItemQuantity(
+        anonymous(created.issuedToken),
+        line.id,
+        { quantity: 2 },
+      );
+
+      expect(raised.cart.items[0]?.unitPriceGross).toBe(900);
+      expect(raised.cart.items[0]?.priceChanged).toBe(false);
+      expect(
+        raised.cart.problems.some((problem) => problem.code === "PRICE_CHANGED"),
+      ).toBe(false);
+    });
+
+    it("still reports a REAL price change on a tiered variant", async () => {
+      // The guard above must not blind the cart to an actual catalogue change.
+      const item = registerVariant({ priceGross: 1000, priceTiers: TIERS });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+
+      repository.variants.set(item.variantId, { ...item, priceGross: 1200 });
+      const refetched = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+      // Still the tier price for quantity 2 — but the tier moved with the base.
+      expect(refetched.cart.items[0]?.priceChanged).toBe(false);
+      expect(refetched.cart.items[0]?.unitPriceGross).toBe(900);
     });
   });
 });

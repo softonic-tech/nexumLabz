@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ProductStatus } from "@nexum/db";
+import { toMinor } from "@nexum/money";
 import { z } from "zod";
 
 import { PrismaService } from "../prisma/prisma.service";
@@ -168,6 +169,7 @@ export class PrismaCartRepository implements CartRepository {
       where: { id: { in: [...new Set(variantIds)] } },
       include: {
         inventory: true,
+        priceTiers: { orderBy: { minQuantity: "asc" } },
         product: {
           include: {
             translations: true,
@@ -204,6 +206,11 @@ export class PrismaCartRepository implements CartRepository {
         imageUrl: toDisplayableUrl(product.media[0]?.url),
         currency: variant.currency,
         priceGross: variant.priceGross,
+        priceTiers: variant.priceTiers.map((tier) => ({
+          minQuantity: tier.minQuantity,
+          // Branded here, once, rather than at each pricing call site.
+          unitPriceGross: toMinor(tier.unitPriceGross),
+        })),
         taxRateBps: variant.taxRateBps,
         weightGrams: variant.weightGrams,
         isPurchasable:

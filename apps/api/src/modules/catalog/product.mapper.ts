@@ -104,6 +104,9 @@ export const productInclude = {
       // to-one relation, so Prisma types it `MediaAsset | null` and there is no
       // ordering to specify and no tie to break.
       image: true,
+      // ASCENDING, so the resolver and the page both read them in the order a
+      // shopper sees them and neither has to sort.
+      priceTiers: { orderBy: { minQuantity: "asc" } },
       // Newest tested lot only. The contract exposes ONE batch (the one that
       // would ship), not the full lot history, which is an admin concern.
       batches: { orderBy: { testedAt: "desc" }, take: 1 },
@@ -213,6 +216,10 @@ export function mapVariant(variant: HydratedVariant): ProductVariant {
     // mapper — a variant image is not a different kind of asset, only a
     // differently-scoped one.
     image: variant.image === null ? null : mapMedia(variant.image),
+    priceTiers: variant.priceTiers.map((tier) => ({
+      minQuantity: tier.minQuantity,
+      unitPriceGross: toMinor(tier.unitPriceGross),
+    })),
     isActive: variant.isActive,
     version: variant.version,
     // providerVariantId is deliberately NOT mapped.
