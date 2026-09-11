@@ -528,15 +528,29 @@ async function seedAccounts(): Promise<void> {
 
 async function seedCatalog(publisher: MediaPublisher): Promise<void> {
   for (const product of PRODUCTS) {
-    const row = await prisma.product.upsert({
-      where: { slug: product.slug },
-      update: { status: ProductStatus.ACTIVE },
-      create: {
-        slug: product.slug,
-        status: ProductStatus.ACTIVE,
-        taxClass: TaxClass.STANDARD,
-      },
+    // NOT `upsert`: `slug` is unique among LIVE rows only now (a partial index
+    // Prisma's schema language cannot express), so it is no longer a
+    // `WhereUniqueInput`. Keyed on the live row deliberately — a soft-deleted
+    // product has released its slug, and a seed re-run should make a fresh one
+    // rather than resurrect a row somebody deleted on purpose.
+    const existingProduct = await prisma.product.findFirst({
+      where: { slug: product.slug, deletedAt: null },
+      select: { id: true },
     });
+
+    const row =
+      existingProduct === null
+        ? await prisma.product.create({
+            data: {
+              slug: product.slug,
+              status: ProductStatus.ACTIVE,
+              taxClass: TaxClass.STANDARD,
+            },
+          })
+        : await prisma.product.update({
+            where: { id: existingProduct.id },
+            data: { status: ProductStatus.ACTIVE },
+          });
 
     for (const [locale, copy] of [
       [Locale.es, product.es],
@@ -562,27 +576,38 @@ async function seedCatalog(publisher: MediaPublisher): Promise<void> {
     for (const variant of product.variants) {
       const price = splitGross(variant.grossCents, ES_STANDARD_VAT_BPS);
 
-      const variantRow = await prisma.productVariant.upsert({
-        where: { sku: variant.sku },
-        update: {
-          priceNet: price.net,
-          priceTax: price.tax,
-          priceGross: price.gross,
-        },
-        create: {
-          productId: row.id,
-          sku: variant.sku,
-          name: { es: variant.nameEs, en: variant.nameEn },
-          options: { size: variant.nameEn },
-          currency: "EUR",
-          priceNet: price.net,
-          priceTax: price.tax,
-          priceGross: price.gross,
-          taxRateBps: ES_STANDARD_VAT_BPS,
-          weightGrams: variant.weightGrams,
-          isActive: true,
-        },
+      // Same reason as the product above: `sku` is unique among LIVE variants
+      // only, so it is no longer a `WhereUniqueInput`.
+      const existingVariant = await prisma.productVariant.findFirst({
+        where: { sku: variant.sku, deletedAt: null },
+        select: { id: true },
       });
+
+      const variantRow =
+        existingVariant === null
+          ? await prisma.productVariant.create({
+              data: {
+                productId: row.id,
+                sku: variant.sku,
+                name: { es: variant.nameEs, en: variant.nameEn },
+                options: { size: variant.nameEn },
+                currency: "EUR",
+                priceNet: price.net,
+                priceTax: price.tax,
+                priceGross: price.gross,
+                taxRateBps: ES_STANDARD_VAT_BPS,
+                weightGrams: variant.weightGrams,
+                isActive: true,
+              },
+            })
+          : await prisma.productVariant.update({
+              where: { id: existingVariant.id },
+              data: {
+                priceNet: price.net,
+                priceTax: price.tax,
+                priceGross: price.gross,
+              },
+            });
 
       // `onHand` is not blindly overwritten on re-run: doing so would silently
       // undo any stock movement made since the last seed, which is the kind of

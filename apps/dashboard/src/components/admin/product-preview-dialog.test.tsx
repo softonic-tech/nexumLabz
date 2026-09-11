@@ -163,6 +163,75 @@ describe("<ProductPreviewDialog /> — add-ons in the buy column", () => {
     expect(screen.getByText(form.preview.addOnsHeading)).toBeInTheDocument();
   });
 
+  it("draws EVERY variant of an add-on, not one price standing in for a choice", () => {
+    // THE BUG THIS PINS. The preview showed a single price per add-on, so an
+    // add-on that is free in one size and paid in another looked like a flat
+    // charge — hiding exactly the offer the storefront was changed to show.
+    renderPreview({
+      addOns: [
+        {
+          ...WATER,
+          variants: [
+            { id: "w3", label: "3 ml", priceGross: 0, currency: "EUR", isActive: true },
+            { id: "w10", label: "10 ml", priceGross: 845, currency: "EUR", isActive: true },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.getByText("3 ml")).toBeInTheDocument();
+    expect(screen.getByText("10 ml")).toBeInTheDocument();
+    // A zero price reads as free, never as 0,00 €.
+    expect(screen.getByText(form.preview.addOnsFree)).toBeInTheDocument();
+    expect(screen.queryByText(/0,00/)).not.toBeInTheDocument();
+    // And a way to decline, because a pre-selected add-on must be refusable.
+    expect(screen.getByText(form.preview.addOnsNone)).toBeInTheDocument();
+  });
+
+  it("keeps a single-variant add-on as a checkbox, not a radio pair", () => {
+    // "Yes" and "no thanks" for one option is a checkbox wearing two controls.
+    renderPreview({
+      addOns: [
+        {
+          ...WATER,
+          variants: [
+            { id: "w3", label: "3 ml", priceGross: 0, currency: "EUR", isActive: true },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).toBeInTheDocument();
+    expect(screen.getByText(form.preview.addOnsFree)).toBeInTheDocument();
+  });
+
+  it("will not offer an inactive variant", () => {
+    // The shop cannot sell it, so previewing it would promise what the shop
+    // then refuses.
+    renderPreview({
+      addOns: [
+        {
+          ...WATER,
+          variants: [
+            { id: "w3", label: "3 ml", priceGross: 0, currency: "EUR", isActive: true },
+            { id: "w30", label: "30 ml", priceGross: 1900, currency: "EUR", isActive: false },
+          ],
+        },
+      ],
+    });
+
+    expect(screen.queryByText("30 ml")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the flat price when no variants are known", () => {
+    // `variants` is optional, so a caller that has none still renders a row
+    // rather than failing to compile — which is what every fixture above does.
+    renderPreview({ addOns: [WATER] });
+
+    expect(screen.getByText(/12,50/)).toBeInTheDocument();
+  });
+
   it("shows no strip at all when none are chosen", () => {
     // Nothing to offer is not an empty state: the storefront renders `null`
     // rather than a heading over an empty box, and so does this.

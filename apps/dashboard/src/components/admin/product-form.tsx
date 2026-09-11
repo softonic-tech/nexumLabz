@@ -687,6 +687,10 @@ export function ProductForm({
                   name: candidate.name,
                   priceGross: candidate.priceGross ?? null,
                   currency: candidate.currency ?? null,
+                  // EVERY variant, so the preview draws the offer the shop
+                  // draws — "3 ml Gratis / 10 ml 8,45 €" rather than one price
+                  // standing in for a choice.
+                  variants: candidate.variants ?? [],
                 },
               ];
         });

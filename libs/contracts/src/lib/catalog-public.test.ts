@@ -5,6 +5,7 @@ import {
   categoryListQuerySchema,
   categoryListResponseSchema,
   productListQuerySchema,
+  productSchema,
   productSortSchema,
   publicInventorySchema,
   publicProductSchema,
@@ -186,6 +187,29 @@ describe("publicProductSchema.listed", () => {
     expect(publicProductSchema.safeParse({ ...PRODUCT, listed: "false" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("a product whose variants have all been deleted", () => {
+  it("PARSES on the admin shape — an operator must be able to see it", () => {
+    // THE ADMIN LIST BUG. `productInclude` filters variants to `deletedAt: null`,
+    // so every soft-deleted product serialises as `variants: []`. With `.min(1)`
+    // on this schema the dashboard's `parseOrThrow` threw the moment the list
+    // contained one — which is precisely what "Include deleted" asks for — and
+    // `AdminErrorState` renders any non-ApiError throw as a bare "Server error",
+    // so the cause was invisible.
+    const parsed = productSchema.parse({ ...PRODUCT, variants: [] });
+
+    expect(parsed.variants).toEqual([]);
+  });
+
+  it("is still REFUSED on the public shape — the shop may never meet one", () => {
+    // The guarantee did not move, it moved LAYER. A product with nothing
+    // sellable has no price and no add-to-cart target; the storefront must not
+    // be handed one.
+    const result = publicProductSchema.safeParse({ ...PRODUCT, variants: [] });
+
+    expect(result.success).toBe(false);
   });
 });
 

@@ -716,7 +716,9 @@
         "tierUnits": "{count, plural, one {# unit} other {# units}}",
         "addOnsOptional": "Optional",
         "quantity": "Quantity",
-        "batchTested": "Batch-tested"
+        "batchTested": "Batch-tested",
+        "addOnsNone": "No, thanks",
+        "addOnsFree": "Free"
       },
       "variantHeading": "Variant {index}",
       "removeVariant": "Remove",

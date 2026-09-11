@@ -342,7 +342,23 @@ export const productSchema = z
     status: productStatusSchema,
     taxClass: taxClassSchema,
     translations: z.array(productTranslationSchema).min(1),
-    variants: z.array(productVariantSchema).min(1),
+    /**
+     * NO `.min(1)` HERE, DELIBERATELY — and `publicProductSchema` below adds it
+     * back for the customer-facing shape.
+     *
+     * `productInclude` filters variants to `deletedAt: null`, so a product whose
+     * variants have all been soft-deleted serialises as `variants: []`. Every
+     * soft-deleted product is in exactly that state. Requiring one here made the
+     * ADMIN list unparseable the moment it contained such a row — which is what
+     * "Include deleted" is FOR — and the dashboard rendered it as a bare "Server
+     * error", because `AdminErrorState` maps any non-`AdminApiError` throw to
+     * INTERNAL_ERROR.
+     *
+     * A product with no sellable variant is a real state an operator has to be
+     * able to SEE in order to fix. It is only the SHOP that must never meet one,
+     * and `publicProductSchema` is where that rule belongs.
+     */
+    variants: z.array(productVariantSchema),
     media: z.array(mediaAssetSchema),
     categories: z.array(categorySchema),
     /**

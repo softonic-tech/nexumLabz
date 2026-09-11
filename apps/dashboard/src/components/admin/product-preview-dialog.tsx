@@ -81,6 +81,25 @@ export interface PreviewAddOn {
   readonly name: string;
   readonly priceGross: number | null;
   readonly currency: string | null;
+  /**
+   * EVERY variant of the add-on, because the shop shows every one of them.
+   *
+   * An add-on that is free in one size and paid in another is making an offer,
+   * and a preview that showed a single price would hide half of it — which is
+   * the exact thing the storefront was changed to stop doing.
+   *
+   * OPTIONAL, so a caller that has no variants to hand still renders the flat
+   * row rather than failing to compile.
+   */
+  readonly variants?: readonly PreviewAddOnVariant[];
+}
+
+export interface PreviewAddOnVariant {
+  readonly id: string;
+  readonly label: string;
+  readonly priceGross: number;
+  readonly currency: string;
+  readonly isActive: boolean;
 }
 
 export interface ProductPreviewDialogProps {
@@ -292,25 +311,92 @@ export function ProductPreviewDialog({
                   </span>
                 </legend>
                 <ul className="mt-3 grid gap-2">
-                  {addOns.map((addOn) => (
-                    <li key={addOn.id} className="rounded-[12px] border border-line bg-paper p-3">
-                      <span className="flex items-start gap-3">
-                        <input type="checkbox" disabled className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="text-sm text-ink">{addOn.name}</span>
-                          {addOn.priceGross !== null && addOn.currency !== null && (
-                            <span className="font-mono text-sm text-ink">
-                              {formatMoney(
-                                addOn.priceGross as Minor,
-                                addOn.currency as CurrencyCode,
-                                locale,
-                              )}
-                            </span>
-                          )}
+                  {addOns.map((addOn) => {
+                    const sellable = (addOn.variants ?? []).filter((v) => v.isActive);
+
+                    // SEVERAL SIZES ARE A RADIO GROUP, every one on screen plus a
+                    // way to decline — the shop's own shape. One size stays a
+                    // checkbox, because a radio pair of "yes" and "no thanks" is
+                    // a checkbox wearing two controls.
+                    if (sellable.length > 1) {
+                      return (
+                        <li
+                          key={addOn.id}
+                          className="rounded-[12px] border border-line bg-paper p-3"
+                        >
+                          <fieldset disabled>
+                            <legend className="text-sm text-ink">{addOn.name}</legend>
+                            <div className="mt-2 grid gap-1">
+                              {sellable.map((variant) => (
+                                <label
+                                  key={variant.id}
+                                  className="flex items-baseline justify-between gap-3 text-sm"
+                                >
+                                  <span className="flex items-baseline gap-2">
+                                    <input
+                                      type="radio"
+                                      name={`preview-add-on-${addOn.id}`}
+                                      disabled
+                                      className="h-3.5 w-3.5"
+                                    />
+                                    <span className="text-ink">{variant.label}</span>
+                                  </span>
+                                  <span
+                                    className={`font-mono ${
+                                      variant.priceGross === 0 ? "text-accent" : "text-muted"
+                                    }`}
+                                  >
+                                    {variant.priceGross === 0
+                                      ? t("preview.addOnsFree")
+                                      : formatMoney(
+                                          variant.priceGross as Minor,
+                                          variant.currency as CurrencyCode,
+                                          locale,
+                                        )}
+                                  </span>
+                                </label>
+                              ))}
+                              <label className="flex items-baseline gap-2 text-sm">
+                                <input
+                                  type="radio"
+                                  name={`preview-add-on-${addOn.id}`}
+                                  disabled
+                                  className="h-3.5 w-3.5"
+                                />
+                                <span className="text-muted2">{t("preview.addOnsNone")}</span>
+                              </label>
+                            </div>
+                          </fieldset>
+                        </li>
+                      );
+                    }
+
+                    const only = sellable.at(0);
+                    const price = only?.priceGross ?? addOn.priceGross;
+                    const currency = only?.currency ?? addOn.currency;
+
+                    return (
+                      <li key={addOn.id} className="rounded-[12px] border border-line bg-paper p-3">
+                        <span className="flex items-start gap-3">
+                          <input type="checkbox" disabled className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <span className="text-sm text-ink">{addOn.name}</span>
+                            {price !== null && currency !== null && (
+                              <span
+                                className={`font-mono text-sm ${
+                                  price === 0 ? "text-accent" : "text-ink"
+                                }`}
+                              >
+                                {price === 0
+                                  ? t("preview.addOnsFree")
+                                  : formatMoney(price as Minor, currency as CurrencyCode, locale)}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               </fieldset>
             )}
