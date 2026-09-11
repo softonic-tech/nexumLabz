@@ -706,7 +706,17 @@
         "inStock": "In stock",
         "lowStock": "Only a few left",
         "addOnsHeading": "Add-ons",
-        "addOnsIntro": "Add them to your order without leaving this page."
+        "addOnsIntro": "Add them to your order without leaving this page.",
+        "tiersHeading": "Volume pricing",
+        "tierQuantity": "Quantity",
+        "tierTotal": "Total",
+        "tierPerUnit": "Per unit",
+        "tierSaving": "Saving",
+        "tierBest": "Best price",
+        "tierUnits": "{count, plural, one {# unit} other {# units}}",
+        "addOnsOptional": "Optional",
+        "quantity": "Quantity",
+        "batchTested": "Batch-tested"
       },
       "variantHeading": "Variant {index}",
       "removeVariant": "Remove",
@@ -752,7 +762,10 @@
         "NOT_WHOLE_GRAMS": "Enter a whole number of grams.",
         "SIZE_REQUIRED": "Give this variant a size.",
         "SIZE_DUPLICATE": "Another variant already has this size.",
-        "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5."
+        "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5.",
+        "TIER_QUANTITY_INVALID": "A tier quantity must be a whole number of 2 or more.",
+        "TIER_DUPLICATE": "Another tier already starts at that quantity.",
+        "TIER_PRICE_TOO_HIGH": "A tier price must be lower than the unit price."
       },
       "stock": {
         "adjust": "Adjust stock",
@@ -800,7 +813,13 @@
         "cancel": "Cancel",
         "fallback": "The product was not deleted."
       },
-      "addOnsDraft": "Draft — it will not appear in the shop until it is published"
+      "addOnsDraft": "Draft — it will not appear in the shop until it is published",
+      "tiersLabel": "Volume pricing",
+      "tiersHint": "Optional. A lower unit price from a given quantity. Applied in the cart, not only on the page.",
+      "tierQuantityLabel": "From (units)",
+      "tierPriceLabel": "Unit price ({currency})",
+      "addTier": "Add tier",
+      "removeTier": "Remove tier"
     },
     "customers": {
       "title": "Customers",

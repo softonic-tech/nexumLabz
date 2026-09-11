@@ -53,6 +53,9 @@ const messages: ProductFormMessages = {
   sizeRequired: "size required",
   sizeDuplicate: "size duplicate",
   sizeNotANumber: "size not a number",
+  tierQuantityInvalid: "tier quantity invalid",
+  tierDuplicate: "tier duplicate",
+  tierPriceTooHigh: "tier price too high",
 };
 
 function buildProduct(): Product {
@@ -176,9 +179,19 @@ function validValues() {
         // `null` and makes `withVariant({ stagedImage: … })` — the whole point
         // of that helper — a type error.
         stagedImage: null as StagedImage | null,
+        priceTiers: [] as readonly {
+          key: string;
+          minQuantity: string;
+          unitPriceGross: string;
+        }[],
       },
     ],
   };
+}
+
+/** One tier draft, as the form holds it: both fields are strings as typed. */
+function tierDraft(minQuantity: string, unitPriceGross: string) {
+  return { key: `t-${minQuantity}`, minQuantity, unitPriceGross };
 }
 
 /** A file the operator has picked but nothing has uploaded yet. */
@@ -426,6 +439,119 @@ describe("productCopySchema", () => {
   });
 });
 
+describe("buildPayload — volume tiers", () => {
+  it("converts each tier into integer minor units", () => {
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("3", "44.99")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.priceTiers).toEqual([
+      { minQuantity: 3, unitPriceGross: 4499 },
+    ]);
+  });
+
+  it("sends an empty array for a variant with no tiers", () => {
+    // Every variant that existed before this feature. The contract defaults the
+    // field, so this is what keeps the change additive for them.
+    const result = buildPayload(validValues(), messages);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.priceTiers).toEqual([]);
+  });
+
+  it("refuses a tier that starts at 1, which is the base price by definition", () => {
+    // `minQuantity >= 2` is a CHECK constraint in the migration; catching it
+    // here names the field instead of surfacing an opaque 400 after the save.
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("1", "44.99")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.0.minQuantity"]).toBe(
+      messages.tierQuantityInvalid,
+    );
+  });
+
+  it("refuses a quantity that is not a plain whole number", () => {
+    // `Number("5e3")` is 5000 and `Number(" 5 ")` is 5 — neither is what an
+    // operator typed into a quantity box.
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("5e3", "44.99")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.0.minQuantity"]).toBe(
+      messages.tierQuantityInvalid,
+    );
+  });
+
+  it("refuses two tiers starting at the same quantity", () => {
+    // `(variantId, minQuantity)` is UNIQUE, so the second row is a lost write
+    // rather than a second tier.
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("5", "44.99"), tierDraft("5", "42.00")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.1.minQuantity"]).toBe(
+      messages.tierDuplicate,
+    );
+  });
+
+  it("refuses a tier price at or above the unit price", () => {
+    // Not a discount. Shown in the shop's volume table it would render as
+    // "−0 %", which is a false saving claim rather than a display quirk.
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("5", "49.99")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.0.unitPriceGross"]).toBe(
+      messages.tierPriceTooHigh,
+    );
+  });
+
+  it("reports an unparseable tier price through the money messages", () => {
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("5", "forty")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.0.unitPriceGross"]).toBe(
+      messages.money.NOT_A_NUMBER,
+    );
+  });
+
+  it("sorts tiers on the way out, whatever order they were entered in", () => {
+    const result = buildPayload(
+      withVariant({
+        priceTiers: [tierDraft("10", "39.99"), tierDraft("3", "44.99")],
+      }),
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.priceTiers.map((tier) => tier.minQuantity)).toEqual([
+      3, 10,
+    ]);
+  });
+});
+
 describe("toFormValues", () => {
   it("round-trips an existing price without changing it by a cent", () => {
     // Load an existing product, build a payload from it untouched, and the price
@@ -440,6 +566,31 @@ describe("toFormValues", () => {
     if (!rebuilt.ok) return;
     expect(rebuilt.value.variants[0]?.priceGross).toBe(4999);
     expect(rebuilt.value.variants[0]?.compareAtGross).toBe(5999);
+  });
+
+  it("round-trips a stored tier without changing it by a cent", () => {
+    const stored = buildProduct();
+    const withTier: Product = {
+      ...stored,
+      variants: stored.variants.map((variant) => ({
+        ...variant,
+        priceTiers: [{ minQuantity: 3, unitPriceGross: toMinor(4499) }],
+      })),
+    };
+
+    const values = toFormValues(withTier, EUR);
+    expect(values.variants[0]?.priceTiers).toHaveLength(1);
+    expect(values.variants[0]?.priceTiers[0]?.minQuantity).toBe("3");
+    expect(values.variants[0]?.priceTiers[0]?.unitPriceGross).toBe("44.99");
+
+    // And back out again at the same figure — `formatMinorAsInput` is the
+    // inverse of `parseMajorUnitInput`, and an untouched save must not move it.
+    const rebuilt = buildPayload(values, messages);
+    expect(rebuilt.ok).toBe(true);
+    if (!rebuilt.ok) return;
+    expect(rebuilt.value.variants[0]?.priceTiers).toEqual([
+      { minQuantity: 3, unitPriceGross: 4499 },
+    ]);
   });
 
   it("seeds blank defaults for a new product", () => {

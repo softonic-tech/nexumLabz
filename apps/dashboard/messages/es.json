@@ -706,7 +706,17 @@
         "inStock": "En stock",
         "lowStock": "Últimas unidades",
         "addOnsHeading": "Complementos",
-        "addOnsIntro": "Añádelos a tu pedido sin salir de esta página."
+        "addOnsIntro": "Añádelos a tu pedido sin salir de esta página.",
+        "tiersHeading": "Precio por volumen",
+        "tierQuantity": "Cantidad",
+        "tierTotal": "Total",
+        "tierPerUnit": "Por unidad",
+        "tierSaving": "Ahorro",
+        "tierBest": "Mejor precio",
+        "tierUnits": "{count, plural, one {# unidad} other {# unidades}}",
+        "addOnsOptional": "Opcional",
+        "quantity": "Cantidad",
+        "batchTested": "Analizado por lote"
       },
       "variantHeading": "Variante {index}",
       "removeVariant": "Quitar",
@@ -752,7 +762,10 @@
         "NOT_WHOLE_GRAMS": "Introduce un número entero de gramos.",
         "SIZE_REQUIRED": "Indica el tamaño de esta variante.",
         "SIZE_DUPLICATE": "Ya hay otra variante con este tamaño.",
-        "SIZE_NOT_A_NUMBER": "Introduce una cantidad, por ejemplo 5 o 2,5."
+        "SIZE_NOT_A_NUMBER": "Introduce una cantidad, por ejemplo 5 o 2,5.",
+        "TIER_QUANTITY_INVALID": "La cantidad de un tramo debe ser un número entero de 2 o más.",
+        "TIER_DUPLICATE": "Ya hay un tramo que empieza en esa cantidad.",
+        "TIER_PRICE_TOO_HIGH": "El precio del tramo debe ser menor que el precio unitario."
       },
       "stock": {
         "adjust": "Ajustar existencias",
@@ -800,7 +813,13 @@
         "cancel": "Cancelar",
         "fallback": "El producto no se ha eliminado."
       },
-      "addOnsDraft": "Borrador — no aparecerá en la tienda hasta que se publique"
+      "addOnsDraft": "Borrador — no aparecerá en la tienda hasta que se publique",
+      "tiersLabel": "Precio por volumen",
+      "tiersHint": "Opcional. Un precio unitario menor a partir de una cantidad. Se aplica en el carrito, no solo en la ficha.",
+      "tierQuantityLabel": "Desde (uds.)",
+      "tierPriceLabel": "Precio unitario ({currency})",
+      "addTier": "Añadir tramo",
+      "removeTier": "Quitar tramo"
     },
     "customers": {
       "title": "Clientes",

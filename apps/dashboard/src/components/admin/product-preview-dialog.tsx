@@ -3,12 +3,35 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { CurrencyCode, Locale, Minor } from "@nexum/contracts";
-import { formatMoney } from "@nexum/money";
+import { formatMoney, multiply } from "@nexum/money";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlay";
 
 import { RichTextPreview } from "./rich-text-preview";
+
+/**
+ * The base row plus one row per tier, ascending — the storefront's
+ * `buildRows` mirrored, savings measured against the BASE unit price.
+ */
+function previewTierRows(
+  basePriceGross: Minor,
+  tiers: readonly { minQuantity: number; unitPriceGross: Minor }[],
+): readonly { quantity: number; unit: Minor; total: Minor; savingPercent: number }[] {
+  const sorted = [...tiers].sort((a, b) => a.minQuantity - b.minQuantity);
+  return [
+    { quantity: 1, unit: basePriceGross, total: basePriceGross, savingPercent: 0 },
+    ...sorted.map((tier) => ({
+      quantity: tier.minQuantity,
+      unit: tier.unitPriceGross,
+      total: multiply(tier.unitPriceGross, tier.minQuantity),
+      savingPercent:
+        basePriceGross === 0
+          ? 0
+          : Math.round((1 - tier.unitPriceGross / basePriceGross) * 100),
+    })),
+  ];
+}
 
 /**
  * The product as the shop will draw it, from copy that has not been saved.
@@ -49,6 +72,8 @@ export interface PreviewVariant {
   readonly compareAtGross: Minor | null;
   readonly imageUrl: string | null;
   readonly stock: PreviewStock;
+  /** Volume tiers as typed, already parsed to minor units. Empty is a flat price. */
+  readonly priceTiers: readonly { minQuantity: number; unitPriceGross: Minor }[];
 }
 
 export interface PreviewAddOn {
@@ -142,8 +167,27 @@ export function ProductPreviewDialog({
               <div className="mt-4 whitespace-pre-line text-muted">{shortDescription}</div>
             )}
 
+            {/* STOCK FIRST, as a dot plus a word — the shop's own opener. */}
+            {selected !== null && (
+              <p className="flex items-center gap-2 text-sm">
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-2 w-2 rounded-full ${
+                    selected.stock === "soldOut"
+                      ? "bg-muted2"
+                      : selected.stock === "backorder"
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
+                  }`}
+                />
+                <span className={selected.stock === "soldOut" ? "text-muted2" : "text-ink"}>
+                  {t(`preview.${selected.stock}`)}
+                </span>
+              </p>
+            )}
+
             {selected?.priceGross != null && (
-              <p className="mt-4 font-mono text-3xl text-ink">
+              <p className="mt-3 font-mono text-3xl text-ink">
                 {formatMoney(selected.priceGross, currency, locale)}
               </p>
             )}
@@ -191,9 +235,89 @@ export function ProductPreviewDialog({
               </fieldset>
             )}
 
+            {selected?.priceGross != null && selected.priceTiers.length > 0 && (
+              <div className="mt-6 border-t border-line pt-5">
+                <p className="text-xs font-medium uppercase tracking-widest text-muted2">
+                  {t("preview.tiersHeading")}
+                </p>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="text-left text-[11px] uppercase tracking-wider text-muted2">
+                        <th scope="col" className="pb-2 pe-3 font-medium">{t("preview.tierQuantity")}</th>
+                        <th scope="col" className="pb-2 pe-3 text-end font-medium">{t("preview.tierTotal")}</th>
+                        <th scope="col" className="pb-2 pe-3 text-end font-medium">{t("preview.tierPerUnit")}</th>
+                        <th scope="col" className="pb-2 text-end font-medium">{t("preview.tierSaving")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {previewTierRows(selected.priceGross, selected.priceTiers).map((row, index, rows) => (
+                        <tr key={row.quantity} className="border-t border-line text-muted">
+                          <th scope="row" className="py-2 pe-3 text-start font-normal">
+                            {t("preview.tierUnits", { count: row.quantity })}
+                            {index === rows.length - 1 && index > 0 && (
+                              <span className="ms-2 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
+                                {t("preview.tierBest")}
+                              </span>
+                            )}
+                          </th>
+                          <td className="py-2 pe-3 text-end font-mono tabular-nums">
+                            {formatMoney(row.total, currency, locale)}
+                          </td>
+                          <td className="py-2 pe-3 text-end font-mono tabular-nums">
+                            {formatMoney(row.unit, currency, locale)}
+                          </td>
+                          <td className="py-2 text-end font-mono tabular-nums">
+                            {row.savingPercent > 0 ? `−${row.savingPercent} %` : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* ADD-ONS IN THE COLUMN, as the shop now offers them: ticked here
+                and bought by the same button. UNGROUPED, unlike the shop —
+                `AddOnCandidate` carries no category, so grouping here would mean
+                inventing a taxonomy the preview cannot actually know. That is a
+                stated difference rather than a silent one. */}
+            {addOns.length > 0 && (
+              <fieldset className="mt-6 border-t border-line pt-5">
+                <legend className="flex items-baseline gap-2 text-xs font-medium uppercase tracking-widest text-muted2">
+                  <span>{t("preview.addOnsHeading")}</span>
+                  <span className="font-normal normal-case tracking-normal">
+                    {t("preview.addOnsOptional")}
+                  </span>
+                </legend>
+                <ul className="mt-3 grid gap-2">
+                  {addOns.map((addOn) => (
+                    <li key={addOn.id} className="rounded-[12px] border border-line bg-paper p-3">
+                      <span className="flex items-start gap-3">
+                        <input type="checkbox" disabled className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="text-sm text-ink">{addOn.name}</span>
+                          {addOn.priceGross !== null && addOn.currency !== null && (
+                            <span className="font-mono text-sm text-ink">
+                              {formatMoney(
+                                addOn.priceGross as Minor,
+                                addOn.currency as CurrencyCode,
+                                locale,
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
+
             {selected !== null && (
-              <p className="mt-4 font-mono text-xs uppercase tracking-widest text-muted2">
-                {t("preview.refLabel")} {selected.sku} · {t(`preview.${selected.stock}`)}
+              <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted2">
+                {t("preview.refLabel")} {selected.sku}
               </p>
             )}
 
@@ -201,14 +325,18 @@ export function ProductPreviewDialog({
               {/* INERT, and said out loud below it. The shop's own markup, so the
                   weight and rhythm of the buy row are what the shopper will see. */}
               <div className="flex flex-wrap items-center gap-3">
-                <input
-                  type="number"
-                  value={1}
-                  readOnly
-                  aria-label={tUi("close")}
-                  tabIndex={-1}
-                  className="w-20 rounded border border-line bg-paper px-3 py-3 text-ink"
-                />
+                <div className="flex items-center rounded border border-line">
+                  <span aria-hidden="true" className="px-3 py-3 text-muted2">−</span>
+                  <input
+                    type="number"
+                    value={1}
+                    readOnly
+                    aria-label={t("preview.quantity")}
+                    tabIndex={-1}
+                    className="w-14 border-x border-line bg-paper py-3 text-center text-ink"
+                  />
+                  <span aria-hidden="true" className="px-3 py-3 text-muted2">+</span>
+                </div>
                 <button
                   type="button"
                   disabled
@@ -220,9 +348,11 @@ export function ProductPreviewDialog({
               <p className="mt-2 text-xs text-muted2">{t("preview.disabledHint")}</p>
             </div>
 
-            <p className="mt-8 border-t border-line pt-6 text-xs text-muted2">
-              {t("preview.usageNote")}
-            </p>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-6 text-xs text-muted">
+              <li>{t("preview.batchTested")}</li>
+            </ul>
+
+            <p className="mt-6 text-xs text-muted2">{t("preview.usageNote")}</p>
           </div>
         </div>
 
@@ -241,42 +371,6 @@ export function ProductPreviewDialog({
           </div>
         )}
 
-        {addOns.length > 0 && (
-          <section className="mt-16 border-t border-line pt-10">
-            <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
-              {t("preview.addOnsHeading")}
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-muted">{t("preview.addOnsIntro")}</p>
-            <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {addOns.map((addOn) => (
-                <li
-                  key={addOn.id}
-                  className="flex flex-col rounded-[14px] border border-line bg-paper p-4"
-                >
-                  <h3 className="text-sm font-medium text-ink">{addOn.name}</h3>
-                  {addOn.priceGross !== null && addOn.currency !== null && (
-                    <p className="mt-1 font-mono text-sm text-ink">
-                      {formatMoney(
-                        addOn.priceGross as Minor,
-                        addOn.currency as CurrencyCode,
-                        locale,
-                      )}
-                    </p>
-                  )}
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      disabled
-                      className="rounded bg-accent px-6 py-3 text-sm font-medium text-white disabled:opacity-50"
-                    >
-                      {t("preview.addToCart")}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
       </div>
     </Dialog>
   );

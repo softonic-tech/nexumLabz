@@ -18,6 +18,7 @@ function variant(overrides: Partial<PreviewVariant> = {}): PreviewVariant {
     compareAtGross: null,
     imageUrl: null,
     stock: "inStock" as const,
+    priceTiers: [],
     ...overrides,
   };
 }
@@ -109,7 +110,42 @@ describe("<ProductPreviewDialog />", () => {
   });
 });
 
-describe("<ProductPreviewDialog /> — add-on strip", () => {
+describe("<ProductPreviewDialog /> — volume pricing", () => {
+  it("draws the tier table the shop will draw, with the same arithmetic", () => {
+    // The storefront computes total = unit x quantity in minor units and states
+    // the saving against the BASE unit price. A preview that rounded differently
+    // would send an operator to publish a table the shop then contradicts.
+    renderPreview({
+      variants: [
+        variant({ priceTiers: [{ minQuantity: 3, unitPriceGross: toMinor(3999) }] }),
+      ],
+    });
+
+    expect(screen.getByText(form.preview.tiersHeading)).toBeInTheDocument();
+    // 3999 x 3 = 11997 minor units.
+    expect(screen.getByText("119,97 €")).toBeInTheDocument();
+    // 3999 against a 4999 base is 20 % off.
+    expect(screen.getByText(/−20 %/)).toBeInTheDocument();
+  });
+
+  it("draws no table for a flat-priced variant", () => {
+    // Which is most products. A one-row "volume pricing" table is a promise the
+    // product does not make — the storefront returns null for the same reason.
+    renderPreview();
+
+    expect(screen.queryByText(form.preview.tiersHeading)).not.toBeInTheDocument();
+  });
+
+  it("ignores a tier the operator has not finished typing", () => {
+    // `previewVariants` drops an unparseable tier rather than drawing a row the
+    // shop could never render; `buildPayload` is what names the mistake.
+    renderPreview({ variants: [variant({ priceTiers: [] })] });
+
+    expect(screen.queryByText(form.preview.tiersHeading)).not.toBeInTheDocument();
+  });
+});
+
+describe("<ProductPreviewDialog /> — add-ons in the buy column", () => {
   const WATER = {
     id: "ao-1",
     name: "Agua bacteriostática",

@@ -92,6 +92,26 @@ import { VariantImageField, type VariantImageSupport } from "./variant-image";
  */
 
 /** Form-local variant state. Every field is a string: that is what an input holds. */
+/**
+ * One volume-pricing tier, AS TYPED.
+ *
+ * Both fields are strings for the reason every other money and count field in
+ * this form is: an operator mid-keystroke has typed "1" on the way to "10", and
+ * a number-typed state would round-trip that through `Number` and fight the
+ * cursor. They are parsed once, on submit, by `buildPayload`.
+ *
+ * `key` is a render key only. Tiers have no server id — they are replaced
+ * wholesale on save — so a list index would reorder inputs under the operator's
+ * cursor when a row above is removed.
+ */
+interface TierDraft {
+  readonly key: string;
+  /** The quantity the tier price starts applying at. The contract requires >= 2. */
+  readonly minQuantity: string;
+  /** MAJOR units as typed, e.g. "49.49". The substitute unit price, not a discount. */
+  readonly unitPriceGross: string;
+}
+
 interface VariantDraft {
   readonly key: string;
   readonly sku: string;
@@ -138,6 +158,16 @@ interface VariantDraft {
    * already stored.
    */
   readonly stagedImage: StagedImage | null;
+  /**
+   * Volume pricing for this variant. Empty is one price at every quantity,
+   * which is every variant that existed before the tier table.
+   *
+   * THIS IS WHAT MAKES THE FEATURE REAL. The contract, the cart and the product
+   * page have all resolved tiers since they shipped; with no input here every
+   * variant carried an empty array, so the resolver always returned the base
+   * price and the whole path was inert.
+   */
+  readonly priceTiers: readonly TierDraft[];
 }
 
 interface TranslationDraft {
@@ -191,6 +221,9 @@ export interface ProductFormMessages {
   readonly sizeRequired: string;
   readonly sizeDuplicate: string;
   readonly sizeNotANumber: string;
+  readonly tierQuantityInvalid: string;
+  readonly tierDuplicate: string;
+  readonly tierPriceTooHigh: string;
 }
 
 /** One locale's product copy — the three fields the copy panel edits. */
@@ -516,6 +549,9 @@ export function ProductForm({
     sizeRequired: t("fieldErrors.SIZE_REQUIRED"),
     sizeDuplicate: t("fieldErrors.SIZE_DUPLICATE"),
     sizeNotANumber: t("fieldErrors.SIZE_NOT_A_NUMBER"),
+    tierQuantityInvalid: t("fieldErrors.TIER_QUANTITY_INVALID"),
+    tierDuplicate: t("fieldErrors.TIER_DUPLICATE"),
+    tierPriceTooHigh: t("fieldErrors.TIER_PRICE_TOO_HIGH"),
   };
 
   // More than one variant means the sizes are what tell them apart, so they are
@@ -578,6 +614,17 @@ export function ProductForm({
       compareAtGross: compare !== null && compare.ok ? compare.value : null,
       imageUrl: variant.stagedImage?.previewUrl ?? stored,
       stock,
+      // A HALF-TYPED TIER SIMPLY DOES NOT APPEAR. The preview answers "what will
+      // this look like?", and a row for `minQuantity: ""` would answer it with a
+      // table the shop could never draw. `buildPayload` is what reports the
+      // mistake, beside the field, on submit.
+      priceTiers: variant.priceTiers.flatMap((tier) => {
+        const quantityRaw = tier.minQuantity.trim();
+        const parsed = parseMajorUnitInput(tier.unitPriceGross, values.currency);
+        return /^\d+$/.test(quantityRaw) && Number(quantityRaw) >= 2 && parsed.ok
+          ? [{ minQuantity: Number(quantityRaw), unitPriceGross: parsed.value }]
+          : [];
+      }),
     };
   });
 
@@ -1162,6 +1209,101 @@ export function ProductForm({
                         name={`backorder-${variant.key}`}
                       />
                     </div>
+
+                    {/* VOLUME TIERS. Collapsed to a single button until one is
+                        added, because most products have none and an empty
+                        two-column grid reads as a field somebody forgot to fill.
+                        Mutations go through `updateVariant` rather than their own
+                        helpers: the tier list is a field OF the variant, and a
+                        second mutation path is how the two states drift. */}
+                    <div className="mt-3 rounded-[var(--r-control)] border border-dashed border-[var(--separator-weak)] p-2">
+                      <p className="px-1 text-[11px] font-semibold text-[var(--label-secondary)]">
+                        {t("tiersLabel")}
+                      </p>
+                      <p className="mt-0.5 px-1 text-[11px] leading-4 text-[var(--label-secondary)]">
+                        {t("tiersHint")}
+                      </p>
+
+                      {variant.priceTiers.length > 0 && (
+                        <ul className="mt-2 grid gap-2">
+                          {variant.priceTiers.map((tier, tierIndex) => (
+                            <li key={tier.key} className="flex items-start gap-2">
+                              <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                                <TextField
+                                  label={t("tierQuantityLabel")}
+                                  name={`tier-qty-${tier.key}`}
+                                  value={tier.minQuantity}
+                                  inputMode="numeric"
+                                  onChange={(value) =>
+                                    updateVariant(variant.key, {
+                                      priceTiers: variant.priceTiers.map((row) =>
+                                        row.key === tier.key
+                                          ? { ...row, minQuantity: value }
+                                          : row,
+                                      ),
+                                    })
+                                  }
+                                  {...optionalError(
+                                    errors[
+                                      `variants.${index}.priceTiers.${tierIndex}.minQuantity`
+                                    ],
+                                  )}
+                                />
+                                <MoneyField
+                                  label={t("tierPriceLabel", { currency })}
+                                  name={`tier-price-${tier.key}`}
+                                  value={tier.unitPriceGross}
+                                  currency={currency}
+                                  onChange={(next) =>
+                                    updateVariant(variant.key, {
+                                      priceTiers: variant.priceTiers.map((row) =>
+                                        row.key === tier.key
+                                          ? { ...row, unitPriceGross: next.raw }
+                                          : row,
+                                      ),
+                                    })
+                                  }
+                                  errorMessages={messages.money}
+                                  {...optionalError(
+                                    errors[
+                                      `variants.${index}.priceTiers.${tierIndex}.unitPriceGross`
+                                    ],
+                                  )}
+                                />
+                              </div>
+                              <IconButton
+                                label={t("removeTier")}
+                                icon="trash-2"
+                                variant="destructivePlain"
+                                size="mini"
+                                onClick={() =>
+                                  updateVariant(variant.key, {
+                                    priceTiers: variant.priceTiers.filter(
+                                      (row) => row.key !== tier.key,
+                                    ),
+                                  })
+                                }
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="mt-2">
+                        <Button
+                          variant="standard"
+                          size="compact"
+                          icon="plus"
+                          onClick={() =>
+                            updateVariant(variant.key, {
+                              priceTiers: [...variant.priceTiers, emptyTier()],
+                            })
+                          }
+                        >
+                          {t("addTier")}
+                        </Button>
+                      </div>
+                    </div>
                   </fieldset>
                 </li>
               ))}
@@ -1718,6 +1860,53 @@ export function buildPayload(
       }
     }
 
+    // VOLUME TIERS. Every rule here is one the database or the contract also
+    // enforces, named in the operator's language so it surfaces beside the field
+    // instead of as an opaque 400 after the save round-trips:
+    //   - `minQuantity >= 2` is a CHECK constraint; a tier at 1 is the base price.
+    //   - `(variantId, minQuantity)` is UNIQUE; two rows at 5 is a lost write.
+    //   - a tier at or above the unit price is not a discount, and displaying it
+    //     as "−0 %" beside a volume table is a false saving claim.
+    const priceTiers: { minQuantity: number; unitPriceGross: number }[] = [];
+    const seenQuantities = new Set<number>();
+
+    variant.priceTiers.forEach((tier, tierIndex) => {
+      const field = `variants.${index}.priceTiers.${tierIndex}`;
+      const quantityRaw = tier.minQuantity.trim();
+
+      // Digits only: `Number(" 5 ")` is 5 and `Number("5e3")` is 5000, neither
+      // of which is what an operator typed into a quantity box.
+      if (!/^\d+$/.test(quantityRaw) || Number(quantityRaw) < 2) {
+        errors[`${field}.minQuantity`] = messages.tierQuantityInvalid;
+        return;
+      }
+
+      const quantity = Number(quantityRaw);
+      if (seenQuantities.has(quantity)) {
+        errors[`${field}.minQuantity`] = messages.tierDuplicate;
+        return;
+      }
+      seenQuantities.add(quantity);
+
+      const tierPrice = parseMajorUnitInput(tier.unitPriceGross, values.currency);
+      if (!tierPrice.ok) {
+        errors[`${field}.unitPriceGross`] = messages.money[tierPrice.error];
+        return;
+      }
+
+      if (price.ok && tierPrice.value >= price.value) {
+        errors[`${field}.unitPriceGross`] = messages.tierPriceTooHigh;
+        return;
+      }
+
+      priceTiers.push({ minQuantity: quantity, unitPriceGross: tierPrice.value });
+    });
+
+    // Sorted on the way out. `resolveUnitPrice` is explicitly order-independent,
+    // so this is for the humans reading the row and the API's own ordering —
+    // never something the resolver is allowed to depend on.
+    priceTiers.sort((a, b) => a.minQuantity - b.minQuantity);
+
     return {
       sku: variant.sku.trim(),
       name: buildVariantName(variant),
@@ -1736,6 +1925,7 @@ export function buildPayload(
       initialStock: stock === "invalid" || stock === null ? 0 : stock,
       lowStockThreshold: threshold === "invalid" || threshold === null ? 5 : threshold,
       allowBackorder: variant.allowBackorder,
+      priceTiers,
     };
   });
 
@@ -1976,6 +2166,14 @@ export function toFormValues(
       // from the `product` prop at render time so a live upload shows up without
       // a remount. This field is only ever a file waiting for a product to exist.
       stagedImage: null,
+      // Read back in the order the API returned, which is ascending by
+      // quantity. `formatMinorAsInput` is the inverse of `parseMajorUnitInput`,
+      // so saving an untouched form cannot move a tier price by a cent.
+      priceTiers: variant.priceTiers.map((tier, tierIndex) => ({
+        key: `${variant.id}-tier-${tierIndex}`,
+        minQuantity: String(tier.minQuantity),
+        unitPriceGross: formatMinorAsInput(tier.unitPriceGross, variant.price.currency),
+      })),
     })),
   };
 }
@@ -1998,5 +2196,13 @@ function emptyVariant(): VariantDraft {
     lowStockThreshold: "5",
     allowBackorder: false,
     stagedImage: null,
+    priceTiers: [],
   };
+}
+
+let tierCounter = 0;
+
+function emptyTier(): TierDraft {
+  tierCounter += 1;
+  return { key: `tier-${tierCounter}`, minQuantity: "", unitPriceGross: "" };
 }
