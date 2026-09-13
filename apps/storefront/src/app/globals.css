@@ -95,9 +95,9 @@ summary::-webkit-details-marker { display: none; }
 
 /* ---------- shared type ---------- */
 .eyebrow {
-  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.18em;
+  font-family: var(--font-sans); font-size: 14px; letter-spacing: 0.1em;
   text-transform: uppercase; color: var(--accent-ink);
-  display: inline-flex; align-items: center; gap: 9px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 9px; font-weight: 600;
 }
 .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .eyebrow--plain::before { display: none; }
@@ -144,10 +144,16 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 
 .header {
   position: sticky; top: 0; z-index: 50;
-  background: color-mix(in srgb, var(--paper) 82%, transparent);
-  backdrop-filter: blur(14px); border-bottom: 1px solid var(--line-soft);
+  padding-block: 10px;
 }
-.header__row { display: flex; align-items: center; justify-content: space-between; height: 70px; gap: 24px; }
+.header__row {
+  display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 24px;
+  padding-inline: 24px; border-radius: 100px;
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 10px 30px -18px rgba(13,15,21,0.28);
+}
 .brand { display: inline-flex; align-items: center; }
 .brand__logo { height: 32px; width: auto; }
 /* the lockup is dark ink on transparent — flatten it to white for dark surfaces */
@@ -159,6 +165,13 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .nav > a:hover::after { width: 100%; }
 .nav__util { display: inline-flex; align-items: center; gap: 12px; }
 .header__cta { display: flex; align-items: center; gap: 14px; }
+.header__cart-btn { position: relative; }
+.header__cart-icon { width: 17px; height: 17px; flex: none; }
+.header__cart-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding-inline: 4px; border-radius: 100px;
+  background: rgba(255,255,255,0.28); font-size: 11px; font-weight: 600; line-height: 1;
+}
 .menu-btn { display: none; }
 
 /* ---------- hero ---------- */
@@ -191,7 +204,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   background-size: 38px 38px; mask-image: radial-gradient(80% 80% at 50% 40%, #000, transparent 80%);
 }
 .hero__tag {
-  position: absolute; left: 18px; bottom: 18px; right: 18px; display: flex; justify-content: space-between;
+  position: absolute; left: 18px; bottom: 18px; right: 18px; display: flex; justify-content: flex-end;
   align-items: center; gap: 12px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em;
   text-transform: uppercase; color: var(--on-dark-muted); z-index: 3;
 }

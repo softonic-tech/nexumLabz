@@ -1,12 +1,11 @@
 {
   "marquee": {
     "items": [
-      "Research-grade peptides",
-      "99%+ verified purity",
-      "Ships within 24-48 hours",
-      "Free express shipping on orders over €300",
-      "COA verified · Batch-matched",
-      "Secure encrypted checkout"
+      "Third-party testing · Certificates published per batch",
+      "Discreet packaging",
+      "Tracked shipping",
+      "Secure payment",
+      "Free shipping on orders over €250."
     ]
   },
   "meta": {
@@ -97,11 +96,9 @@
     "ctaBody": "Browse the full catalog and order research-grade compounds with batch-matched documentation.",
     "ctaButton": "Browse catalog",
     "pill": "19K+ research orders shipped",
-    "heroTitle": "Shipped cold.",
-    "heroTitleEm": "Verified pure.",
-    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Insulated, tracked, signature-on-delivery. Synthesized, tested, and shipped entirely from Europe.",
+    "heroTitleEm": "Verified purity +99.8%",
+    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Synthesized, tested, and shipped entirely from Europe. Insulated, tracked.",
     "heroNote": "For laboratory research use",
-    "heroTagStrong": "Dispatch in 24-48h",
     "heroTag": "Express shipping, fully tracked",
     "giftLogo": "NEXUM",
     "browseLabel": "Browse by category",
@@ -113,7 +110,7 @@
         "label": "Research orders shipped — every batch matched to a published certificate of analysis."
       },
       {
-        "num": "99.3%",
+        "num": "99.8%",
         "label": "Average verified purity"
       },
       {
@@ -126,8 +123,8 @@
       }
     ],
     "bestSellersEyebrow": "Best sellers",
-    "bestSellersTitle": "The compounds",
-    "bestSellersTitleEm": "researchers ask for.",
+    "bestSellersTitle": "Our featured",
+    "bestSellersTitleEm": "compounds.",
     "verified": "Verified",
     "viewDetails": "View details →",
     "carouselPrevious": "Previous",
@@ -224,7 +221,7 @@
     "ctaNote": "For laboratory research use only · Store cold",
     "heroImageAlt": "NexumLabs research peptide vial",
     "ctaEyebrow": "Get started",
-    "ctaHeadingEm": "verified inputs.",
+    "ctaHeadingEm": "verified compounds.",
     "ctaChips": [
       "Dispatched in 24-48 h",
       "Third-party HPLC & LC-MS",

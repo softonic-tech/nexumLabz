@@ -12,6 +12,25 @@ import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { asArray } from "@/lib/messages";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
 
+function IconCart() {
+  return (
+    <svg
+      className="header__cart-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M2.5 3h2.4l2.1 12.2a2 2 0 0 0 2 1.65h8.6a2 2 0 0 0 1.96-1.6l1.44-7.4H6.1" />
+    </svg>
+  );
+}
+
 /**
  * `GET /api/auth/session`, validated at the boundary.
  *
@@ -219,10 +238,11 @@ export function Header({ viewer = null }: HeaderProps) {
                 `/cart` page this href points at. A <button> here would have
                 deleted both of those. */}
             <Link
-              className="btn btn--primary btn--sm"
+              className="btn btn--primary btn--sm header__cart-btn"
               href="/cart"
               aria-haspopup="dialog"
               aria-expanded={cartOpen}
+              aria-label={itemCount > 0 ? `${tc("cart")} (${itemCount})` : tc("cart")}
               onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
                 // A modified or non-primary click keeps its native meaning.
                 if (
@@ -239,7 +259,13 @@ export function Header({ viewer = null }: HeaderProps) {
                 setCartOpen(true);
               }}
             >
-              {itemCount > 0 ? `${tc("cart")} (${itemCount})` : tc("cart")}
+              <IconCart />
+              <span aria-hidden="true">{tc("cart")}</span>
+              {itemCount > 0 && (
+                <span className="header__cart-badge" aria-hidden="true">
+                  {itemCount}
+                </span>
+              )}
             </Link>
           </div>
 

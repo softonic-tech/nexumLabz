@@ -1,12 +1,11 @@
 {
   "marquee": {
     "items": [
-      "Péptidos de grado investigación",
-      "Pureza verificada 99%+",
-      "Envío en 24-48 horas",
-      "Envío exprés gratis en pedidos +300 €",
-      "COA verificado · Por lote",
-      "Pago seguro y cifrado"
+      "Análisis de terceros · Certificados publicados por lotes",
+      "Embalaje discreto",
+      "Envío con seguimiento",
+      "Pago seguro",
+      "Envío gratuito en pedidos superiores a 250 €."
     ]
   },
   "meta": {
@@ -97,11 +96,9 @@
     "ctaBody": "Explora el catálogo completo y pide compuestos de grado investigación con documentación por lote.",
     "ctaButton": "Ver catálogo",
     "pill": "19K+ pedidos de investigación enviados",
-    "heroTitle": "Enviado en frío.",
-    "heroTitleEm": "Pureza verificada.",
-    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Aislado, con seguimiento y firma en la entrega. Sintetizado, analizado y enviado íntegramente desde Europa.",
+    "heroTitleEm": "Pureza verificada +99,8%",
+    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Sintetizado, analizado y enviado íntegramente desde Europa. Aislado, con seguimiento.",
     "heroNote": "Solo para uso en investigación de laboratorio",
-    "heroTagStrong": "Envío en 24-48h",
     "heroTag": "Envío exprés, con seguimiento",
     "giftLogo": "NEXUM",
     "browseLabel": "Explorar por categoría",
@@ -113,7 +110,7 @@
         "label": "Pedidos de investigación enviados — cada lote vinculado a un certificado de análisis publicado."
       },
       {
-        "num": "99,3%",
+        "num": "99,8%",
         "label": "Pureza media verificada"
       },
       {
@@ -126,8 +123,8 @@
       }
     ],
     "bestSellersEyebrow": "Más vendidos",
-    "bestSellersTitle": "Los compuestos que",
-    "bestSellersTitleEm": "piden los investigadores.",
+    "bestSellersTitle": "Nuestros compuestos",
+    "bestSellersTitleEm": "destacados.",
     "verified": "Verificado",
     "viewDetails": "Ver detalles →",
     "carouselPrevious": "Anterior",
@@ -224,7 +221,7 @@
     "ctaNote": "Solo para uso en investigación de laboratorio · Conservar en frío",
     "heroImageAlt": "Vial de péptido de investigación NexumLabs",
     "ctaEyebrow": "Empieza hoy",
-    "ctaHeadingEm": "insumos verificados.",
+    "ctaHeadingEm": "compuestos verificados.",
     "ctaChips": [
       "Despachado en 24-48 h",
       "Análisis de terceros HPLC y LC-MS",

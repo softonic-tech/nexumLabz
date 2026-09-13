@@ -205,8 +205,6 @@ export default async function HomePage({ params }: HomePageProps) {
               <span className="hero__pill-txt">{t("pill")}</span>
             </div>
             <h1 className="display">
-              {t("heroTitle")}
-              <br />
               <span className="em">{t("heroTitleEm")}</span>
             </h1>
             <p className="lede">{t("heroLede")}</p>
@@ -246,9 +244,6 @@ export default async function HomePage({ params }: HomePageProps) {
               style={{ background: "linear-gradient(to top, rgba(10,11,18,0.78), transparent)" }}
             />
             <div className="hero__tag">
-              <span>
-                <b>{t("heroTagStrong")}</b>
-              </span>
               <span>{t("heroTag")}</span>
             </div>
           </div>
