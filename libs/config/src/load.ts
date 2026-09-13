@@ -89,6 +89,7 @@ const LOGGABLE_KEYS = [
   "LOG_LEVEL",
   "EMAIL_TRANSPORT",
   "EMAIL_FROM",
+  "CONTACT_INBOX_EMAIL",
   // Whop: identifiers and endpoints only. WHOP_API_KEY and WHOP_WEBHOOK_SECRET
   // are deliberately ABSENT and therefore redacted — `load.test.ts` asserts it,
   // so re-adding one is a failing test.

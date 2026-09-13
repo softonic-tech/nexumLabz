@@ -131,6 +131,23 @@ describe("ContactService.submit", () => {
     expect(staff?.payload["replyTo"]).toBe("marta@example.com");
   });
 
+  it("prefers CONTACT_INBOX_EMAIL over EMAIL_FROM when both are set", async () => {
+    const supportInbox = "support@nexumlabs.test";
+    const service = new ContactService(
+      prisma as unknown as PrismaService,
+      new FakeCaptcha(true),
+      clock,
+      { EMAIL_FROM: OPS_INBOX, CONTACT_INBOX_EMAIL: supportInbox } as unknown as ServerEnv,
+      logger,
+    );
+
+    await service.submit(SUBMISSION, null);
+    const [staff] = envelopesOf(prisma);
+
+    expect(staff?.to).toBe(supportInbox);
+    expect(staff?.to).not.toBe(OPS_INBOX);
+  });
+
   it("acknowledges the submitter with the same reference id the team sees", async () => {
     const service = serviceWith(new FakeCaptcha(true));
 

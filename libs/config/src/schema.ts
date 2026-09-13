@@ -288,6 +288,21 @@ export const serverEnvShape = z
     RESEND_WEBHOOK_SECRET: z.string().min(32).optional(),
     EMAIL_FROM: z.string().email(),
     /**
+     * Where a contact-form submission is DELIVERED — deliberately separate from
+     * `EMAIL_FROM`, which is the "From" address on every transactional email the
+     * system sends (order confirmations, password resets, this notification
+     * included). Before this existed, `ContactService` sent the operations
+     * notification `to: EMAIL_FROM`, which meant a support inbox could only be
+     * changed by also changing the From address on every other email the store
+     * sends — and pointing that shared value at a free mailbox (a `gmail.com`
+     * address, say) would route password resets through it too, with no SPF/DKIM
+     * alignment for that domain.
+     *
+     * OPTIONAL, falling back to `EMAIL_FROM` in `ContactService` when unset, so a
+     * deployment that has not configured this yet keeps today's exact behaviour.
+     */
+    CONTACT_INBOX_EMAIL: z.string().email().optional(),
+    /**
      * VESTIGIAL. Nothing reads it: the only references outside this file are
      * `.env.example`, docker-compose and test fixtures. It is still required
      * alongside `EMAIL_TRANSPORT="smtp"` so that the existing deployments and

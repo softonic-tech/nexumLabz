@@ -96,8 +96,11 @@ export class ContactService {
             templateKey: "contact-received",
             // The OPERATIONS inbox, never the submitter. The submitter's address
             // travels in `replyTo` inside the payload, where it is rendered as
-            // data rather than used as a destination.
-            to: this.config.EMAIL_FROM,
+            // data rather than used as a destination. `CONTACT_INBOX_EMAIL` is
+            // deliberately separate from `EMAIL_FROM` — see that field's doc
+            // comment in `libs/config` for why sharing one value is a
+            // deliverability risk, not just a naming inconvenience.
+            to: this.config.CONTACT_INBOX_EMAIL ?? this.config.EMAIL_FROM,
             locale: request.locale,
             payload: {
               referenceId,

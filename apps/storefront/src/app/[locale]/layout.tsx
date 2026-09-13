@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { routing } from "@/i18n/routing";
+import { fetchCategories } from "@/lib/api";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
@@ -59,6 +61,13 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
 
   setRequestLocale(locale);
 
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+
+  // Categories power the footer's "Categorías" column. Caught, not awaited bare:
+  // an API outage should still render the (cached, ISR) page shell — the footer
+  // just loses one column rather than the whole layout 500ing.
+  const categories = await fetchCategories({ locale: activeLocale }).catch(() => []);
+
   // THE SESSION IS DELIBERATELY NOT RESOLVED HERE, and this is load-bearing.
   //
   // Every catalogue route is ISR (`export const revalidate = 60`), so whatever
@@ -85,7 +94,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
                 with an unconfirmed address, so it costs a cached page nothing. */}
             <UnverifiedBanner />
             <main className="min-h-screen">{children}</main>
-            <Footer />
+            <Footer categories={categories} />
           </CartProvider>
         </NextIntlClientProvider>
       </body>

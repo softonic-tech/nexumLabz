@@ -1,13 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
+import type { CategoryListItem } from "@nexum/contracts";
 import { Footer } from "@/components/footer";
+import { buildCategory } from "@/test/catalog-fixtures";
 import esMessages from "../../messages/es.json";
 
-function renderFooter() {
+function renderFooter(categories: readonly CategoryListItem[] = []) {
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
-      <Footer />
+      <Footer categories={categories} />
     </NextIntlClientProvider>,
   );
 }
@@ -32,5 +34,41 @@ describe("Footer", () => {
     renderFooter();
     expect(screen.getByRole("link", { name: "Todos los productos" })).toHaveAttribute("href", "/products");
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
+  });
+
+  it("links to the Telegram community", () => {
+    renderFooter();
+    const links = screen.getAllByRole("link", { name: "Comunidad de Telegram" });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "https://t.me/nexumlabsgroup");
+    }
+  });
+
+  it("lists real categories, excluding the internal bundles category", () => {
+    const categories: CategoryListItem[] = [
+      { ...buildCategory({ slug: "metabolico", name: { es: "Metabólico", en: "Metabolic" } }), productCount: 3 },
+      { ...buildCategory({ slug: "bundles", name: { es: "Packs", en: "Bundles" } }), productCount: 1 },
+    ];
+    renderFooter(categories);
+
+    expect(screen.getByRole("link", { name: "Metabólico" })).toHaveAttribute(
+      "href",
+      "/products?category=metabolico",
+    );
+    // "bundles" already has its own dedicated link in the shop column — it must
+    // not also appear as a browsable category, or a shopper sees it twice.
+    expect(screen.getAllByRole("link", { name: "Packs" })).toHaveLength(1);
+  });
+
+  it("does not render an empty categories column when none are supplied", () => {
+    renderFooter([]);
+    expect(screen.queryByText("Categorías")).not.toBeInTheDocument();
+  });
+
+  it("shows the secure-payment section", () => {
+    renderFooter();
+    expect(screen.getByText("Pago seguro")).toBeInTheDocument();
+    expect(screen.getByText("Visa")).toBeInTheDocument();
   });
 });
