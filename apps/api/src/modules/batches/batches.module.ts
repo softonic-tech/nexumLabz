@@ -1,13 +1,32 @@
 import { Module } from "@nestjs/common";
+import { CLOCK, systemClock } from "../auth/ports/clock.port";
+import { AdminBatchesController } from "./admin-batches.controller";
+import { BatchesService } from "./batches.service";
 
 /**
- * BatchesModule — PLACEHOLDER.
+ * BatchesModule — lot ids, purity, HPLC/LC-MS dates, and COA documents behind
+ * expiring signed URLs.
  *
- * OWNS: Lot ids, purity, HPLC/LC-MS dates and COA documents behind expiring signed URLs.
+ * WHAT WAS MISSING, and it was invisible rather than broken: nothing in the
+ * platform could ever create a `batch` row or upload a certificate of
+ * analysis, so `product.mapper.ts` had `coaUrl: null` hardcoded — not because
+ * signing was unimplemented, but because there was nothing to sign. Every
+ * batch a variant carried had to have been written directly against the
+ * database.
  *
- * Empty but importable, so AppModule's composition is complete and reviewable
- * from day one and later agents add controllers/providers here rather than
- * inventing a parallel structure. Filled in one module per commit (spec R6).
+ * SELF-CONTAINED, unlike `MediaModule`. See `BatchesService`'s own doc
+ * comment for why that split does not apply here: there is no pre-existing
+ * catalog route this module would otherwise duplicate.
+ *
+ * `CatalogModule` does not import this module and does not need to: reading a
+ * signed `coaUrl` back out on a public or admin catalog read is
+ * `ProductsService`'s own `signCoaUrl`, built from the same `presignGetUrl`
+ * this module's uploads use `presignPutUrl` from — one shared, pure signing
+ * primitive, two independent callers, no cross-module dependency between them.
  */
-@Module({})
+@Module({
+  controllers: [AdminBatchesController],
+  providers: [BatchesService, { provide: CLOCK, useValue: systemClock }],
+  exports: [BatchesService],
+})
 export class BatchesModule {}

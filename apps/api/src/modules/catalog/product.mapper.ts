@@ -177,7 +177,17 @@ function mapInventory(variant: HydratedVariant): InventoryItem {
   };
 }
 
-function mapBatch(variant: HydratedVariant): Batch | null {
+/**
+ * `objectKey` is a private-bucket key (`S3_BUCKET_COA`), never public — the
+ * caller is trusted to turn it into a short-lived SIGNED url, never to echo it
+ * back or build a bare `${endpoint}/${bucket}/${key}` string the way public
+ * media does. Defaults to "no signer configured" (always `null`), which is
+ * exactly today's behaviour for every existing caller that does not pass one.
+ */
+type CoaUrlSigner = (objectKey: string) => string | null;
+const NO_COA_SIGNER: CoaUrlSigner = () => null;
+
+function mapBatch(variant: HydratedVariant, signCoaUrl: CoaUrlSigner): Batch | null {
   const [batch] = variant.batches;
   if (batch === undefined) {
     return null;
@@ -191,15 +201,17 @@ function mapBatch(variant: HydratedVariant): Batch | null {
     purityPercent: batch.purityPercent.toNumber(),
     testedAt: toIso(batch.testedAt),
     testMethod: batch.testMethod,
-    // NOT the S3 key. The contract's `coaUrl` is an expiring SIGNED url and
-    // MediaModule owns signing, so this module leaves it null rather than
-    // leaking a bucket path that would either 403 or, worse, work. See followUps.
-    coaUrl: null,
+    // NOT the raw S3 key, ever — only what `signCoaUrl` returns for it. A COA
+    // not yet uploaded (`coaObjectKey: null`) stays null with no call at all.
+    coaUrl: batch.coaObjectKey === null ? null : signCoaUrl(batch.coaObjectKey),
     expiresAt: batch.expiresAt === null ? null : toIso(batch.expiresAt),
   };
 }
 
-export function mapVariant(variant: HydratedVariant): ProductVariant {
+export function mapVariant(
+  variant: HydratedVariant,
+  signCoaUrl: CoaUrlSigner = NO_COA_SIGNER,
+): ProductVariant {
   const name = variant.name === null ? null : narrowJson(variant.name, localizedTextSchema, {});
 
   return {
@@ -211,7 +223,7 @@ export function mapVariant(variant: HydratedVariant): ProductVariant {
     price: mapPrice(variant),
     weightGrams: variant.weightGrams,
     inventory: mapInventory(variant),
-    batch: mapBatch(variant),
+    batch: mapBatch(variant, signCoaUrl),
     // Same wire shape as a gallery image, and objectKey is dropped by the same
     // mapper — a variant image is not a different kind of asset, only a
     // differently-scoped one.
@@ -313,6 +325,7 @@ export function toPublicProduct(product: Product): PublicProduct {
 export function mapProduct(
   product: HydratedProduct,
   options: { readonly activeVariantsOnly: boolean },
+  signCoaUrl: CoaUrlSigner = NO_COA_SIGNER,
 ): Product {
   const variants = options.activeVariantsOnly
     ? product.variants.filter((variant) => variant.isActive)
@@ -324,7 +337,7 @@ export function mapProduct(
     status: product.status,
     taxClass: product.taxClass,
     translations: product.translations.map(mapTranslation),
-    variants: variants.map(mapVariant),
+    variants: variants.map((variant) => mapVariant(variant, signCoaUrl)),
     media: product.media.map(mapMedia),
     categories: product.categories.map(mapCategory),
     addOns: product.addOns.map((edge) => ({

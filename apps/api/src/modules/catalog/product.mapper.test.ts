@@ -263,18 +263,65 @@ describe("mapVariant", () => {
       .toBeNull();
   });
 
-  it("exposes the newest batch without its S3 key, and leaves the signed url unset", () => {
+  it("exposes the newest batch without its S3 key, and leaves the url unset when NO signer is given", () => {
     const batch = mapVariant(variantFixture()).batch;
 
     expect(batch?.lotCode).toBe("LOT-2026-03");
     expect(batch?.purityPercent).toBe(99.42);
-    // MediaModule owns signing; emitting the raw key here would either 403 or,
-    // worse, work.
+    // The caller (ProductsService, in production) owns signing; emitting the
+    // raw key here, or fabricating a url with no signer supplied, would
+    // either 403 or, worse, work.
     expect(batch?.coaUrl).toBeNull();
   });
 
   it("maps a variant with no batches to a null batch", () => {
     expect(mapVariant(variantFixture({ batches: [] })).batch).toBeNull();
+  });
+
+  it("signs the coaUrl through the CALLER's signer, with the object key and nothing else", () => {
+    // The whole point of threading a signer through: `product.mapper.ts` still
+    // never builds a URL itself, it only ever hands the raw key to whatever
+    // the caller (ProductsService, in production) supplies.
+    const seen: string[] = [];
+    const signer = (objectKey: string): string => {
+      seen.push(objectKey);
+      return `https://signed.test/${objectKey}?sig=abc`;
+    };
+
+    const batch = mapVariant(variantFixture(), signer).batch;
+
+    expect(seen).toEqual(["coa/secret-bucket-path.pdf"]);
+    expect(batch?.coaUrl).toBe("https://signed.test/coa/secret-bucket-path.pdf?sig=abc");
+  });
+
+  it("never calls the signer at all when the batch has no COA yet", () => {
+    let calls = 0;
+    const signer = (objectKey: string): string => {
+      calls += 1;
+      return `https://signed.test/${objectKey}`;
+    };
+
+    const batch = mapVariant(
+      variantFixture({
+        batches: [
+          {
+            id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            variantId: VARIANT_ID,
+            lotCode: "LOT-2026-03",
+            purityPercent: new Prisma.Decimal("99.42"),
+            testedAt: CREATED,
+            testMethod: "HPLC",
+            coaObjectKey: null,
+            expiresAt: null,
+            createdAt: CREATED,
+          },
+        ],
+      }),
+      signer,
+    ).batch;
+
+    expect(calls).toBe(0);
+    expect(batch?.coaUrl).toBeNull();
   });
 
   // -- The variant's own image ----------------------------------------------

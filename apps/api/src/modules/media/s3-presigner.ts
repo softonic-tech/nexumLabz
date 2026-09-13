@@ -94,14 +94,19 @@ export function credentialScope(dateStamp: string, region: string): string {
  * Exported so a reader can compare it line by line against the AWS
  * documentation, and so the test asserts the STRUCTURE rather than merely that
  * some 64-character hex string came out.
+ *
+ * `method` defaults to `"PUT"` — the only verb this module signed until COA
+ * downloads needed a signed `"GET"` too — so the existing test (and every
+ * existing call site) sees no change.
  */
 export function canonicalRequest(
   canonicalUri: string,
   canonicalQuery: string,
   host: string,
+  method: "PUT" | "GET" = "PUT",
 ): string {
   return [
-    "PUT",
+    method,
     canonicalUri,
     canonicalQuery,
     `host:${host}\n`,
@@ -129,13 +134,12 @@ export function signingKey(
 }
 
 /**
- * A presigned URL that accepts exactly one PUT of one object.
- *
- * Returns the URL only — no headers, no credentials — so the value handed to a
- * browser is self-contained and time-boxed, and our long-lived S3 secret never
- * leaves the server.
+ * The SigV4 query-string presigning math, shared by every verb this module
+ * signs. `presignPutUrl` and `presignGetUrl` are thin, verb-pinned wrappers
+ * over this — the alternative, two independent implementations of the same
+ * signature algorithm, is exactly how one of them silently drifts.
  */
-export function presignPutUrl(input: PresignInput): string {
+function presign(input: PresignInput, method: "PUT" | "GET"): string {
   const endpoint = new URL(input.endpoint);
   const { amzDate, dateStamp } = amzDates(input.now);
   const scope = credentialScope(dateStamp, input.region);
@@ -170,7 +174,7 @@ export function presignPutUrl(input: PresignInput): string {
     ALGORITHM,
     amzDate,
     scope,
-    sha256Hex(canonicalRequest(canonicalUri, canonicalQuery, endpoint.host)),
+    sha256Hex(canonicalRequest(canonicalUri, canonicalQuery, endpoint.host, method)),
   ].join("\n");
 
   const signature = createHmac(
@@ -181,4 +185,27 @@ export function presignPutUrl(input: PresignInput): string {
     .digest("hex");
 
   return `${endpoint.origin}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+/**
+ * A presigned URL that accepts exactly one PUT of one object.
+ *
+ * Returns the URL only — no headers, no credentials — so the value handed to a
+ * browser is self-contained and time-boxed, and our long-lived S3 secret never
+ * leaves the server.
+ */
+export function presignPutUrl(input: PresignInput): string {
+  return presign(input, "PUT");
+}
+
+/**
+ * A presigned URL that reads exactly one object.
+ *
+ * The only way an object in a PRIVATE bucket (`S3_BUCKET_COA`, unlike
+ * `S3_BUCKET`, carries no anonymous-download policy) becomes readable to a
+ * browser: the signature IS the authorisation, scoped to one object and one
+ * expiry, so a leaked link is worthless once `expiresInSeconds` passes.
+ */
+export function presignGetUrl(input: PresignInput): string {
+  return presign(input, "GET");
 }

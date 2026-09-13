@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
+import type { ServerEnv } from "@nexum/config";
 import {
   REVALIDATE_TAG_CATEGORIES,
   REVALIDATE_TAG_PRODUCTS,
@@ -22,6 +23,9 @@ import {
 import { splitGross, toMinor } from "@nexum/money";
 import { sanitizeRichText } from "@nexum/rich-text";
 import { PrismaService } from "../prisma/prisma.service";
+import { SERVER_CONFIG } from "../config/config.module";
+import { CLOCK, type Clock } from "../auth/ports/clock.port";
+import { presignGetUrl } from "../media/s3-presigner";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS, type CatalogTopic } from "./catalog.events";
 import {
@@ -91,12 +95,46 @@ interface SanitizedTranslations {
  * needs to know about writes an outbox row inside the SAME transaction as the
  * change (spec §9). See catalog.events.ts for why that is not merely tidier.
  */
+/**
+ * How long a signed COA read URL is good for.
+ *
+ * Product pages are ISR (`revalidate = 60`), so a URL baked into cached HTML
+ * can be served for a while after it was signed — an hour comfortably outlives
+ * that window while still bounding a leaked link's useful life, unlike the
+ * ten-minute TTL an upload URL gets (that one is used once, seconds after
+ * being issued; this one sits in a page a shopper might not click for a while).
+ */
+const COA_URL_TTL_SECONDS = 3600;
+
+const S3_REGION = "us-east-1";
+
 @Injectable()
 export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly taxRates: TaxRateResolver,
+    @Inject(SERVER_CONFIG) private readonly config: ServerEnv,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
+
+  /**
+   * A signed, time-boxed URL to read one COA PDF from the PRIVATE bucket.
+   *
+   * The only place `product.mapper.ts`'s `coaUrl` ever gets a real value —
+   * every mapper call in this service passes this in, so a public read and an
+   * admin read see the identical signing logic, not two that could drift.
+   */
+  private signCoaUrl = (objectKey: string): string =>
+    presignGetUrl({
+      endpoint: this.config.S3_ENDPOINT,
+      bucket: this.config.S3_BUCKET_COA,
+      objectKey,
+      region: S3_REGION,
+      accessKeyId: this.config.S3_ACCESS_KEY_ID,
+      secretAccessKey: this.config.S3_SECRET_ACCESS_KEY,
+      expiresInSeconds: COA_URL_TTL_SECONDS,
+      now: this.clock.now(),
+    });
 
   // -------------------------------------------------------------------------
   // Reads
@@ -288,7 +326,7 @@ export class ProductsService {
     const lastRow = pageRows[pageRows.length - 1];
 
     return {
-      items: ordered.map((product) => mapProduct(product, mapping)),
+      items: ordered.map((product) => mapProduct(product, mapping, this.signCoaUrl)),
       nextCursor: hasMore && lastRow !== undefined ? lastRow.id : null,
       hasMore,
     };
@@ -343,7 +381,7 @@ export class ProductsService {
       if (row === undefined || !row.variants.some((variant) => variant.isActive)) {
         continue;
       }
-      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true })));
+      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)));
     }
 
     return { items, nextCursor: null, hasMore: false };
@@ -366,7 +404,7 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
-    return toPublicProduct(mapProduct(product, { activeVariantsOnly: true }));
+    return toPublicProduct(mapProduct(product, { activeVariantsOnly: true }, this.signCoaUrl));
   }
 
   private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {
@@ -396,7 +434,7 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
-    return mapProduct(product, { activeVariantsOnly: false });
+    return mapProduct(product, { activeVariantsOnly: false }, this.signCoaUrl);
   }
 
   // -------------------------------------------------------------------------
@@ -891,7 +929,7 @@ export class ProductsService {
       throw CatalogError.notFound("Variant");
     }
 
-    return mapVariant(variant);
+    return mapVariant(variant, this.signCoaUrl);
   }
 
   // -------------------------------------------------------------------------

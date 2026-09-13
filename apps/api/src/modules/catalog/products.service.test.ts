@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { CreateProduct } from "@nexum/contracts";
+import type { ServerEnv } from "@nexum/config";
 import { ProductsService } from "./products.service";
 import type { AddMedia } from "./dto/catalog.dto";
 import { PrismaService } from "../prisma/prisma.service";
@@ -10,6 +11,18 @@ import { TaxRateResolver } from "./tax-rate.resolver";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS } from "./catalog.events";
 import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
+import { SERVER_CONFIG } from "../config/config.module";
+import { CLOCK, type Clock } from "../auth/ports/clock.port";
+
+const NOW = new Date("2026-07-20T10:00:00.000Z");
+const TEST_CLOCK: Clock = { now: () => NOW };
+
+const TEST_CONFIG = {
+  S3_ENDPOINT: "http://localhost:9002",
+  S3_BUCKET_COA: "nexum-coa",
+  S3_ACCESS_KEY_ID: "nexumdev",
+  S3_SECRET_ACCESS_KEY: "nexumdev-secret",
+} as unknown as ServerEnv;
 
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -187,6 +200,8 @@ async function buildHarness(
       ProductsService,
       { provide: PrismaService, useValue: prisma },
       { provide: TaxRateResolver, useValue: { resolveBps: vi.fn(async () => taxRateBps) } },
+      { provide: SERVER_CONFIG, useValue: TEST_CONFIG },
+      { provide: CLOCK, useValue: TEST_CLOCK },
     ],
   }).compile();
 

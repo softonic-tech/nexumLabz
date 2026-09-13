@@ -108,7 +108,9 @@ services:
       mc alias set local http://minio:9000 nexumdev nexumdev-secret &&
       mc mb --ignore-existing local/nexum-media &&
       mc anonymous set download local/nexum-media &&
-      echo 'bucket nexum-media ready'
+      mc mb --ignore-existing local/nexum-coa &&
+      echo 'bucket nexum-media ready' &&
+      echo 'bucket nexum-coa ready (private — no anonymous policy set, on purpose: certificates of analysis are read through a signed URL, never a bare path)'
       "
 
   # ===========================================================================

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ThrottlerModule } from "../throttler/throttler.module";
+import { CLOCK, systemClock } from "../auth/ports/clock.port";
 import { ProductsService } from "./products.service";
 import { ProductInventoryService } from "./product-inventory.service";
 import { ProductsController } from "./products.controller";
@@ -50,6 +51,10 @@ import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
       provide: CATALOG_BASE_COUNTRY,
       useValue: "ES",
     },
+    // `ProductsService` signs COA read URLs, and a presigned URL's signature is
+    // a function of the signing time — same reasoning MediaModule's upload
+    // signer is injected for, so a test can fix the clock and assert on it.
+    { provide: CLOCK, useValue: systemClock },
   ],
   exports: [ProductsService, ProductInventoryService],
 })

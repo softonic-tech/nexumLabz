@@ -10,6 +10,7 @@ import {
   credentialScope,
   encodeObjectKey,
   encodeRfc3986,
+  presignGetUrl,
   presignPutUrl,
   signingKey,
 } from "./s3-presigner";
@@ -91,6 +92,17 @@ describe("s3-presigner — SigV4 primitives", () => {
     ]);
   });
 
+  it("signs GET instead of PUT when asked — the only other verb this module signs", () => {
+    const request = canonicalRequest(
+      "/nexum-coa/coa/a/report.pdf",
+      "X-Amz-Algorithm=AWS4-HMAC-SHA256",
+      "localhost:9002",
+      "GET",
+    );
+
+    expect(request.split("\n")[0]).toBe("GET");
+  });
+
   it("derives a signing key that is scoped, not the raw secret", () => {
     const key = signingKey("secret", "20260720", "us-east-1");
 
@@ -155,6 +167,35 @@ describe("presignPutUrl", () => {
 
   it("never leaks the secret access key into the URL", () => {
     expect(presignPutUrl(PRESIGN_BASE)).not.toContain("nexumdev-secret");
+  });
+});
+
+describe("presignGetUrl", () => {
+  const COA_BASE = {
+    ...PRESIGN_BASE,
+    bucket: "nexum-coa",
+    objectKey: "coa/some-batch-id/report.pdf",
+  };
+
+  it("carries the same signed parameters as a PUT, for the other verb this module signs", () => {
+    const url = new URL(presignGetUrl(COA_BASE));
+
+    expect(url.pathname).toBe("/nexum-coa/coa/some-batch-id/report.pdf");
+    expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("signs a DIFFERENT value than presignPutUrl would for the identical input", () => {
+    // The method is part of the canonical request, so the same object, bucket
+    // and expiry still produce two distinct signatures — a GET signature must
+    // never authorise a PUT of the same object, or the reverse.
+    const getSignature = new URL(presignGetUrl(COA_BASE)).searchParams.get("X-Amz-Signature");
+    const putSignature = new URL(presignPutUrl(COA_BASE)).searchParams.get("X-Amz-Signature");
+
+    expect(getSignature).not.toBe(putSignature);
+  });
+
+  it("never leaks the secret access key into the URL", () => {
+    expect(presignGetUrl(COA_BASE)).not.toContain("nexumdev-secret");
   });
 });
 
