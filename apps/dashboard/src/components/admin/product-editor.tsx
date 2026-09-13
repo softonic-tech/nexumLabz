@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import type { CreateProduct, CurrencyCode, Product } from "@nexum/contracts";
+import { authFailureReasonSchema, type CreateProduct, type CurrencyCode, type Product } from "@nexum/contracts";
 
 import { useRouter } from "@/i18n/navigation";
 
@@ -12,15 +12,18 @@ import type { StagedImage } from "@/components/ui/media-uploader";
 import type { AddOnCandidate } from "./add-on-picker";
 import {
   addProductMediaAction,
+  addVariantAction,
   createMediaUploadUrlAction,
   createProductAction,
   deleteProductAction,
   offerProductEverywhereAction,
   publishProductAction,
   removeProductMediaAction,
+  setVariantInventoryPolicyAction,
   unpublishProductAction,
   translateProductCopyAction,
   updateProductAction,
+  updateVariantAction,
   type ActionErrorCode,
   type ActionResult,
 } from "@/lib/admin/actions";
@@ -35,6 +38,7 @@ import { DeleteProductButton } from "./delete-product-button";
 import {
   ProductForm,
   TranslateCopyError,
+  type ClassifiedVariantChanges,
   type OfferEverywhereIntent,
   type ProductCopyDraft,
   type StagedVariantImage,
@@ -152,6 +156,7 @@ export function ProductEditor({
 }: ProductEditorProps) {
   const t = useTranslations("admin.productForm");
   const tErrors = useTranslations("errors");
+  const tCommon = useTranslations("admin.common");
 
   const [error, setError] = useState<string | undefined>(undefined);
   /**
@@ -162,6 +167,22 @@ export function ProductEditor({
    * error region would put a success message where an operator reads failures.
    */
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  /**
+   * Set when the API's sanitiser rewrote the description on this save — see
+   * `CONTENT_SANITIZED_HEADER`. SEPARATE from `notice`: this is a warning
+   * about what got stored, not a report that a fan-out succeeded, and the two
+   * must not silently overwrite one another.
+   */
+  const [sanitizedWarning, setSanitizedWarning] = useState<string | undefined>(undefined);
+  /**
+   * Set when one or more variant-level writes (an existing row's edit, its
+   * inventory policy, or a newly-added row) fail AFTER the product itself
+   * already saved successfully. SEPARATE from `error`: this must never read as
+   * "the save failed" — the product-level fields are already stored by the
+   * time any of this runs, exactly like `offerEverywhere`'s own failure stays
+   * off `error` for the same reason.
+   */
+  const [variantError, setVariantError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   /**
    * Images chosen before the product exists. Only meaningful while CREATING —
@@ -180,9 +201,40 @@ export function ProductEditor({
    */
   const [translateOff, setTranslateOff] = useState<string | null>(null);
 
-  /** `null` means the throw was not an API failure, so there is no code to map. */
-  function messageFor(code: ActionErrorCode | null): string {
-    return code === null ? t("actionFailed") : tErrors(ACTION_ERROR_KEYS[code]);
+  /**
+   * `null` code means the throw was not an API failure, so there is no code to
+   * map. `reason` is the envelope's own sub-code, checked BEFORE the coarse
+   * `code` table below for the two failures that share `FORBIDDEN` but need
+   * different sentences (see `AdminErrorState`'s identical branch for a
+   * page-load 401/403 — this is that same distinction, for a save).
+   *
+   * `UNAUTHENTICATED` now reaches an operator ONLY when `adminHttp()`'s own
+   * retry-on-401 (§3's fix) ALSO failed to refresh — a genuinely dead session,
+   * not the common "token expired mid-form" case the retry already recovers
+   * from silently. The sentence therefore says exactly that, reusing the copy
+   * `admin.discounts.errors.UNAUTHENTICATED` already used at that one other
+   * scope, hoisted here so a THIRD form does not grow its own copy of it.
+   */
+  function messageFor(code: ActionErrorCode | null, reason?: string | null): string {
+    if (code === null) {
+      return t("actionFailed");
+    }
+
+    if (code === "UNAUTHENTICATED") {
+      return tCommon("sessionExpired");
+    }
+
+    if (code === "FORBIDDEN") {
+      const parsed = authFailureReasonSchema.safeParse(reason);
+      if (parsed.success && parsed.data === "TWO_FACTOR_REQUIRED") {
+        return tCommon("twoFactorBody");
+      }
+      if (parsed.success && parsed.data === "TWO_FACTOR_ENROLMENT_REQUIRED") {
+        return tCommon("enrolmentBody");
+      }
+    }
+
+    return tErrors(ACTION_ERROR_KEYS[code]);
   }
 
   /**
@@ -214,7 +266,7 @@ export function ProductEditor({
       // No reason we recognise — a revoked session, an unreadable body, a
       // network failure. The coarse code still has a sentence, and `message`
       // stays where it belongs, in the console.
-      throw new TranslateCopyError(messageFor(result.code));
+      throw new TranslateCopyError(messageFor(result.code, result.reason));
     }
 
     if (reason === "NOT_CONFIGURED") {
@@ -255,13 +307,103 @@ export function ProductEditor({
     );
   }
 
+  /**
+   * Everything a save on an EXISTING product implies for its variants: rows
+   * that changed, rows that are brand new, and any staged photo waiting for
+   * the id a new row does not have until `addVariantAction` mints one.
+   *
+   * FAILURES ARE COLLECTED, NEVER FATAL TO THE REST. The product's own fields
+   * are already saved by the time this runs, so one stale-version conflict on
+   * a single row must not read as "nothing was saved" — the same reasoning
+   * `offerEverywhere`'s own failure handling follows one call up.
+   */
+  async function applyVariantChanges(
+    productId: string,
+    changes: ClassifiedVariantChanges,
+    variantImages: readonly StagedVariantImage[],
+  ): Promise<void> {
+    const failedSkus: string[] = [];
+    let sawConflict = false;
+
+    function recordFailure(sku: string, code: ActionErrorCode | null): void {
+      failedSkus.push(sku);
+      if (code === "CONFLICT") {
+        sawConflict = true;
+      }
+    }
+
+    for (const update of changes.updatedVariants) {
+      const result = await updateVariantAction(update.variantId, update.patch);
+      if (!result.ok) {
+        recordFailure(update.sku, result.code);
+      }
+    }
+
+    for (const policyChange of changes.inventoryPolicyChanges) {
+      const result = await setVariantInventoryPolicyAction(
+        policyChange.variantId,
+        policyChange.policy,
+      );
+      if (!result.ok) {
+        recordFailure(policyChange.sku, result.code);
+      }
+    }
+
+    // NEW ROWS, THEN THEIR STAGED PHOTOS — mirroring the create flow's own
+    // order exactly: a row must exist before a file can attach to it.
+    const newVariantIdBySku = new Map<string, string>();
+    for (const newVariant of changes.newVariants) {
+      const result = await addVariantAction(productId, newVariant);
+      if (!result.ok) {
+        recordFailure(newVariant.sku, result.code);
+        continue;
+      }
+      newVariantIdBySku.set(result.data.sku, result.data.id);
+    }
+
+    for (const staged of variantImages) {
+      const variantId = newVariantIdBySku.get(staged.sku);
+      if (variantId === undefined) {
+        // Not a row this call just created — either it belongs to an existing
+        // variant (which uploads immediately through its own "live" control,
+        // never through staging) or its creation failed above, in which case
+        // there is nothing to attach the photo to.
+        continue;
+      }
+
+      await uploadProductImage(
+        { requestUpload: createMediaUploadUrlAction, attach: addProductMediaAction },
+        {
+          productId,
+          variantId,
+          file: staged.image.file,
+          alt: altOf(staged.image),
+          sortOrder: 0,
+        },
+      );
+      // Not thrown: the variant itself is already saved, and the edit page's
+      // live uploader is the recovery surface for a picture that failed.
+    }
+
+    if (failedSkus.length > 0) {
+      setVariantError(
+        sawConflict
+          ? t("variantConflict")
+          : t("variantSaveFailed", { skus: failedSkus.join(", ") }),
+      );
+    }
+  }
+
   async function handleSubmit(
     value: CreateProduct,
     variantImages: readonly StagedVariantImage[],
     offer?: OfferEverywhereIntent,
+    variantChanges?: ClassifiedVariantChanges,
   ): Promise<void> {
     setError(undefined);
     setNotice(undefined);
+    setSanitizedWarning(undefined);
+    setVariantError(undefined);
 
     // SPLIT ON THE OPERATION rather than sharing one `result`. Only a create
     // hands back the variants a staged variant image has to be matched against,
@@ -274,18 +416,30 @@ export function ProductEditor({
         // owns an alert region wired to the form's `aria-describedby`; throwing
         // would trip its generic catch as well, so the operator would read a
         // specific message stacked on a fallback that says nothing.
-        setError(messageFor(updated.code));
+        setError(messageFor(updated.code, updated.reason));
         return;
       }
 
+      if (updated.data.sanitizedLocales.length > 0) {
+        setSanitizedWarning(t("descriptionSanitized"));
+      }
+
       await offerEverywhere(product.id, offer);
+
+      if (variantChanges !== undefined) {
+        await applyVariantChanges(product.id, variantChanges, variantImages);
+      }
       return;
     }
 
     const created = await createProductAction(value);
     if (!created.ok) {
-      setError(messageFor(created.code));
+      setError(messageFor(created.code, created.reason));
       return;
+    }
+
+    if (created.data.sanitizedLocales.length > 0) {
+      setSanitizedWarning(t("descriptionSanitized"));
     }
 
     const productId = created.data.id;
@@ -374,7 +528,7 @@ export function ProductEditor({
     try {
       const result = await action(product.id);
       if (!result.ok) {
-        setError(messageFor(result.code));
+        setError(messageFor(result.code, result.reason));
       }
     } finally {
       setBusy(false);
@@ -413,6 +567,18 @@ export function ProductEditor({
       {notice !== undefined && (
         <Notice tone="success" placement="inline">
           {notice}
+        </Notice>
+      )}
+
+      {sanitizedWarning !== undefined && (
+        <Notice tone="warning" placement="inline">
+          {sanitizedWarning}
+        </Notice>
+      )}
+
+      {variantError !== undefined && (
+        <Notice tone="warning" placement="inline">
+          {variantError}
         </Notice>
       )}
 

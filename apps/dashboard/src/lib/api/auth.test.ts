@@ -182,6 +182,6 @@ describe("register", () => {
       marketingConsent: false,
     });
 
-    expect(result).toEqual({ ok: true, status: 202, data: { status: "accepted" } });
+    expect(result).toMatchObject({ ok: true, status: 202, data: { status: "accepted" } });
   });
 });

@@ -36,6 +36,7 @@ export {
   type CookieScope,
 } from "./cookies";
 export {
+  applyRefreshedTokens,
   decodeSession,
   encodeSession,
   isAccessTokenExpired,

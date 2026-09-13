@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   createProductSchema,
   type CreateProduct,
+  type CreateVariant,
   type CurrencyCode,
   type Locale,
   type Product,
@@ -25,6 +26,7 @@ import {
   parseMajorUnitInput,
   type MoneyInputError,
 } from "@/lib/admin/money-input";
+import type { SetInventoryPolicyRequest, UpdateVariantRequest } from "@/lib/admin/schemas";
 
 import { AddOnPicker, type AddOnCandidate } from "./add-on-picker";
 import {
@@ -116,6 +118,12 @@ interface TierDraft {
 
 interface VariantDraft {
   readonly key: string;
+  /**
+   * The server's optimistic-concurrency token for an EXISTING variant — `0`,
+   * and never read, for a row added on the edit page (`classifyVariantChanges`
+   * routes those to `addVariant`, which does not take one at all).
+   */
+  readonly version: number;
   readonly sku: string;
   /**
    * The variant's per-locale name — CARRIED, NOT SHOWN.
@@ -354,11 +362,21 @@ export interface ProductFormProps {
    * say which variant each file belongs to. It is a second parameter rather than
    * a field on the payload because the payload is the contract's `CreateProduct`
    * and a `File` is not part of that contract.
+   *
+   * THE FOURTH ARGUMENT is `undefined` while creating and populated while
+   * editing — `value.variants` is not usable for an edit at all
+   * (`updateProductAction` deletes that key: an existing variant carries a
+   * server `version` this shape has no room for, and a brand-new row added
+   * during the edit has no id to PATCH in the first place). `classifyVariantChanges`
+   * is what tells the two apart; this form computes it, because it is the only
+   * place that still has each row's original key and stored counterpart once
+   * `buildPayload` has flattened both into one `CreateProduct`.
    */
   readonly onSubmit: (
     value: CreateProduct,
     variantImages: readonly StagedVariantImage[],
     offer?: OfferEverywhereIntent,
+    variantChanges?: ClassifiedVariantChanges,
   ) => Promise<void>;
   readonly submitLabel: string;
   /**
@@ -778,12 +796,18 @@ export function ProductForm({
 
     const stored = storedVariants.get(variant.key);
     if (stored === undefined) {
-      // A row ADDED on the edit page has no variant server-side, and this form
-      // does not create one — `updateProduct` writes the product and leaves
-      // variants to their own endpoint, which is where the `version` token
-      // lives. An image control here would presign against a variant id that is
-      // never going to exist.
-      return null;
+      // A row ADDED on the edit page has no variant id YET — `addVariantAction`
+      // mints one only once the save round-trips — so it stages exactly like a
+      // row on the create form does, and `applyVariantChanges` uploads it once
+      // the new id comes back, keyed by the same SKU match the create flow uses.
+      return (
+        <VariantImageField
+          mode="staged"
+          variantName={variantName}
+          image={variant.stagedImage}
+          onChange={(image) => updateVariant(variant.key, { stagedImage: image })}
+        />
+      );
     }
 
     return (
@@ -910,13 +934,22 @@ export function ProductForm({
       // The staged files are tagged with the SKU that is being submitted in the
       // same call, so the caller matches them onto the created variants by a
       // value the operator typed rather than by array position.
-      await onSubmit(built.value, stagedVariantImages(values), {
-        everywhere: offerEverywhere,
-        // ONE selector serves both: the fan-out that runs now and the flag that
-        // catches future products. "Offer the water everywhere, 3 ml free" is a
-        // single decision, and two controls for it would invite them to differ.
-        defaultVariantId: product === undefined ? null : values.newProductDefaultVariantId,
-      });
+      await onSubmit(
+        built.value,
+        stagedVariantImages(values),
+        {
+          everywhere: offerEverywhere,
+          // ONE selector serves both: the fan-out that runs now and the flag that
+          // catches future products. "Offer the water everywhere, 3 ml free" is a
+          // single decision, and two controls for it would invite them to differ.
+          defaultVariantId: product === undefined ? null : values.newProductDefaultVariantId,
+        },
+        // Only meaningful once a product already exists — see `onSubmit`'s own
+        // doc comment for why `value.variants` cannot be used for this instead.
+        product === undefined
+          ? undefined
+          : classifyVariantChanges(values, product, built.value.variants),
+      );
     } catch (cause) {
       // CAUGHT, not merely re-thrown into the void. `handleSubmit` is an async
       // DOM event handler, so a rejection escaping here becomes an unhandled
@@ -1081,9 +1114,12 @@ export function ProductForm({
               />
               {/* THE DESCRIPTION IS MARKUP NOW, and there is deliberately no
                   rich-text editor behind it: the operator types or pastes HTML.
-                  What they do need is to see what they will get, which is the
-                  preview below — rendered from the SANITISED string, so it can
-                  never be more permissive than the shop. */}
+                  What they do need is to see what they will get — which is
+                  `ProductPreviewDialog`, behind the eye beside the submit
+                  button, not a preview under this field. A per-field preview
+                  only answers "is my HTML valid?"; the dialog draws the whole
+                  card the way the storefront actually will, which is the
+                  question an operator has (see the commit that moved it). */}
               <TextArea
                 key={`description-${activeLocale}`}
                 label={t("descriptionLabel")}
@@ -1094,9 +1130,21 @@ export function ProductForm({
                 onChange={(value) => editTranslation(activeLocale, { description: value })}
                 {...optionalError(errors[`translations.${activeLocale}.description`])}
               />
-              {/* KEYED BY LOCALE for the same reason the inputs above are: the
-                  preview belongs to the copy on screen, and a stale one after a
-                  switch would show the operator the other language's markup. */}
+              {/* APPENDS RATHER THAN INSERTS AT THE CURSOR. `TextArea` exposes
+                  no ref for cursor position, and adding one for a single button
+                  would be a larger, unrelated change — see `libs/rich-text`'s
+                  own note on this being a closed preset, not a rich editor. */}
+              <Button
+                variant="plain"
+                size="compact"
+                onClick={() =>
+                  editTranslation(activeLocale, {
+                    description: `${activeCopy.description}\n<hr class="divider--accent">\n`,
+                  })
+                }
+              >
+                {t("insertDivider")}
+              </Button>
             </div>
           </Panel>
 
@@ -1228,6 +1276,18 @@ export function ProductForm({
                         onChange={(value) =>
                           updateVariant(variant.key, { initialStock: value })
                         }
+                        // DISABLED FOR AN EXISTING ROW, EDITABLE FOR A NEW ONE.
+                        // On-hand is a ledger balance changed by a signed delta
+                        // plus a mandatory reason (the page's own "Ajustar
+                        // stock" control), not a number this save flow can just
+                        // overwrite — `classifyVariantChanges` never reads this
+                        // field for a stored row, so leaving the input live
+                        // here would show a value that quietly does nothing.
+                        // A brand-new row has no stock ledger yet, so its
+                        // number is a real starting value `addVariant` accepts.
+                        {...(storedVariants.has(variant.key)
+                          ? { disabled: true, hint: t("stockReadOnlyHint") }
+                          : {})}
                         {...optionalError(errors[`variants.${index}.initialStock`])}
                       />
                       <TextField
@@ -2174,6 +2234,172 @@ export function buildPayload(
   return { ok: true, value: parsed.data };
 }
 
+// ---------------------------------------------------------------------------
+// Classifying variant rows on an EDIT — new vs. changed vs. untouched
+// ---------------------------------------------------------------------------
+
+export interface VariantUpdate {
+  readonly variantId: string;
+  /** As currently typed, for naming this row in a failure message — never sent. */
+  readonly sku: string;
+  readonly patch: UpdateVariantRequest;
+}
+
+export interface InventoryPolicyUpdate {
+  readonly variantId: string;
+  /** As currently typed, for naming this row in a failure message — never sent. */
+  readonly sku: string;
+  readonly policy: SetInventoryPolicyRequest;
+}
+
+export interface ClassifiedVariantChanges {
+  /** Rows with no server-side match — created via `addVariant`, in row order. */
+  readonly newVariants: readonly CreateVariant[];
+  /** Rows whose PATCH-able fields differ from what is stored. */
+  readonly updatedVariants: readonly VariantUpdate[];
+  /** Rows whose reorder threshold or backorder policy differs from what is stored. */
+  readonly inventoryPolicyChanges: readonly InventoryPolicyUpdate[];
+}
+
+function sameName(
+  a: Partial<Record<Locale, string>> | null,
+  b: Partial<Record<Locale, string>> | null,
+): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  return a.es === b.es && a.en === b.en;
+}
+
+function sameOptions(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key] !== b[key]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameTiers(
+  a: readonly { minQuantity: number; unitPriceGross: number }[],
+  b: readonly { minQuantity: number; unitPriceGross: number }[],
+): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  return a.every((tier, index) => {
+    const other = b[index];
+    return (
+      other !== undefined &&
+      tier.minQuantity === other.minQuantity &&
+      tier.unitPriceGross === other.unitPriceGross
+    );
+  });
+}
+
+/**
+ * Sorts every variant row on an EDIT into what actually needs to happen to it.
+ *
+ * WHY THIS EXISTS AT ALL. `buildPayload` produces the CREATE shape — one flat
+ * `variants` array, with no id and no notion of "this one already exists".
+ * That is correct for creating a product, and is exactly why saving an EDIT
+ * used to delete `variants` from the payload wholesale rather than send it
+ * somewhere wrong: a row that already exists cannot be re-created, and this
+ * function is what tells the two cases apart before either one is attempted.
+ *
+ * `builtVariants` is `buildPayload`'s own already-validated `value.variants` —
+ * positionally aligned with `values.variants`, since neither function filters
+ * or reorders. Re-deriving the same parse here instead would be a second copy
+ * of `buildPayload`'s price/size/tier parsing that could drift from the first.
+ *
+ * A ROW'S KEY IS ITS SERVER ID WHEN IT HAS ONE. `toFormValues` seeds an
+ * existing row's `key` from `variant.id`; a row added on this page via
+ * "Añadir variante" gets a `new-N` key that matches nothing stored — that
+ * absence, not a flag, is what marks it new.
+ *
+ * ONLY FIELDS THAT ACTUALLY CHANGED are sent, not the whole row: `undefined`
+ * on `UpdateVariantRequest` means "leave this alone", matching the API's own
+ * contract for it — sending every field on every save would turn a one-field
+ * edit into "resave everything", which is harmless today but is the kind of
+ * assumption a future field (one where absence and "set to the empty value"
+ * differ) would get wrong silently.
+ *
+ * `initialStock` NEVER APPEARS IN A PATCH HERE, even though `buildPayload`
+ * computes it: the form disables that input for an existing row (see
+ * `variantImageCell`'s neighbour, the stock field), on-hand is a ledger balance
+ * changed by a signed delta and a mandatory reason
+ * (`adjustInventoryRequestSchema`), not a "type a new number" field — the
+ * page's own "Ajustar stock" control is that surface, deliberately left alone.
+ */
+export function classifyVariantChanges(
+  values: ProductFormValues,
+  product: Product | undefined,
+  builtVariants: readonly CreateVariant[],
+): ClassifiedVariantChanges {
+  const stored = new Map(
+    (product?.variants ?? []).map((variant) => [variant.id, variant] as const),
+  );
+
+  const newVariants: CreateVariant[] = [];
+  const updatedVariants: VariantUpdate[] = [];
+  const inventoryPolicyChanges: InventoryPolicyUpdate[] = [];
+
+  values.variants.forEach((draft, index) => {
+    const built = builtVariants[index];
+    // Unreachable in practice — both arrays come from the same `.map()` over
+    // `values.variants` — but an index lookup off external-shaped data should
+    // not silently read `undefined` deeper in.
+    if (built === undefined) {
+      return;
+    }
+
+    const existing = stored.get(draft.key);
+    if (existing === undefined) {
+      newVariants.push(built);
+      return;
+    }
+
+    const patch: UpdateVariantRequest = {
+      version: draft.version,
+      ...(built.sku === existing.sku ? {} : { sku: built.sku }),
+      ...(sameName(built.name, existing.name) && sameOptions(built.options, existing.options)
+        ? {}
+        : { name: built.name, options: built.options }),
+      ...(built.priceGross === existing.price.gross ? {} : { priceGross: built.priceGross }),
+      ...(built.compareAtGross === existing.price.compareAtGross
+        ? {}
+        : { compareAtGross: built.compareAtGross }),
+      ...(built.weightGrams === existing.weightGrams ? {} : { weightGrams: built.weightGrams }),
+      ...(sameTiers(built.priceTiers, existing.priceTiers)
+        ? {}
+        : { priceTiers: built.priceTiers }),
+    };
+
+    // More than just `version`, which is always present as the concurrency
+    // token but names nothing that changed on its own.
+    if (Object.keys(patch).length > 1) {
+      updatedVariants.push({ variantId: existing.id, sku: existing.sku, patch });
+    }
+
+    if (
+      built.lowStockThreshold !== existing.inventory.lowStockThreshold ||
+      built.allowBackorder !== existing.inventory.allowBackorder
+    ) {
+      inventoryPolicyChanges.push({
+        variantId: existing.id,
+        sku: existing.sku,
+        policy: {
+          lowStockThreshold: built.lowStockThreshold,
+          allowBackorder: built.allowBackorder,
+        },
+      });
+    }
+  });
+
+  return { newVariants, updatedVariants, inventoryPolicyChanges };
+}
+
 /**
  * Map a zod issue path onto the form's field ids.
  *
@@ -2343,6 +2569,7 @@ export function toFormValues(
     }),
     variants: product.variants.map((variant) => ({
       key: variant.id,
+      version: variant.version,
       sku: variant.sku,
       nameEs: variant.name?.es ?? "",
       nameEn: variant.name?.en ?? "",
@@ -2385,6 +2612,9 @@ function emptyVariant(): VariantDraft {
   variantCounter += 1;
   return {
     key: `new-${variantCounter}`,
+    // Never read: `classifyVariantChanges` routes a row with no stored match
+    // to `addVariant`, which has no version to send.
+    version: 0,
     sku: "",
     nameEs: "",
     nameEn: "",

@@ -162,6 +162,16 @@ export const RICH_TEXT_ALLOWED_ATTRIBUTES: Readonly<
   // screen reader; they carry no URL and no script.
   th: ["colspan", "rowspan", "scope"],
   td: ["colspan", "rowspan"],
+  // EXACTLY ONE closed preset, not `class` in general. Constrained by VALUE,
+  // the same mechanism `a`'s `target` already uses above: `divider--accent` is
+  // the only string this survives with, so an admin cannot smuggle an
+  // arbitrary class name onto the page looking for a selector to exploit. The
+  // color itself is never admin input — it is resolved by the storefront's own
+  // CSS variable, wherever `.rich-text hr.divider--accent` (and the dashboard
+  // preview's matching rule) is defined. `style` stays absent for every tag,
+  // `hr` included: this preset is the sanctioned way to get a colored divider
+  // without reopening that hole.
+  hr: [{ name: "class", values: ["divider--accent"] }],
 };
 
 /**

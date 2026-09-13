@@ -23,13 +23,25 @@ import enMessages from "../../../messages/en.json";
 const translateProductCopyAction =
   vi.fn<(input: unknown) => Promise<ActionResult<ProductCopy>>>();
 const createProductAction = vi.fn<(input: unknown) => Promise<unknown>>();
+const updateProductAction = vi.fn<(id: string, input: unknown) => Promise<unknown>>();
+const addVariantAction = vi.fn<(productId: string, input: unknown) => Promise<unknown>>();
+const updateVariantAction =
+  vi.fn<(variantId: string, input: unknown) => Promise<unknown>>();
+const setVariantInventoryPolicyAction =
+  vi.fn<(variantId: string, input: unknown) => Promise<unknown>>();
 /** Mocked at the module boundary, so no test does a real presign → PUT → attach. */
 const uploadProductImage = vi.fn<(deps: unknown, input: unknown) => Promise<unknown>>();
 
 vi.mock("@/lib/admin/actions", () => ({
   translateProductCopyAction: (input: unknown) => translateProductCopyAction(input),
   createProductAction: (input: unknown) => createProductAction(input),
-  updateProductAction: vi.fn(),
+  updateProductAction: (id: string, input: unknown) => updateProductAction(id, input),
+  addVariantAction: (productId: string, input: unknown) =>
+    addVariantAction(productId, input),
+  updateVariantAction: (variantId: string, input: unknown) =>
+    updateVariantAction(variantId, input),
+  setVariantInventoryPolicyAction: (variantId: string, input: unknown) =>
+    setVariantInventoryPolicyAction(variantId, input),
   deleteProductAction: vi.fn(),
   publishProductAction: vi.fn(),
   unpublishProductAction: vi.fn(),
@@ -78,7 +90,10 @@ function buildProduct(): Product {
         productId: "22222222-2222-4222-8222-222222222222",
         sku: "NX-BPC-10",
         name: { es: "10 mg", en: "10 mg" },
-        options: {},
+        // Kept consistent with `name` — real data always derives both from the
+        // same size fields, and a mismatch here makes an untouched round trip
+        // through `toFormValues`/`buildPayload` look like a variant edit.
+        options: { size: "10 mg" },
         price: {
           currency: EUR,
           net: toMinor(4132),
@@ -140,6 +155,10 @@ beforeEach(() => {
   // callback, and Vitest would invoke it again after every test.
   translateProductCopyAction.mockReset();
   createProductAction.mockReset();
+  updateProductAction.mockReset();
+  addVariantAction.mockReset();
+  updateVariantAction.mockReset();
+  setVariantInventoryPolicyAction.mockReset();
   uploadProductImage.mockReset();
   // jsdom implements neither, and staging a file mints a preview URL for it.
   URL.createObjectURL = () => "blob:preview";
@@ -187,6 +206,7 @@ describe("ProductEditor variant images", () => {
           { id: "55555555-5555-4555-8555-555555555555", sku: "NX-OTHER" },
           { id: WANTED, sku: "NX-BPC-20" },
         ],
+        sanitizedLocales: [],
       },
     });
     uploadProductImage.mockResolvedValue({ ok: true });
@@ -242,6 +262,121 @@ describe("ProductEditor variant images", () => {
   });
 });
 
+/**
+ * The sanitisation warning — the visible half of the fix for "no lo pone
+ * igual": before this, `CONTENT_SANITIZED_HEADER` reached the dashboard and
+ * was silently dropped, so an operator whose pasted HTML was rewritten had no
+ * way to learn that from the form itself.
+ */
+describe("ProductEditor — sanitised-description warning", () => {
+  it("says nothing after an ordinary create", async () => {
+    const user = userEvent.setup();
+    createProductAction.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "44444444-4444-4444-8444-444444444444",
+        variants: [{ id: "55555555-5555-4555-8555-555555555555", sku: "NX-BPC-20" }],
+        sanitizedLocales: [],
+      },
+    });
+
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <ToastProvider closeLabel={esMessages.ui.close}>
+          <ProductEditor currency={EUR} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await user.type(screen.getByLabelText(form.slugLabel), "bpc-157");
+    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
+    await user.type(screen.getByLabelText(form.summaryLabel), "Péptido");
+    await user.type(screen.getByLabelText(form.descriptionLabel), "Descripción");
+    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
+    await user.type(
+      screen.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
+      "49.99",
+    );
+
+    await user.click(screen.getByRole("button", { name: form.submitCreate }));
+
+    await waitFor(() => expect(createProductAction).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(form.descriptionSanitized)).not.toBeInTheDocument();
+  });
+
+  it("warns after a create when the API's sanitiser rewrote the description", async () => {
+    const user = userEvent.setup();
+    createProductAction.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "44444444-4444-4444-8444-444444444444",
+        variants: [{ id: "55555555-5555-4555-8555-555555555555", sku: "NX-BPC-20" }],
+        sanitizedLocales: ["es"],
+      },
+    });
+
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <ToastProvider closeLabel={esMessages.ui.close}>
+          <ProductEditor currency={EUR} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await user.type(screen.getByLabelText(form.slugLabel), "bpc-157");
+    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
+    await user.type(screen.getByLabelText(form.summaryLabel), "Péptido");
+    await user.type(screen.getByLabelText(form.descriptionLabel), "<div style='color:blue'>x</div>");
+    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
+    await user.type(
+      screen.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
+      "49.99",
+    );
+
+    await user.click(screen.getByRole("button", { name: form.submitCreate }));
+
+    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
+  });
+
+  it("warns after an update when the API's sanitiser rewrote the description", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: true,
+      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: ["es", "en"] },
+    });
+
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
+    // An untouched variant section makes no variant-level request at all.
+    expect(updateVariantAction).not.toHaveBeenCalled();
+  });
+
+  it("clears a previous warning on the next save once nothing is rewritten", async () => {
+    const user = userEvent.setup();
+    updateProductAction
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: ["es"] },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+      });
+
+    renderEditor();
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+    await waitFor(() => expect(updateProductAction).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(form.descriptionSanitized)).not.toBeInTheDocument();
+  });
+});
+
 describe("ProductEditor translation", () => {
   it("fills the form from the action and saves nothing", async () => {
     const user = userEvent.setup();
@@ -292,7 +427,12 @@ describe("ProductEditor translation", () => {
     expect(screen.queryByText(esMessages.errors.CONFLICT)).toBeNull();
   });
 
-  it("falls back to the coarse code when the reason is one it does not know", async () => {
+  it("says the session expired for UNAUTHENTICATED, regardless of the reason", async () => {
+    // NOT the sign-in-flavoured `errors.UNAUTHENTICATED` — see `messageFor`'s
+    // own note on why that copy was wrong here (item §3's fix). This reason
+    // string is not even a real one (translate-copy reasons and auth-failure
+    // reasons are different enums); the point is that `messageFor` decides on
+    // `code` for this one, not on parsing `reason` first.
     const user = userEvent.setup();
     translateProductCopyAction.mockResolvedValue({
       ok: false,
@@ -304,8 +444,10 @@ describe("ProductEditor translation", () => {
     renderEditor();
     await pressTranslate(user);
 
-    // A dashboard older than its API still says something true.
-    expect(await screen.findByText(esMessages.errors.UNAUTHENTICATED)).toBeInTheDocument();
+    expect(
+      await screen.findByText(esMessages.admin.common.sessionExpired),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(esMessages.errors.UNAUTHENTICATED)).toBeNull();
     expect(screen.queryByText(VENDOR_ENGLISH)).toBeNull();
   });
 
@@ -336,5 +478,208 @@ describe("ProductEditor translation", () => {
     expect(screen.getByRole("button", { name: form.submitSave })).toBeEnabled();
     await user.type(screen.getByLabelText(form.nameLabel), "Hand-written");
     expect(screen.getByLabelText(form.nameLabel)).toHaveValue("Hand-written");
+  });
+});
+
+/**
+ * The fix for item 1d: editing an existing variant's fields, or adding a new
+ * one, on the product edit page now actually saves — previously the whole
+ * variants section of this form was a silent no-op on update.
+ */
+describe("ProductEditor — existing-variant edits and new-variant creation", () => {
+  it("saves an existing variant's price through updateVariantAction, carrying its version", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: true,
+      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+    });
+    updateVariantAction.mockResolvedValue({ ok: true, data: null });
+
+    renderEditor();
+
+    const price = screen.getByLabelText(form.priceLabel.replace("{currency}", EUR));
+    await user.clear(price);
+    await user.type(price, "59.99");
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(updateVariantAction).toHaveBeenCalledTimes(1));
+    expect(updateVariantAction).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      expect.objectContaining({ version: 3, priceGross: 5999 }),
+    );
+    // The product-level save is what an operator watches for, and it must
+    // still read as a plain success — nothing here failed.
+    expect(screen.queryByText(form.variantSaveFailed)).not.toBeInTheDocument();
+    expect(screen.queryByText(form.variantConflict)).not.toBeInTheDocument();
+  });
+
+  it("surfaces a stale-version conflict without erasing the product-level save", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: true,
+      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+    });
+    updateVariantAction.mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      reason: null,
+      message: "Variant was modified by another write; refetch and retry",
+    });
+
+    renderEditor();
+
+    const price = screen.getByLabelText(form.priceLabel.replace("{currency}", EUR));
+    await user.clear(price);
+    await user.type(price, "59.99");
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(await screen.findByText(form.variantConflict)).toBeInTheDocument();
+    // The product's own fields still saved — a variant conflict is reported
+    // separately, never as "nothing was saved".
+    expect(updateProductAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(form.variantSaveFailed)).not.toBeInTheDocument();
+  });
+
+  it("creates a brand-new variant row and attaches its staged photo to the id the server minted", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: true,
+      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+    });
+    const NEW_VARIANT_ID = "66666666-6666-4666-8666-666666666666";
+    addVariantAction.mockResolvedValue({
+      ok: true,
+      data: { id: NEW_VARIANT_ID, sku: "NX-BPC-20" },
+    });
+    uploadProductImage.mockResolvedValue({ ok: true });
+
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <ToastProvider closeLabel={esMessages.ui.close}>
+          <ProductEditor product={buildProduct()} currency={EUR} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: form.addVariant }));
+
+    const rows = screen.getAllByTestId("variant-row");
+    expect(rows).toHaveLength(2);
+    const newRow = within(rows[1] as HTMLElement);
+
+    await user.type(newRow.getByLabelText(form.skuLabel), "NX-BPC-20");
+    await user.type(
+      newRow.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
+      "39.99",
+    );
+    // A size is required once there is more than one variant, and it must not
+    // collide with the existing row's "10 mg".
+    await user.type(newRow.getByLabelText(form.sizeAmountLabel), "20");
+    await user.selectOptions(newRow.getByLabelText(form.sizeUnitLabel), "mg");
+
+    await user.click(
+      newRow.getByRole("button", {
+        name: esMessages.admin.variantImage.add.replace("{variant}", "NX-BPC-20"),
+      }),
+    );
+    await user.upload(
+      within(screen.getByRole("dialog")).getByLabelText(/Arrastra una imagen/),
+      new File([new Uint8Array(64)], "vial.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: esMessages.ui.close }));
+
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(addVariantAction).toHaveBeenCalledTimes(1));
+    expect(addVariantAction).toHaveBeenCalledWith(
+      "22222222-2222-4222-8222-222222222222",
+      expect.objectContaining({ sku: "NX-BPC-20", priceGross: 3999 }),
+    );
+    await waitFor(() => expect(uploadProductImage).toHaveBeenCalledTimes(1));
+    expect(uploadProductImage.mock.calls[0]?.[1]).toMatchObject({
+      productId: "22222222-2222-4222-8222-222222222222",
+      variantId: NEW_VARIANT_ID,
+    });
+    // An existing row untouched alongside the new one makes no update call.
+    expect(updateVariantAction).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * §3's secondary bug: `messageFor` used to branch on `code` alone, so
+ * `FORBIDDEN`'s two very different real causes (a stale 2FA proof, an account
+ * with none enrolled) and a truly dead session both showed the same
+ * sign-in-flavoured sentence written for the wrong form. Exercised on the
+ * UPDATE save path — the one the original bug report was actually about.
+ */
+describe("ProductEditor — error messages route on reason, not just code", () => {
+  it("says the session expired for UNAUTHENTICATED — not the sign-in-flavoured generic copy", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: false,
+      code: "UNAUTHENTICATED",
+      reason: null,
+      message: "jwt expired",
+    });
+
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(
+      await screen.findByText(esMessages.admin.common.sessionExpired),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(esMessages.errors.UNAUTHENTICATED)).toBeNull();
+  });
+
+  it("names the 2FA-freshness gate specifically, reusing AdminErrorState's own copy", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: false,
+      code: "FORBIDDEN",
+      reason: "TWO_FACTOR_REQUIRED",
+      message: "Two-factor authentication required",
+    });
+
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(
+      await screen.findByText(esMessages.admin.common.twoFactorBody),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(esMessages.errors.FORBIDDEN)).toBeNull();
+  });
+
+  it("names the no-second-factor-enrolled case specifically", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: false,
+      code: "FORBIDDEN",
+      reason: "TWO_FACTOR_ENROLMENT_REQUIRED",
+      message: "Two-factor authentication required",
+    });
+
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(
+      await screen.findByText(esMessages.admin.common.enrolmentBody),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to the coarse FORBIDDEN sentence for a plain permission failure", async () => {
+    const user = userEvent.setup();
+    updateProductAction.mockResolvedValue({
+      ok: false,
+      code: "FORBIDDEN",
+      reason: null,
+      message: "Insufficient role",
+    });
+
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    expect(await screen.findByText(esMessages.errors.FORBIDDEN)).toBeInTheDocument();
   });
 });

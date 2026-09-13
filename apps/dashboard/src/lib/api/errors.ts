@@ -35,7 +35,20 @@ export interface ApiError {
  * `throw` cannot do.
  */
 export type ApiResult<T> =
-  | { readonly ok: true; readonly status: number; readonly data: T }
+  | {
+      readonly ok: true;
+      readonly status: number;
+      readonly data: T;
+      /**
+       * The raw response headers. Optional so every existing hand-written test
+       * fake for this shape (there is no mocking library standing between them
+       * and `apiRequest`) keeps compiling without adding one — a fake that omits
+       * it is saying "no header behaviour is under test here", which is true
+       * for the overwhelming majority of call sites. `apiRequest` itself always
+       * sets it.
+       */
+      readonly headers?: Headers;
+    }
   | { readonly ok: false; readonly status: number; readonly error: ApiError };
 
 export function apiFailure(status: number, error: ApiError): ApiResult<never> {

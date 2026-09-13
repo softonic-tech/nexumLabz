@@ -34,7 +34,11 @@ describe("apiRequest", () => {
 
     const result = await apiRequest({ baseUrl: BASE, method: "GET", path: "/thing", schema });
 
-    expect(result).toEqual({ ok: true, status: 200, data: { id: "abc" } });
+    // `toMatchObject` rather than `toEqual`: the point here is the data and
+    // status, not asserting on the exact `Headers` instance identity, which a
+    // realm-crossing `instanceof` check is not a reliable way to do anyway.
+    expect(result).toMatchObject({ ok: true, status: 200, data: { id: "abc" } });
+    expect(result.ok && typeof result.headers?.get).toBe("function");
   });
 
   it("attaches the bearer token when given one", async () => {

@@ -74,6 +74,25 @@ describe("what is stripped", () => {
     expect(output).toBe("<p>Text</p>");
   });
 
+  it("allows exactly the closed accent-divider preset on hr, and nothing else", () => {
+    // The one deliberate exception to the class-stripping rule above: a single
+    // VALUE-constrained token on `hr` only, the same mechanism `a`'s `target`
+    // already uses. The color itself is never admin input.
+    expect(sanitizeRichText('<hr class="divider--accent">')).toBe(
+      '<hr class="divider--accent" />',
+    );
+  });
+
+  it("still strips any OTHER class value on hr — the preset is closed, not a class allowlist", () => {
+    expect(sanitizeRichText('<hr class="divider--evil">')).toBe("<hr />");
+  });
+
+  it("still strips the accent class on every other tag — it is scoped to hr alone", () => {
+    const output = sanitizeRichText('<p class="divider--accent">Text</p>');
+
+    expect(output).toBe("<p>Text</p>");
+  });
+
   it("removes an iframe, and the style and noscript tags, contents included", () => {
     const output = sanitizeRichText(
       '<iframe src="https://evil.example"></iframe>' +

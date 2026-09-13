@@ -64,6 +64,23 @@ describe("<RichTextPreview />", () => {
     expect(region).toHaveTextContent("Hover");
   });
 
+  it("keeps the closed accent-divider preset, so the preview matches the real page", () => {
+    // Item 2 Track B: the preview shares the exact sanitiser the storefront
+    // runs, so the one class this policy allows on `hr` must survive here too
+    // — otherwise this dialog would show a plain gray line for the one markup
+    // the insert-separator button actually produces.
+    render(
+      <RichTextPreview
+        html='<p>Copy</p><hr class="divider--accent"><p>More</p>'
+        label={LABEL}
+        emptyLabel={EMPTY}
+      />,
+    );
+
+    const region = screen.getByRole("region", { name: LABEL });
+    expect(region.querySelector("hr.divider--accent")).not.toBeNull();
+  });
+
   it("says there is nothing to show rather than drawing an empty box", () => {
     render(<RichTextPreview html="   " label={LABEL} emptyLabel={EMPTY} />);
 

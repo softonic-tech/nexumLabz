@@ -453,6 +453,7 @@
       "enrolmentTitle": "Esta cuenta no tiene un segundo factor",
       "enrolmentBody": "La administración exige verificación en dos pasos. Da de alta una aplicación de autenticación en Seguridad y vuelve a iniciar sesión.",
       "enrolmentAction": "Ir a Seguridad",
+      "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
       "moneyErrors": {
         "EMPTY": "Introduce un importe.",
         "NOT_A_NUMBER": "Introduce un número, por ejemplo 49,99.",
@@ -660,6 +661,9 @@
       "unpublish": "Retirar de la tienda",
       "actionFailed": "No hemos podido completar la acción.",
       "saveFailed": "No hemos podido guardar el producto.",
+      "descriptionSanitized": "Se ha eliminado formato no permitido de la descripción (por ejemplo, colores o estilos personalizados). Revisa la vista previa para ver cómo ha quedado.",
+      "variantSaveFailed": "El producto se ha guardado, pero no se pudieron guardar los cambios de estas variantes: {skus}. Vuelve a intentarlo.",
+      "variantConflict": "El producto se ha guardado, pero alguien más modificó una variante mientras la editabas. Recarga la página y vuelve a intentarlo.",
       "imagesTitle": "Imágenes",
       "imagesHint": "La primera imagen es la que se muestra en la tienda.",
       "sectionCopy": "Contenido · {language}",
@@ -690,6 +694,7 @@
       "summaryLabel": "Resumen",
       "descriptionLabel": "Descripción",
       "descriptionHint": "Admite HTML sencillo: párrafos, títulos, listas, tablas y enlaces. Cualquier otra etiqueta se elimina al guardar.",
+      "insertDivider": "Insertar separador de color",
       "previewLabel": "Vista previa",
       "previewEmpty": "Escribe la descripción y aquí verás cómo se mostrará en la tienda.",
       "variantsTitle": "Variantes",
@@ -749,6 +754,7 @@
       "compareAtHint": "El precio de referencia antes del descuento. Debe ser igual o superior al de venta.",
       "weightLabel": "Peso de envío (g)",
       "initialStockLabel": "Existencias iniciales",
+      "stockReadOnlyHint": "Usa «Ajustar existencias» para cambiar el stock de una variante ya creada.",
       "thresholdLabel": "Umbral de stock bajo",
       "allowBackorder": "Permitir pedidos sin existencias",
       "addOnsTitle": "Complementos",
@@ -1164,7 +1170,7 @@
       "add": "Añadir una imagen a la variante {variant}",
       "change": "Cambiar la imagen de la variante {variant}",
       "empty": "Esta variante todavía no tiene imagen.",
-      "stagedHint": "Se subirá en cuanto se cree el producto.",
+      "stagedHint": "Se subirá en cuanto se guarde.",
       "badge": "Variante"
     }
   },

@@ -11,6 +11,7 @@ import {
   orderSchema,
   orderSummarySchema,
   paginatedSchema,
+  priceTierSchema,
   productSchema,
   productTranslationSchema,
   refundSchema,
@@ -75,6 +76,14 @@ export const updateVariantRequestSchema = z
     compareAtGross: nonNegativeMinorSchema.nullable().optional(),
     taxRateBps: z.number().int().min(0).max(10_000).optional(),
     weightGrams: z.number().int().positive().nullable().optional(),
+    /**
+     * FULL REPLACEMENT when present, absent leaves them alone — matching the
+     * API's own `updateVariantSchema` exactly. This was missing here: the two
+     * schemas had drifted, and a caller sending tiers on an update would have
+     * been rejected by THIS mirror before ever reaching the API's own (correct)
+     * one.
+     */
+    priceTiers: z.array(priceTierSchema).max(10).optional(),
     isActive: z.boolean().optional(),
   })
   .strict();
@@ -83,6 +92,7 @@ export type UpdateVariantRequest = z.infer<typeof updateVariantRequestSchema>;
 
 /** Adding a variant to an existing product reuses the contract's create shape. */
 export const addVariantRequestSchema = createVariantSchema;
+export type AddVariantRequest = z.infer<typeof addVariantRequestSchema>;
 
 /**
  * Mirrors the API's `adjustInventorySchema`.
@@ -109,6 +119,8 @@ export const setInventoryPolicyRequestSchema = z
     allowBackorder: z.boolean().optional(),
   })
   .strict();
+
+export type SetInventoryPolicyRequest = z.infer<typeof setInventoryPolicyRequestSchema>;
 
 /**
  * Mirrors the API's `addMediaSchema`, INCLUDING its protocol allowlist.

@@ -12,6 +12,7 @@ import {
   sessionCookieAttributes,
 } from "./lib/session/cookies";
 import {
+  applyRefreshedTokens,
   decodeSession,
   encodeSession,
   isAccessTokenExpired,
@@ -183,15 +184,7 @@ async function rotate(
     return null;
   }
 
-  const { tokens } = result.data;
-  return {
-    ...session,
-    accessToken: tokens.accessToken,
-    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-    refreshToken: tokens.refreshToken,
-    refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
-    sessionId: tokens.sessionId,
-  };
+  return applyRefreshedTokens(session, result.data.tokens);
 }
 
 function clearSessionCookie(name: string): CookieWrite {

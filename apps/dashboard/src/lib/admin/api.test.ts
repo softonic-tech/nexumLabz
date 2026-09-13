@@ -1,8 +1,12 @@
+import { createProductSchema } from "@nexum/contracts";
+import { toMinor } from "@nexum/money";
 import { describe, expect, it } from "vitest";
-import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
+import { AdminApiError, type AdminHttp, type AdminHttpRequest, type AdminHttpResponse } from "./http";
 import {
+  addVariant,
   adjustInventory,
   createDiscount,
+  createProduct,
   deleteDiscount,
   deleteProduct,
   getDiscount,
@@ -10,13 +14,27 @@ import {
   listDiscounts,
   listProducts,
   requestRefund,
+  setInventoryPolicy,
   transitionOrder,
   updateDiscount,
+  updateProduct,
+  updateVariant,
 } from "./api";
 import {
+  addVariantRequestSchema,
   createDiscountRequestSchema,
   updateDiscountRequestSchema,
 } from "./schemas";
+import { CONTENT_SANITIZED_HEADER } from "./catalog-headers";
+
+/** A minimal, genuinely valid create/update body — only the header handling is under test. */
+function buildProductBody() {
+  return createProductSchema.parse({
+    slug: "bpc-157",
+    translations: [{ locale: "es", name: "BPC-157", shortDescription: "Péptido", description: "" }],
+    variants: [{ sku: "NX-BPC-10", priceGross: 4999, currency: "EUR" }],
+  });
+}
 
 /**
  * A recording fake. Deliberately hand-written rather than a mocking library:
@@ -25,7 +43,7 @@ import {
  * chain of `expect(vi.fn()).toHaveBeenCalledWith(...)`.
  */
 function fakeHttp(
-  responder: (input: AdminHttpRequest) => { status: number; body: unknown },
+  responder: (input: AdminHttpRequest) => AdminHttpResponse,
 ): { http: AdminHttp; calls: AdminHttpRequest[] } {
   const calls: AdminHttpRequest[] = [];
 
@@ -40,8 +58,8 @@ function fakeHttp(
   };
 }
 
-function ok(body: unknown) {
-  return () => ({ status: 200, body });
+function ok(body: unknown, headers?: Readonly<Record<string, string>>) {
+  return () => ({ status: 200, body, ...(headers === undefined ? {} : { headers }) });
 }
 
 const ISO = "2026-07-20T10:00:00.000Z";
@@ -201,6 +219,131 @@ describe("listProducts", () => {
     await expect(listProducts(http, {})).rejects.toMatchObject({
       code: "UNPARSEABLE_RESPONSE",
     });
+  });
+});
+
+/**
+ * `createProduct`/`updateProduct` — the sanitisation-warning header.
+ *
+ * Before this, `CONTENT_SANITIZED_HEADER` reached the dashboard's transport
+ * layer and was dropped there: the API already told the client when it
+ * rewrote a pasted description, and nothing above `apiRequest` ever read it.
+ */
+describe("createProduct", () => {
+  it("reports no sanitized locale when the header is absent", async () => {
+    const { http } = fakeHttp(ok(buildProduct()));
+
+    const result = await createProduct(http, buildProductBody());
+
+    expect(result.sanitizedLocales).toEqual([]);
+    expect(result.product.id).toBe(buildProduct().id);
+  });
+
+  it("surfaces every locale the API's sanitiser rewrote", async () => {
+    const { http } = fakeHttp(ok(buildProduct(), { [CONTENT_SANITIZED_HEADER]: "es,en" }));
+
+    const result = await createProduct(http, buildProductBody());
+
+    expect(result.sanitizedLocales).toEqual(["es", "en"]);
+  });
+});
+
+describe("updateProduct", () => {
+  it("surfaces the sanitized locale on an update too", async () => {
+    const { http } = fakeHttp(ok(buildProduct(), { [CONTENT_SANITIZED_HEADER]: "es" }));
+
+    const result = await updateProduct(http, buildProduct().id, buildProductBody());
+
+    expect(result.sanitizedLocales).toEqual(["es"]);
+  });
+});
+
+/**
+ * `addVariant`/`updateVariant`/`setInventoryPolicy` — the calls the edit page
+ * never made before this. `updateVariant` in particular used to parse its
+ * response against `productSchema`, a mismatch with what the API's own
+ * `PATCH variants/:variantId` actually returns (a bare `ProductVariant`) that
+ * went uncaught only because nothing called it — these pin the CORRECT shape.
+ */
+describe("addVariant", () => {
+  it("posts to the product's own variants collection and parses a bare variant back", async () => {
+    const { http, calls } = fakeHttp(ok(buildVariant()));
+
+    const variant = await addVariant(
+      http,
+      "22222222-2222-4222-8222-222222222222",
+      addVariantRequestSchema.parse({ sku: "NX-BPC-10", priceGross: 4999, currency: "EUR" }),
+    );
+
+    expect(calls[0]?.path).toBe(
+      "/admin/products/22222222-2222-4222-8222-222222222222/variants",
+    );
+    expect(variant.sku).toBe("NX-BPC-10");
+    expect(variant.price.gross).toBe(4999);
+  });
+});
+
+describe("updateVariant", () => {
+  it("parses the response as a bare ProductVariant, not a whole Product", async () => {
+    // The regression this pins: this function used to parse against
+    // `productSchema`, which a bare `ProductVariant` body does not satisfy —
+    // it has no `variants`, `translations`, or `media` of its own.
+    const { http, calls } = fakeHttp(ok(buildVariant()));
+
+    const variant = await updateVariant(http, buildVariant().id, {
+      version: 3,
+      priceGross: toMinor(5999),
+    });
+
+    expect(calls[0]?.path).toBe(
+      "/admin/products/variants/11111111-1111-4111-8111-111111111111",
+    );
+    expect(variant.id).toBe(buildVariant().id);
+  });
+
+  it("surfaces a stale version as CONFLICT, not a generic failure", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "Variant was modified by another write; refetch and retry",
+          requestId: "req-9",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(
+      updateVariant(http, buildVariant().id, { version: 1 }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("setInventoryPolicy", () => {
+  it("PUTs to the policy endpoint and parses the returned inventory item", async () => {
+    const { http, calls } = fakeHttp(
+      ok({
+        variantId: "11111111-1111-4111-8111-111111111111",
+        onHand: 12,
+        reserved: 2,
+        available: 10,
+        lowStockThreshold: 10,
+        allowBackorder: true,
+      }),
+    );
+
+    const item = await setInventoryPolicy(http, "11111111-1111-4111-8111-111111111111", {
+      lowStockThreshold: 10,
+      allowBackorder: true,
+    });
+
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.path).toBe(
+      "/admin/products/variants/11111111-1111-4111-8111-111111111111/inventory/policy",
+    );
+    expect(item.lowStockThreshold).toBe(10);
+    expect(item.allowBackorder).toBe(true);
   });
 });
 

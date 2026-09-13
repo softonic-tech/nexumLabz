@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seal } from "./seal";
 import {
+  applyRefreshedTokens,
   decodeSession,
   encodeSession,
   isAccessTokenExpired,
@@ -105,5 +106,50 @@ describe("isPrivileged", () => {
     ["CUSTOMER", false],
   ] as const)("returns %s -> %s", (role, expected) => {
     expect(isPrivileged(buildSession({ role }))).toBe(expected);
+  });
+});
+
+describe("applyRefreshedTokens", () => {
+  const tokens = {
+    accessToken: "new-access",
+    accessTokenExpiresAt: "2026-07-20T12:30:00.000Z",
+    refreshToken: "new-refresh",
+    refreshTokenExpiresAt: "2026-08-20T12:15:00.000Z",
+    sessionId: "33333333-3333-4333-8333-333333333333",
+  };
+
+  it("replaces exactly the five token fields", () => {
+    const session = buildSession();
+
+    expect(applyRefreshedTokens(session, tokens)).toEqual({
+      ...session,
+      ...tokens,
+    });
+  });
+
+  it("carries every identity field over unchanged — the refresh endpoint returns only tokens", () => {
+    const session = buildSession({
+      email: "someone@example.com",
+      role: "STAFF",
+      emailVerified: false,
+      twoFactorEnabled: true,
+    });
+
+    const refreshed = applyRefreshedTokens(session, tokens);
+
+    expect(refreshed.email).toBe("someone@example.com");
+    expect(refreshed.role).toBe("STAFF");
+    expect(refreshed.emailVerified).toBe(false);
+    expect(refreshed.twoFactorEnabled).toBe(true);
+  });
+
+  it("is the same merge `middleware.ts`'s own rotate() used to inline — both callers must agree", () => {
+    // Not a test of middleware.ts itself, but pins the CONTRACT both callers
+    // (the GET-path refresh and the Server-Action retry-on-401) rely on: a
+    // fresh `AuthTokens` folds in cleanly with no leftover or missing field.
+    const session = buildSession();
+    const refreshed = applyRefreshedTokens(session, tokens);
+
+    expect(Object.keys(refreshed).sort()).toEqual(Object.keys(session).sort());
   });
 });

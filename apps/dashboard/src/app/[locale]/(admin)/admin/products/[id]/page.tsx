@@ -29,13 +29,14 @@ type ProductVariant = Product["variants"][number];
 /**
  * Edit one product.
  *
- * THE VARIANT TABLE BELOW THE FORM IS READ-ONLY ON PURPOSE. Each variant carries
- * an optimistic-concurrency `version` and is written through its own endpoint,
- * so editing several at once through this form would need per-row version
- * tracking and per-row conflict handling — and a stale write would silently lose
- * one operator's price change. Per-variant editing is a separate surface
- * (followUps); showing the live values here without pretending they are editable
- * is the honest intermediate state.
+ * THE VARIANT TABLE BELOW THE FORM STAYS READ-ONLY, but no longer because
+ * per-variant editing is unbuilt — it now genuinely works, through the form
+ * above (`ProductForm`'s own variant section, wired via
+ * `classifyVariantChanges` and each row's own `version`, which is exactly the
+ * per-row concurrency handling this comment used to say did not exist yet).
+ * This table stays purely informational because it, uniquely, also shows
+ * `net`/`tax`/`reserved` — figures the form has no input for and has no reason
+ * to grow one for, since nothing here writes them directly.
  *
  * THE 404 BRANCH KEYS ON `cause.status`, unlike the discount detail page, which
  * keys on `cause.code === "NOT_FOUND"`. That asymmetry is deliberate and belongs

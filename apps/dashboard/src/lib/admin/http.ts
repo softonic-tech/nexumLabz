@@ -50,6 +50,13 @@ export interface AdminHttpResponse {
   readonly status: number;
   /** Deliberately `unknown` — it is parsed, never asserted. See parseOrThrow. */
   readonly body: unknown;
+  /**
+   * Out-of-band response headers, lower-cased by name. Optional so every
+   * hand-written `AdminHttp` fake in this layer's tests keeps compiling without
+   * adding one — most calls have nothing to read here. `createAdminHttp`
+   * always sets it for a real request.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface AdminHttp {

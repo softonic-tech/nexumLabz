@@ -7,12 +7,16 @@ import {
   updateProductSchema,
   type CreateProduct,
   type ErrorCode,
+  type Locale,
   type OfferEverywhereResult,
   type OrderStatus,
 } from "@nexum/contracts";
-import { createServerApiClient } from "../api/client";
+import { apiBaseUrl, createApiClient } from "../api/client";
+import { refresh as refreshTokens } from "../api/auth";
+import { clearSession, getSession, writeSession } from "../session/server";
+import { applyRefreshedTokens, type SessionPayload } from "@nexum/session";
 import { createAdminHttp } from "./http-adapter";
-import { AdminApiError, type AdminHttp } from "./http";
+import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
 import * as api from "./api";
 import {
   mergeTranslations,
@@ -21,11 +25,14 @@ import {
   type ProductCopy,
 } from "./translate-copy";
 import {
+  addVariantRequestSchema,
   adjustInventoryRequestSchema,
   createDiscountRequestSchema,
   createRefundRequestSchema,
+  setInventoryPolicyRequestSchema,
   transitionOrderRequestSchema,
   updateDiscountRequestSchema,
+  updateVariantRequestSchema,
   type CreateDiscountRequest,
   type CreateRefundRequest,
   type UpdateDiscountRequest,
@@ -53,8 +60,79 @@ import {
  * governs RENDERING; authorisation belongs to the API.
  */
 
+/**
+ * Exchanges the session's refresh token for a new pair and persists it.
+ *
+ * MIRRORS `middleware.ts`'s OWN `rotate()`, and shares its merge step
+ * (`applyRefreshedTokens`) rather than duplicating the field list. The two
+ * differ only in what they may do with the result: middleware writes a cookie
+ * onto the response it is already building, and this writes one via
+ * `writeSession` — legal here because every caller of `adminHttp()` is a
+ * Server Action, not a server component (see `createServerApiClient`'s own
+ * note on why IT must never do this).
+ *
+ * Returns `null` on a refresh failure (the refresh token is expired, revoked,
+ * or was already spent by a concurrent request) and clears the session so the
+ * dead cookie cannot cause a redirect loop on the next navigation — the exact
+ * reasoning `clearSession`'s own doc comment gives for the middleware case.
+ */
+async function refreshSession(session: SessionPayload): Promise<SessionPayload | null> {
+  const result = await refreshTokens({ baseUrl: apiBaseUrl() }, session.refreshToken);
+  if (!result.ok) {
+    await clearSession();
+    return null;
+  }
+
+  const refreshed = applyRefreshedTokens(session, result.data.tokens);
+  await writeSession(refreshed);
+  return refreshed;
+}
+
+/**
+ * The admin HTTP port, with ONE retry on an expired access token.
+ *
+ * WHY HERE, AND NOT IN `createServerApiClient`. That client is shared with
+ * server COMPONENTS reading data on a GET, where a mid-render cookie write is
+ * illegal — its own doc comment says a 401 there means the session genuinely
+ * died. Every caller of `adminHttp()`, by contrast, is a Server Action: cookie
+ * writes are legal, and a POST/PATCH that 401s because a 15-minute access
+ * token expired while an operator was filling in a long form (item 1d's own
+ * form, among others) is exactly the case worth one retry for, not a redirect.
+ *
+ * THE RETRY IS EXACTLY ONE, tied to one specific failed request, never a
+ * background timer or a retry loop. `middleware.ts`'s own `shouldAttemptRefresh`
+ * deliberately skips every non-GET for a documented reason: two concurrent
+ * requests racing to spend the same single-use refresh token can trigger false
+ * replay-detection logouts. That risk still exists here, narrowed to the rare
+ * case of two stale-token Server Actions landing at once — accepted, because
+ * the fallback is graceful: `refreshSession` returns `null`, this returns the
+ * ORIGINAL 401 unchanged, and the caller sees the correct "session expired,
+ * sign in again" message (see `messageFor` in `product-editor.tsx`) rather than
+ * a retry that could loop.
+ */
 async function adminHttp(): Promise<AdminHttp> {
-  return createAdminHttp(await createServerApiClient());
+  const session = await getSession();
+  const admin = createAdminHttp(createApiClient(apiBaseUrl(), session));
+
+  if (session === null) {
+    return admin;
+  }
+
+  return {
+    async request(input: AdminHttpRequest) {
+      const result = await admin.request(input);
+      if (result.status !== 401) {
+        return result;
+      }
+
+      const refreshed = await refreshSession(session);
+      if (refreshed === null) {
+        return result;
+      }
+
+      return createAdminHttp(createApiClient(apiBaseUrl(), refreshed)).request(input);
+    },
+  };
 }
 
 /**
@@ -130,6 +208,8 @@ async function run<T>(operation: () => Promise<T>): Promise<ActionResult<T>> {
 export interface CreatedProduct {
   readonly id: string;
   readonly variants: readonly { readonly id: string; readonly sku: string }[];
+  /** Locales whose description the API's sanitiser rewrote. Empty when nothing changed. */
+  readonly sanitizedLocales: readonly Locale[];
 }
 
 export async function createProductAction(
@@ -137,11 +217,12 @@ export async function createProductAction(
 ): Promise<ActionResult<CreatedProduct>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    const product = await api.createProduct(http, input);
+    const { product, sanitizedLocales } = await api.createProduct(http, input);
     revalidatePath("/admin/products");
     return {
       id: product.id,
       variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku })),
+      sanitizedLocales,
     };
   });
 
@@ -151,7 +232,7 @@ export async function createProductAction(
 export async function updateProductAction(
   id: string,
   input: CreateProduct,
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; sanitizedLocales: readonly Locale[] }>> {
   return run(async () => {
     const http = await adminHttp();
 
@@ -172,7 +253,7 @@ export async function updateProductAction(
     const updatable: Record<string, unknown> = { ...input };
     delete updatable["variants"];
 
-    const product = await api.updateProduct(
+    const { product, sanitizedLocales } = await api.updateProduct(
       http,
       id,
       updateProductSchema.parse(updatable),
@@ -180,7 +261,7 @@ export async function updateProductAction(
 
     revalidatePath("/admin/products");
     revalidatePath(`/admin/products/${id}`);
-    return { id: product.id };
+    return { id: product.id, sanitizedLocales };
   });
 }
 
@@ -263,6 +344,63 @@ export async function adjustInventoryAction(
     const body = adjustInventoryRequestSchema.parse(input);
     const http = await adminHttp();
     await api.adjustInventory(http, variantId, body);
+    revalidatePath("/admin/products");
+    return null;
+  });
+}
+
+/**
+ * Adds a variant to an EXISTING product — the counterpart to the variant rows
+ * `createProductAction` seeds at create time. Returns the id/sku pair the
+ * caller needs to match a staged photo onto the row it was added to, the same
+ * principle `CreatedProduct.variants` already uses.
+ */
+export async function addVariantAction(
+  productId: string,
+  input: unknown,
+): Promise<ActionResult<{ id: string; sku: string }>> {
+  return run(async () => {
+    const body = addVariantRequestSchema.parse(input);
+    const http = await adminHttp();
+    const variant = await api.addVariant(http, productId, body);
+    revalidatePath("/admin/products");
+    revalidatePath(`/admin/products/${productId}`);
+    return { id: variant.id, sku: variant.sku };
+  });
+}
+
+/**
+ * Updates one or more fields on an EXISTING variant. `input.version` gates the
+ * write — a stale value answers `CONFLICT`, which the caller (`ProductEditor`)
+ * reports per-row rather than as a whole-save failure, since the product's own
+ * fields were already saved by the time this runs.
+ */
+export async function updateVariantAction(
+  variantId: string,
+  input: unknown,
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    const body = updateVariantRequestSchema.parse(input);
+    const http = await adminHttp();
+    await api.updateVariant(http, variantId, body);
+    revalidatePath("/admin/products");
+    return null;
+  });
+}
+
+/**
+ * Sets a variant's reorder threshold and/or backorder policy. Separate from
+ * `updateVariantAction` because it is a SEPARATE API endpoint with no version
+ * token — a policy is a setting, not a versioned resource.
+ */
+export async function setVariantInventoryPolicyAction(
+  variantId: string,
+  input: unknown,
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    const body = setInventoryPolicyRequestSchema.parse(input);
+    const http = await adminHttp();
+    await api.setInventoryPolicy(http, variantId, body);
     revalidatePath("/admin/products");
     return null;
   });

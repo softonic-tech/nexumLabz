@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { emailSchema, idSchema, isoDateTimeSchema, roleSchema } from "@nexum/contracts";
+import type { AuthTokens } from "./api-auth";
 import { seal, unseal } from "./seal";
 
 /**
@@ -134,4 +135,25 @@ export function isSessionExpired(session: SessionPayload, now: Date = new Date()
 /** True when the caller may act as STAFF or ADMIN. Advisory; see `role` above. */
 export function isPrivileged(session: SessionPayload): boolean {
   return session.role === "ADMIN" || session.role === "STAFF";
+}
+
+/**
+ * Folds a fresh token pair into an existing session, carrying every identity
+ * field over unchanged.
+ *
+ * ONE PLACE FOR THIS MERGE. `middleware.ts`'s own GET-path refresh and a
+ * Server-Action-triggered retry-on-401 both rotate the SAME five fields out of
+ * the SAME `AuthTokens` shape; duplicating the object spread in both callers is
+ * exactly how the two would drift the day a sixth token field is added to one
+ * and not the other.
+ */
+export function applyRefreshedTokens(session: SessionPayload, tokens: AuthTokens): SessionPayload {
+  return {
+    ...session,
+    accessToken: tokens.accessToken,
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+    refreshToken: tokens.refreshToken,
+    refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
+    sessionId: tokens.sessionId,
+  };
 }

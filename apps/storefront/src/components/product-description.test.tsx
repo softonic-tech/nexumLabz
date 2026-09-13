@@ -77,6 +77,14 @@ describe("ProductDescription", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("keeps the closed accent-divider preset — the one sanctioned way to color a separator", () => {
+    const { container } = render(
+      <ProductDescription description={'<p>Antes</p><hr class="divider--accent"><p>Después</p>'} />,
+    );
+
+    expect(container.querySelector("hr.divider--accent")).not.toBeNull();
+  });
+
   it("renders a description with no markup as text, preserving its line breaks", () => {
     // Every description written before the editor existed is this shape, and its
     // newlines are its only structure. It must never reach innerHTML.

@@ -666,6 +666,9 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   color: var(--ink-2);
 }
 .rich-text hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+/* The one closed preset `libs/rich-text` allows: `class="divider--accent"` on
+   `hr` only. The color is resolved here, never admin-supplied. */
+.rich-text hr.divider--accent { border-top: 2px solid var(--accent); }
 .rich-text small { font-size: 0.85em; color: var(--muted-2); }
 .rich-text sub, .rich-text sup { font-size: 0.72em; line-height: 0; }
 

@@ -120,7 +120,7 @@ export async function apiRequest<T>(options: ApiRequestOptions<T>): Promise<ApiR
     return apiFailure(response.status, contractViolationError(options.path));
   }
 
-  return { ok: true, status: response.status, data: parsed.data };
+  return { ok: true, status: response.status, data: parsed.data, headers: response.headers };
 }
 
 /**

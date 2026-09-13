@@ -44,7 +44,13 @@ export function createAdminHttp(api: ServerApiClient): AdminHttp {
       });
 
       if (result.ok) {
-        return { status: result.status, body: result.data };
+        return {
+          status: result.status,
+          body: result.data,
+          ...(result.headers === undefined
+            ? {}
+            : { headers: Object.fromEntries(result.headers.entries()) }),
+        };
       }
 
       // Rebuild the envelope the admin layer's `toApiError` expects. The shared

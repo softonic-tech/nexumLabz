@@ -14,6 +14,7 @@ import {
   type UpdateProduct,
   adminCustomerSchema,
   emailEventSchema,
+  inventoryItemSchema,
   jobSchema,
   jobsSummarySchema,
   offerEverywhereResultSchema,
@@ -21,9 +22,11 @@ import {
   paginatedInventorySchema,
   paginatedSchema,
   productSchema,
+  productVariantSchema,
   refundSchema,
   translateResponseSchema,
 } from "@nexum/contracts";
+import { parseSanitizedLocales } from "./catalog-headers";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
   adminDiscountSchema,
@@ -39,9 +42,11 @@ import {
   repeatCustomerRateSchema,
   returnsSummarySchema,
   topProductSchema,
+  type AddVariantRequest,
   type AdjustInventoryRequest,
   type CreateDiscountRequest,
   type CreateRefundRequest,
+  type SetInventoryPolicyRequest,
   type TransitionOrderRequest,
   type UpdateDiscountRequest,
   type UpdateVariantRequest,
@@ -123,16 +128,32 @@ export async function getProduct(
   return parseOrThrow(productSchema, response);
 }
 
+/**
+ * What a product write hands back, beyond the resource itself.
+ *
+ * `sanitizedLocales` names every locale whose `description` the API's
+ * sanitiser rewrote on this write — see `CONTENT_SANITIZED_HEADER`. Empty,
+ * never absent, when nothing was rewritten, so a caller never has to branch
+ * on presence versus length.
+ */
+export interface ProductWrite {
+  readonly product: z.infer<typeof productSchema>;
+  readonly sanitizedLocales: readonly Locale[];
+}
+
 export async function createProduct(
   http: AdminHttp,
   body: CreateProduct,
-): Promise<z.infer<typeof productSchema>> {
+): Promise<ProductWrite> {
   const response = await http.request({
     method: "POST",
     path: "/admin/products",
     body,
   });
-  return parseOrThrow(productSchema, response);
+  return {
+    product: parseOrThrow(productSchema, response),
+    sanitizedLocales: parseSanitizedLocales(response.headers),
+  };
 }
 
 /**
@@ -164,13 +185,16 @@ export async function updateProduct(
   http: AdminHttp,
   id: string,
   body: UpdateProduct,
-): Promise<z.infer<typeof productSchema>> {
+): Promise<ProductWrite> {
   const response = await http.request({
     method: "PATCH",
     path: `/admin/products/${id}`,
     body,
   });
-  return parseOrThrow(productSchema, response);
+  return {
+    product: parseOrThrow(productSchema, response),
+    sanitizedLocales: parseSanitizedLocales(response.headers),
+  };
 }
 
 export async function publishProduct(
@@ -219,17 +243,46 @@ export async function restoreProduct(
   return parseOrThrow(productSchema, response);
 }
 
+/**
+ * Adds a new variant to an EXISTING product. Reuses the create shape
+ * (`addVariantRequestSchema` is `createVariantSchema` verbatim, matching the
+ * API's own `addVariantSchema`).
+ */
+export async function addVariant(
+  http: AdminHttp,
+  productId: string,
+  body: AddVariantRequest,
+): Promise<z.infer<typeof productVariantSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/products/${productId}/variants`,
+    body,
+  });
+  return parseOrThrow(productVariantSchema, response);
+}
+
+/**
+ * Updates one field or several on an EXISTING variant. `body.version` gates
+ * the write with optimistic concurrency — a stale value answers CONFLICT
+ * rather than silently overwriting a change made since the form was loaded.
+ *
+ * Parses the response as `productVariantSchema`, NOT `productSchema` — the
+ * API's own handler returns the bare updated `ProductVariant`
+ * (`admin-products.controller.ts`'s `updateVariant`), not the whole product.
+ * This function previously parsed against `productSchema`, a mismatch that
+ * went uncaught only because nothing called it.
+ */
 export async function updateVariant(
   http: AdminHttp,
   variantId: string,
   body: UpdateVariantRequest,
-): Promise<z.infer<typeof productSchema>> {
+): Promise<z.infer<typeof productVariantSchema>> {
   const response = await http.request({
     method: "PATCH",
     path: `/admin/products/variants/${variantId}`,
     body,
   });
-  return parseOrThrow(productSchema, response);
+  return parseOrThrow(productVariantSchema, response);
 }
 
 export async function adjustInventory(
@@ -243,6 +296,25 @@ export async function adjustInventory(
     body,
   });
   parseOrThrow(z.unknown(), response);
+}
+
+/**
+ * Sets a variant's reorder threshold and/or backorder policy — an ABSOLUTE
+ * write, unlike `adjustInventory`'s signed delta, because a policy is a
+ * setting rather than a ledger balance: "warn me below 5" replaces the old
+ * number outright, it does not accumulate.
+ */
+export async function setInventoryPolicy(
+  http: AdminHttp,
+  variantId: string,
+  body: SetInventoryPolicyRequest,
+): Promise<z.infer<typeof inventoryItemSchema>> {
+  const response = await http.request({
+    method: "PUT",
+    path: `/admin/products/variants/${variantId}/inventory/policy`,
+    body,
+  });
+  return parseOrThrow(inventoryItemSchema, response);
 }
 
 // ---------------------------------------------------------------------------

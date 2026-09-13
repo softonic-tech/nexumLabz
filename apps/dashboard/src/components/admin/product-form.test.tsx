@@ -11,6 +11,7 @@ import {
   ProductForm,
   TranslateCopyError,
   buildPayload,
+  classifyVariantChanges,
   tierPercent,
   tierPriceFromPercent,
   productCopySchema,
@@ -80,7 +81,12 @@ function buildProduct(): Product {
         productId: "22222222-2222-4222-8222-222222222222",
         sku: "NX-BPC-10",
         name: { es: "10 mg", en: "10 mg" },
-        options: {},
+        // CONSISTENT WITH `name`, deliberately: real stored data always sets
+        // the two together (`buildPayload`'s own `options`/`name` pair, below)
+        // — a fixture that left this `{}` while `name` implies a size would
+        // make `classifyVariantChanges` see a changed size on every untouched
+        // round-trip, which is a fixture bug, not a real one.
+        options: { size: "10 mg" },
         price: {
           currency: EUR,
           net: toMinor(4132),
@@ -169,6 +175,7 @@ function validValues() {
     variants: [
       {
         key: "v1",
+        version: 3,
         sku: "NX-BPC-10",
         nameEs: "10 mg",
         nameEn: "10 mg",
@@ -759,6 +766,181 @@ describe("toFormValues", () => {
   });
 });
 
+/**
+ * `classifyVariantChanges` — the sort that makes an EDIT save actually reach
+ * an existing variant's fields, or create a row that never existed.
+ *
+ * Every test here round-trips through the real `toFormValues` → (mutate) →
+ * `buildPayload` sequence, exactly as `handleSubmit` does, rather than
+ * hand-building a `CreateVariant[]` — so a drift between what `buildPayload`
+ * actually produces and what this function expects would fail here, not only
+ * in production.
+ */
+describe("classifyVariantChanges", () => {
+  /** An untouched round-trip: load, rebuild, classify. Nothing should move. */
+  function loadAndClassify(product: Product, mutate?: (values: ReturnType<typeof toFormValues>) => ReturnType<typeof toFormValues>) {
+    const values0 = toFormValues(product, EUR);
+    const values = mutate === undefined ? values0 : mutate(values0);
+    const built = buildPayload(values, messages);
+    if (!built.ok) {
+      throw new Error("fixture must build a valid payload");
+    }
+    return classifyVariantChanges(values, product, built.value.variants);
+  }
+
+  it("finds nothing to do when nothing changed", () => {
+    const result = loadAndClassify(buildProduct());
+    expect(result.newVariants).toEqual([]);
+    expect(result.updatedVariants).toEqual([]);
+    expect(result.inventoryPolicyChanges).toEqual([]);
+  });
+
+  it("sends only the price when only the price changed", () => {
+    const product = buildProduct();
+    const result = loadAndClassify(product, (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({ ...variant, priceGross: "59.99" })),
+    }));
+
+    expect(result.newVariants).toEqual([]);
+    expect(result.updatedVariants).toEqual([
+      {
+        variantId: product.variants[0]?.id,
+        sku: "NX-BPC-10",
+        patch: { version: 3, priceGross: 5999 },
+      },
+    ]);
+    expect(result.inventoryPolicyChanges).toEqual([]);
+  });
+
+  it("carries the stored version, for optimistic concurrency", () => {
+    const product = {
+      ...buildProduct(),
+      variants: buildProduct().variants.map((variant) => ({ ...variant, version: 41 })),
+    };
+    const result = loadAndClassify(product, (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({ ...variant, sku: "NX-BPC-10-NEW" })),
+    }));
+
+    expect(result.updatedVariants[0]?.patch.version).toBe(41);
+  });
+
+  it("bundles name and options together when the size changes, even though only one is asked for", () => {
+    // The two are one piece of state — a size — and sending only one would
+    // leave the stored pair inconsistent with each other.
+    const result = loadAndClassify(buildProduct(), (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({
+        ...variant,
+        sizeAmount: "20",
+        sizeUnit: "mg",
+      })),
+    }));
+
+    expect(result.updatedVariants[0]?.patch).toMatchObject({
+      name: { es: "20 mg", en: "20 mg" },
+      options: { size: "20 mg" },
+    });
+  });
+
+  it("detects a changed price tier even when the count of tiers is unchanged", () => {
+    const stored = buildProduct();
+    const product: Product = {
+      ...stored,
+      variants: stored.variants.map((variant) => ({
+        ...variant,
+        priceTiers: [{ minQuantity: 3, unitPriceGross: toMinor(4499) }],
+      })),
+    };
+
+    const result = loadAndClassify(product, (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({
+        ...variant,
+        priceTiers: [{ key: "t-3", minQuantity: "3", unitPriceGross: "39.99" }],
+      })),
+    }));
+
+    expect(result.updatedVariants[0]?.patch.priceTiers).toEqual([
+      { minQuantity: 3, unitPriceGross: 3999 },
+    ]);
+  });
+
+  it("routes the reorder threshold and backorder flag to the inventory-policy list, not the variant patch", () => {
+    const product = buildProduct();
+    const result = loadAndClassify(product, (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({
+        ...variant,
+        lowStockThreshold: "10",
+        allowBackorder: true,
+      })),
+    }));
+
+    expect(result.updatedVariants).toEqual([]);
+    expect(result.inventoryPolicyChanges).toEqual([
+      {
+        variantId: product.variants[0]?.id,
+        sku: "NX-BPC-10",
+        policy: { lowStockThreshold: 10, allowBackorder: true },
+      },
+    ]);
+  });
+
+  it("never sends initialStock — the field is a ledger balance, not a settable one", () => {
+    // Changing this in form state directly (bypassing the disabled input, the
+    // way a test can but an operator cannot) must still not produce a write:
+    // this function is the actual guarantee, the disabled input is only the
+    // visible half of it.
+    const result = loadAndClassify(buildProduct(), (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({ ...variant, initialStock: "999" })),
+    }));
+
+    expect(result.updatedVariants).toEqual([]);
+    expect(result.inventoryPolicyChanges).toEqual([]);
+  });
+
+  it("treats a row with no stored match as new, regardless of what else changed", () => {
+    const product = buildProduct();
+    const values = toFormValues(product, EUR);
+    const withNewRow = {
+      ...values,
+      variants: [
+        ...values.variants,
+        {
+          key: "new-1",
+          version: 0,
+          sku: "NX-BPC-20",
+          nameEs: "",
+          nameEn: "",
+          sizeAmount: "20",
+          sizeUnit: "mg" as SizeUnit,
+          priceGross: "89.99",
+          compareAtGross: "",
+          weightGrams: "30",
+          initialStock: "5",
+          lowStockThreshold: "5",
+          allowBackorder: false,
+          stagedImage: null,
+          priceTiers: [],
+        },
+      ],
+    };
+    const built = buildPayload(withNewRow, messages);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    const result = classifyVariantChanges(withNewRow, product, built.value.variants);
+
+    expect(result.newVariants).toHaveLength(1);
+    expect(result.newVariants[0]?.sku).toBe("NX-BPC-20");
+    // The existing, untouched row is neither updated nor added again.
+    expect(result.updatedVariants).toEqual([]);
+  });
+});
+
 describe("stagedVariantImages", () => {
   it("tags each file with the SKU being submitted, trimmed exactly as the payload is", () => {
     const values = withVariant({ sku: "  NX-BPC-20  ", stagedImage: stagedImage("vial.png") });
@@ -796,6 +978,29 @@ describe("<ProductForm />", () => {
       slug: "bpc-157",
       variants: [{ priceGross: 4999, compareAtGross: 5999 }],
     });
+  });
+
+  it("appends the closed accent-divider preset to the description on one click", async () => {
+    // Item 2 Track B: the only sanctioned way to get a colored separator is
+    // this exact literal markup, matching `libs/rich-text`'s allowlist.
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(value: unknown) => Promise<void>>(async () => {});
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    const description = screen.getByLabelText(form.descriptionLabel);
+    await user.click(screen.getByRole("button", { name: form.insertDivider }));
+
+    expect(description).toHaveValue(
+      'Descripción\n<hr class="divider--accent">\n',
+    );
   });
 
   it("does not call onSubmit when a price is invalid", async () => {

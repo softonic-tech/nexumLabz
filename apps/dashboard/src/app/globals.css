@@ -305,6 +305,9 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; margi
 .rich-preview a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
 .rich-preview blockquote { padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
 .rich-preview hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+/* Matches the storefront's `.rich-text hr.divider--accent` exactly, so the
+   preview dialog shows the real result rather than a plain gray line. */
+.rich-preview hr.divider--accent { border-top: 2px solid var(--accent); }
 .rich-preview table { border-collapse: collapse; width: 100%; }
 .rich-preview caption { text-align: left; font-size: 11px; color: var(--muted); padding-bottom: 4px; }
 .rich-preview th, .rich-preview td { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; }

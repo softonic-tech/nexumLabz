@@ -1,5 +1,7 @@
+import { createProductSchema } from "@nexum/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONTENT_SANITIZED_HEADER } from "./catalog-headers";
 import type { AdminHttpRequest, AdminHttpResponse } from "./http";
 import { translateCopyReasonOf } from "./translate-copy";
 
@@ -25,8 +27,40 @@ let respond: (input: AdminHttpRequest) => AdminHttpResponse = () => ({
   body: { translations: [] },
 });
 
+/** A minimal, genuinely valid session — the shape `adminHttp()`'s retry logic reads. */
+function fakeSession(overrides: Partial<{ refreshToken: string }> = {}) {
+  return {
+    accessToken: "access-1",
+    accessTokenExpiresAt: "2026-07-20T10:15:00.000Z",
+    refreshToken: overrides.refreshToken ?? "refresh-1",
+    refreshTokenExpiresAt: "2026-08-19T10:00:00.000Z",
+    sessionId: "sess-1",
+    customerId: "cus-1",
+    email: "admin@nexumlabs.test",
+    role: "ADMIN",
+    emailVerified: true,
+    twoFactorEnabled: true,
+  };
+}
+
+let session: ReturnType<typeof fakeSession> | null = fakeSession();
+const writeSession = vi.fn<(payload: unknown) => Promise<void>>(async () => undefined);
+const clearSession = vi.fn<() => Promise<void>>(async () => undefined);
+const refresh = vi.fn<(context: unknown, refreshToken: string) => Promise<unknown>>();
+
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
-vi.mock("../api/client", () => ({ createServerApiClient: async () => ({}) }));
+vi.mock("../api/client", () => ({
+  apiBaseUrl: () => "http://api.test",
+  createApiClient: () => ({}),
+}));
+vi.mock("../session/server", () => ({
+  getSession: async () => session,
+  writeSession: (payload: unknown) => writeSession(payload),
+  clearSession: () => clearSession(),
+}));
+vi.mock("../api/auth", () => ({
+  refresh: (context: unknown, refreshToken: string) => refresh(context, refreshToken),
+}));
 vi.mock("./http-adapter", () => ({
   createAdminHttp: () => ({
     async request(input: AdminHttpRequest): Promise<AdminHttpResponse> {
@@ -36,7 +70,15 @@ vi.mock("./http-adapter", () => ({
   }),
 }));
 
-const { translateProductCopyAction } = await import("./actions");
+const {
+  addVariantAction,
+  createProductAction,
+  deleteProductAction,
+  setVariantInventoryPolicyAction,
+  translateProductCopyAction,
+  updateProductAction,
+  updateVariantAction,
+} = await import("./actions");
 
 const ISO = "2026-07-20T10:00:00.000Z";
 
@@ -57,12 +99,77 @@ function envelope(code: string, reason: string, status: number): AdminHttpRespon
   };
 }
 
+/** A minimal, genuinely valid bare `ProductVariant`, as `addVariant`/`updateVariant` return it. */
+function variantBody() {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    productId: "22222222-2222-4222-8222-222222222222",
+    sku: "NX-BPC-10",
+    name: null,
+    options: {},
+    price: {
+      currency: "EUR",
+      net: 4132,
+      tax: 867,
+      gross: 4999,
+      compareAtGross: null,
+      taxRateBps: 2100,
+    },
+    weightGrams: null,
+    inventory: {
+      variantId: "11111111-1111-4111-8111-111111111111",
+      onHand: 0,
+      reserved: 0,
+      available: 0,
+      lowStockThreshold: 5,
+      allowBackorder: false,
+    },
+    batch: null,
+    image: null,
+    isActive: true,
+    version: 0,
+  };
+}
+
+/** A minimal, genuinely valid product resource, as the API would return it. */
+function productBody() {
+  return {
+    id: "22222222-2222-4222-8222-222222222222",
+    slug: "bpc-157",
+    status: "ACTIVE",
+    taxClass: "STANDARD",
+    translations: [
+      { locale: "es", name: "BPC-157", shortDescription: "Péptido", description: "" },
+    ],
+    variants: [variantBody()],
+    media: [],
+    categories: [],
+    restrictedCountries: [],
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+  };
+}
+
+/** A minimal, genuinely valid create/update input — only the header handling is under test. */
+function productInput() {
+  return createProductSchema.parse({
+    slug: "bpc-157",
+    translations: [{ locale: "es", name: "BPC-157", shortDescription: "Péptido", description: "" }],
+    variants: [{ sku: "NX-BPC-10", priceGross: 4999, currency: "EUR" }],
+  });
+}
+
 beforeEach(() => {
   // Braced. An arrow body returning `calls.length = 0` would hand Vitest a
   // number, but the habit is what matters: a hook that RETURNS a function is
   // registered as a teardown. See the note in product-form.test.tsx.
   calls.length = 0;
   respond = () => ({ status: 200, body: { translations: [] } });
+  session = fakeSession();
+  writeSession.mockReset();
+  clearSession.mockReset();
+  refresh.mockReset();
 });
 
 describe("translateProductCopyAction", () => {
@@ -193,5 +300,242 @@ describe("translateProductCopyAction", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("UNPARSEABLE_RESPONSE");
+  });
+});
+
+/**
+ * `createProductAction`/`updateProductAction` — propagating the sanitisation
+ * warning out of `api.ts` and into what the form actually reads.
+ */
+describe("createProductAction", () => {
+  it("reports no sanitized locale on an ordinary save", async () => {
+    respond = () => ({ status: 201, body: productBody() });
+
+    const result = await createProductAction(productInput());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.sanitizedLocales).toEqual([]);
+  });
+
+  it("surfaces the locales the API's sanitiser rewrote", async () => {
+    respond = () => ({
+      status: 201,
+      body: productBody(),
+      headers: { [CONTENT_SANITIZED_HEADER]: "es" },
+    });
+
+    const result = await createProductAction(productInput());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.sanitizedLocales).toEqual(["es"]);
+  });
+});
+
+describe("updateProductAction", () => {
+  it("surfaces the locales the API's sanitiser rewrote on an update too", async () => {
+    respond = () => ({
+      status: 200,
+      body: productBody(),
+      headers: { [CONTENT_SANITIZED_HEADER]: "es,en" },
+    });
+
+    const result = await updateProductAction(productBody().id, productInput());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.sanitizedLocales).toEqual(["es", "en"]);
+  });
+});
+
+/**
+ * The three variant-write actions behind the product-edit save path. Each is
+ * parsed from `unknown` internally — a server action is a public endpoint
+ * with a generated name — so the input here is a plain object, not something
+ * pre-validated by a schema the test imports.
+ */
+describe("addVariantAction", () => {
+  it("creates the variant and hands back the id/sku pair for photo matching", async () => {
+    respond = () => ({ status: 201, body: variantBody() });
+
+    const result = await addVariantAction("22222222-2222-4222-8222-222222222222", {
+      sku: "NX-BPC-10",
+      priceGross: 4999,
+      currency: "EUR",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ id: variantBody().id, sku: "NX-BPC-10" });
+    expect(calls[0]?.path).toBe(
+      "/admin/products/22222222-2222-4222-8222-222222222222/variants",
+    );
+  });
+
+  it("rejects a malformed input before ever making a request", async () => {
+    const result = await addVariantAction("22222222-2222-4222-8222-222222222222", {
+      sku: "",
+      priceGross: 4999,
+      currency: "EUR",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("updateVariantAction", () => {
+  it("sends the patch and reports success without leaking the variant back", async () => {
+    respond = () => ({ status: 200, body: variantBody() });
+
+    const result = await updateVariantAction(variantBody().id, {
+      version: 0,
+      priceGross: 5999,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toBeNull();
+    expect(calls[0]?.path).toBe(
+      `/admin/products/variants/${variantBody().id}`,
+    );
+  });
+
+  it("surfaces a stale version as CONFLICT rather than a generic failure", async () => {
+    respond = () => envelope("CONFLICT", "STALE_VERSION", 409);
+
+    const result = await updateVariantAction(variantBody().id, {
+      version: 0,
+      priceGross: 5999,
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("CONFLICT");
+  });
+});
+
+describe("setVariantInventoryPolicyAction", () => {
+  it("PUTs the policy and reports success", async () => {
+    respond = () => ({
+      status: 200,
+      body: {
+        variantId: variantBody().id,
+        onHand: 12,
+        reserved: 2,
+        available: 10,
+        lowStockThreshold: 10,
+        allowBackorder: true,
+      },
+    });
+
+    const result = await setVariantInventoryPolicyAction(variantBody().id, {
+      lowStockThreshold: 10,
+      allowBackorder: true,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toBeNull();
+    expect(calls[0]?.path).toBe(
+      `/admin/products/variants/${variantBody().id}/inventory/policy`,
+    );
+  });
+});
+
+/**
+ * §3's fix: `adminHttp()`'s own retry-on-401, shared by every action above.
+ * Exercised through `deleteProductAction` — a plain vehicle with nothing else
+ * to configure — but this is testing `adminHttp()` itself, not that action.
+ */
+describe("adminHttp — retry-on-401", () => {
+  it("retries the exact same request once after a transparent refresh, and the caller sees success", async () => {
+    let attempt = 0;
+    respond = () => {
+      attempt += 1;
+      return attempt === 1
+        ? { status: 401, body: { error: { code: "UNAUTHENTICATED", message: "Expired", requestId: "r1", timestamp: ISO } } }
+        : { status: 200, body: null };
+    };
+    refresh.mockResolvedValue({
+      ok: true,
+      data: {
+        tokens: {
+          accessToken: "access-2",
+          accessTokenExpiresAt: "2026-07-20T10:30:00.000Z",
+          refreshToken: "refresh-2",
+          refreshTokenExpiresAt: "2026-08-19T10:00:00.000Z",
+          sessionId: "sess-1",
+        },
+      },
+    });
+
+    const result = await deleteProductAction("22222222-2222-4222-8222-222222222222");
+
+    expect(result.ok).toBe(true);
+    // Exactly two requests reached the transport: the one that 401ed, and the
+    // one retry — both to the SAME path.
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.path).toBe(calls[1]?.path);
+    expect(refresh).toHaveBeenCalledWith(expect.anything(), "refresh-1");
+    // The rotated pair was persisted — a second action in the same session
+    // must not have to repeat this refresh.
+    expect(writeSession).toHaveBeenCalledWith(
+      expect.objectContaining({ accessToken: "access-2", refreshToken: "refresh-2" }),
+    );
+    expect(clearSession).not.toHaveBeenCalled();
+  });
+
+  it("gives up after one retry and surfaces the original 401 when refresh itself fails", async () => {
+    respond = () => ({
+      status: 401,
+      body: { error: { code: "UNAUTHENTICATED", message: "Expired", requestId: "r1", timestamp: ISO } },
+    });
+    refresh.mockResolvedValue({
+      ok: false,
+      code: "UNAUTHENTICATED",
+      reason: null,
+      message: "Refresh token expired",
+    });
+
+    const result = await deleteProductAction("22222222-2222-4222-8222-222222222222");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("UNAUTHENTICATED");
+    // No retry attempted: refreshing failed, so a second request would only
+    // 401 again — one wasted round trip for no benefit.
+    expect(calls).toHaveLength(1);
+    // The dead cookie is cleared so the NEXT navigation does not bounce
+    // sign-in → page → sign-in forever.
+    expect(clearSession).toHaveBeenCalledTimes(1);
+    expect(writeSession).not.toHaveBeenCalled();
+  });
+
+  it("never calls refresh at all when the request already succeeded", async () => {
+    // The overwhelmingly common case, pinned so the retry machinery costs
+    // nothing when there is nothing to retry.
+    respond = () => ({ status: 200, body: null });
+
+    const result = await deleteProductAction("22222222-2222-4222-8222-222222222222");
+
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not attempt a refresh at all with no session — there is no refresh token to spend", async () => {
+    session = null;
+    respond = () => ({
+      status: 401,
+      body: { error: { code: "UNAUTHENTICATED", message: "Expired", requestId: "r1", timestamp: ISO } },
+    });
+
+    const result = await deleteProductAction("22222222-2222-4222-8222-222222222222");
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

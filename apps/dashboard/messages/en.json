@@ -453,6 +453,7 @@
       "enrolmentTitle": "This account has no second factor enrolled",
       "enrolmentBody": "Administration requires two-factor authentication. Enrol an authenticator app under Security, then sign in again.",
       "enrolmentAction": "Go to Security",
+      "sessionExpired": "Your session has expired. Please sign in again.",
       "moneyErrors": {
         "EMPTY": "Enter an amount.",
         "NOT_A_NUMBER": "Enter a number, for example 49.99.",
@@ -660,6 +661,9 @@
       "unpublish": "Unpublish",
       "actionFailed": "The action failed.",
       "saveFailed": "The product could not be saved.",
+      "descriptionSanitized": "Formatting that isn't allowed (like custom colors or styles) was removed from the description. Check the preview to see how it turned out.",
+      "variantSaveFailed": "The product was saved, but these variants' changes could not be saved: {skus}. Please try again.",
+      "variantConflict": "The product was saved, but someone else changed a variant while you were editing it. Reload the page and try again.",
       "imagesTitle": "Images",
       "imagesHint": "The first image is the one the storefront shows.",
       "sectionCopy": "Copy · {language}",
@@ -690,6 +694,7 @@
       "summaryLabel": "Summary",
       "descriptionLabel": "Description",
       "descriptionHint": "Accepts simple HTML: paragraphs, headings, lists, tables and links. Any other tag is removed when you save.",
+      "insertDivider": "Insert colored separator",
       "previewLabel": "Preview",
       "previewEmpty": "Write the description and you will see here how the shop renders it.",
       "variantsTitle": "Variants",
@@ -749,6 +754,7 @@
       "compareAtHint": "The pre-discount reference price. Must be at or above the selling price.",
       "weightLabel": "Shipping weight (g)",
       "initialStockLabel": "Initial stock",
+      "stockReadOnlyHint": "Use \"Adjust stock\" to change an existing variant's stock.",
       "thresholdLabel": "Low-stock threshold",
       "allowBackorder": "Allow backorder",
       "addOnsTitle": "Add-ons",
@@ -1164,7 +1170,7 @@
       "add": "Add an image to variant {variant}",
       "change": "Change the image for variant {variant}",
       "empty": "This variant has no image yet.",
-      "stagedHint": "It uploads as soon as the product is created.",
+      "stagedHint": "It uploads as soon as you save.",
       "badge": "Variant"
     }
   },
