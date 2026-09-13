@@ -188,6 +188,117 @@ describe("AdminMetricsService — top products and low stock", () => {
   });
 });
 
+describe("AdminMetricsService.repeatCustomerRate", () => {
+  it("computes the share of window customers who are repeat buyers, rounded", async () => {
+    const { service } = buildService([
+      { customersInWindow: 3n, repeatCustomers: 1n },
+    ]);
+
+    const result = await service.repeatCustomerRate(WINDOW);
+
+    expect(result).toEqual({
+      customersInWindow: 3,
+      repeatCustomers: 1,
+      // 1/3 rounded to 4 decimals, not left as a repeating float.
+      repeatRate: 0.3333,
+    });
+  });
+
+  it("reports zero rather than dividing by zero when nobody ordered in the window", async () => {
+    const { service } = buildService([{ customersInWindow: 0n, repeatCustomers: 0n }]);
+
+    const result = await service.repeatCustomerRate(WINDOW);
+
+    expect(result.repeatRate).toBe(0);
+  });
+
+  it("scopes the lifetime count to REVENUE statuses, same list revenue() uses", async () => {
+    const { service, queryRaw } = buildService([
+      { customersInWindow: 1n, repeatCustomers: 0n },
+    ]);
+
+    await service.repeatCustomerRate(WINDOW);
+
+    const values = queryRaw.mock.calls[0]?.[0].values ?? [];
+    expect(values.flat()).toEqual(expect.arrayContaining([...REVENUE_STATUSES]));
+  });
+});
+
+describe("AdminMetricsService.returnsSummary", () => {
+  it("totals the per-status counts", async () => {
+    const { service } = buildService([
+      { status: "REQUESTED", count: 3n },
+      { status: "REFUNDED", count: 2n },
+    ]);
+
+    const summary = await service.returnsSummary(WINDOW);
+
+    expect(summary.total).toBe(5);
+    expect(summary.byStatus).toEqual([
+      { status: "REQUESTED", count: 3 },
+      { status: "REFUNDED", count: 2 },
+    ]);
+  });
+
+  it("reports an empty, not a throwing, summary when nothing was filed", async () => {
+    const { service } = buildService([]);
+
+    const summary = await service.returnsSummary(WINDOW);
+
+    expect(summary).toEqual({ byStatus: [], total: 0 });
+  });
+});
+
+describe("AdminMetricsService.emailDeliverySummary", () => {
+  it("totals the per-status counts", async () => {
+    const { service } = buildService([
+      { status: "DELIVERED", count: 40n },
+      { status: "BOUNCED", count: 2n },
+    ]);
+
+    const summary = await service.emailDeliverySummary(WINDOW);
+
+    expect(summary.total).toBe(42);
+    expect(summary.byStatus).toEqual([
+      { status: "DELIVERED", count: 40 },
+      { status: "BOUNCED", count: 2 },
+    ]);
+  });
+});
+
+describe("AdminMetricsService.dailyRevenue", () => {
+  it("maps each day to its own gross total, in integer minor units", async () => {
+    const { service } = buildService([
+      { day: new Date("2026-06-10T00:00:00.000Z"), grossTotal: 5_000n },
+      { day: new Date("2026-06-11T00:00:00.000Z"), grossTotal: 12_500n },
+    ]);
+
+    const series = await service.dailyRevenue(WINDOW);
+
+    expect(series).toEqual([
+      { day: "2026-06-10T00:00:00.000Z", grossTotal: 5_000 },
+      { day: "2026-06-11T00:00:00.000Z", grossTotal: 12_500 },
+    ]);
+  });
+
+  it("casts the money aggregate to ::bigint, same guard as revenue()", async () => {
+    const { service, queryRaw } = buildService([
+      { day: new Date("2026-06-10T00:00:00.000Z"), grossTotal: 1n },
+    ]);
+
+    await service.dailyRevenue(WINDOW);
+
+    const sql = String(queryRaw.mock.calls[0]?.[0].strings.join("?") ?? "");
+    expect(sql).toContain('SUM("grandTotal"::bigint)');
+  });
+
+  it("returns an empty series rather than throwing when the window has no orders", async () => {
+    const { service } = buildService([]);
+
+    await expect(service.dailyRevenue(WINDOW)).resolves.toEqual([]);
+  });
+});
+
 describe("metricsWindowQuerySchema", () => {
   it("defaults to a bounded recent window rather than all-time", () => {
     const parsed = metricsWindowQuerySchema.parse({});

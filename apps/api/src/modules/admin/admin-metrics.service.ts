@@ -93,6 +93,20 @@ const lowStockRowSchema = z
   })
   .strict();
 
+const repeatRateRowSchema = z
+  .object({
+    customersInWindow: bigintish,
+    repeatCustomers: bigintish,
+  })
+  .strict();
+
+const dailyRevenueRowSchema = z
+  .object({
+    day: z.date(),
+    grossTotal: bigintish,
+  })
+  .strict();
+
 /**
  * Convert a SQL aggregate into an integer minor-unit total.
  *
@@ -164,6 +178,31 @@ export interface MetricsWindow {
   readonly from: Date;
   readonly to: Date;
   readonly currency: string;
+}
+
+export interface RepeatCustomerRate {
+  /** Customers who placed at least one revenue-counted order IN the window. */
+  readonly customersInWindow: number;
+  /** Of those, how many have 2+ revenue-counted orders in their LIFETIME. */
+  readonly repeatCustomers: number;
+  /** `repeatCustomers / customersInWindow`, rounded to 4 decimals. 0 when there are no customers. */
+  readonly repeatRate: number;
+}
+
+export interface ReturnsSummary {
+  readonly byStatus: readonly StatusCount[];
+  readonly total: number;
+}
+
+export interface EmailDeliverySummary {
+  readonly byStatus: readonly StatusCount[];
+  readonly total: number;
+}
+
+export interface DailyRevenuePoint {
+  /** UTC midnight of the day this point summarises, as an ISO string. */
+  readonly day: string;
+  readonly grossTotal: MinorTotal;
 }
 
 /**
@@ -341,5 +380,141 @@ export class AdminMetricsService {
       placedAt: order.placedAt.toISOString(),
       customerId: order.customerId,
     }));
+  }
+
+  /**
+   * What fraction of the customers who ordered IN this window have ordered
+   * MORE THAN ONCE, ever — not just within the window.
+   *
+   * "Repeat rate over a period" has no single standard definition; this one
+   * answers "of the people who bought from us this window, how many are
+   * repeat buyers" rather than "how many orders in the window were a second
+   * order", because the first framing is the one an operator can act on (loyal
+   * customers vs. one-time buyers), and the second double-counts a customer
+   * who ordered three times in one week.
+   *
+   * TWO CTEs, not a join with GROUP BY HAVING: the inner one fixes WHICH
+   * customers are in scope (ordered in the window), the outer counts their
+   * LIFETIME orders — a single grouped query cannot ask "count all orders for
+   * a customer" while also filtering "but only customers who ordered in this
+   * window" without either double-filtering the count or duplicating the
+   * window predicate in a HAVING clause that reads nothing like the intent.
+   */
+  async repeatCustomerRate(window: MetricsWindow): Promise<RepeatCustomerRate> {
+    const statuses = REVENUE_STATUSES.map((status) => status);
+
+    const rows = await this.prisma.$queryRaw<unknown>(Prisma.sql`
+      WITH window_customers AS (
+        SELECT DISTINCT "customerId"
+        FROM "order"
+        WHERE "placedAt" >= ${window.from}
+          AND "placedAt" <  ${window.to}
+          AND "customerId" IS NOT NULL
+          AND "status"::text = ANY(${statuses})
+      ),
+      lifetime_counts AS (
+        SELECT "customerId", COUNT(*) AS order_count
+        FROM "order"
+        WHERE "customerId" IN (SELECT "customerId" FROM window_customers)
+          AND "status"::text = ANY(${statuses})
+        GROUP BY "customerId"
+      )
+      SELECT
+        COUNT(*)::bigint AS "customersInWindow",
+        COUNT(*) FILTER (WHERE order_count >= 2)::bigint AS "repeatCustomers"
+      FROM lifetime_counts
+    `);
+
+    const [row] = z.array(repeatRateRowSchema).parse(rows);
+    const customersInWindow = Number(row?.customersInWindow ?? 0);
+    const repeatCustomers = Number(row?.repeatCustomers ?? 0);
+
+    return {
+      customersInWindow,
+      repeatCustomers,
+      repeatRate:
+        customersInWindow === 0
+          ? 0
+          : Math.round((repeatCustomers / customersInWindow) * 10_000) / 10_000,
+    };
+  }
+
+  /** Return requests filed over the window, grouped by their current status. */
+  async returnsSummary(window: MetricsWindow): Promise<ReturnsSummary> {
+    const rows = await this.prisma.$queryRaw<unknown>(Prisma.sql`
+      SELECT "status"::text AS "status", COUNT(*)::bigint AS "count"
+      FROM "return_request"
+      WHERE "requestedAt" >= ${window.from}
+        AND "requestedAt" <  ${window.to}
+      GROUP BY "status"
+      ORDER BY "status"
+    `);
+
+    const byStatus = z
+      .array(statusCountRowSchema)
+      .parse(rows)
+      .map((row) => ({ status: row.status, count: Number(row.count ?? 0) }));
+
+    return { byStatus, total: byStatus.reduce((sum, entry) => sum + entry.count, 0) };
+  }
+
+  /**
+   * Outbound email over the window, grouped by delivery status.
+   *
+   * DELIVERY STATUS ONLY — `email_event.status` never reaches "opened" or
+   * "clicked", by design (see `resend-webhook.schemas.ts`): those are
+   * engagement signals the webhook handler deliberately discards, not outcomes
+   * this table can report. A rate built from this method answers "did the
+   * mail arrive", never "did anyone read it".
+   */
+  async emailDeliverySummary(window: MetricsWindow): Promise<EmailDeliverySummary> {
+    const rows = await this.prisma.$queryRaw<unknown>(Prisma.sql`
+      SELECT "status"::text AS "status", COUNT(*)::bigint AS "count"
+      FROM "email_event"
+      WHERE "createdAt" >= ${window.from}
+        AND "createdAt" <  ${window.to}
+      GROUP BY "status"
+      ORDER BY "status"
+    `);
+
+    const byStatus = z
+      .array(statusCountRowSchema)
+      .parse(rows)
+      .map((row) => ({ status: row.status, count: Number(row.count ?? 0) }));
+
+    return { byStatus, total: byStatus.reduce((sum, entry) => sum + entry.count, 0) };
+  }
+
+  /**
+   * Gross revenue per day over the window — the one series the overview page's
+   * own doc comment names as deliberately absent until something built it.
+   *
+   * `date_trunc('day', ...)` groups in the DATABASE's session time zone, which
+   * is UTC (spec-pinned at connection level); a day boundary here is a UTC day,
+   * not the operator's local one. Documented rather than silently assumed,
+   * because "day" is exactly the kind of word two people agree on until they
+   * compare numbers at 11pm.
+   */
+  async dailyRevenue(window: MetricsWindow): Promise<readonly DailyRevenuePoint[]> {
+    const rows = await this.prisma.$queryRaw<unknown>(Prisma.sql`
+      SELECT
+        date_trunc('day', "placedAt") AS "day",
+        COALESCE(SUM("grandTotal"::bigint), 0)::bigint AS "grossTotal"
+      FROM "order"
+      WHERE "placedAt" >= ${window.from}
+        AND "placedAt" <  ${window.to}
+        AND "currency"  = ${window.currency}
+        AND "status"::text = ANY(${REVENUE_STATUSES.map((status) => status)})
+      GROUP BY "day"
+      ORDER BY "day"
+    `);
+
+    return z
+      .array(dailyRevenueRowSchema)
+      .parse(rows)
+      .map((row) => ({
+        day: row.day.toISOString(),
+        grossTotal: toMinorTotal(row.grossTotal ?? null),
+      }));
   }
 }

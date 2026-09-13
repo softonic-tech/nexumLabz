@@ -12,8 +12,12 @@ import {
 } from "./admin.dto";
 import {
   AdminMetricsService,
+  type DailyRevenuePoint,
+  type EmailDeliverySummary,
   type LowStockVariant,
   type RecentOrder,
+  type RepeatCustomerRate,
+  type ReturnsSummary,
   type RevenueSummary,
   type StatusCount,
   type TopProduct,
@@ -84,6 +88,37 @@ export class AdminMetricsController {
     return this.metrics.recentOrders(query.limit);
   }
 
+  @Get("repeat-rate")
+  repeatRate(
+    @Query(new ZodValidationPipe(metricsWindowQuerySchema))
+    query: { from: Date; to: Date; currency: string },
+  ): Promise<RepeatCustomerRate> {
+    return this.metrics.repeatCustomerRate(query);
+  }
+
+  @Get("returns")
+  returns(
+    @Query(new ZodValidationPipe(metricsWindowQuerySchema))
+    query: { from: Date; to: Date; currency: string },
+  ): Promise<ReturnsSummary> {
+    return this.metrics.returnsSummary(query);
+  }
+
+  @Get("emails")
+  emails(
+    @Query(new ZodValidationPipe(metricsWindowQuerySchema))
+    query: { from: Date; to: Date; currency: string },
+  ): Promise<EmailDeliverySummary> {
+    return this.metrics.emailDeliverySummary(query);
+  }
+
+  @Get("revenue-series")
+  revenueSeries(
+    @Query(new ZodValidationPipe(metricsWindowQuerySchema))
+    query: { from: Date; to: Date; currency: string },
+  ): Promise<readonly DailyRevenuePoint[]> {
+    return this.metrics.dailyRevenue(query);
+  }
 }
 
 /**
