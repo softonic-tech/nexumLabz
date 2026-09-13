@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 import { Link } from "@/i18n/navigation";
+import { QuickAddButton } from "@/components/quick-add-button";
 import {
   categoryName,
   mediaAlt,
@@ -39,41 +40,46 @@ export function ProductCard({ product, locale }: ProductCardProps) {
   const ref = productRef(product);
 
   return (
-    <Link
-      href={`/products/${product.slug}`}
-      className="group relative overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink"
-    >
-      <div className="relative aspect-square overflow-hidden bg-base">
-        {image ? (
-          <Image
-            src={image.url}
-            alt={mediaAlt(image, locale, name)}
-            fill
-            className="object-cover transition duration-500 group-hover:scale-105"
-            sizes="(max-width: 640px) 50vw, 25vw"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center font-mono text-xs text-muted2">
-            NEXUM LABS
-          </div>
-        )}
-      </div>
-      <div className="border-t border-line p-4">
-        <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-muted2">
-          <span>{category ? categoryName(category, locale) : ""}</span>
-          {/* The SKU, not the id: ids are UUIDs now and "REF 3f1a5f4e-…" is noise. */}
-          <span>{ref === null ? "" : `REF ${ref}`}</span>
-        </div>
-        <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
-        <div className="mt-2 border-t border-dashed border-line pt-2">
-          {price ? (
-            <span className="font-mono text-ink">{price}</span>
+    // A DIV, NOT THE LINK, owns `group`/`relative` now. `QuickAddButton` below
+    // is a SIBLING of the link rather than a child of it — `<button>` inside
+    // `<a>` is invalid HTML, and every click on it would need its own
+    // `preventDefault`/`stopPropagation` to stop the anchor navigating too.
+    // As a sibling, it is simply never part of the anchor's hit-test at all.
+    <div className="group relative overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink">
+      <Link href={`/products/${product.slug}`} className="block">
+        <div className="relative aspect-square overflow-hidden bg-base">
+          {image ? (
+            <Image
+              src={image.url}
+              alt={mediaAlt(image, locale, name)}
+              fill
+              className="object-cover transition duration-500 group-hover:scale-105"
+              sizes="(max-width: 640px) 50vw, 25vw"
+            />
           ) : (
-            <span className="text-sm text-muted2">—</span>
+            <div className="flex h-full items-center justify-center font-mono text-xs text-muted2">
+              NEXUM LABS
+            </div>
           )}
         </div>
-      </div>
+        <div className="border-t border-line p-4">
+          <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-muted2">
+            <span>{category ? categoryName(category, locale) : ""}</span>
+            {/* The SKU, not the id: ids are UUIDs now and "REF 3f1a5f4e-…" is noise. */}
+            <span>{ref === null ? "" : `REF ${ref}`}</span>
+          </div>
+          <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
+          <div className="mt-2 border-t border-dashed border-line pt-2">
+            {price ? (
+              <span className="font-mono text-ink">{price}</span>
+            ) : (
+              <span className="text-sm text-muted2">—</span>
+            )}
+          </div>
+        </div>
+      </Link>
+      <QuickAddButton product={product} locale={locale} />
       <span className="pointer-events-none absolute inset-x-0 top-0 h-px origin-left scale-x-0 bg-accent transition-transform duration-500 group-hover:scale-x-100" />
-    </Link>
+    </div>
   );
 }

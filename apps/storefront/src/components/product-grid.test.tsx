@@ -15,6 +15,14 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string | { pathname: string }; children: React.ReactNode }) => (
     <a href={typeof href === "string" ? href : href.pathname} {...p}>{children}</a>
   ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+// Every card now renders `QuickAddButton`, a client component that reads the
+// cart — mocked so this suite stays about the GRID's own filtering logic.
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ add: vi.fn(async () => {}) }),
+  MAX_LINE_QUANTITY: 99,
 }));
 
 const products = [

@@ -54,6 +54,10 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
+  // The related-products grid renders `QuickAddButton` on each card, which
+  // reads this — see `@/components/cart-provider` below for why the cart
+  // itself is stubbed here too.
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock("next-intl/server", () => ({

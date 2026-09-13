@@ -1,12 +1,24 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
 import { ProductCard } from "@/components/product-card";
 import { buildCategory, buildMedia, buildProduct, buildVariant } from "@/test/catalog-fixtures";
+import esMessages from "../../messages/es.json";
+import enMessages from "../../messages/en.json";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string | { pathname: string }; children: React.ReactNode }) => (
     <a href={typeof href === "string" ? href : href.pathname} {...p}>{children}</a>
   ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+// The card now renders `QuickAddButton`, a client component that reads the
+// cart — mocked the same way `product-purchase-panel.test.tsx` does, so this
+// suite stays about the CARD's own display logic, not the cart's.
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ add: vi.fn(async () => {}) }),
+  MAX_LINE_QUANTITY: 99,
 }));
 
 const product = buildProduct({
@@ -20,29 +32,41 @@ const product = buildProduct({
   media: [buildMedia({ alt: { es: "Bote Nexum Pre", en: "Nexum Pre tub" } })],
 });
 
+/**
+ * `QuickAddButton` reads `useTranslations`, so the tree needs a real message
+ * provider — same reasoning as `product-purchase-panel.test.tsx`.
+ */
+function renderCard(product: Parameters<typeof ProductCard>[0]["product"], locale: "es" | "en" = "es") {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={locale === "es" ? esMessages : enMessages}>
+      <ProductCard product={product} locale={locale} />
+    </NextIntlClientProvider>,
+  );
+}
+
 describe("ProductCard", () => {
   it("renders the price formatted for the active locale", () => {
-    render(<ProductCard product={product} locale="es" />);
+    renderCard(product, "es");
     // es-ES: decimal comma, symbol trailing ("49,99 €"). Match the number part
     // only — the symbol spacing (nbsp) varies by ICU version.
     expect(screen.getByText(/49,99/)).toBeInTheDocument();
   });
 
   it("links to the product detail page", () => {
-    render(<ProductCard product={product} locale="es" />);
+    renderCard(product, "es");
     expect(screen.getByRole("link")).toHaveAttribute("href", "/products/nexum-pre");
   });
 
   it("shows the category name and the variant SKU as the REF", () => {
     // The REF is the SKU now, not a zero-padded numeric id: ids became UUIDs
     // with the platform API and "REF 3f1a5f4e-…" is noise on a specimen label.
-    render(<ProductCard product={product} locale="es" />);
+    renderCard(product, "es");
     expect(screen.getByText("Pre-entreno")).toBeInTheDocument();
     expect(screen.getByText("REF NX-PRE-500")).toBeInTheDocument();
   });
 
   it("resolves every user-facing string against the ACTIVE locale", () => {
-    render(<ProductCard product={product} locale="en" />);
+    renderCard(product, "en");
     expect(screen.getByText("Nexum Pre Workout")).toBeInTheDocument();
     expect(screen.getByText("Pre-workout")).toBeInTheDocument();
     expect(screen.getByAltText("Nexum Pre tub")).toBeInTheDocument();
@@ -55,7 +79,7 @@ describe("ProductCard", () => {
       slug: "solo-es",
       translations: [{ locale: "es", name: "Solo en español" }],
     });
-    render(<ProductCard product={spanishOnly} locale="en" />);
+    renderCard(spanishOnly, "en");
     expect(screen.getByText("Solo en español")).toBeInTheDocument();
   });
 
@@ -65,7 +89,7 @@ describe("ProductCard", () => {
       translations: [{ locale: "es", name: "Sin alt" }],
       media: [buildMedia({ alt: {} })],
     });
-    render(<ProductCard product={noAlt} locale="es" />);
+    renderCard(noAlt, "es");
     expect(screen.getByAltText("Sin alt")).toBeInTheDocument();
   });
 
@@ -88,7 +112,7 @@ describe("ProductCard", () => {
       media: [buildMedia({ alt: { es: "Bote de galería" } })],
     });
 
-    render(<ProductCard product={withVariantImage} locale="es" />);
+    renderCard(withVariantImage, "es");
 
     expect(screen.getByAltText("Bote de galería")).toBeInTheDocument();
     expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();

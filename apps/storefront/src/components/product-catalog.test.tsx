@@ -38,6 +38,14 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+// Every card now renders `QuickAddButton`, a client component that reads the
+// cart — mocked so this suite stays about the CATALOG's own paging logic.
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ add: vi.fn(async () => {}) }),
+  MAX_LINE_QUANTITY: 99,
 }));
 
 /**
