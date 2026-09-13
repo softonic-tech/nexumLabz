@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
-import { fetchAllProducts, fetchProductBySlug } from "@/lib/api";
+import { fetchAllProducts, fetchProductBySlug, fetchProducts } from "@/lib/api";
 import {
   categoryName,
   mediaAlt,
@@ -14,10 +14,14 @@ import {
 import { fetchAddOns } from "@/lib/catalog/add-ons";
 import { Link } from "@/i18n/navigation";
 import { ProductDescription } from "@/components/product-description";
+import { ProductGrid } from "@/components/product-grid";
 import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
 import { SelectedVariantProvider } from "@/components/selected-variant";
+
+/** How many related products to show below the description. */
+const RELATED_PRODUCTS_COUNT = 4;
 
 /**
  * The product detail page.
@@ -128,12 +132,12 @@ export default async function ProductPage({
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
   const category = product.categories.at(0);
-  // The first batch figure the product carries. Variants are batched
-  // individually, so this is "this product is batch-tested, here is a figure",
-  // not a claim about the specific vial that ships — which is what the
-  // certificate on the order is for.
-  const purity =
-    product.variants.find((variant) => variant.batch !== null)?.batch?.purityPercent ?? null;
+  // The first batch the product carries. Variants are batched individually, so
+  // this is "this product is batch-tested, here is its record", not a claim
+  // about the specific vial that ships — which is what the certificate on the
+  // order is for.
+  const batch = product.variants.find((variant) => variant.batch !== null)?.batch ?? null;
+  const purity = batch?.purityPercent ?? null;
 
   // AFTER the product, not alongside it, for two reasons: `notFound()` above
   // means a bad slug never spends this request at all, and excluding the page's
@@ -143,6 +147,23 @@ export default async function ProductPage({
   // It cannot throw: `fetchAddOns` degrades every failure to an empty list, so
   // an upsell can never take down the page that sells.
   const addOns = await fetchAddOns({ product });
+
+  // RELATED = "same category", the only signal the catalog actually carries —
+  // there is no curated or purchase-history-based relation to read instead.
+  // A product with no category, or an API hiccup, simply shows no section
+  // rather than a broken one; `fetchAddOns` above sets the precedent for
+  // degrading an upsell to nothing instead of failing the page that sells.
+  const related =
+    category === undefined
+      ? []
+      : await fetchProducts({
+          category: category.slug,
+          limit: RELATED_PRODUCTS_COUNT + 1,
+          locale: activeLocale,
+        })
+          .then((page) => page.items.filter((item) => item.id !== product.id))
+          .then((items) => items.slice(0, RELATED_PRODUCTS_COUNT))
+          .catch(() => []);
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
@@ -209,6 +230,42 @@ export default async function ProductPage({
               <li>{t("trust.batchTested")}</li>
             </ul>
 
+            {/* THE BATCH RECORD, laid out as label/value pairs rather than the
+                three-column table a competitor's reference shows — this product
+                only carries THREE real fields (purity, test method, lot code),
+                and a table with empty cells for a fourth ("form") that no part
+                of the catalog data model tracks would be inventing a claim
+                rather than stating one. */}
+            {batch !== null && (
+              <dl className="mt-4 grid grid-cols-3 gap-x-4 gap-y-1 border-t border-line pt-4 text-xs">
+                <dt className="text-muted2">{t("spec.purity")}</dt>
+                <dd className="col-span-2 font-mono text-ink">
+                  {t("trust.purity", { value: batch.purityPercent })}
+                </dd>
+                <dt className="text-muted2">{t("spec.method")}</dt>
+                <dd className="col-span-2 font-mono text-ink">{batch.testMethod}</dd>
+                <dt className="text-muted2">{t("spec.lot")}</dt>
+                <dd className="col-span-2 font-mono text-ink">{batch.lotCode}</dd>
+              </dl>
+            )}
+
+            <p className="mt-4 text-xs text-muted">{t("shipping.nextBusinessDay")}</p>
+
+            {/* Lit up automatically once a batch actually carries a signed COA
+                URL — nothing here needs to change when that ships; the
+                contract already models `coaUrl` as nullable per batch, which
+                is exactly "optional, admin's choice, per product". */}
+            {batch !== null && batch.coaUrl !== null && (
+              <a
+                href={batch.coaUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+              >
+                {t("spec.coaLink")}
+              </a>
+            )}
+
             <p className="mt-6 text-xs text-muted2">{t("usageNote")}</p>
           </div>
         </div>
@@ -230,6 +287,19 @@ export default async function ProductPage({
               contains no markup at all still renders as plain text — see the
               component. */}
           <ProductDescription description={translation.description} />
+        </div>
+      )}
+      {related.length > 0 && (
+        <div className="mt-16 border-t border-line pt-10">
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("relatedHeading")}
+          </h2>
+          <div className="mt-6">
+            {/* `showFilters={false}`: four related items are a curated set, not
+                a paginated catalog a shopper would expect to narrow further —
+                see `ProductGrid`'s own doc comment on when the pills apply. */}
+            <ProductGrid products={related} showFilters={false} />
+          </div>
         </div>
       )}
     </div>

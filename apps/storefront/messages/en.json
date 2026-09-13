@@ -270,13 +270,11 @@
     },
     "breadcrumbHome": "Home",
     "tiers": {
-      "heading": "Volume pricing",
-      "caption": "The more units, the lower the price per unit.",
-      "quantity": "Quantity",
-      "total": "Total",
-      "perUnit": "Per unit",
-      "saving": "Saving",
-      "bestPrice": "Best price",
+      "stockUpHeading": "Stock up and save",
+      "stockUpHint": "Tap to add",
+      "perUnit": "unit",
+      "bestValue": "Best value for money",
+      "savingBadge": "Save {percent}%",
       "units": "{count, plural, one {# unit} other {# units}}"
     },
     "addOnsPicker": {
@@ -291,6 +289,16 @@
       "purity": "{value} % purity",
       "batchTested": "Batch-tested"
     },
+    "spec": {
+      "purity": "Purity",
+      "method": "Test method",
+      "lot": "Batch",
+      "coaLink": "View certificate of analysis"
+    },
+    "shipping": {
+      "nextBusinessDay": "Ships the next business day."
+    },
+    "relatedHeading": "Related products",
     "decrease": "Remove one unit",
     "increase": "Add one unit",
     "addSelected": "Add to cart",

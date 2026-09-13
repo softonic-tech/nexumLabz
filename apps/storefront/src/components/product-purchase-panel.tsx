@@ -11,7 +11,7 @@ import {
 } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
-import { PriceTierTable } from "@/components/price-tier-table";
+import { bestValueQuantity, PriceTierPicker } from "@/components/price-tier-picker";
 import {
   defaultAddOnSelection,
   ProductAddOnsField,
@@ -73,7 +73,13 @@ export function ProductPurchasePanel({
   const { variants, selected, select } = useSelectedVariant();
   const { add } = useCart();
 
-  const [quantity, setQuantity] = useState(1);
+  // DEFAULTS TO THE BEST-VALUE TIER, not to 1. A shopper who never touches the
+  // quantity control still lands on the deepest discount the variant offers —
+  // the "stock up and save" tiles below are there to be pre-selected, not just
+  // clickable. `selected` can still be `undefined` here (the guard below is
+  // the next line after every hook), so the lazy initialiser falls back to no
+  // tiers at all rather than reading a property off `undefined`.
+  const [quantity, setQuantity] = useState(() => bestValueQuantity(selected?.priceTiers ?? []) ?? 1);
   // PRE-SELECTED FROM THE HOST'S OWN EDGES. An operator may nominate a variant
   // per add-on — "3 ml of water, free, with this peptide" — and it arrives
   // ticked rather than waiting to be found. A lazy initialiser, so the list is
@@ -214,12 +220,13 @@ export function ProductPurchasePanel({
         </fieldset>
       )}
 
-      <PriceTierTable
+      <PriceTierPicker
         basePriceGross={selected.price.gross}
         tiers={selected.priceTiers}
         currency={currency}
         locale={locale}
         quantity={quantity}
+        onSelectQuantity={setQuantity}
       />
 
       <ProductAddOnsField

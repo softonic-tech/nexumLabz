@@ -27,6 +27,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { ScryptPasswordHasher } from "../modules/auth/crypto/scrypt-password-hasher";
+import { CATEGORIES } from "./seed-taxonomy";
 import {
   isSeedObjectKey,
   parseSeedMediaEnv,
@@ -123,31 +124,23 @@ interface SeedProduct {
   readonly categories: readonly string[];
   /** File names under `ASSET_DIR`. First is the card/hero image. */
   readonly images: readonly string[];
+  /**
+   * False makes this an add-on rather than a catalogue listing — still fully
+   * purchasable and reachable by slug, just not merchandised on `/products`.
+   * Defaults true, so every existing entry keeps today's behaviour untouched.
+   */
+  readonly listed?: boolean;
+  /** Attach this add-on to every product created FROM NOW ON. Add-ons only. */
+  readonly offerOnNewProducts?: boolean;
+  /** Which of THIS add-on's own variants those automatic edges pre-select. */
+  readonly defaultVariantSku?: string;
 }
 
-interface SeedCategory {
-  readonly slug: string;
-  readonly es: string;
-  readonly en: string;
-  readonly sortOrder: number;
-}
-
-/**
- * The navigation taxonomy.
- *
- * `bundles` is here for a specific, checkable reason: the storefront renders a
- * `/bundles` page that filters on `categories.some(c => c.slug === "bundles")`,
- * and `GET /v1/products?category=bundles` has always worked. What was missing
- * was any product carrying the category — the page asserted a concept the data
- * did not have, so it rendered empty with no error. This is a seeded CATEGORY,
- * not a new product type: true multi-SKU kits would be a schema-level feature.
- */
-const CATEGORIES: readonly SeedCategory[] = [
-  { slug: "recovery", es: "Recuperación", en: "Recovery", sortOrder: 0 },
-  { slug: "performance", es: "Rendimiento", en: "Performance", sortOrder: 1 },
-  { slug: "essentials", es: "Esenciales", en: "Essentials", sortOrder: 2 },
-  { slug: "bundles", es: "Packs", en: "Bundles", sortOrder: 3 },
-];
+// `SeedCategory` and `CATEGORIES` now live in `./seed-taxonomy` — a plain-data
+// module with no top-level side effects — so a script that only needs the
+// taxonomy (`seed-categories.ts`) can import it without triggering this
+// file's `main()`, which runs unconditionally on import. See that module's
+// doc comment.
 
 /**
  * A small but REPRESENTATIVE catalogue: one single-variant product and two
@@ -188,7 +181,7 @@ const PRODUCTS: readonly SeedProduct[] = [
         weightGrams: 330,
       },
     ],
-    categories: ["recovery", "essentials"],
+    categories: ["suministros", "longevidad"],
     images: ["magnesium-bisglycinate-1.png", "magnesium-bisglycinate-2.png"],
   },
   {
@@ -221,7 +214,7 @@ const PRODUCTS: readonly SeedProduct[] = [
         weightGrams: 1080,
       },
     ],
-    categories: ["performance", "bundles"],
+    categories: ["miociencia", "bundles"],
     images: ["creatine-monohydrate-1.png", "creatine-monohydrate-2.png"],
   },
   {
@@ -253,8 +246,109 @@ const PRODUCTS: readonly SeedProduct[] = [
         weightGrams: 220,
       },
     ],
-    categories: ["essentials"],
+    categories: ["suministros"],
     images: ["omega-3-triglyceride-1.png"],
+  },
+
+  // ── ADD-ONS ────────────────────────────────────────────────────────────
+  // `listed: false`: fully purchasable, reachable by slug, never merchandised
+  // on `/products`. `seedAddOnAttachments()` below attaches each of these to
+  // every LISTED product above (mirroring the admin "offer everywhere"
+  // action) and `offerOnNewProducts: true` covers whatever this seed — or an
+  // admin — creates after it. Prices are the client's own numbers, not the
+  // 8,45 € that was this water's only prior value anywhere in the repo (a
+  // test-fixture placeholder, never a real seeded price).
+  {
+    slug: "agua-bacteriostatica",
+    es: {
+      name: "Agua bacteriostática",
+      short: "Agua bacteriostática estéril, para reconstituir compuestos liofilizados.",
+      long: "Agua bacteriostática estéril de grado investigación, para reconstituir compuestos liofilizados en el laboratorio. No apta para uso humano.",
+    },
+    en: {
+      name: "Bacteriostatic Water",
+      short: "Sterile bacteriostatic water, for reconstituting lyophilized compounds.",
+      long: "Research-grade sterile bacteriostatic water, for reconstituting lyophilized compounds in the laboratory. Not for human use.",
+    },
+    variants: [
+      {
+        sku: "NX-BW-3",
+        nameEs: "3 ml",
+        nameEn: "3 ml",
+        grossCents: 0,
+        stock: 500,
+        weightGrams: 10,
+      },
+      {
+        sku: "NX-BW-10",
+        nameEs: "10 ml",
+        nameEn: "10 ml",
+        grossCents: 645,
+        stock: 300,
+        weightGrams: 20,
+      },
+    ],
+    categories: [],
+    images: [],
+    listed: false,
+    offerOnNewProducts: true,
+    // The 3 ml, free, is the default every host page arrives with ticked —
+    // the 10 ml stays an unticked upsell at 6,45 €, per the client's spec.
+    defaultVariantSku: "NX-BW-3",
+  },
+  {
+    slug: "toallitas-alcohol",
+    es: {
+      name: "Toallitas con alcohol",
+      short: "Toallitas de preparación con alcohol isopropílico, paquete de 10.",
+      long: "Toallitas desinfectantes con alcohol isopropílico al 70 %, para preparar la zona de trabajo antes de cada uso en el laboratorio.",
+    },
+    en: {
+      name: "Alcohol Prep Wipes",
+      short: "Isopropyl alcohol prep wipes, pack of 10.",
+      long: "70% isopropyl alcohol prep wipes, for cleaning the work area before each use in the laboratory.",
+    },
+    variants: [
+      {
+        sku: "NX-WIPE-10",
+        nameEs: "Paquete de 10",
+        nameEn: "Pack of 10",
+        grossCents: 299,
+        stock: 500,
+        weightGrams: 15,
+      },
+    ],
+    categories: [],
+    images: [],
+    listed: false,
+    offerOnNewProducts: true,
+  },
+  {
+    slug: "jeringas",
+    es: {
+      name: "Jeringas",
+      short: "Jeringas estériles de 1 ml, paquete de 10.",
+      long: "Jeringas estériles de un solo uso, graduadas, para dosificación precisa en el laboratorio.",
+    },
+    en: {
+      name: "Syringes",
+      short: "Sterile 1 ml syringes, pack of 10.",
+      long: "Sterile, single-use, graduated syringes for precise laboratory dosing.",
+    },
+    variants: [
+      {
+        sku: "NX-SYR-10",
+        nameEs: "Paquete de 10",
+        nameEn: "Pack of 10",
+        grossCents: 500,
+        stock: 500,
+        weightGrams: 25,
+      },
+    ],
+    categories: [],
+    images: [],
+    listed: false,
+    offerOnNewProducts: true,
   },
 ];
 
@@ -545,11 +639,17 @@ async function seedCatalog(publisher: MediaPublisher): Promise<void> {
               slug: product.slug,
               status: ProductStatus.ACTIVE,
               taxClass: TaxClass.STANDARD,
+              listed: product.listed ?? true,
+              offerOnNewProducts: product.offerOnNewProducts ?? false,
             },
           })
         : await prisma.product.update({
             where: { id: existingProduct.id },
-            data: { status: ProductStatus.ACTIVE },
+            data: {
+              status: ProductStatus.ACTIVE,
+              listed: product.listed ?? true,
+              offerOnNewProducts: product.offerOnNewProducts ?? false,
+            },
           });
 
     for (const [locale, copy] of [
@@ -641,8 +741,79 @@ async function seedCatalog(publisher: MediaPublisher): Promise<void> {
       }
     }
 
+    // AFTER the variants loop, because the variant this points at has to
+    // exist first: `newProductDefaultVariantId` is enforced by a composite FK
+    // on (id, newProductDefaultVariantId) -> product_variant(productId, id).
+    if (product.defaultVariantSku !== undefined) {
+      const defaultVariant = await prisma.productVariant.findFirst({
+        where: { sku: product.defaultVariantSku, deletedAt: null },
+        select: { id: true },
+      });
+      if (defaultVariant === null) {
+        throw new Error(
+          `Product "${product.slug}" names unknown defaultVariantSku "${product.defaultVariantSku}".`,
+        );
+      }
+      await prisma.product.update({
+        where: { id: row.id },
+        data: { newProductDefaultVariantId: defaultVariant.id },
+      });
+    }
+
     await linkCategories(row.id, product);
     await linkMedia(row.id, product, publisher);
+  }
+}
+
+/**
+ * Attach every add-on to every listed product — the seed's own equivalent of
+ * the admin "offer everywhere" action, so a fresh database shows the water,
+ * wipes and syringes on every product page rather than needing a manual
+ * per-product admin pass before they mean anything.
+ *
+ * Scoped to the products THIS SEED manages, not a `prisma.product.findMany()`
+ * over the whole database — an admin-created product not in `PRODUCTS` is the
+ * admin's own "offer everywhere" click to make, not something a re-run of
+ * this script should reach into and change.
+ *
+ * UPSERTED, so re-running the seed after an operator has deliberately removed
+ * an add-on from one product would silently put it back — matching the
+ * "an add-on is admin-editable per product" behaviour `attachStickyAddOns`
+ * describes.
+ */
+async function seedAddOnAttachments(): Promise<void> {
+  const addOns = PRODUCTS.filter((product) => product.listed === false);
+  const hosts = PRODUCTS.filter((product) => product.listed !== false);
+
+  for (const addOn of addOns) {
+    const addOnRow = await prisma.product.findFirst({
+      where: { slug: addOn.slug, deletedAt: null },
+      select: { id: true, newProductDefaultVariantId: true },
+    });
+    if (addOnRow === null) {
+      throw new Error(`Add-on "${addOn.slug}" was not seeded — cannot attach it anywhere.`);
+    }
+
+    for (const [index, host] of hosts.entries()) {
+      const hostRow = await prisma.product.findFirst({
+        where: { slug: host.slug, deletedAt: null },
+        select: { id: true },
+      });
+      if (hostRow === null) {
+        throw new Error(`Host product "${host.slug}" was not seeded — cannot attach an add-on to it.`);
+      }
+
+      await prisma.productAddOn.upsert({
+        where: { productId_addOnId: { productId: hostRow.id, addOnId: addOnRow.id } },
+        update: { sortOrder: index, defaultVariantId: addOnRow.newProductDefaultVariantId },
+        create: {
+          productId: hostRow.id,
+          addOnId: addOnRow.id,
+          sortOrder: index,
+          defaultVariantId: addOnRow.newProductDefaultVariantId,
+        },
+      });
+    }
   }
 }
 
@@ -829,6 +1000,7 @@ async function main(): Promise<void> {
   await seedCategories();
   await seedAccounts();
   await seedCatalog(publisher);
+  await seedAddOnAttachments();
 
   const products = await prisma.product.count();
   const variants = await prisma.productVariant.count();

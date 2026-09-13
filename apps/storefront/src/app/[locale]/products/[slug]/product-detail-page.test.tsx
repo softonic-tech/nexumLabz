@@ -18,17 +18,35 @@ import enMessages from "../../../../../messages/en.json";
  * size but the default unbuyable.
  */
 
-const { fetchProductBySlug, fetchAllProducts, fetchProductAddOns } = vi.hoisted(() => ({
-  fetchProductBySlug: vi.fn(),
-  fetchAllProducts: vi.fn(),
-  fetchProductAddOns: vi.fn(async () => []),
-}));
+const { fetchProductBySlug, fetchAllProducts, fetchProductAddOns, fetchProducts } = vi.hoisted(
+  () => ({
+    fetchProductBySlug: vi.fn(),
+    fetchAllProducts: vi.fn(),
+    fetchProductAddOns: vi.fn(async () => []),
+    // Related products' list call. Defaults to an empty page so every
+    // existing fixture (none of which sets `categories`) never reaches this
+    // path at all — see the "related products" describe block below for the
+    // one that does. Typed explicitly so a later `mockResolvedValue` with real
+    // fixture products is not narrowed to `never[]` from this empty default.
+    fetchProducts: vi.fn(async (): Promise<{ items: PublicProduct[]; nextCursor: string | null }> => ({
+      items: [],
+      nextCursor: null,
+    })),
+  }),
+);
 
 // NAMES EVERY EXPORT THIS PAGE'S TREE IMPORTS, including `fetchProductAddOns`
-// which `lib/catalog/add-ons.ts` reaches for. A factory that omits one does not
-// return undefined — the import THROWS — so a fixture that ever grows an add-on
-// ref would take this whole suite down rather than fail one assertion.
-vi.mock("@/lib/api", () => ({ fetchProductBySlug, fetchAllProducts, fetchProductAddOns }));
+// which `lib/catalog/add-ons.ts` reaches for, and `fetchProducts`, which the
+// page now calls for the related-products section. A factory that omits one
+// does not return undefined — the import THROWS — so a fixture that ever
+// grows a category would take this whole suite down rather than fail one
+// assertion.
+vi.mock("@/lib/api", () => ({
+  fetchProductBySlug,
+  fetchAllProducts,
+  fetchProductAddOns,
+  fetchProducts,
+}));
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => (
@@ -82,6 +100,14 @@ function uuid(): string {
   return `00000000-0000-4000-8000-${String(nextId).padStart(12, "0")}`;
 }
 
+interface BatchSpec {
+  readonly lotCode: string;
+  readonly purityPercent: number;
+  readonly testMethod: string;
+  /** Null (the default) means the COA has not been published yet. */
+  readonly coaUrl?: string | null;
+}
+
 interface VariantSpec {
   readonly gross: number;
   readonly available: number;
@@ -90,6 +116,8 @@ interface VariantSpec {
   readonly name?: Record<string, string> | null;
   /** This variant's own photograph. Absent means it relies on the gallery. */
   readonly image?: { readonly url: string; readonly alt: Record<string, string> };
+  /** Absent (the default) means this variant carries no batch record at all. */
+  readonly batch?: BatchSpec;
 }
 
 /** Built through the contract's parser so a drifting fixture fails loudly here. */
@@ -97,10 +125,14 @@ function makeProduct(options: {
   slug?: string;
   variants?: readonly VariantSpec[];
   media?: readonly { url: string; alt: Record<string, string> }[];
+  categories?: readonly { slug: string; name: Record<string, string> }[];
+  /** Defaults to "Creatina Monohidrato" / "Creatine Monohydrate". */
+  name?: { es: string; en: string };
 }): PublicProduct {
   const productId = uuid();
   const slug = options.slug ?? "creatine-monohydrate";
   const variants = options.variants ?? [{ gross: 3450, available: 5 }];
+  const name = options.name ?? { es: "Creatina Monohidrato", en: "Creatine Monohydrate" };
 
   return publicProductSchema.parse({
     id: productId,
@@ -110,13 +142,13 @@ function makeProduct(options: {
     translations: [
       {
         locale: "es",
-        name: "Creatina Monohidrato",
+        name: name.es,
         shortDescription: "Pureza verificada por LC-MS.",
         description: "Creatina monohidrato micronizada de grado farmacéutico.",
       },
       {
         locale: "en",
-        name: "Creatine Monohydrate",
+        name: name.en,
         shortDescription: "Purity verified by LC-MS.",
         description: "Pharmaceutical-grade micronised creatine monohydrate.",
       },
@@ -144,7 +176,18 @@ function makeProduct(options: {
           available: variant.available,
           allowBackorder: false,
         },
-        batch: null,
+        batch:
+          variant.batch === undefined
+            ? null
+            : {
+                id: uuid(),
+                lotCode: variant.batch.lotCode,
+                purityPercent: variant.batch.purityPercent,
+                testedAt: ISO,
+                testMethod: variant.batch.testMethod,
+                coaUrl: variant.batch.coaUrl ?? null,
+                expiresAt: null,
+              },
         image:
           variant.image === undefined
             ? null
@@ -168,7 +211,12 @@ function makeProduct(options: {
       height: 800,
       sortOrder: index,
     })),
-    categories: [],
+    categories: (options.categories ?? []).map((category, index) => ({
+      id: uuid(),
+      slug: category.slug,
+      name: category.name,
+      sortOrder: index,
+    })),
     restrictedCountries: [],
     createdAt: ISO,
     updatedAt: ISO,
@@ -200,6 +248,7 @@ function renderPage(element: React.ReactElement, locale: "es" | "en" = "es") {
 beforeEach(() => {
   vi.clearAllMocks();
   addMock.mockImplementation(async () => {});
+  fetchProducts.mockImplementation(async () => ({ items: [], nextCursor: null }));
 });
 
 describe("ProductPage", () => {
@@ -420,5 +469,136 @@ describe("ProductPage", () => {
     fetchAllProducts.mockRejectedValue(new Error("ECONNREFUSED"));
 
     await expect(generateStaticParams()).resolves.toEqual([]);
+  });
+});
+
+describe("ProductPage — batch record and dispatch copy", () => {
+  it("shows no spec table at all for a variant with no batch", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.queryByText("SPEC-LOT-1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "product.spec.coaLink" })).not.toBeInTheDocument();
+  });
+
+  it("shows the lot code and test method once a variant carries a batch", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        variants: [
+          {
+            gross: 3450,
+            available: 5,
+            batch: { lotCode: "SPEC-LOT-1", purityPercent: 99.4, testMethod: "HPLC" },
+          },
+        ],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByText("SPEC-LOT-1")).toBeInTheDocument();
+    expect(screen.getByText("HPLC")).toBeInTheDocument();
+  });
+
+  it("always states the next-business-day dispatch claim", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByText("product.shipping.nextBusinessDay")).toBeInTheDocument();
+  });
+
+  it("shows the COA link only once a batch actually carries a published certificate", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        variants: [
+          {
+            gross: 3450,
+            available: 5,
+            batch: {
+              lotCode: "SPEC-LOT-2",
+              purityPercent: 99.4,
+              testMethod: "HPLC",
+              coaUrl: "https://cdn.test/coa/spec-lot-2.pdf",
+            },
+          },
+        ],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByRole("link", { name: "product.spec.coaLink" })).toHaveAttribute(
+      "href",
+      "https://cdn.test/coa/spec-lot-2.pdf",
+    );
+  });
+
+  it("hides the COA link while the certificate has not been published yet", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({
+        variants: [
+          {
+            gross: 3450,
+            available: 5,
+            batch: { lotCode: "SPEC-LOT-3", purityPercent: 99.4, testMethod: "HPLC", coaUrl: null },
+          },
+        ],
+      }),
+    );
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.queryByRole("link", { name: "product.spec.coaLink" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductPage — related products", () => {
+  it("shows nothing when the product carries no category — there is no other signal to relate on", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(fetchProducts).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "product.relatedHeading" })).not.toBeInTheDocument();
+  });
+
+  it("fetches the SAME category the product itself carries, excluding the product from the results", async () => {
+    const product = makeProduct({
+      categories: [{ slug: "nootropicos", name: { es: "Nootrópicos", en: "Nootropics" } }],
+    });
+    fetchProductBySlug.mockResolvedValue(product);
+    const other = makeProduct({
+      slug: "other-nootropic",
+      name: { es: "Otro Nootrópico", en: "Another Nootropic" },
+    });
+    // The API's own category filter is trusted, not re-checked here — the page
+    // still has to exclude the current product ID from whatever comes back,
+    // which is why the mock deliberately returns it as if the API had too.
+    fetchProducts.mockResolvedValue({ items: [product, other], nextCursor: null });
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(fetchProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "nootropicos", locale: "es" }),
+    );
+    await screen.findByRole("heading", { name: "product.relatedHeading" });
+    // The related item is shown...
+    expect(screen.getByRole("heading", { name: "Otro Nootrópico" })).toBeInTheDocument();
+    // ...but the current product must never appear among its OWN "related"
+    // items — its name is the page's own <h1>, not a second, related card.
+    expect(screen.getAllByRole("heading", { name: "Creatina Monohidrato" })).toHaveLength(1);
+  });
+
+  it("degrades to no section at all when the related-products fetch fails — an upsell can never take down the page that sells", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({ categories: [{ slug: "nootropicos", name: { es: "Nootrópicos", en: "Nootropics" } }] }),
+    );
+    fetchProducts.mockRejectedValue(new Error("ECONNREFUSED"));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.queryByRole("heading", { name: "product.relatedHeading" })).not.toBeInTheDocument();
   });
 });

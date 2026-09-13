@@ -184,6 +184,34 @@ describe("ProductPurchasePanel", () => {
     expect(screen.getAllByText(/34,50/)).toHaveLength(1);
   });
 
+  it("defaults the quantity to the BEST-VALUE tier, not to 1", async () => {
+    // The "stock up and save" tiles exist to be pre-selected: a shopper who
+    // never touches the quantity control should still land on the deepest
+    // discount the variant offers, not the smallest possible order.
+    renderPanel(
+      variants({
+        ...TEN_MG,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: 3000 },
+          { minQuantity: 5, unitPriceGross: 2500 },
+        ],
+      }),
+    );
+
+    // 5 units at 25,00 € each = 125,00 €.
+    expect(screen.getByTestId("line-total")).toHaveTextContent("125,00");
+    await addToCart();
+    expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 5);
+  });
+
+  it("defaults the quantity to 1 for a variant with no tiers at all", async () => {
+    renderPanel(variants(TEN_MG));
+
+    expect(screen.queryByTestId("line-total")).not.toBeInTheDocument();
+    await addToCart();
+    expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 1);
+  });
+
   it("renders nothing at all rather than throwing on an empty variant list", () => {
     // Unreachable under `variants.min(1)`, but a component that asserts is a
     // component that takes the whole page down when the contract slips.

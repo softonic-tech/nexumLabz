@@ -270,13 +270,11 @@
     },
     "breadcrumbHome": "Inicio",
     "tiers": {
-      "heading": "Precio por volumen",
-      "caption": "Cuantas más unidades, menor es el precio unitario.",
-      "quantity": "Cantidad",
-      "total": "Total",
-      "perUnit": "Por unidad",
-      "saving": "Ahorro",
-      "bestPrice": "Mejor precio",
+      "stockUpHeading": "Abastecerse y ahorrar",
+      "stockUpHint": "Toca para agregar",
+      "perUnit": "unidad",
+      "bestValue": "La mejor relación calidad-precio",
+      "savingBadge": "Ahorra un {percent}%",
       "units": "{count, plural, one {# unidad} other {# unidades}}"
     },
     "addOnsPicker": {
@@ -291,6 +289,16 @@
       "purity": "Pureza {value} %",
       "batchTested": "Analizado por lote"
     },
+    "spec": {
+      "purity": "Pureza",
+      "method": "Método de análisis",
+      "lot": "Lote",
+      "coaLink": "Ver certificado de análisis"
+    },
+    "shipping": {
+      "nextBusinessDay": "Se envía el siguiente día hábil."
+    },
+    "relatedHeading": "Productos relacionados",
     "decrease": "Quitar una unidad",
     "increase": "Añadir una unidad",
     "addSelected": "Añadir al carrito",
