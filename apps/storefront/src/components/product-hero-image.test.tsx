@@ -1,22 +1,24 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { PublicProduct } from "@nexum/contracts";
+import type { PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { ProductHeroImage } from "@/components/product-hero-image";
+import { SelectedVariantProvider, useSelectedVariant } from "@/components/selected-variant";
 import { buildMedia, buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
 
 /**
- * The detail hero shows THE PRODUCT'S OWN image.
+ * The detail hero: the product's own image until a variant is CHOSEN, then
+ * that variant's own photo.
  *
- * IT USED TO FOLLOW THE SELECTED VARIANT, and this file used to pin that. The
- * reversal is deliberate: in practice "follow the selection" meant the hero was
- * whichever variant sorted first, so the photograph chosen as the product's
- * primary — the one the listing card shows — never appeared on the product's own
- * page. The listing and the detail page now agree about what a product looks
- * like, and the variant photographs are rendered beside their sizes in the
- * option picker, which is where "what does this size look like?" is asked.
+ * THIS FILE USED TO PIN THE OPPOSITE — that the hero never follows the
+ * selection. That was a deliberate reversal at the time (see
+ * `product-hero-image.tsx`'s own doc comment), un-reversed once `hasChosen`
+ * (added for the mandatory-selection fix) made it possible to gate the swap on
+ * an actual choice rather than on whichever variant happened to preview first.
  *
- * No provider wraps these renders any more, and that is the point: with nothing
- * stateful left this is a server component again.
+ * Renders now need `SelectedVariantProvider`, since the component reads the
+ * selection. `Picker` is a minimal consumer that can drive a choice, matching
+ * `selected-variant.test.tsx`'s own `Probe` convention.
  */
 
 const GALLERY = buildMedia({
@@ -31,19 +33,41 @@ const VIAL_10 = buildMedia({
   alt: { es: "Vial de 10 mg", en: "10 mg vial" },
 });
 
-function renderHero(product: PublicProduct, locale: "es" | "en" = "es") {
-  return render(<ProductHeroImage product={product} locale={locale} name="Nexum Pre" />);
+function Picker() {
+  const { variants, select } = useSelectedVariant();
+  return (
+    <div>
+      {variants.map((variant) => (
+        <button key={variant.id} type="button" onClick={() => select(variant.id)}>
+          {variant.sku}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function renderHero(
+  product: PublicProduct,
+  options: { readonly locale?: "es" | "en"; readonly withPicker?: boolean } = {},
+) {
+  const { locale = "es", withPicker = false } = options;
+  return render(
+    <SelectedVariantProvider variants={product.variants as readonly PublicProductVariant[]}>
+      <ProductHeroImage product={product} locale={locale} name="Nexum Pre" />
+      {withPicker ? <Picker /> : null}
+    </SelectedVariantProvider>,
+  );
 }
 
 describe("ProductHeroImage", () => {
-  it("shows the product's own image even when the variant has one", () => {
-    // THE REVERSAL, PINNED. This is the exact case that used to resolve the
-    // other way, and the one that put a variant's photograph where the
-    // product's belonged.
+  it("shows the product's own image before anything is chosen, even when a preview variant has one", () => {
+    // A multi-variant product starts UNCHOSEN (item 1b) — the preview that
+    // feeds the price/stock line must not also drive the hero, or picking
+    // nothing would still swap the photo to whichever variant sorted first.
     renderHero(
       buildProduct({
         media: [GALLERY],
-        variants: [buildVariant({ image: VIAL_10 })],
+        variants: [buildVariant({ id: fixtureId(1), image: VIAL_10 }), buildVariant({ id: fixtureId(2) })],
       }),
     );
 
@@ -51,13 +75,52 @@ describe("ProductHeroImage", () => {
     expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
   });
 
-  it("shows the product's image when no variant has one either", () => {
-    renderHero(buildProduct({ media: [GALLERY], variants: [buildVariant({ image: null })] }));
+  it("swaps to the chosen variant's own photo once the shopper picks one", async () => {
+    const user = userEvent.setup();
+    renderHero(
+      buildProduct({
+        media: [GALLERY],
+        variants: [
+          buildVariant({ id: fixtureId(1), sku: "NX-10", image: VIAL_10 }),
+          buildVariant({ id: fixtureId(2), sku: "NX-20" }),
+        ],
+      }),
+      { withPicker: true },
+    );
+
+    expect(screen.getByAltText("Bote de galería")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "NX-10" }));
+
+    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+    expect(screen.queryByAltText("Bote de galería")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the product's image once chosen if that variant has none", async () => {
+    const user = userEvent.setup();
+    renderHero(
+      buildProduct({
+        media: [GALLERY],
+        variants: [buildVariant({ id: fixtureId(1), sku: "NX-10" })],
+      }),
+      { withPicker: true },
+    );
+
+    await user.click(screen.getByRole("button", { name: "NX-10" }));
 
     expect(screen.getByAltText("Bote de galería")).toBeInTheDocument();
   });
 
-  it("respects sortOrder, not array position", () => {
+  it("shows a single-variant product's own photo immediately — it starts already chosen", () => {
+    // A single-variant product has no real choice to make (item 1b), so
+    // `hasChosen` is true from the first render and the hero should already
+    // reflect it, with no click required.
+    renderHero(buildProduct({ media: [GALLERY], variants: [buildVariant({ image: VIAL_10 })] }));
+
+    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+  });
+
+  it("respects sortOrder, not array position, for the product's own gallery", () => {
     renderHero(
       buildProduct({
         media: [
@@ -71,17 +134,22 @@ describe("ProductHeroImage", () => {
     expect(screen.getByAltText("Primera")).toBeInTheDocument();
   });
 
-  it("renders the wordmark when the product has no image at all", () => {
-    // A variant image no longer rescues this: if the product was never
-    // photographed, the hero says so rather than borrowing a size's picture.
-    renderHero(buildProduct({ media: [], variants: [buildVariant({ image: VIAL_10 })] }));
+  it("renders the wordmark when nothing is chosen and the product has no image at all", () => {
+    renderHero(
+      buildProduct({
+        media: [],
+        variants: [buildVariant({ id: fixtureId(1), image: VIAL_10 }), buildVariant({ id: fixtureId(2) })],
+      }),
+    );
 
     expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("resolves the alt text in the ACTIVE locale", () => {
-    renderHero(buildProduct({ media: [GALLERY], variants: [buildVariant({ image: null })] }), "en");
+    renderHero(buildProduct({ media: [GALLERY], variants: [buildVariant({ image: null })] }), {
+      locale: "en",
+    });
 
     expect(screen.getByAltText("Gallery tub")).toBeInTheDocument();
   });

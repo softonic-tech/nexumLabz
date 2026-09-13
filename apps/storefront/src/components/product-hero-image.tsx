@@ -1,25 +1,29 @@
+"use client";
+
 import Image from "next/image";
 import type { Locale, PublicProduct } from "@nexum/contracts";
-import { mediaAlt, primaryMedia } from "@/lib/catalog/view";
+import { mediaAlt, variantMedia } from "@/lib/catalog/view";
+import { useSelectedVariant } from "@/components/selected-variant";
 
 /**
- * The detail page's lead image: THE PRODUCT'S OWN, always.
+ * The detail page's lead image: the product's own until a variant is CHOSEN,
+ * then that variant's own photo (falling back to the product's when it has
+ * none).
  *
- * IT USED TO FOLLOW THE SELECTED VARIANT, and that was a deliberate decision
- * reversed deliberately. The argument for following was "a 10 mg vial next to a
- * 20 mg price is a picture of the wrong product"; in practice it meant landing
- * on a page whose hero was whichever variant happened to sort first, so the
- * product's own photograph — the one chosen as primary, and the one the listing
- * card shows — never appeared on its own page. The listing and the detail page
- * now agree about what a product looks like.
+ * IT USED TO ALWAYS FOLLOW THE SELECTION, then that was reversed, and now it
+ * follows again — but gated on `hasChosen`, which the earlier reversal did not
+ * have available. The original problem with following was never "the hero
+ * should ignore the variant" — it was that landing on the page pre-selected
+ * whichever variant sorted first purchasable, so the hero swapped to an
+ * arbitrary size nobody had asked for. `hasChosen` (added for the mandatory-
+ * selection fix) names exactly the moment a real choice exists: before it, this
+ * renders the product's own primary photo — the one the listing card shows —
+ * and only swaps once the shopper has actually picked a size.
  *
- * The variant photographs are not lost: each one is rendered beside its size in
- * the option picker, which is where "what does this size look like?" is actually
- * asked.
+ * The variant photographs were never lost either way: each one is also
+ * rendered beside its size in the option picker.
  *
- * A SERVER COMPONENT AGAIN. It was a client component only because it read the
- * selection; with nothing stateful left it renders on the server, and the page
- * ships less JavaScript than it did before this change.
+ * A CLIENT COMPONENT AGAIN, because it now reads the selection.
  */
 interface ProductHeroImageProps {
   readonly product: PublicProduct;
@@ -34,7 +38,8 @@ interface ProductHeroImageProps {
 }
 
 export function ProductHeroImage({ product, locale, name }: ProductHeroImageProps) {
-  const image = primaryMedia(product);
+  const { selected, hasChosen } = useSelectedVariant();
+  const image = variantMedia(product, hasChosen ? selected : undefined);
 
   return (
     // `fill` inside a fixed aspect-square frame, NOT the asset's own width and

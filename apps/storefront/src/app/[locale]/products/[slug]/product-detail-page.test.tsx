@@ -330,14 +330,12 @@ describe("ProductPage", () => {
     expect(screen.getByText("NEXUM LABS")).toBeInTheDocument();
   });
 
-  it("leads with the PRODUCT's image, not a variant's", async () => {
-    // REVERSED DELIBERATELY. The old rule was "the sellable unit is the variant,
-    // so show the variant's photograph"; in practice it meant the hero was
-    // whichever variant sorted first, and the image chosen as the product's
-    // primary — the one the listing card shows — never appeared on the product's
-    // own page. Variant photographs now sit beside their sizes in the picker.
-    // (This fixture has ONE variant, so there is no picker at all and its
-    // photograph is correctly nowhere on the page.)
+  it("leads with a single variant's own photo — it starts already chosen", async () => {
+    // UN-REVERSED. A single-variant product has no real choice to make (item
+    // 1b), so `hasChosen` is true from the first render and the hero already
+    // reflects the one variant that exists — its own photograph, when it has
+    // one, is more specific than the product's gallery shot, not a competing
+    // answer to the same question.
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
         media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
@@ -349,8 +347,8 @@ describe("ProductPage", () => {
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByAltText("Bote")).toBeInTheDocument();
-    expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Vial de 10 mg")).toBeInTheDocument();
+    expect(screen.queryByAltText("Bote")).not.toBeInTheDocument();
   });
 
   it("falls back to the product's primary image when the variant has none", async () => {
@@ -366,12 +364,12 @@ describe("ProductPage", () => {
     expect(screen.getByAltText("Bote")).toBeInTheDocument();
   });
 
-  it("does NOT swap the hero when a different variant is chosen", async () => {
-    // THE REVERSAL, PINNED AT PAGE LEVEL. The hero is the product's own image
-    // and stays put; the PRICE is what follows the selection. The picker is a
-    // client component and the page is a server component, so the second half of
-    // this — the price moving — is still the assertion that the selection
-    // crosses that boundary with no second fetch.
+  it("swaps the hero once a different variant is chosen, at page level", async () => {
+    // UN-REVERSED, PINNED AT PAGE LEVEL. Nothing is chosen on first paint for a
+    // multi-variant product (item 1b), so the hero starts on the product's own
+    // photo; clicking a size both swaps the hero to that variant's own photo
+    // and moves the price — one selection, crossing the client/server boundary
+    // with no second fetch, driving both columns.
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
         media: [{ url: "https://cdn.test/gallery.png", alt: { es: "Bote", en: "Tub" } }],
@@ -387,14 +385,10 @@ describe("ProductPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
 
-    // Still the product's photograph.
-    expect(screen.getByAltText("Bote")).toBeInTheDocument();
-    // The variant photographs are decorative thumbnails inside the options —
-    // `alt=""`, because the size beside each one already names it — so they are
-    // deliberately not reachable by alt text.
-    expect(screen.queryByAltText("Vial de 20 mg")).not.toBeInTheDocument();
-    // The price followed the same click — one selection, and it moves what it
-    // should.
+    // The hero followed the click onto the chosen variant's own photograph.
+    expect(screen.getByAltText("Vial de 20 mg")).toBeInTheDocument();
+    expect(screen.queryByAltText("Bote")).not.toBeInTheDocument();
+    // The price followed the same click.
     expect(screen.getByTestId("selected-price")).toHaveTextContent("59,00");
   });
 
