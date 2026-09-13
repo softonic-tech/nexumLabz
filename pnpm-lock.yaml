@@ -209,6 +209,8 @@ importers:
 
   libs/observability: {}
 
+  libs/rich-text: {}
+
   libs/session: {}
 
   libs/testing: {}
