@@ -4,11 +4,14 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import {
+  computeStackDiscountTiers,
   createProductSchema,
+  STACK_DISCOUNT_BEST_PRICE_QUANTITY,
   type CreateProduct,
   type CreateVariant,
   type CurrencyCode,
   type Locale,
+  type PriceTier,
   type Product,
   type ProductAddOnInput,
 } from "@nexum/contracts";
@@ -210,6 +213,15 @@ export interface ProductFormValues {
   readonly offerOnNewProducts: boolean;
   /** Which variant those automatic edges pre-select. Settable only when editing. */
   readonly newProductDefaultVariantId: string | null;
+  /**
+   * Every variant's tiers are the fixed, non-configurable stack-discount
+   * schedule (`computeStackDiscountTiers`), computed from that variant's OWN
+   * price — nobody types a percentage or a price for it. While on, the
+   * freeform tier editor below is replaced with a read-only preview of the
+   * same computation, and `buildPayload` submits the computed schedule
+   * instead of whatever the freeform rows would have held.
+   */
+  readonly stackDiscountEnabled: boolean;
   readonly currency: CurrencyCode;
   /**
    * The add-ons this product's page offers, in the operator's order.
@@ -1148,6 +1160,31 @@ export function ProductForm({
             </div>
           </Panel>
 
+          {/* PRODUCT-LEVEL, gating the variant tier UI directly below it: a
+              product either has manually-entered tiers or this fixed schedule,
+              never both, so the toggle sits where its effect is visible. */}
+          <Panel
+            title={t("stackDiscountTitle")}
+            description={t("stackDiscountHint")}
+            disabled={submitting}
+          >
+            <div className="grid gap-2">
+              <Checkbox
+                label={t("stackDiscountEnabled")}
+                name="stack-discount-enabled"
+                checked={values.stackDiscountEnabled}
+                onChange={(checked) =>
+                  setValues((current) => ({ ...current, stackDiscountEnabled: checked }))
+                }
+              />
+              {values.stackDiscountEnabled && (
+                <p className="text-[11px] leading-4 text-[var(--label-secondary)]">
+                  {t("stackDiscountScheduleNote")}
+                </p>
+              )}
+            </div>
+          </Panel>
+
           <Panel
             title={t("variantsTitle")}
             description={t("variantsHint")}
@@ -1335,110 +1372,137 @@ export function ProductForm({
                         {t("tiersLabel")}
                       </p>
                       <p className="mt-0.5 px-1 text-[11px] leading-4 text-[var(--label-secondary)]">
-                        {t("tiersHint")}
+                        {values.stackDiscountEnabled ? t("stackDiscountHint") : t("tiersHint")}
                       </p>
 
-                      {variant.priceTiers.length > 0 && (
-                        <ul className="mt-2 grid gap-2">
-                          {variant.priceTiers.map((tier, tierIndex) => (
-                            <li key={tier.key} className="flex items-start gap-2">
-                              <div className="grid flex-1 gap-2 sm:grid-cols-3">
-                                <TextField
-                                  label={t("tierQuantityLabel")}
-                                  name={`tier-qty-${tier.key}`}
-                                  value={tier.minQuantity}
-                                  inputMode="numeric"
-                                  onChange={(value) =>
-                                    updateVariant(variant.key, {
-                                      priceTiers: variant.priceTiers.map((row) =>
-                                        row.key === tier.key
-                                          ? { ...row, minQuantity: value }
-                                          : row,
-                                      ),
-                                    })
-                                  }
-                                  {...optionalError(
-                                    errors[
-                                      `variants.${index}.priceTiers.${tierIndex}.minQuantity`
-                                    ],
-                                  )}
-                                />
-                                <TextField
-                                  label={t("tierPercentLabel")}
-                                  name={`tier-percent-${tier.key}`}
-                                  value={tierPercent(variant, tier, values.currency)}
-                                  hint={t("tierPercentHint")}
-                                  inputMode="numeric"
-                                  onChange={(value) => {
-                                    const priced = tierPriceFromPercent(
-                                      variant,
-                                      value,
-                                      values.currency,
-                                    );
-                                    if (priced === null) return;
-                                    updateVariant(variant.key, {
-                                      priceTiers: variant.priceTiers.map((row) =>
-                                        row.key === tier.key
-                                          ? { ...row, unitPriceGross: priced }
-                                          : row,
-                                      ),
-                                    });
-                                  }}
-                                />
-                                <MoneyField
-                                  label={t("tierPriceLabel", { currency })}
-                                  name={`tier-price-${tier.key}`}
-                                  value={tier.unitPriceGross}
-                                  currency={currency}
-                                  onChange={(next) =>
-                                    updateVariant(variant.key, {
-                                      priceTiers: variant.priceTiers.map((row) =>
-                                        row.key === tier.key
-                                          ? { ...row, unitPriceGross: next.raw }
-                                          : row,
-                                      ),
-                                    })
-                                  }
-                                  errorMessages={messages.money}
-                                  {...optionalError(
-                                    errors[
-                                      `variants.${index}.priceTiers.${tierIndex}.unitPriceGross`
-                                    ],
-                                  )}
-                                />
-                              </div>
-                              <IconButton
-                                label={t("removeTier")}
-                                icon="trash-2"
-                                variant="destructivePlain"
-                                size="mini"
-                                onClick={() =>
-                                  updateVariant(variant.key, {
-                                    priceTiers: variant.priceTiers.filter(
-                                      (row) => row.key !== tier.key,
-                                    ),
-                                  })
-                                }
-                              />
+                      {values.stackDiscountEnabled ? (
+                        // READ-ONLY: nothing here is typed. The same
+                        // `computeStackDiscountTiers` call the API makes when it
+                        // persists this variant previews here, so this list and
+                        // the charged price cannot drift apart.
+                        <ul className="mt-2 grid gap-1">
+                          {stackDiscountPreview(variant, values.currency).map((tier) => (
+                            <li
+                              key={tier.minQuantity}
+                              className="flex items-center justify-between rounded-[var(--r-control)] bg-[var(--bg-grouped)] px-2 py-1 text-[12px] text-[var(--label)]"
+                            >
+                              <span>
+                                {tier.minQuantity} ×{" "}
+                                {formatMoney(tier.unitPriceGross, values.currency, activeLocale)}
+                              </span>
+                              {tier.minQuantity === STACK_DISCOUNT_BEST_PRICE_QUANTITY && (
+                                <span className="text-[10px] font-semibold tracking-wide text-[var(--accent)] uppercase">
+                                  {t("bestPriceBadge")}
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
-                      )}
+                      ) : (
+                        <>
+                          {variant.priceTiers.length > 0 && (
+                            <ul className="mt-2 grid gap-2">
+                              {variant.priceTiers.map((tier, tierIndex) => (
+                                <li key={tier.key} className="flex items-start gap-2">
+                                  <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                                    <TextField
+                                      label={t("tierQuantityLabel")}
+                                      name={`tier-qty-${tier.key}`}
+                                      value={tier.minQuantity}
+                                      inputMode="numeric"
+                                      onChange={(value) =>
+                                        updateVariant(variant.key, {
+                                          priceTiers: variant.priceTiers.map((row) =>
+                                            row.key === tier.key
+                                              ? { ...row, minQuantity: value }
+                                              : row,
+                                          ),
+                                        })
+                                      }
+                                      {...optionalError(
+                                        errors[
+                                          `variants.${index}.priceTiers.${tierIndex}.minQuantity`
+                                        ],
+                                      )}
+                                    />
+                                    <TextField
+                                      label={t("tierPercentLabel")}
+                                      name={`tier-percent-${tier.key}`}
+                                      value={tierPercent(variant, tier, values.currency)}
+                                      hint={t("tierPercentHint")}
+                                      inputMode="numeric"
+                                      onChange={(value) => {
+                                        const priced = tierPriceFromPercent(
+                                          variant,
+                                          value,
+                                          values.currency,
+                                        );
+                                        if (priced === null) return;
+                                        updateVariant(variant.key, {
+                                          priceTiers: variant.priceTiers.map((row) =>
+                                            row.key === tier.key
+                                              ? { ...row, unitPriceGross: priced }
+                                              : row,
+                                          ),
+                                        });
+                                      }}
+                                    />
+                                    <MoneyField
+                                      label={t("tierPriceLabel", { currency })}
+                                      name={`tier-price-${tier.key}`}
+                                      value={tier.unitPriceGross}
+                                      currency={currency}
+                                      onChange={(next) =>
+                                        updateVariant(variant.key, {
+                                          priceTiers: variant.priceTiers.map((row) =>
+                                            row.key === tier.key
+                                              ? { ...row, unitPriceGross: next.raw }
+                                              : row,
+                                          ),
+                                        })
+                                      }
+                                      errorMessages={messages.money}
+                                      {...optionalError(
+                                        errors[
+                                          `variants.${index}.priceTiers.${tierIndex}.unitPriceGross`
+                                        ],
+                                      )}
+                                    />
+                                  </div>
+                                  <IconButton
+                                    label={t("removeTier")}
+                                    icon="trash-2"
+                                    variant="destructivePlain"
+                                    size="mini"
+                                    onClick={() =>
+                                      updateVariant(variant.key, {
+                                        priceTiers: variant.priceTiers.filter(
+                                          (row) => row.key !== tier.key,
+                                        ),
+                                      })
+                                    }
+                                  />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
 
-                      <div className="mt-2">
-                        <Button
-                          variant="standard"
-                          size="compact"
-                          icon="plus"
-                          onClick={() =>
-                            updateVariant(variant.key, {
-                              priceTiers: [...variant.priceTiers, emptyTier()],
-                            })
-                          }
-                        >
-                          {t("addTier")}
-                        </Button>
-                      </div>
+                          <div className="mt-2">
+                            <Button
+                              variant="standard"
+                              size="compact"
+                              icon="plus"
+                              onClick={() =>
+                                updateVariant(variant.key, {
+                                  priceTiers: [...variant.priceTiers, emptyTier()],
+                                })
+                              }
+                            >
+                              {t("addTier")}
+                            </Button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </fieldset>
                 </li>
@@ -2032,6 +2096,21 @@ export function tierPriceFromPercent(
   return formatMinorAsInput(toMinor(Math.round(base.value * (1 - value / 100))), currency);
 }
 
+/**
+ * The stack-discount schedule, previewed against a variant's CURRENTLY TYPED
+ * price — the same `computeStackDiscountTiers` call the API makes when it
+ * persists this variant, so the preview shown here and the schedule actually
+ * charged cannot drift apart. Empty while the price has not parsed yet, e.g.
+ * a brand-new variant with a blank price field.
+ */
+export function stackDiscountPreview(
+  variant: VariantDraft,
+  currency: CurrencyCode,
+): readonly PriceTier[] {
+  const base = parseMajorUnitInput(variant.priceGross, currency);
+  return base.ok ? computeStackDiscountTiers(base.value) : [];
+}
+
 export function buildPayload(
   values: ProductFormValues,
   messages: ProductFormMessages,
@@ -2119,44 +2198,55 @@ export function buildPayload(
     //   - a tier at or above the unit price is not a discount, and displaying it
     //     as "−0 %" beside a volume table is a false saving claim.
     const priceTiers: { minQuantity: number; unitPriceGross: number }[] = [];
-    const seenQuantities = new Set<number>();
 
-    variant.priceTiers.forEach((tier, tierIndex) => {
-      const field = `variants.${index}.priceTiers.${tierIndex}`;
-      const quantityRaw = tier.minQuantity.trim();
-
-      // Digits only: `Number(" 5 ")` is 5 and `Number("5e3")` is 5000, neither
-      // of which is what an operator typed into a quantity box.
-      if (!/^\d+$/.test(quantityRaw) || Number(quantityRaw) < 2) {
-        errors[`${field}.minQuantity`] = messages.tierQuantityInvalid;
-        return;
+    if (values.stackDiscountEnabled) {
+      // FIXED AND COMPUTED: none of the freeform rules above apply, because a
+      // schedule this function derives itself cannot violate them. `!price.ok`
+      // leaves this empty, but that payload is never sent — the money error
+      // recorded above already short-circuits the whole submit.
+      if (price.ok) {
+        priceTiers.push(...computeStackDiscountTiers(price.value));
       }
+    } else {
+      const seenQuantities = new Set<number>();
 
-      const quantity = Number(quantityRaw);
-      if (seenQuantities.has(quantity)) {
-        errors[`${field}.minQuantity`] = messages.tierDuplicate;
-        return;
-      }
-      seenQuantities.add(quantity);
+      variant.priceTiers.forEach((tier, tierIndex) => {
+        const field = `variants.${index}.priceTiers.${tierIndex}`;
+        const quantityRaw = tier.minQuantity.trim();
 
-      const tierPrice = parseMajorUnitInput(tier.unitPriceGross, values.currency);
-      if (!tierPrice.ok) {
-        errors[`${field}.unitPriceGross`] = messages.money[tierPrice.error];
-        return;
-      }
+        // Digits only: `Number(" 5 ")` is 5 and `Number("5e3")` is 5000, neither
+        // of which is what an operator typed into a quantity box.
+        if (!/^\d+$/.test(quantityRaw) || Number(quantityRaw) < 2) {
+          errors[`${field}.minQuantity`] = messages.tierQuantityInvalid;
+          return;
+        }
 
-      if (price.ok && tierPrice.value >= price.value) {
-        errors[`${field}.unitPriceGross`] = messages.tierPriceTooHigh;
-        return;
-      }
+        const quantity = Number(quantityRaw);
+        if (seenQuantities.has(quantity)) {
+          errors[`${field}.minQuantity`] = messages.tierDuplicate;
+          return;
+        }
+        seenQuantities.add(quantity);
 
-      priceTiers.push({ minQuantity: quantity, unitPriceGross: tierPrice.value });
-    });
+        const tierPrice = parseMajorUnitInput(tier.unitPriceGross, values.currency);
+        if (!tierPrice.ok) {
+          errors[`${field}.unitPriceGross`] = messages.money[tierPrice.error];
+          return;
+        }
 
-    // Sorted on the way out. `resolveUnitPrice` is explicitly order-independent,
-    // so this is for the humans reading the row and the API's own ordering —
-    // never something the resolver is allowed to depend on.
-    priceTiers.sort((a, b) => a.minQuantity - b.minQuantity);
+        if (price.ok && tierPrice.value >= price.value) {
+          errors[`${field}.unitPriceGross`] = messages.tierPriceTooHigh;
+          return;
+        }
+
+        priceTiers.push({ minQuantity: quantity, unitPriceGross: tierPrice.value });
+      });
+
+      // Sorted on the way out. `resolveUnitPrice` is explicitly order-independent,
+      // so this is for the humans reading the row and the API's own ordering —
+      // never something the resolver is allowed to depend on.
+      priceTiers.sort((a, b) => a.minQuantity - b.minQuantity);
+    }
 
     return {
       sku: variant.sku.trim(),
@@ -2194,6 +2284,7 @@ export function buildPayload(
     offerOnNewProducts: values.offerOnNewProducts,
     // Update-only: while creating, the variants have no ids for it to name.
     newProductDefaultVariantId: values.newProductDefaultVariantId,
+    stackDiscountEnabled: values.stackDiscountEnabled,
     addOns: values.addOns,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
@@ -2532,6 +2623,7 @@ export function toFormValues(
       addOns: [],
       offerOnNewProducts: false,
       newProductDefaultVariantId: null,
+      stackDiscountEnabled: false,
       translations: LOCALE_ORDER.map((locale) => ({
         locale,
         name: "",
@@ -2549,6 +2641,7 @@ export function toFormValues(
     listed: product.listed,
     offerOnNewProducts: product.offerOnNewProducts,
     newProductDefaultVariantId: product.newProductDefaultVariantId,
+    stackDiscountEnabled: product.stackDiscountEnabled,
     currency,
     // Already ordered by the edge's `sortOrder`, so the operator's arrangement
     // survives a round trip through the form untouched.

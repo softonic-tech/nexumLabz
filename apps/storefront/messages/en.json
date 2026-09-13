@@ -275,6 +275,7 @@
       "stockUpHint": "Tap to add",
       "perUnit": "unit",
       "bestValue": "Best value for money",
+      "bestPrice": "Best price",
       "savingBadge": "Save {percent}%",
       "units": "{count, plural, one {# unit} other {# units}}"
     },

@@ -228,6 +228,30 @@ describe("ProductPurchasePanel", () => {
     expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 1);
   });
 
+  it("pins the default quantity and the badge to the stack-discount tier, not the deepest one", async () => {
+    // 10 units at -40% is a cheaper unit price than 5 at -30%, and the product
+    // still pre-selects and badges 5 — the pin is a merchandising choice this
+    // panel passes through, not something it is allowed to recompute.
+    renderPanel(
+      variants({
+        ...TEN_MG,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: 3105 },
+          { minQuantity: 3, unitPriceGross: 2933 },
+          { minQuantity: 5, unitPriceGross: 2415 },
+          { minQuantity: 10, unitPriceGross: 2070 },
+        ],
+      }),
+      { stackDiscountEnabled: true },
+    );
+
+    expect(screen.getByText("Mejor precio")).toBeInTheDocument();
+    expect(screen.queryByText("La mejor relación calidad-precio")).not.toBeInTheDocument();
+
+    await addToCart();
+    expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 5);
+  });
+
   it("renders nothing at all rather than throwing on an empty variant list", () => {
     // Unreachable under `variants.min(1)`, but a component that asserts is a
     // component that takes the whole page down when the contract slips.

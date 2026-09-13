@@ -118,6 +118,7 @@ function buildProduct(): Product {
     listed: true,
     offerOnNewProducts: false,
     newProductDefaultVariantId: null,
+    stackDiscountEnabled: false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -157,6 +158,7 @@ function validValues() {
     listed: true,
     offerOnNewProducts: false,
     newProductDefaultVariantId: null as string | null,
+    stackDiscountEnabled: false,
     currency: EUR,
     // Annotated structurally rather than via an import, exactly as
     // `priceTiers` below is: a bare [] infers as never[], which would make
@@ -567,6 +569,34 @@ describe("buildPayload — volume tiers", () => {
       3, 10,
     ]);
   });
+
+  it("computes the fixed schedule from the variant's own price when stack discount is on, discarding any submitted tiers", () => {
+    const result = buildPayload(
+      {
+        ...withVariant({ priceTiers: [tierDraft("2", "1.00")] }),
+        stackDiscountEnabled: true,
+      },
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // 49.99 EUR at -10/-15/-30/-40%.
+    expect(result.value.variants[0]?.priceTiers).toEqual([
+      { minQuantity: 2, unitPriceGross: 4499 },
+      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 5, unitPriceGross: 3499 },
+      { minQuantity: 10, unitPriceGross: 2999 },
+    ]);
+  });
+
+  it("includes stackDiscountEnabled in the built payload", () => {
+    const result = buildPayload({ ...validValues(), stackDiscountEnabled: true }, messages);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.stackDiscountEnabled).toBe(true);
+  });
 });
 
 describe("tier percentages", () => {
@@ -685,6 +715,63 @@ describe("<ProductForm /> — offering an add-on on NEW products", () => {
   });
 });
 
+describe("<ProductForm /> — stack discount", () => {
+  it("replaces the freeform tier editor with a read-only preview when enabled", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: form.addTier })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: form.stackDiscountEnabled }));
+
+    expect(screen.queryByRole("button", { name: form.addTier })).not.toBeInTheDocument();
+    // 49.99 EUR's own -30% tier, shown without anyone typing it.
+    expect(screen.getByText(form.bestPriceBadge)).toBeInTheDocument();
+  });
+
+  it("submits the fixed schedule, not whatever the freeform rows held", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<
+      (value: unknown, images: unknown, offer?: unknown, changes?: unknown) => Promise<void>
+    >(async () => {});
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: form.stackDiscountEnabled }));
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+
+    const value = onSubmit.mock.calls[0]?.[0] as {
+      stackDiscountEnabled: boolean;
+      variants: { priceTiers: { minQuantity: number; unitPriceGross: number }[] }[];
+    };
+
+    expect(value.stackDiscountEnabled).toBe(true);
+    expect(value.variants[0]?.priceTiers).toEqual([
+      { minQuantity: 2, unitPriceGross: 4499 },
+      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 5, unitPriceGross: 3499 },
+      { minQuantity: 10, unitPriceGross: 2999 },
+    ]);
+  });
+});
+
 describe("toFormValues", () => {
   it("round-trips an existing price without changing it by a cent", () => {
     // Load an existing product, build a payload from it untouched, and the price
@@ -763,6 +850,16 @@ describe("toFormValues", () => {
     expect(rebuilt.ok).toBe(true);
     if (!rebuilt.ok) return;
     expect(rebuilt.value.variants[0]?.name).toEqual({ es: "10 mg", en: "10 mg" });
+  });
+
+  it("defaults stackDiscountEnabled to false for a new product", () => {
+    const values = toFormValues(undefined, EUR);
+    expect(values.stackDiscountEnabled).toBe(false);
+  });
+
+  it("seeds stackDiscountEnabled from an existing product", () => {
+    const values = toFormValues({ ...buildProduct(), stackDiscountEnabled: true }, EUR);
+    expect(values.stackDiscountEnabled).toBe(true);
   });
 });
 
@@ -865,6 +962,42 @@ describe("classifyVariantChanges", () => {
     expect(result.updatedVariants[0]?.patch.priceTiers).toEqual([
       { minQuantity: 3, unitPriceGross: 3999 },
     ]);
+  });
+
+  it("picks up a stack-discount schedule recompute on a price edit, with no extra wiring", () => {
+    // `classifyVariantChanges` is unaware stack discount exists: it diffs
+    // whatever `buildPayload` produced against what is stored, which is exactly
+    // what makes this scenario work with no dedicated code path for it.
+    const stored = buildProduct();
+    const product: Product = {
+      ...stored,
+      stackDiscountEnabled: true,
+      variants: stored.variants.map((variant) => ({
+        ...variant,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: toMinor(4499) },
+          { minQuantity: 3, unitPriceGross: toMinor(4249) },
+          { minQuantity: 5, unitPriceGross: toMinor(3499) },
+          { minQuantity: 10, unitPriceGross: toMinor(2999) },
+        ],
+      })),
+    };
+
+    const result = loadAndClassify(product, (values) => ({
+      ...values,
+      variants: values.variants.map((variant) => ({ ...variant, priceGross: "59.99" })),
+    }));
+
+    // 59.99 EUR at -10/-15/-30/-40%.
+    expect(result.updatedVariants[0]?.patch).toMatchObject({
+      priceGross: 5999,
+      priceTiers: [
+        { minQuantity: 2, unitPriceGross: 5399 },
+        { minQuantity: 3, unitPriceGross: 5099 },
+        { minQuantity: 5, unitPriceGross: 4199 },
+        { minQuantity: 10, unitPriceGross: 3599 },
+      ],
+    });
   });
 
   it("routes the reorder threshold and backorder flag to the inventory-policy list, not the variant patch", () => {

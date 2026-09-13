@@ -7,7 +7,7 @@ import {
   localeSchema,
   slugSchema,
 } from "./common";
-import { currencyCodeSchema, nonNegativeMinorSchema, type Minor } from "./money";
+import { currencyCodeSchema, nonNegativeMinorSchema, toMinor, type Minor } from "./money";
 
 /**
  * Catalog: products, variants, prices, media, categories, batches, inventory.
@@ -216,6 +216,48 @@ export function resolveUnitPrice(
   return price;
 }
 
+/**
+ * The one fixed, non-configurable volume-discount schedule "stack discount"
+ * ever means. Not a default an admin edits — the whole feature is that
+ * nobody types a percentage or a price; see `computeStackDiscountTiers`.
+ */
+export const STACK_DISCOUNT_SCHEDULE: readonly {
+  readonly minQuantity: number;
+  readonly percentOff: number;
+}[] = [
+  { minQuantity: 2, percentOff: 10 },
+  { minQuantity: 3, percentOff: 15 },
+  { minQuantity: 5, percentOff: 30 },
+  { minQuantity: 10, percentOff: 40 },
+];
+
+/**
+ * Which tile "Mejor precio" pins to when stack discount is enabled.
+ *
+ * DELIBERATELY NOT "whichever tier is objectively cheapest per unit" — 10
+ * units at 40% off is a cheaper unit price than 5 at 30% off, and the badge
+ * goes on 5 anyway. That is a merchandising choice the client made explicitly,
+ * not a computation this constant tries to reproduce.
+ */
+export const STACK_DISCOUNT_BEST_PRICE_QUANTITY = 5;
+
+/**
+ * The stack-discount schedule, priced against one variant's own gross.
+ *
+ * THE ONLY PLACE THIS MATH HAPPENS. The API calls this and persists the
+ * result, ignoring whatever a client sent — the same trust boundary
+ * `updateVariant` already applies to net/tax (always re-derived from gross,
+ * never accepted). The dashboard calls the SAME function to preview the
+ * schedule before saving, so the preview and the charged price cannot drift —
+ * exactly the reasoning `resolveUnitPrice`'s own comment gives for living here.
+ */
+export function computeStackDiscountTiers(basePriceGross: Minor): PriceTier[] {
+  return STACK_DISCOUNT_SCHEDULE.map(({ minQuantity, percentOff }) => ({
+    minQuantity,
+    unitPriceGross: toMinor(Math.round(basePriceGross * (1 - percentOff / 100))),
+  }));
+}
+
 export const productVariantSchema = z
   .object({
     id: idSchema,
@@ -411,6 +453,15 @@ export const productSchema = z
     offerOnNewProducts: z.boolean().default(false),
     /** Which of this product's variants those automatic edges pre-select. */
     newProductDefaultVariantId: idSchema.nullable().default(null),
+    /**
+     * Every variant of this product uses the fixed stack-discount schedule
+     * (`computeStackDiscountTiers`) instead of manually-entered `priceTiers`.
+     *
+     * DEFAULTED for the same rollout reason as `listed`/`offerOnNewProducts`
+     * above — a response schema field with no default fails `.strict()`
+     * parsing for every product for the length of a deploy.
+     */
+    stackDiscountEnabled: z.boolean().default(false),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -634,6 +685,13 @@ export const createProductSchema = z
     /** Must name a variant of THIS product. Checked in the service and by a
      * composite foreign key. */
     newProductDefaultVariantId: idSchema.nullable().optional(),
+    /**
+     * Every variant of this product uses the fixed stack-discount schedule.
+     *
+     * `.optional()`, not `.default(false)`, for the exact reason
+     * `offerOnNewProducts` above gives.
+     */
+    stackDiscountEnabled: z.boolean().optional(),
   })
   .strict();
 

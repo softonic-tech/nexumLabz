@@ -7,7 +7,7 @@ import { resolveUnitPrice, type Locale, type PublicProduct } from "@nexum/contra
 import { formatMoney } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { useRouter } from "@/i18n/navigation";
-import { bestValueQuantity } from "@/components/price-tier-picker";
+import { defaultSelectedQuantity } from "@/components/price-tier-picker";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, variantLabel, variantMedia } from "@/lib/catalog/view";
 
@@ -74,7 +74,9 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
     // Re-seed the quantity from the CURRENTLY selected variant's own tiers
     // every time the picker opens, so switching products in a grid never
     // carries over a stale "5" from whichever card was opened before it.
-    setQuantity(bestValueQuantity(selected?.priceTiers ?? []) ?? 1);
+    setQuantity(
+      defaultSelectedQuantity(selected?.priceTiers ?? [], product.stackDiscountEnabled),
+    );
     setStatus("picking");
   }
 
@@ -143,7 +145,9 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
                     aria-pressed={active}
                     onClick={() => {
                       setSelectedId(variant.id);
-                      setQuantity(bestValueQuantity(variant.priceTiers) ?? 1);
+                      setQuantity(
+                        defaultSelectedQuantity(variant.priceTiers, product.stackDiscountEnabled),
+                      );
                     }}
                     disabled={!isPurchasable(variant)}
                     className={`flex items-center gap-1 rounded-full border px-2 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${

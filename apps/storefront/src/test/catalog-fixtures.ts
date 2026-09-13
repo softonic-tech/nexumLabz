@@ -178,6 +178,13 @@ export interface ProductOverrides {
      */
     defaultVariantId?: string | null;
   }>;
+  /**
+   * Defaulted to `false` by `publicProductSchema` for the same rollout reason
+   * `listed`/`addOns` are, so a fixture that omits it is an ordinary product
+   * with manually-entered (or no) tiers — every fixture written before this
+   * flag existed.
+   */
+  readonly stackDiscountEnabled?: boolean;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -204,6 +211,7 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     media: overrides.media ?? [],
     categories: overrides.categories ?? [],
     addOns: overrides.addOns ?? [],
+    stackDiscountEnabled: overrides.stackDiscountEnabled ?? false,
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

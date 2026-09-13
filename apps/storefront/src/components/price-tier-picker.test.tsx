@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import { toMinor, type PriceTier } from "@nexum/contracts";
-import { bestValueQuantity, PriceTierPicker } from "@/components/price-tier-picker";
+import {
+  bestValueQuantity,
+  defaultSelectedQuantity,
+  PriceTierPicker,
+} from "@/components/price-tier-picker";
 import esMessages from "../../messages/es.json";
 
 /**
@@ -25,6 +29,7 @@ function renderPicker(
   quantity = 1,
   base = 5499,
   onSelectQuantity = vi.fn(),
+  pinnedBestPriceQuantity?: number,
 ) {
   const utils = render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
@@ -35,6 +40,7 @@ function renderPicker(
         locale="es"
         quantity={quantity}
         onSelectQuantity={onSelectQuantity}
+        {...(pinnedBestPriceQuantity === undefined ? {} : { pinnedBestPriceQuantity })}
       />
     </NextIntlClientProvider>,
   );
@@ -109,6 +115,38 @@ describe("PriceTierPicker", () => {
     expect(badges).toHaveLength(1);
   });
 
+  it("pins the best-price badge to the given quantity, not the deepest tier", () => {
+    // The stack-discount case: 10 units at -40% is a cheaper unit price than 5
+    // at -30%, and the badge goes on 5 anyway — a merchandising choice, not
+    // something this component is allowed to second-guess.
+    renderPicker(
+      [tier(2, 4949), tier(3, 4674), tier(5, 3849), tier(10, 3299)],
+      1,
+      5499,
+      vi.fn(),
+      5,
+    );
+
+    expect(screen.getAllByText("Mejor precio")).toHaveLength(1);
+    expect(screen.queryByText("La mejor relación calidad-precio")).not.toBeInTheDocument();
+
+    // The badge is a sibling of its tile's <button>, not a child of it, so the
+    // tile it marks is read off the shared wrapper rather than the badge text.
+    const badge = screen.getByText("Mejor precio");
+    const button = badge.parentElement?.querySelector("button");
+    expect(button?.textContent ?? "").toContain("5 unidades");
+  });
+
+  it("falls back to the ordinary highest-quantity rule when no tile matches the pin", () => {
+    // Defensive: the API always writes all 4 stack-discount tiers, so this
+    // should not happen in practice, but a mismatched pin must not leave every
+    // tile unbadged.
+    renderPicker([tier(2, 4949), tier(10, 3299)], 1, 5499, vi.fn(), 5);
+
+    expect(screen.getAllByText("La mejor relación calidad-precio")).toHaveLength(1);
+    expect(screen.queryByText("Mejor precio")).not.toBeInTheDocument();
+  });
+
   it("reports no saving rather than NaN when the base price is zero", () => {
     // Unreachable through the admin form, which requires a price — but a
     // division by zero rendering "NaN %" beside a product is the kind of thing
@@ -135,5 +173,27 @@ describe("bestValueQuantity", () => {
 
   it("is the highest tier's threshold, regardless of array order", () => {
     expect(bestValueQuantity([tier(10, 3299), tier(2, 4949), tier(5, 3849)])).toBe(10);
+  });
+});
+
+describe("defaultSelectedQuantity", () => {
+  it("pins to the stack-discount quantity when the product uses it and the tile exists", () => {
+    const tiers = [tier(2, 4949), tier(3, 4674), tier(5, 3849), tier(10, 3299)];
+    expect(defaultSelectedQuantity(tiers, true)).toBe(5);
+  });
+
+  it("falls back to the highest tier when stack discount is off", () => {
+    const tiers = [tier(2, 4949), tier(3, 4674), tier(5, 3849), tier(10, 3299)];
+    expect(defaultSelectedQuantity(tiers, false)).toBe(10);
+  });
+
+  it("falls back to the highest tier when the pinned quantity has no matching tile", () => {
+    const tiers = [tier(2, 4949), tier(10, 3299)];
+    expect(defaultSelectedQuantity(tiers, true)).toBe(10);
+  });
+
+  it("defaults to 1 with no tiers at all, whatever the flag says", () => {
+    expect(defaultSelectedQuantity([], true)).toBe(1);
+    expect(defaultSelectedQuantity([], false)).toBe(1);
   });
 });

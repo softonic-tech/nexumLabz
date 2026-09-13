@@ -1,7 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { CurrencyCode, Locale, Minor, PriceTier } from "@nexum/contracts";
+import {
+  STACK_DISCOUNT_BEST_PRICE_QUANTITY,
+  type CurrencyCode,
+  type Locale,
+  type Minor,
+  type PriceTier,
+} from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 
 /**
@@ -35,6 +41,18 @@ interface PriceTierPickerProps {
   readonly quantity: number;
   /** Fired with a tile's quantity when it is clicked. */
   readonly onSelectQuantity: (quantity: number) => void;
+  /**
+   * A merchandising override for which tile reads "best value" — set for a
+   * stack-discount product, whose "Mejor precio" tile is a deliberate choice
+   * pinned to one quantity rather than the deepest discount available (see
+   * `STACK_DISCOUNT_BEST_PRICE_QUANTITY` in `@nexum/contracts`).
+   *
+   * Wins over the generic "highest quantity" rule ONLY when a tile at this
+   * quantity actually exists on this variant; falls back to that rule
+   * untouched otherwise, which is what keeps every other product's tiers
+   * exactly as they behaved before this prop existed.
+   */
+  readonly pinnedBestPriceQuantity?: number;
 }
 
 interface TierTile {
@@ -54,6 +72,7 @@ export function PriceTierPicker({
   locale,
   quantity,
   onSelectQuantity,
+  pinnedBestPriceQuantity,
 }: PriceTierPickerProps) {
   const t = useTranslations("product");
 
@@ -69,7 +88,15 @@ export function PriceTierPicker({
     (best, tile) => (tile.quantity <= quantity ? tile.quantity : best),
     1,
   );
-  const bestValueQuantity = tiles[tiles.length - 1]?.quantity;
+  const highestTierQuantity = tiles[tiles.length - 1]?.quantity;
+  // The pin wins only when the variant actually carries a tile at that
+  // quantity — defensive, since the API always writes all 4 stack-discount
+  // tiers, but it costs nothing and means a mismatched pin degrades to the
+  // ordinary rule instead of marking no tile at all.
+  const pinMatches =
+    pinnedBestPriceQuantity !== undefined &&
+    tiles.some((tile) => tile.quantity === pinnedBestPriceQuantity);
+  const bestValueQuantity = pinMatches ? pinnedBestPriceQuantity : highestTierQuantity;
 
   return (
     <fieldset className="mt-6 border-t border-line pt-5">
@@ -88,7 +115,7 @@ export function PriceTierPicker({
             <div key={tile.quantity} className="relative">
               {isBestValue && (
                 <span className="absolute -top-2.5 start-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white">
-                  {t("tiers.bestValue")}
+                  {pinMatches ? t("tiers.bestPrice") : t("tiers.bestValue")}
                 </span>
               )}
               <button
@@ -140,6 +167,29 @@ export function PriceTierPicker({
 export function bestValueQuantity(tiers: readonly PriceTier[]): number | undefined {
   if (tiers.length === 0) return undefined;
   return Math.max(...tiers.map((tier) => tier.minQuantity));
+}
+
+/**
+ * The quantity a purchase surface should pre-select on load.
+ *
+ * The stack-discount pin wins over the ordinary "highest quantity" rule when
+ * the product uses it AND the variant actually carries a tile at that
+ * quantity — the same defensive match `pinnedBestPriceQuantity` makes above,
+ * kept here too so the THREE places that set an initial quantity
+ * (`ProductPurchasePanel`'s `useState`, and `QuickAddButton`'s initial pick and
+ * its pick on variant switch) share one rule rather than three copies of it.
+ */
+export function defaultSelectedQuantity(
+  tiers: readonly PriceTier[],
+  stackDiscountEnabled: boolean,
+): number {
+  if (
+    stackDiscountEnabled &&
+    tiers.some((tier) => tier.minQuantity === STACK_DISCOUNT_BEST_PRICE_QUANTITY)
+  ) {
+    return STACK_DISCOUNT_BEST_PRICE_QUANTITY;
+  }
+  return bestValueQuantity(tiers) ?? 1;
 }
 
 /**

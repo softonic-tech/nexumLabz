@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { CreateProduct } from "@nexum/contracts";
+import type { CreateProduct, CreateVariant } from "@nexum/contracts";
 import type { ServerEnv } from "@nexum/config";
 import { ProductsService } from "./products.service";
 import type { AddMedia } from "./dto/catalog.dto";
@@ -53,6 +53,8 @@ interface Recorded {
   mediaDeleteWheres: Record<string, unknown>[];
   addOnCreateManyData: Record<string, unknown>[];
   addOnDeleteWheres: Record<string, unknown>[];
+  priceTierDeleteWheres: Record<string, unknown>[];
+  priceTierCreateManyData: Record<string, unknown>[];
 }
 
 function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
@@ -80,6 +82,20 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
       updateMany: vi.fn(async (args: Record<string, unknown>) => {
         recorded.variantUpdateManyArgs.push(args);
         return { count: 1 };
+      }),
+      // Read inside the transaction only by `update()`'s stack-discount
+      // recompute — every existing variant of the product being saved, so
+      // each one's tiers can be replaced from ITS OWN current price.
+      findMany: vi.fn(async () => [] as { id: string; priceGross: number }[]),
+    },
+    productVariantPriceTier: {
+      deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
+        recorded.priceTierDeleteWheres.push(args.where);
+        return { count: 0 };
+      }),
+      createMany: vi.fn(async (args: { data: Record<string, unknown>[] }) => {
+        recorded.priceTierCreateManyData.push(...args.data);
+        return { count: args.data.length };
       }),
     },
     productTranslation: {
@@ -160,6 +176,8 @@ function emptyRecorded(): Recorded {
     mediaDeleteWheres: [],
     addOnCreateManyData: [],
     addOnDeleteWheres: [],
+    priceTierDeleteWheres: [],
+    priceTierCreateManyData: [],
   };
 }
 
@@ -376,6 +394,49 @@ describe("ProductsService.create", () => {
       harness.service.create({ ...input, variants: [variant, { ...variant }] }, ACTOR_ID),
     ).rejects.toThrow(/NX-1/);
   });
+
+  describe("stack discount", () => {
+    it("writes the fixed schedule, discarding any submitted tiers outright", async () => {
+      const input = createInput({ stackDiscountEnabled: true });
+      const [variant] = input.variants;
+      if (variant === undefined) throw new Error("fixture");
+
+      await harness.service.create(
+        {
+          ...input,
+          variants: [
+            { ...variant, priceTiers: [{ minQuantity: 2, unitPriceGross: 1 as never }] },
+          ],
+        },
+        ACTOR_ID,
+      );
+
+      const [created] = harness.recorded.variantCreates;
+      const tiers = created?.["priceTiers"] as {
+        create: { minQuantity: number; unitPriceGross: number }[];
+      };
+
+      // 49.99 EUR at -10/-15/-30/-40%.
+      expect(tiers.create).toEqual([
+        { minQuantity: 2, unitPriceGross: 4499 },
+        { minQuantity: 3, unitPriceGross: 4249 },
+        { minQuantity: 5, unitPriceGross: 3499 },
+        { minQuantity: 10, unitPriceGross: 2999 },
+      ]);
+    });
+
+    it("persists the flag on the product row", async () => {
+      await harness.service.create(createInput({ stackDiscountEnabled: true }), ACTOR_ID);
+
+      expect(harness.recorded.productCreates[0]?.["stackDiscountEnabled"]).toBe(true);
+    });
+
+    it("defaults the flag to false when the caller omits it", async () => {
+      await harness.service.create(createInput(), ACTOR_ID);
+
+      expect(harness.recorded.productCreates[0]?.["stackDiscountEnabled"]).toBe(false);
+    });
+  });
 });
 
 describe("ProductsService.setPublished", () => {
@@ -510,6 +571,7 @@ describe("ProductsService.updateVariant", () => {
       taxRateBps: 2100,
       priceTiers: [],
       version: 7,
+      product: { stackDiscountEnabled: false },
       ...overrides,
     };
   }
@@ -674,6 +736,77 @@ describe("ProductsService.updateVariant", () => {
 
     expect(harness.recorded.priceHistory).toHaveLength(0);
   });
+
+  describe("stack discount", () => {
+    it("replaces tiers with the freshly computed schedule on a price-only edit", async () => {
+      const harness = await buildHarness({
+        productVariant: {
+          findFirst: vi.fn(async () =>
+            existingVariant({ product: { stackDiscountEnabled: true } }),
+          ),
+        },
+        product: { findFirst: vi.fn(async () => readbackProduct()) },
+      });
+
+      await harness.service.updateVariant(
+        VARIANT_ID,
+        { version: 7, priceGross: 5999 as never },
+        ACTOR_ID,
+      );
+
+      expect(harness.recorded.priceTierDeleteWheres).toEqual([{ variantId: VARIANT_ID }]);
+      // 59.99 EUR at -10/-15/-30/-40%.
+      expect(harness.recorded.priceTierCreateManyData).toEqual([
+        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 5399 },
+        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 5099 },
+        { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 4199 },
+        { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 3599 },
+      ]);
+    });
+
+    it("ignores any priceTiers the caller submits, even with no price change", async () => {
+      const harness = await buildHarness({
+        productVariant: {
+          findFirst: vi.fn(async () =>
+            existingVariant({ product: { stackDiscountEnabled: true } }),
+          ),
+        },
+        product: { findFirst: vi.fn(async () => readbackProduct()) },
+      });
+
+      await harness.service.updateVariant(
+        VARIANT_ID,
+        { version: 7, priceTiers: [{ minQuantity: 2, unitPriceGross: 1 as never }] },
+        ACTOR_ID,
+      );
+
+      // Price untouched (4999), proving the recompute runs on every call once
+      // the flag is on, not only when price itself changed in this call.
+      expect(harness.recorded.priceTierCreateManyData).toEqual([
+        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
+        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
+        { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 3499 },
+        { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 2999 },
+      ]);
+    });
+
+    it("leaves the freeform tiers path unchanged when the flag is off (regression)", async () => {
+      const harness = await buildHarness({
+        productVariant: { findFirst: vi.fn(async () => existingVariant()) },
+        product: { findFirst: vi.fn(async () => readbackProduct()) },
+      });
+
+      await harness.service.updateVariant(
+        VARIANT_ID,
+        { version: 7, priceTiers: [{ minQuantity: 4, unitPriceGross: 4000 as never }] },
+        ACTOR_ID,
+      );
+
+      expect(harness.recorded.priceTierCreateManyData).toEqual([
+        { variantId: VARIANT_ID, minQuantity: 4, unitPriceGross: 4000 },
+      ]);
+    });
+  });
 });
 
 describe("ProductsService.deleteVariant", () => {
@@ -727,6 +860,185 @@ describe("ProductsService.deleteVariant", () => {
 
     await expect(harness.service.deleteVariant(VARIANT_ID)).resolves
       .toBeUndefined();
+  });
+});
+
+describe("ProductsService.addVariant", () => {
+  function newVariantInput(overrides: Partial<CreateVariant> = {}): CreateVariant {
+    return {
+      sku: "NX-2",
+      name: null,
+      options: {},
+      priceGross: 4999 as CreateVariant["priceGross"],
+      compareAtGross: null,
+      currency: "EUR",
+      weightGrams: 500,
+      priceTiers: [],
+      initialStock: 10,
+      lowStockThreshold: 5,
+      allowBackorder: false,
+      ...overrides,
+    };
+  }
+
+  /** What `readVariant` needs back after the write: a product carrying it. */
+  function productWithNewVariant(stackDiscountEnabled: boolean) {
+    return {
+      id: PRODUCT_ID,
+      taxClass: "STANDARD" as const,
+      stackDiscountEnabled,
+      slug: "creatina",
+      status: "DRAFT" as const,
+      restrictedCountries: [],
+      createdAt: new Date("2026-03-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+      deletedAt: null,
+      translations: [],
+      media: [],
+      categories: [],
+      addOns: [],
+      variants: [
+        {
+          id: VARIANT_ID,
+          productId: PRODUCT_ID,
+          sku: "NX-2",
+          name: null,
+          options: {},
+          currency: "EUR",
+          priceNet: 4131,
+          priceTax: 868,
+          priceGross: 4999,
+          compareAtGross: null,
+          taxRateBps: 2100,
+          priceTiers: [],
+          weightGrams: 500,
+          isActive: true,
+          version: 0,
+          inventory: null,
+          image: null,
+          batches: [],
+        },
+      ],
+    };
+  }
+
+  it("computes tiers from the new variant's own price on a stack-discount product", async () => {
+    const harness = await buildHarness({
+      product: { findFirst: vi.fn(async () => productWithNewVariant(true)) },
+    });
+
+    await harness.service.addVariant(
+      PRODUCT_ID,
+      newVariantInput({ priceTiers: [{ minQuantity: 2, unitPriceGross: 1 as never }] }),
+      ACTOR_ID,
+    );
+
+    const [created] = harness.recorded.variantCreates;
+    const tiers = created?.["priceTiers"] as {
+      create: { minQuantity: number; unitPriceGross: number }[];
+    };
+
+    expect(tiers.create).toEqual([
+      { minQuantity: 2, unitPriceGross: 4499 },
+      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 5, unitPriceGross: 3499 },
+      { minQuantity: 10, unitPriceGross: 2999 },
+    ]);
+  });
+
+  it("uses the submitted tiers as-is when the product's flag is off", async () => {
+    const harness = await buildHarness({
+      product: { findFirst: vi.fn(async () => productWithNewVariant(false)) },
+    });
+
+    await harness.service.addVariant(
+      PRODUCT_ID,
+      newVariantInput({ priceTiers: [{ minQuantity: 2, unitPriceGross: 4000 as never }] }),
+      ACTOR_ID,
+    );
+
+    const [created] = harness.recorded.variantCreates;
+    const tiers = created?.["priceTiers"] as {
+      create: { minQuantity: number; unitPriceGross: number }[];
+    };
+
+    expect(tiers.create).toEqual([{ minQuantity: 2, unitPriceGross: 4000 }]);
+  });
+});
+
+describe("ProductsService.update — stack discount", () => {
+  /** A second variant, distinct from VARIANT_ID, to prove EVERY variant is redone. */
+  const OTHER_VARIANT_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+
+  it("false→true recomputes every existing variant from its own current price", async () => {
+    const harness = await buildHarness(
+      { product: { findUnique: vi.fn(async () => addOnHydratedProduct()) } },
+      {
+        productVariant: {
+          findMany: vi.fn(async () => [
+            { id: VARIANT_ID, priceGross: 999 },
+            { id: OTHER_VARIANT_ID, priceGross: 4999 },
+          ]),
+        },
+      },
+    );
+
+    await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: true });
+
+    expect(harness.recorded.priceTierDeleteWheres).toEqual([
+      { variantId: VARIANT_ID },
+      { variantId: OTHER_VARIANT_ID },
+    ]);
+    // 9.99 EUR and 49.99 EUR at -10/-15/-30/-40%.
+    expect(harness.recorded.priceTierCreateManyData).toEqual([
+      { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 899 },
+      { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 849 },
+      { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 699 },
+      { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 599 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 5, unitPriceGross: 3499 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 10, unitPriceGross: 2999 },
+    ]);
+  });
+
+  it("recomputes identically on a second true→true save (idempotent)", async () => {
+    const harness = await buildHarness(
+      { product: { findUnique: vi.fn(async () => addOnHydratedProduct()) } },
+      {
+        productVariant: {
+          findMany: vi.fn(async () => [{ id: VARIANT_ID, priceGross: 999 }]),
+        },
+      },
+    );
+
+    await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: true });
+    await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: true });
+
+    const [first, second] = [
+      harness.recorded.priceTierCreateManyData.slice(0, 4),
+      harness.recorded.priceTierCreateManyData.slice(4, 8),
+    ];
+
+    expect(second).toEqual(first);
+    expect(second).toHaveLength(4);
+  });
+
+  it("true→false clears only the boolean, leaving tier rows untouched", async () => {
+    const harness = await buildHarness(
+      { product: { findUnique: vi.fn(async () => addOnHydratedProduct()) } },
+      {
+        productVariant: {
+          findMany: vi.fn(async () => [{ id: VARIANT_ID, priceGross: 999 }]),
+        },
+      },
+    );
+
+    await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: false });
+
+    expect(harness.recorded.productUpdates[0]?.["stackDiscountEnabled"]).toBe(false);
+    expect(harness.recorded.priceTierDeleteWheres).toHaveLength(0);
+    expect(harness.recorded.priceTierCreateManyData).toHaveLength(0);
   });
 });
 

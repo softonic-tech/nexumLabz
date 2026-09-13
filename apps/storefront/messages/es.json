@@ -275,6 +275,7 @@
       "stockUpHint": "Toca para agregar",
       "perUnit": "unidad",
       "bestValue": "La mejor relación calidad-precio",
+      "bestPrice": "Mejor precio",
       "savingBadge": "Ahorra un {percent}%",
       "units": "{count, plural, one {# unidad} other {# unidades}}"
     },

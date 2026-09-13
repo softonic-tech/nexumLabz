@@ -4,12 +4,14 @@ import { toMinor } from "./money";
 import {
   categoryListQuerySchema,
   categoryListResponseSchema,
+  computeStackDiscountTiers,
   productListQuerySchema,
   productSchema,
   productSortSchema,
   publicInventorySchema,
   publicProductSchema,
   resolveUnitPrice,
+  STACK_DISCOUNT_BEST_PRICE_QUANTITY,
 } from "./catalog";
 
 const VARIANT = {
@@ -246,6 +248,23 @@ describe("publicProductSchema.offerOnNewProducts", () => {
   });
 });
 
+describe("publicProductSchema.stackDiscountEnabled", () => {
+  it("defaults to false when the field is absent — the same rollout property as offerOnNewProducts", () => {
+    const parsed = publicProductSchema.parse(PRODUCT);
+
+    expect(parsed.stackDiscountEnabled).toBe(false);
+  });
+
+  it("carries the flag when the API sends it, and reaches the storefront unchanged", () => {
+    // `publicProductSchema` is `productSchema.extend({...})`, not a `.pick()` —
+    // this is the direct proof a field added to `productSchema` reaches the
+    // storefront-facing shape with no separate edit.
+    const parsed = publicProductSchema.parse({ ...PRODUCT, stackDiscountEnabled: true });
+
+    expect(parsed.stackDiscountEnabled).toBe(true);
+  });
+});
+
 describe("publicProductSchema variant image", () => {
   it("defaults to NO IMAGE when the field is absent", () => {
     // THE SAME ROLLOUT PROPERTY AS `listed` ABOVE, AND IT WAS MISSED ONCE.
@@ -449,5 +468,53 @@ describe("resolveUnitPrice", () => {
     expect(resolveUnitPrice(BASE, [{ minQuantity: 2, unitPriceGross: toMinor(9999) }], 3)).toBe(
       9999,
     );
+  });
+});
+
+describe("computeStackDiscountTiers", () => {
+  it("computes the exact fixed schedule off the variant's own price", () => {
+    // 10/15/30/40% off €54.99 (5499 minor units).
+    expect(computeStackDiscountTiers(toMinor(5499))).toEqual([
+      { minQuantity: 2, unitPriceGross: 4949 },
+      { minQuantity: 3, unitPriceGross: 4674 },
+      { minQuantity: 5, unitPriceGross: 3849 },
+      { minQuantity: 10, unitPriceGross: 3299 },
+    ]);
+  });
+
+  it("pins the best-price quantity to 5, matching the schedule's own 30% tier", () => {
+    // Not "whichever tier is cheapest per unit" — 10 units is objectively
+    // cheaper than 5, and the badge goes on 5 anyway. This constant is the one
+    // place that choice lives; it must name a real tier in the schedule above.
+    expect(STACK_DISCOUNT_BEST_PRICE_QUANTITY).toBe(5);
+    expect(
+      computeStackDiscountTiers(toMinor(5499)).some(
+        (tier) => tier.minQuantity === STACK_DISCOUNT_BEST_PRICE_QUANTITY,
+      ),
+    ).toBe(true);
+  });
+
+  it("stays money-safe at a very low base price — documented, not asserted impossible", () => {
+    // At a few cents, rounding can make two adjacent tiers land on the same
+    // integer price, or even invert. This is a real, cosmetic edge case far
+    // below anything this store sells at — pinned here so a future reader
+    // finds a test, not a surprise.
+    const tiers = computeStackDiscountTiers(toMinor(10));
+    for (const tier of tiers) {
+      expect(Number.isInteger(tier.unitPriceGross)).toBe(true);
+      expect(tier.unitPriceGross).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("feeds resolveUnitPrice exactly like a manually-entered schedule would", () => {
+    // The point of the whole design: one function computes, the other charges,
+    // and neither knows the tiers came from a fixed schedule rather than an
+    // admin's own typing.
+    const base = toMinor(5499);
+    const tiers = computeStackDiscountTiers(base);
+
+    expect(resolveUnitPrice(base, tiers, 1)).toBe(5499);
+    expect(resolveUnitPrice(base, tiers, 5)).toBe(3849);
+    expect(resolveUnitPrice(base, tiers, 10)).toBe(3299);
   });
 });

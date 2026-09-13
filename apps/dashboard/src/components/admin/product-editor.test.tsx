@@ -128,6 +128,7 @@ function buildProduct(): Product {
     // field mandatory for anything hand-building the shape.
     offerOnNewProducts: false,
     newProductDefaultVariantId: null,
+    stackDiscountEnabled: false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,

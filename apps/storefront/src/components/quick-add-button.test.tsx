@@ -39,8 +39,11 @@ function variants(...specs: Parameters<typeof buildVariant>[0][]): readonly Publ
   return buildProduct({ variants: specs.map((spec) => buildVariant(spec)) }).variants;
 }
 
-function renderButton(list: readonly PublicProductVariant[]) {
-  const product = buildProduct({ variants: [...list] });
+function renderButton(
+  list: readonly PublicProductVariant[],
+  productOverrides: Parameters<typeof buildProduct>[0] = {},
+) {
+  const product = buildProduct({ variants: [...list], ...productOverrides });
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <QuickAddButton product={product} locale="es" />
@@ -132,6 +135,49 @@ describe("QuickAddButton", () => {
 
     await user.click(screen.getByRole("button", { name: "Añadir al carrito" }));
 
+    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
+  });
+
+  it("pins the picker's quantity to the stack-discount tier on open, not the deepest one", async () => {
+    const user = userEvent.setup();
+    renderButton(
+      variants({
+        ...TEN_MG,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: 3105 },
+          { minQuantity: 3, unitPriceGross: 2933 },
+          { minQuantity: 5, unitPriceGross: 2415 },
+          { minQuantity: 10, unitPriceGross: 2070 },
+        ],
+      }),
+      { stackDiscountEnabled: true },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Añadir al carrito" }));
+
+    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
+  });
+
+  it("re-pins the quantity to the stack-discount tier when switching variants", async () => {
+    const user = userEvent.setup();
+    renderButton(
+      variants(TEN_MG, {
+        ...TWENTY_MG,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: 5310 },
+          { minQuantity: 3, unitPriceGross: 5015 },
+          { minQuantity: 5, unitPriceGross: 4130 },
+          { minQuantity: 10, unitPriceGross: 3540 },
+        ],
+      }),
+      { stackDiscountEnabled: true },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Añadir al carrito" }));
+    // 10 mg has none of its own tiers, so it opens on 1.
+    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("1");
+
+    await user.click(screen.getByRole("button", { name: /20 mg/ }));
     expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
   });
 

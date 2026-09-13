@@ -858,7 +858,12 @@
       "tierPercentLabel": "Discount (%)",
       "tierPercentHint": "Stored as a unit price, not as a percentage: the cart charges exactly the figure shown.",
       "offerNewProducts": "Also offer on new products",
-      "offerNewProductsHint": "Every product you create from now on will include this add-on automatically. You can still remove it from any single product."
+      "offerNewProductsHint": "Every product you create from now on will include this add-on automatically. You can still remove it from any single product.",
+      "stackDiscountTitle": "Automatic volume discount",
+      "stackDiscountHint": "A fixed discount by quantity, calculated from each variant's own price. Nothing to type — both the price and the percentage are computed.",
+      "stackDiscountEnabled": "Enable volume discount",
+      "stackDiscountScheduleNote": "2 units −10% · 3 units −15% · 5 units −30% (Best price) · 10 units −40%",
+      "bestPriceBadge": "Best price"
     },
     "customers": {
       "title": "Customers",

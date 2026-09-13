@@ -362,6 +362,7 @@ export function mapProduct(
     // modelling it would mean putting `Product.id` into a relation's `fields`.
     offerOnNewProducts: product.offerOnNewProducts,
     newProductDefaultVariantId: product.newProductDefaultVariantId,
+    stackDiscountEnabled: product.stackDiscountEnabled,
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

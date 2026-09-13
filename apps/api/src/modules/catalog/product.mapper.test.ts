@@ -90,6 +90,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     // `Prisma.ProductGetPayload`, so the row now carries both.
     offerOnNewProducts: false,
     newProductDefaultVariantId: null,
+    stackDiscountEnabled: false,
     addOns: [],
     createdAt: CREATED,
     updatedAt: CREATED,
@@ -203,6 +204,13 @@ describe("mapProduct", () => {
     // 2 is the per-product ordering; 1 is the category's global ordering. Using
     // the wrong one makes an admin's drag-to-reorder silently do nothing.
     expect(category?.sortOrder).toBe(2);
+  });
+
+  it("carries stackDiscountEnabled through to both the admin and public mappings", () => {
+    const product = productFixture({ stackDiscountEnabled: true });
+
+    expect(mapProduct(product, { activeVariantsOnly: true }).stackDiscountEnabled).toBe(true);
+    expect(mapProduct(product, { activeVariantsOnly: false }).stackDiscountEnabled).toBe(true);
   });
 });
 

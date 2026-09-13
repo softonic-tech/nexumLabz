@@ -440,6 +440,12 @@ model Product {
   /// and writes the scalar.
   newProductDefaultVariantId String? @db.Uuid
 
+  /// Applies the fixed, non-configurable volume-discount schedule (2/3/5/10
+  /// units) to every variant, computed from each variant's OWN price. See
+  /// `computeStackDiscountTiers` in @nexum/contracts — the API recomputes and
+  /// replaces every affected variant's `priceTiers` whenever this is true.
+  stackDiscountEnabled Boolean @default(false)
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?

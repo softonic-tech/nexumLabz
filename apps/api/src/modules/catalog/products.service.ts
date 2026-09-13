@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@nexum/db";
 import type { ServerEnv } from "@nexum/config";
 import {
+  computeStackDiscountTiers,
   REVALIDATE_TAG_CATEGORIES,
   REVALIDATE_TAG_PRODUCTS,
   type CreateProduct,
@@ -470,6 +471,13 @@ export class ProductsService {
           taxClass: input.taxClass,
           restrictedCountries: input.restrictedCountries,
           listed: input.listed,
+          // EXPLICIT, not omitted when absent — `offerOnNewProducts` and
+          // `newProductDefaultVariantId` are validated by `createProductSchema`
+          // but never reach this object, so a product created with either set
+          // silently keeps the column's own default until a later update. Do
+          // not repeat that for this field: `?? false` means a stack-discount
+          // choice made while CREATING a product is never silently dropped.
+          stackDiscountEnabled: input.stackDiscountEnabled ?? false,
           translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
@@ -497,7 +505,14 @@ export class ProductsService {
       await this.attachStickyAddOns(tx, product.id, addOnInput);
 
       for (const { variant, taxRateBps } of priced) {
-        await this.insertVariant(tx, product.id, variant, taxRateBps, actorId);
+        await this.insertVariant(
+          tx,
+          product.id,
+          variant,
+          taxRateBps,
+          actorId,
+          input.stackDiscountEnabled ?? false,
+        );
       }
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productCreated);
@@ -586,8 +601,42 @@ export class ProductsService {
           ...(input.newProductDefaultVariantId === undefined
             ? {}
             : { newProductDefaultVariantId: input.newProductDefaultVariantId }),
+          ...(input.stackDiscountEnabled === undefined
+            ? {}
+            : { stackDiscountEnabled: input.stackDiscountEnabled }),
         },
       });
+
+      // TURNING THE FLAG ON RECOMPUTES EVERY VARIANT'S TIERS FROM ITS OWN
+      // CURRENT PRICE, because this is the one write path where the flag
+      // changes with no per-variant call to hang the recompute off (unlike
+      // `updateVariant`, which does its own recompute on every call once the
+      // flag is already on). Runs on every save where the input carries `true`
+      // — including a save where the flag was already true and nothing
+      // pricing-related changed — which is harmless, idempotent, extra work
+      // bounded by this product's own variant count (always single digits),
+      // not worth gating behind a false→true transition for a first cut.
+      //
+      // TURNING IT OFF touches nothing here: existing tier rows are left
+      // exactly as they are, now ordinary, freely-editable manual tiers.
+      if (input.stackDiscountEnabled === true) {
+        const variants = await tx.productVariant.findMany({
+          where: { productId: id, deletedAt: null },
+          select: { id: true, priceGross: true },
+        });
+
+        for (const variant of variants) {
+          const tiers = computeStackDiscountTiers(toMinor(variant.priceGross));
+          await tx.productVariantPriceTier.deleteMany({ where: { variantId: variant.id } });
+          await tx.productVariantPriceTier.createMany({
+            data: tiers.map((tier) => ({
+              variantId: variant.id,
+              minQuantity: tier.minQuantity,
+              unitPriceGross: tier.unitPriceGross,
+            })),
+          });
+        }
+      }
 
       // `stored` is empty when the caller sent no translations at all, so the
       // loop simply does not run — the same "leave them alone" behaviour the
@@ -745,7 +794,7 @@ export class ProductsService {
   ): Promise<ProductVariant> {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, deletedAt: null },
-      select: { id: true, taxClass: true },
+      select: { id: true, taxClass: true, stackDiscountEnabled: true },
     });
 
     if (product === null) {
@@ -755,7 +804,15 @@ export class ProductsService {
     const taxRateBps = await this.taxRates.resolveBps(product.taxClass);
 
     const variantId = await this.runWrite(
-      async (tx) => this.insertVariant(tx, productId, input, taxRateBps, actorId),
+      async (tx) =>
+        this.insertVariant(
+          tx,
+          productId,
+          input,
+          taxRateBps,
+          actorId,
+          product.stackDiscountEnabled,
+        ),
       "Variant",
     );
 
@@ -785,6 +842,7 @@ export class ProductsService {
         priceGross: true,
         taxRateBps: true,
         version: true,
+        product: { select: { stackDiscountEnabled: true } },
       },
     });
 
@@ -835,10 +893,21 @@ export class ProductsService {
       // AFTER THE STALE-WRITE GUARD, deliberately. A write that lost its version
       // race must change nothing at all; tiers replaced before that check would
       // outlive the update the check just rejected.
-      if (input.priceTiers !== undefined) {
+      //
+      // WHEN THE PRODUCT'S FLAG IS ON, `input.priceTiers` IS IGNORED OUTRIGHT
+      // and the schedule is recomputed from `gross` (this call's price, whether
+      // or not price changed in THIS call) — the same trust boundary
+      // `insertVariant` applies. This is what keeps a stack-discount variant's
+      // tiers correct after a bare price edit with zero extra client logic: the
+      // caller never has to remember to resend the schedule.
+      const effectiveTiers = existing.product.stackDiscountEnabled
+        ? computeStackDiscountTiers(components.gross)
+        : input.priceTiers;
+
+      if (effectiveTiers !== undefined) {
         await tx.productVariantPriceTier.deleteMany({ where: { variantId } });
         await tx.productVariantPriceTier.createMany({
-          data: input.priceTiers.map((tier) => ({
+          data: effectiveTiers.map((tier) => ({
             variantId,
             minQuantity: tier.minQuantity,
             unitPriceGross: tier.unitPriceGross,
@@ -1362,6 +1431,7 @@ export class ProductsService {
     input: CreateVariant,
     taxRateBps: number,
     actorId: string,
+    stackDiscountEnabled: boolean,
   ): Promise<string> {
     // The admin supplies GROSS — the VAT-inclusive figure a Spanish customer
     // sees on the shelf — and net/tax are derived from it. Deriving tax from
@@ -1369,6 +1439,14 @@ export class ProductsService {
     // drifts by a cent from what the admin typed.
     const gross = toMinor(input.priceGross);
     const components = splitGross(gross, taxRateBps);
+
+    // WHEN THE PRODUCT'S FLAG IS ON, THE SUBMITTED `priceTiers` IS IGNORED
+    // OUTRIGHT. The fixed schedule is computed from this variant's OWN price
+    // and is the only source of truth — the same trust boundary this function
+    // already applies to net/tax above (always re-derived, never accepted).
+    const tiers = stackDiscountEnabled
+      ? computeStackDiscountTiers(components.gross)
+      : input.priceTiers;
 
     const variant = await tx.productVariant.create({
       data: {
@@ -1384,7 +1462,7 @@ export class ProductsService {
         taxRateBps,
         weightGrams: input.weightGrams,
         priceTiers: {
-          create: input.priceTiers.map((tier) => ({
+          create: tiers.map((tier) => ({
             minQuantity: tier.minQuantity,
             unitPriceGross: tier.unitPriceGross,
           })),

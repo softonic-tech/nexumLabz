@@ -5,13 +5,14 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
   resolveUnitPrice,
+  STACK_DISCOUNT_BEST_PRICE_QUANTITY,
   type Locale,
   type PublicProduct,
   type PublicProductVariant,
 } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
-import { bestValueQuantity, PriceTierPicker } from "@/components/price-tier-picker";
+import { defaultSelectedQuantity, PriceTierPicker } from "@/components/price-tier-picker";
 import {
   defaultAddOnSelection,
   ProductAddOnsField,
@@ -79,7 +80,9 @@ export function ProductPurchasePanel({
   // clickable. `selected` can still be `undefined` here (the guard below is
   // the next line after every hook), so the lazy initialiser falls back to no
   // tiers at all rather than reading a property off `undefined`.
-  const [quantity, setQuantity] = useState(() => bestValueQuantity(selected?.priceTiers ?? []) ?? 1);
+  const [quantity, setQuantity] = useState(() =>
+    defaultSelectedQuantity(selected?.priceTiers ?? [], product.stackDiscountEnabled),
+  );
   // PRE-SELECTED FROM THE HOST'S OWN EDGES. An operator may nominate a variant
   // per add-on — "3 ml of water, free, with this peptide" — and it arrives
   // ticked rather than waiting to be found. A lazy initialiser, so the list is
@@ -234,6 +237,9 @@ export function ProductPurchasePanel({
         locale={locale}
         quantity={quantity}
         onSelectQuantity={setQuantity}
+        {...(product.stackDiscountEnabled
+          ? { pinnedBestPriceQuantity: STACK_DISCOUNT_BEST_PRICE_QUANTITY }
+          : {})}
       />
 
       <ProductAddOnsField
