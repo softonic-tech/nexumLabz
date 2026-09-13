@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 /**
  * MIGRATION GUARD (architecture spec R1). Do not delete.

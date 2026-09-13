@@ -500,6 +500,14 @@
     ],
     "apply": "Apply now"
   },
+  "ageGate": {
+    "eyebrow": "For laboratory research use only",
+    "heading": "You must be 18 or older to enter",
+    "body": "Products on this site are supplied strictly for laboratory research use: they are not intended for human consumption, medical use, or veterinary use. By continuing, you confirm you are at least 18 years old and a qualified researcher, and you agree to our",
+    "termsLink": "Terms and Conditions",
+    "enter": "I am 18 or older — Enter",
+    "exit": "Exit"
+  },
   "legal": {
     "terms": {
       "title": "Terms of Service",

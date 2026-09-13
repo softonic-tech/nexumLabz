@@ -7,6 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { routing } from "@/i18n/routing";
 import { fetchCategories } from "@/lib/api";
+import { AgeGate } from "@/components/age-gate";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
@@ -86,6 +87,12 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     >
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
+          {/* MOUNTED FIRST, and outside `CartProvider` — it needs no cart
+              context, and its own note explains why it resolves on the client
+              and portals to `document.body` regardless of where in the tree
+              it sits. Everything else stays mounted underneath it; the gate
+              makes the rest of the page `inert` itself while it is open. */}
+          <AgeGate />
           <CartProvider>
             <Header />
             {/* A PROMPT, NOT A GATE, and it resolves the session on the CLIENT

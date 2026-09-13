@@ -500,6 +500,14 @@
     ],
     "apply": "Solicitar ahora"
   },
+  "ageGate": {
+    "eyebrow": "Solo para uso en investigación de laboratorio",
+    "heading": "Debes tener 18 años o más para entrar",
+    "body": "Los productos de este sitio se suministran exclusivamente para uso en investigación de laboratorio: no son aptos para consumo humano, uso médico ni veterinario. Al continuar, confirmas que tienes al menos 18 años y que eres investigador cualificado, y aceptas nuestros",
+    "termsLink": "Términos y condiciones",
+    "enter": "Tengo 18 años o más — Entrar",
+    "exit": "Salir"
+  },
   "legal": {
     "terms": {
       "title": "Términos del servicio",
