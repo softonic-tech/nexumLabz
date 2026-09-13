@@ -3,6 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { formatAggregateMinor } from "@nexum/money";
 
 import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { RevenueChart, MIN_CHART_POINTS } from "@/components/admin/revenue-chart";
+import { StatusBreakdown } from "@/components/admin/status-breakdown";
 import { asLocale, formatDate } from "@/components/account/format";
 import { PageTemplate } from "@/components/shell/page-template";
 import { buttonClassName } from "@/components/ui/button";
@@ -10,6 +12,8 @@ import { Card, SectionHeader } from "@/components/ui/card";
 import type { IconName } from "@/components/ui/icon";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { AggregateMoney } from "@/components/ui/money";
+import { single } from "@/components/ui/filter-bar";
+import { SegmentedControl, type Segment, type SearchParamValue } from "@/components/ui/segmented-control";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -20,10 +24,15 @@ import {
 } from "@/components/ui/table";
 import { Link } from "@/i18n/navigation";
 import {
+  getEmailSummary,
   getLowStock,
   getMetricsOverview,
   getRecentOrders,
+  getRepeatRate,
+  getReturnsSummary,
+  getRevenueSeries,
   getTopProducts,
+  type MetricsWindowParams,
 } from "@/lib/admin/api";
 import { intlLocale } from "@/lib/admin/discount-display";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -52,18 +61,29 @@ import { createServerApiClient } from "@/lib/api/client";
  * through `AdminErrorState`, so a stale second factor still produces one
  * actionable "sign in again" panel rather than a dead end per table.
  *
- * THERE IS NO CHART, NO PERIOD CONTROL, NO "UPDATED N MINUTES AGO" AND NO CSV
- * EXPORT, and none of those is an omission. `metricsOverviewSchema` is
- * `.strict()` and carries exactly `{ revenue, ordersByStatus }` — scalar totals
- * and a status histogram. There is no daily series behind it, no previous-period
- * array and no computed-at timestamp, and a strict schema means one cannot
- * arrive without the parse throwing. A 30-day line drawn from that could only
- * plot numbers this page invented, which is the worst thing a data display can
- * do. `grep -rni csv apps/ libs/` returns zero hits; there is nothing to export.
+ * THE PERIOD CONTROL IS A SEGMENTED CONTROL OF LINKS, NOT CLIENT STATE.
+ * `?days=7|30|90` selects the window every windowed panel below reads from —
+ * revenue, best sellers, repeat rate, returns, emails and the daily series all
+ * resolve `from`/`to` from the SAME `windowParams`, for the reason the overview
+ * endpoint's own doc comment gives for bundling revenue and status counts: two
+ * panels computed over different windows disagree with each other in a way
+ * that reads as a data bug, not as "the operator picked different periods".
  *
- * Everything is a SERVER component. There is no client state on this screen at
- * all — the only client modules it pulls in are the kit's own error and empty
- * states, which need the browser for the copy-request-id button.
+ * THE CHART IS `RevenueChart`, a hand-rolled inline SVG polyline — no charting
+ * library, the same call `icon.tsx` already made for forty-eight glyphs.
+ * `/admin/metrics/revenue-series` is its own endpoint, fetched and failing
+ * independently of the four scalar tiles above it; a `metricsOverviewSchema`
+ * response still carries no series, and the chart draws from nothing else.
+ *
+ * STILL NO "UPDATED N MINUTES AGO" AND NO CSV EXPORT — neither is sourceable
+ * from anything this page fetches, and inventing either would be the same
+ * mistake the deleted chart used to be. `grep -rni csv apps/ libs/` returns
+ * zero hits; there is nothing to export.
+ *
+ * Everything is still a SERVER component. The period control is a row of
+ * `Link`s (`SegmentedControl`), the same idiom `FilterBar` uses elsewhere in
+ * admin — a filtered/windowed view is linkable, survives a reload and steps
+ * back with the back button, and none of it needs a hydration boundary.
  */
 
 /**
@@ -112,12 +132,38 @@ const NO_ROWS: readonly never[] = [];
  */
 const NO_STATUS_COUNTS: readonly { readonly status: string; readonly count: number }[] = [];
 
-interface AdminOverviewPageProps {
-  readonly params: Promise<{ locale: string }>;
+/**
+ * The three window presets, and the query param they live in.
+ *
+ * A closed set rather than a free-typed number of days: every windowed fetch
+ * below shares this list with the API's own `MAX_WINDOW_DAYS` headroom (366),
+ * so a caller cannot hand-edit the URL into a window costly enough to be the
+ * denial-of-service `metricsWindowQuerySchema` was written to refuse — an
+ * unrecognised value just falls back to the default rather than reaching a
+ * fetch at all.
+ */
+const WINDOW_DAYS = [7, 30, 90] as const;
+type WindowDays = (typeof WINDOW_DAYS)[number];
+const DEFAULT_WINDOW_DAYS: WindowDays = 30;
+const WINDOW_PARAM = "days";
+
+function isWindowDays(value: number): value is WindowDays {
+  return (WINDOW_DAYS as readonly number[]).includes(value);
 }
 
-export default async function AdminOverviewPage({ params }: AdminOverviewPageProps) {
+function resolveWindowDays(raw: string | undefined): WindowDays {
+  const parsed = Number(raw);
+  return isWindowDays(parsed) ? parsed : DEFAULT_WINDOW_DAYS;
+}
+
+interface AdminOverviewPageProps {
+  readonly params: Promise<{ locale: string }>;
+  readonly searchParams: Promise<Record<string, SearchParamValue>>;
+}
+
+export default async function AdminOverviewPage({ params, searchParams }: AdminOverviewPageProps) {
   const { locale: rawLocale } = await params;
+  const query = await searchParams;
   const locale = asLocale(rawLocale);
   const t = await getTranslations("admin.overview");
   // The kit's own generic copy — the second line under an empty table. The
@@ -131,27 +177,50 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
    * opinion about grouping beside `@nexum/money`'s.
    */
   const counts = new Intl.NumberFormat(intlLocale(locale));
+  const percent = new Intl.NumberFormat(intlLocale(locale), {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+
+  const windowDays = resolveWindowDays(single(query[WINDOW_PARAM]));
+  const windowTo = new Date();
+  const windowFrom = new Date(windowTo.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const windowParams: MetricsWindowParams = {
+    from: windowFrom.toISOString(),
+    to: windowTo.toISOString(),
+    currency: REPORTING_CURRENCY,
+  };
+  const windowSegments: readonly Segment[] = WINDOW_DAYS.map((days) => ({
+    value: String(days),
+    label: t(`window${days}d`),
+  }));
 
   const http = createAdminHttp(await createServerApiClient());
 
-  const [overview, topProducts, lowStock, recentOrders] = await Promise.allSettled([
-    getMetricsOverview(http, { currency: REPORTING_CURRENCY }),
-    getTopProducts(http, { currency: REPORTING_CURRENCY, limit: 5 }),
-    // These two take a bare limit, not a params object.
-    getLowStock(http, 5),
-    getRecentOrders(http, 5),
-  ]);
+  const [overview, topProducts, lowStock, recentOrders, repeatRate, returns, emails, revenueSeries] =
+    await Promise.allSettled([
+      getMetricsOverview(http, windowParams),
+      getTopProducts(http, { ...windowParams, limit: 5 }),
+      // These two take a bare limit, not a params object — they are point-in-time
+      // snapshots (current stock, most recent orders), not windowed sums.
+      getLowStock(http, 5),
+      getRecentOrders(http, 5),
+      getRepeatRate(http, windowParams),
+      getReturnsSummary(http, windowParams),
+      getEmailSummary(http, windowParams),
+      getRevenueSeries(http, windowParams),
+    ]);
 
   /*
    * Derived ONCE, outside the JSX, and read in two places: the attention tile
-   * and the breakdown beside it. Recomputing per render site is how a tile
-   * saying "2" ends up above a list saying 3 — the two would be reading the same
-   * array through two different expressions, and only one of them would get
-   * fixed the day the shape moves.
+   * and the breakdown beside it (now `StatusBreakdown`, which computes its own
+   * share-of-total). Recomputing per render site is how a tile saying "2" ends
+   * up above a list saying 3 — the two would be reading the same array through
+   * two different expressions, and only one of them would get fixed the day
+   * the shape moves.
    */
   const ordersByStatus =
     overview.status === "fulfilled" ? overview.value.ordersByStatus : NO_STATUS_COUNTS;
-  const statusTotal = ordersByStatus.reduce((sum, entry) => sum + entry.count, 0);
   const mismatches = ordersByStatus.find((entry) => entry.status === MISMATCH_STATUS)?.count ?? 0;
 
   const topProductColumns: readonly Column<TopProduct>[] = [
@@ -261,7 +330,21 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
   ];
 
   return (
-    <PageTemplate width="admin" title={t("title")} description={t("description")}>
+    <PageTemplate
+      width="admin"
+      title={t("title")}
+      description={t("description", { days: windowDays })}
+      actions={
+        <SegmentedControl
+          label={t("windowLabel")}
+          segments={windowSegments}
+          value={String(windowDays)}
+          pathname="/admin"
+          param={WINDOW_PARAM}
+          searchParams={query}
+        />
+      }
+    >
       <div className="grid gap-5">
         {overview.status === "rejected" ? (
           <AdminErrorState cause={causeOf(overview)} title={t("revenueErrorTitle")} />
@@ -339,63 +422,117 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
 
             {ordersByStatus.length > 0 && (
               <Card title={t("byStatus")} titleId="orders-by-status-title">
-                {/* `role="list"` is not redundant: Tailwind's preflight removes
-                    the list style, and Safari + VoiceOver then drop the role. */}
-                <ul
-                  role="list"
-                  className="m-0 grid list-none gap-x-6 gap-y-2.5 p-0 sm:grid-cols-2 lg:grid-cols-3"
-                >
-                  {ordersByStatus.map((entry) => (
-                    <li
-                      key={entry.status}
-                      className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1"
-                    >
-                      {/* No link, though the artboard draws one on the mismatch
-                          row: the attention tile directly above already owns the
-                          way into that filter, and a second control whose visible
-                          text ("Importe no coincide") is not contained in its
-                          accessible name would fail WCAG 2.5.3. */}
-                      <StatusBadge
-                        domain="order"
-                        value={entry.status}
-                        density="compact"
-                        className="justify-self-start"
-                      />
-                      <span className="text-[13px] font-semibold tabular-nums text-[var(--label)]">
-                        {counts.format(entry.count)}
-                      </span>
-                      {/*
-                        The proportion, drawn rather than stated. `aria-hidden`
-                        because the count beside it is the same fact in words —
-                        a screen-reader user gets "Pagado, 412", not a bar with
-                        no units.
-
-                        The width is an INLINE STYLE and has to be: Tailwind
-                        finds utilities by scanning source text, so a
-                        `w-[${percent}%]` computed at runtime is a class that is
-                        never generated — no error, just a bar with no width.
-                        The colour stays a token.
-                      */}
-                      <span
-                        aria-hidden
-                        className="col-span-2 h-1 overflow-hidden rounded-[var(--r-check)] bg-[var(--fill-tertiary)]"
-                      >
-                        <span
-                          className={`block h-full rounded-[var(--r-check)] ${
-                            entry.status === MISMATCH_STATUS
-                              ? "bg-[var(--danger)]"
-                              : "bg-[var(--fill-quaternary)]"
-                          }`}
-                          style={{ width: `${share(entry.count, statusTotal)}%` }}
-                        />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                {/* No link on the mismatch row, though the artboard draws one:
+                    the attention tile directly above already owns the way into
+                    that filter, and a second control whose visible text
+                    ("Importe no coincide") is not contained in its accessible
+                    name would fail WCAG 2.5.3. */}
+                <StatusBreakdown
+                  domain="order"
+                  entries={ordersByStatus}
+                  formatCount={(count) => counts.format(count)}
+                  emphasize={(status) => status === MISMATCH_STATUS}
+                />
               </Card>
             )}
           </>
         )}
+
+        <Card title={t("dailyRevenueTitle")} titleId="daily-revenue-title">
+          {revenueSeries.status === "rejected" ? (
+            <AdminErrorState
+              cause={causeOf(revenueSeries)}
+              title={t("dailyRevenueErrorTitle")}
+              density="table"
+            />
+          ) : revenueSeries.value.length < MIN_CHART_POINTS ? (
+            <EmptyState
+              density="table"
+              title={t("dailyRevenueEmpty")}
+              body={tUi("emptyBody")}
+              icon="chart-line"
+            />
+          ) : (
+            <RevenueChart points={revenueSeries.value} label={t("dailyRevenueChartLabel")} />
+          )}
+        </Card>
+
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+          <Card title={t("repeatRate")} titleId="repeat-rate-title">
+            {repeatRate.status === "rejected" ? (
+              <AdminErrorState
+                cause={causeOf(repeatRate)}
+                title={t("repeatRateErrorTitle")}
+                density="table"
+              />
+            ) : (
+              <>
+                <p className="m-0 text-[22px] leading-[26px] font-bold tabular-nums text-[var(--label)]">
+                  {percent.format(repeatRate.value.repeatRate)}
+                </p>
+                <p className="m-0 mt-1.5 text-[12px] text-[var(--label-secondary)]">
+                  {t("repeatRateHint", { count: repeatRate.value.customersInWindow })}
+                </p>
+              </>
+            )}
+          </Card>
+
+          <Card title={t("returnsTitle")} titleId="returns-title">
+            {returns.status === "rejected" ? (
+              <AdminErrorState
+                cause={causeOf(returns)}
+                title={t("returnsErrorTitle")}
+                density="table"
+              />
+            ) : returns.value.byStatus.length === 0 ? (
+              <EmptyState
+                density="table"
+                title={t("returnsEmpty")}
+                body={tUi("emptyBody")}
+                icon="undo-2"
+              />
+            ) : (
+              <>
+                <StatusBreakdown
+                  domain="return"
+                  entries={returns.value.byStatus}
+                  formatCount={(count) => counts.format(count)}
+                />
+                <p className="m-0 mt-2.5 text-[12px] text-[var(--label-secondary)]">
+                  {t("returnsTotal", { count: returns.value.total })}
+                </p>
+              </>
+            )}
+          </Card>
+
+          <Card title={t("emailsTitle")} titleId="emails-title">
+            {emails.status === "rejected" ? (
+              <AdminErrorState
+                cause={causeOf(emails)}
+                title={t("emailsErrorTitle")}
+                density="table"
+              />
+            ) : emails.value.byStatus.length === 0 ? (
+              <EmptyState
+                density="table"
+                title={t("emailsEmpty")}
+                body={tUi("emptyBody")}
+                icon="mail"
+              />
+            ) : (
+              <>
+                <StatusBreakdown
+                  domain="email"
+                  entries={emails.value.byStatus}
+                  formatCount={(count) => counts.format(count)}
+                />
+                <p className="m-0 mt-2.5 text-[12px] text-[var(--label-secondary)]">
+                  {t("emailsTotal", { count: emails.value.total })}
+                </p>
+              </>
+            )}
+          </Card>
+        </div>
 
         <OverviewTable<LowStockVariant>
           settled={lowStock}
@@ -562,15 +699,6 @@ function OverviewTable<Row>({
 // ---------------------------------------------------------------------------
 // Derivations
 // ---------------------------------------------------------------------------
-
-/** One status's share of the window, as a percentage. */
-function share(count: number, total: number): number {
-  // Unreachable while the list is non-empty (a status with no orders has no
-  // row), but a division that can produce NaN must not be left to a caller's
-  // discipline — NaN reaches the DOM as `width: NaN%`, which is dropped, and a
-  // missing bar looks exactly like a zero one.
-  return total === 0 ? 0 : (count / total) * 100;
-}
 
 /**
  * The stock state of a low-stock row.

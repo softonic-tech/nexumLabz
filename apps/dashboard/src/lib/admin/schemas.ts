@@ -287,6 +287,46 @@ export const recentOrderSchema = z
 
 export type RecentOrder = z.infer<typeof recentOrderSchema>;
 
+/**
+ * How many of the customers who bought IN the window have ordered before —
+ * lifetime, not just in this window. Mirrors the API's `RepeatCustomerRate`.
+ */
+export const repeatCustomerRateSchema = z
+  .object({
+    customersInWindow: z.number().int().min(0),
+    repeatCustomers: z.number().int().min(0),
+    /** `repeatCustomers / customersInWindow`, already rounded. 0 when nobody ordered. */
+    repeatRate: z.number().min(0).max(1),
+  })
+  .strict();
+
+export type RepeatCustomerRate = z.infer<typeof repeatCustomerRateSchema>;
+
+/**
+ * `returnsSummary` and `emailDeliverySummary` share this exact shape on the
+ * API side — a status histogram plus its total — so it is defined once and
+ * given two names at the boundary, one per endpoint, rather than duplicated.
+ */
+const statusBreakdownSchema = z
+  .object({ byStatus: z.array(statusCountSchema), total: z.number().int().min(0) })
+  .strict();
+
+export const returnsSummarySchema = statusBreakdownSchema;
+export type ReturnsSummary = z.infer<typeof returnsSummarySchema>;
+
+export const emailDeliverySummarySchema = statusBreakdownSchema;
+export type EmailDeliverySummary = z.infer<typeof emailDeliverySummarySchema>;
+
+export const dailyRevenuePointSchema = z
+  .object({
+    /** UTC midnight of the day this point summarises, as an ISO string. */
+    day: z.string(),
+    grossTotal: aggregateMinorSchema,
+  })
+  .strict();
+
+export type DailyRevenuePoint = z.infer<typeof dailyRevenuePointSchema>;
+
 // ---------------------------------------------------------------------------
 // Re-exports the pages consume, so a page imports from ONE module.
 // ---------------------------------------------------------------------------

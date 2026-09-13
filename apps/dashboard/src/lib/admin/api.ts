@@ -31,9 +31,13 @@ import {
   paginatedDiscountsSchema,
   paginatedOrdersSchema,
   paginatedProductsSchema,
+  dailyRevenuePointSchema,
+  emailDeliverySummarySchema,
   lowStockVariantSchema,
   metricsOverviewSchema,
   recentOrderSchema,
+  repeatCustomerRateSchema,
+  returnsSummarySchema,
   topProductSchema,
   type AdjustInventoryRequest,
   type CreateDiscountRequest,
@@ -423,6 +427,55 @@ export async function getRecentOrders(
     query: { limit },
   });
   return parseOrThrow(z.array(recentOrderSchema), response);
+}
+
+export async function getRepeatRate(
+  http: AdminHttp,
+  params: MetricsWindowParams,
+): Promise<z.infer<typeof repeatCustomerRateSchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/metrics/repeat-rate",
+    query: { from: params.from, to: params.to, currency: params.currency },
+  });
+  return parseOrThrow(repeatCustomerRateSchema, response);
+}
+
+export async function getReturnsSummary(
+  http: AdminHttp,
+  params: MetricsWindowParams,
+): Promise<z.infer<typeof returnsSummarySchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/metrics/returns",
+    query: { from: params.from, to: params.to, currency: params.currency },
+  });
+  return parseOrThrow(returnsSummarySchema, response);
+}
+
+export async function getEmailSummary(
+  http: AdminHttp,
+  params: MetricsWindowParams,
+): Promise<z.infer<typeof emailDeliverySummarySchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/metrics/emails",
+    query: { from: params.from, to: params.to, currency: params.currency },
+  });
+  return parseOrThrow(emailDeliverySummarySchema, response);
+}
+
+/** The series behind the revenue tiles — one point per UTC day in the window. */
+export async function getRevenueSeries(
+  http: AdminHttp,
+  params: MetricsWindowParams,
+): Promise<readonly z.infer<typeof dailyRevenuePointSchema>[]> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/metrics/revenue-series",
+    query: { from: params.from, to: params.to, currency: params.currency },
+  });
+  return parseOrThrow(z.array(dailyRevenuePointSchema), response);
 }
 
 // ---------------------------------------------------------------------------
