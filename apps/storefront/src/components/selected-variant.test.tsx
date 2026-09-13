@@ -17,10 +17,10 @@ const TWENTY = buildVariant({ id: fixtureId(2), sku: "NX-20", priceGross: 5900, 
 
 /** Two independent consumers, exactly as the page has two. */
 function Probe({ label }: { readonly label: string }) {
-  const { selected, select, variants } = useSelectedVariant();
+  const { selected, select, variants, hasChosen } = useSelectedVariant();
   return (
     <div>
-      <span>{`${label}:${selected?.sku ?? "none"}`}</span>
+      <span>{`${label}:${selected?.sku ?? "none"}:${hasChosen ? "chosen" : "unchosen"}`}</span>
       {variants.map((variant) => (
         <button key={`${label}-${variant.id}`} type="button" onClick={() => select(variant.id)}>
           {`${label} ${variant.sku}`}
@@ -31,7 +31,7 @@ function Probe({ label }: { readonly label: string }) {
 }
 
 describe("SelectedVariantProvider", () => {
-  it("defaults to a variant that can actually be bought", () => {
+  it("previews a variant that can actually be bought, unchosen, before anyone clicks", () => {
     const product = buildProduct({
       variants: [buildVariant({ id: fixtureId(1), sku: "NX-10", available: 0 }), TWENTY],
     });
@@ -42,10 +42,26 @@ describe("SelectedVariantProvider", () => {
       </SelectedVariantProvider>,
     );
 
-    expect(screen.getByText("a:NX-20")).toBeInTheDocument();
+    // The PREVIEW skips the sold-out row (so the price/stock line has something
+    // honest to show), but nothing has been ACTIVELY chosen yet — a multi-variant
+    // product starts unchosen on purpose, which is what makes a consumer's
+    // "requires an explicit choice" gate mean something.
+    expect(screen.getByText("a:NX-20:unchosen")).toBeInTheDocument();
   });
 
-  it("moves BOTH consumers on a single selection", async () => {
+  it("marks a single-variant product as already chosen — there is no real choice to make", () => {
+    const product = buildProduct({ variants: [TEN] });
+
+    render(
+      <SelectedVariantProvider variants={product.variants}>
+        <Probe label="a" />
+      </SelectedVariantProvider>,
+    );
+
+    expect(screen.getByText("a:NX-10:chosen")).toBeInTheDocument();
+  });
+
+  it("moves BOTH consumers, and flips to chosen, on a single click", async () => {
     const product = buildProduct({ variants: [TEN, TWENTY] });
 
     render(
@@ -55,15 +71,15 @@ describe("SelectedVariantProvider", () => {
       </SelectedVariantProvider>,
     );
 
-    expect(screen.getByText("hero:NX-10")).toBeInTheDocument();
-    expect(screen.getByText("panel:NX-10")).toBeInTheDocument();
+    expect(screen.getByText("hero:NX-10:unchosen")).toBeInTheDocument();
+    expect(screen.getByText("panel:NX-10:unchosen")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "panel NX-20" }));
 
     // The hero followed a click that happened in the other column. That is the
     // whole reason this provider exists.
-    expect(screen.getByText("hero:NX-20")).toBeInTheDocument();
-    expect(screen.getByText("panel:NX-20")).toBeInTheDocument();
+    expect(screen.getByText("hero:NX-20:chosen")).toBeInTheDocument();
+    expect(screen.getByText("panel:NX-20:chosen")).toBeInTheDocument();
   });
 
   it("throws outside the provider rather than rendering a silent default", () => {

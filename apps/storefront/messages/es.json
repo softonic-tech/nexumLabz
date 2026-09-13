@@ -256,7 +256,8 @@
       "rateLimited": "Demasiados intentos seguidos. Espera unos segundos y vuelve a intentarlo.",
       "generic": "No se pudo añadir al carrito. Inténtalo de nuevo."
     },
-    "variantHeading": "Presentación",
+    "variantHeading": "Concentración",
+    "chooseVariant": "Elige una concentración para poder añadirlo al carrito.",
     "soldOut": "Agotado",
     "backorder": "Bajo pedido",
     "inStock": "En stock",

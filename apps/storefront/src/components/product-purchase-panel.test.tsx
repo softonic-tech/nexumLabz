@@ -115,6 +115,9 @@ describe("ProductPurchasePanel", () => {
     const list = variants(TEN_MG, TWENTY_MG);
     renderPanel(list);
 
+    // Nothing is pre-chosen for a multi-variant product — see "mandatory
+    // variant selection" below — so the flow here picks 10 mg before buying it.
+    await userEvent.click(screen.getByRole("button", { name: /10 mg/ }));
     expect(screen.getByTestId("selected-price")).toHaveTextContent("34,50");
     await addToCart();
     expect(addMock).toHaveBeenCalledWith(TEN_MG.id, 1);
@@ -126,15 +129,19 @@ describe("ProductPurchasePanel", () => {
     expect(addMock).toHaveBeenLastCalledWith(TWENTY_MG.id, 1);
   });
 
-  it("defaults to a variant that can actually be bought", async () => {
+  it("previews a variant that can actually be bought, before anyone has chosen one", async () => {
     // Landing on a page whose cheapest SKU is sold out must not present a dead
-    // button; the default selection skips to the first buyable one.
+    // preview; the price/stock preview skips to the first buyable one. Buying
+    // it still requires the explicit click — see "mandatory variant selection".
     const list = variants(
       { ...TEN_MG, available: 0 },
       TWENTY_MG,
     );
     renderPanel(list);
 
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("59,00");
+
+    await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
     await addToCart();
     expect(addMock).toHaveBeenCalledWith(TWENTY_MG.id, 1);
   });
@@ -146,8 +153,17 @@ describe("ProductPurchasePanel", () => {
     expect(screen.getByRole("button", { name: /20 mg/ })).toBeDisabled();
   });
 
-  it("marks the selected option with aria-pressed so it is audible, not just visible", async () => {
+  it("marks NO option as pressed until the shopper actually picks one", () => {
+    // The preview variant behind the price/stock line must not be drawn as
+    // chosen — that would visually claim a decision nobody made yet.
     renderPanel(variants(TEN_MG, TWENTY_MG));
+    expect(screen.getByRole("button", { name: /10 mg/ })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /20 mg/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("marks the CLICKED option with aria-pressed, once one is actually chosen", async () => {
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+    await userEvent.click(screen.getByRole("button", { name: /10 mg/ }));
     expect(screen.getByRole("button", { name: /10 mg/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /20 mg/ })).toHaveAttribute("aria-pressed", "false");
   });
@@ -217,6 +233,45 @@ describe("ProductPurchasePanel", () => {
     // component that takes the whole page down when the contract slips.
     const { container } = renderPanel([]);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("ProductPurchasePanel — mandatory variant selection", () => {
+  it("disables the buy button until the shopper picks a concentration", () => {
+    // Before this, a multi-variant product silently bought whichever SKU
+    // sorted first purchasable — a customer could add to cart without ever
+    // touching the picker.
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+    expect(screen.getByTestId("add-to-cart")).toBeDisabled();
+  });
+
+  it("names the reason in words, not just a disabled button", () => {
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+    expect(screen.getByText(/Elige una concentración/)).toBeInTheDocument();
+  });
+
+  it("enables the buy button once a concentration is picked, and drops the hint", async () => {
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+
+    await userEvent.click(screen.getByRole("button", { name: /10 mg/ }));
+
+    expect(screen.getByTestId("add-to-cart")).not.toBeDisabled();
+    expect(screen.queryByText(/Elige una concentración/)).not.toBeInTheDocument();
+  });
+
+  it("never blocks a single-variant product — there is no real choice to make", () => {
+    renderPanel(variants({ name: null }));
+    expect(screen.getByTestId("add-to-cart")).not.toBeDisabled();
+    expect(screen.queryByText(/Elige una concentración/)).not.toBeInTheDocument();
+  });
+
+  it("does not block on an unlabelled multi-variant picker — there is nothing to click", () => {
+    // `showPicker` requires at least one real label; unlabelled variant data
+    // renders no picker at all, so gating on a click here would be a dead end
+    // with no way to ever satisfy it.
+    renderPanel(variants({ ...TEN_MG, name: null }, { ...TWENTY_MG, name: null }));
+    expect(screen.queryByRole("button", { name: /mg/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("add-to-cart")).not.toBeDisabled();
   });
 });
 

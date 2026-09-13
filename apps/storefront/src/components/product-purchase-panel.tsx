@@ -70,7 +70,7 @@ export function ProductPurchasePanel({
   addOns = [],
 }: ProductPurchasePanelProps) {
   const t = useTranslations("product");
-  const { variants, selected, select } = useSelectedVariant();
+  const { variants, selected, select, hasChosen } = useSelectedVariant();
   const { add } = useCart();
 
   // DEFAULTS TO THE BEST-VALUE TIER, not to 1. A shopper who never touches the
@@ -101,7 +101,11 @@ export function ProductPurchasePanel({
   const labels = variants.map((variant) => variantLabel(variant, locale));
   const showPicker = variants.length > 1 && labels.some((label) => label !== null);
 
-  const buyable = isPurchasable(selected);
+  // MANDATORY SELECTION, but only where there is something to select: a picker
+  // with no visible options (unlabelled multi-variant data) has no way for a
+  // shopper to ever set `hasChosen`, so gating on it there would be a dead end
+  // rather than a requirement.
+  const buyable = isPurchasable(selected) && (!showPicker || hasChosen);
   const stock = stockLabelKey(selected);
   const currency = selected.price.currency;
 
@@ -173,7 +177,10 @@ export function ProductPurchasePanel({
           <div className="mt-3 flex flex-wrap gap-2">
             {variants.map((variant, index) => {
               const label = labels[index] ?? variant.sku;
-              const active = variant.id === selected.id;
+              // Gated on `hasChosen` too: `selected` is a price/stock PREVIEW
+              // from first paint, and showing it pressed before the shopper has
+              // clicked anything would visually claim a choice nobody made.
+              const active = hasChosen && variant.id === selected.id;
               const thumb = variantMedia(product, variant);
               return (
                 <button
@@ -292,6 +299,14 @@ export function ProductPurchasePanel({
               : t("addSelected")}
         </button>
       </div>
+
+      {/* Why the button above is disabled: nothing here is a validation ERROR
+          (no `role="alert"`), it is telling the shopper what to do next — the
+          picker itself already shows no option pressed, this just names the
+          reason in words for anyone who missed that. */}
+      {showPicker && !hasChosen && (
+        <p className="mt-2 text-sm text-muted">{t("chooseVariant")}</p>
+      )}
 
       {/* The line total, stated once the quantity is more than one — below that
           it would only restate the headline. */}

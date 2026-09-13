@@ -43,6 +43,17 @@ export interface SelectedVariantContextValue {
   /** `undefined` only for an empty list, which `variants.min(1)` forbids. */
   readonly selected: PublicProductVariant | undefined;
   readonly select: (variantId: string) => void;
+  /**
+   * Whether the SHOPPER actually picked `selected`, as opposed to it being a
+   * price/stock preview nobody has chosen yet. A multi-variant product starts
+   * with nothing chosen — `selected` still names a real, purchasable row so the
+   * price and stock line have something honest to show on first paint, but a
+   * consumer that gates buying on a real choice (`ProductPurchasePanel`) reads
+   * THIS, not `selected`, to decide whether one has actually been made.
+   * Always `true` for a single-variant product: there is no real choice to make,
+   * so nothing is left pending.
+   */
+  readonly hasChosen: boolean;
 }
 
 const SelectedVariantContext = createContext<SelectedVariantContextValue | null>(null);
@@ -53,28 +64,34 @@ interface SelectedVariantProviderProps {
 }
 
 export function SelectedVariantProvider({ variants, children }: SelectedVariantProviderProps) {
-  // The default selection is the first variant a shopper could actually buy, so
-  // landing on a page whose cheapest SKU is sold out does not present a dead
-  // button — and, now, does not lead with the photo of a size nobody can order.
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => (variants.find(isPurchasable) ?? variants.at(0))?.id ?? null,
+  // `null` means "nothing chosen yet". A single-variant product has no real
+  // choice to make, so it starts pre-chosen; a product with more than one
+  // variant starts UNCHOSEN on purpose — landing on the page and clicking "Añadir
+  // al carrito" without ever touching the picker used to silently buy whichever
+  // SKU sorted first purchasable, which is exactly the "obligatorio de
+  // seleccionar" bug this field exists to close.
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    variants.length === 1 ? (variants.at(0)?.id ?? null) : null,
   );
 
   const select = useCallback((variantId: string) => {
     setSelectedId(variantId);
   }, []);
 
-  const value = useMemo<SelectedVariantContextValue>(
-    () => ({
+  const value = useMemo<SelectedVariantContextValue>(() => {
+    const matched = selectedId === null ? undefined : variants.find((variant) => variant.id === selectedId);
+    return {
       variants,
-      // Falls back to the first row rather than to nothing: an id that no longer
-      // matches (a revalidation swapped the catalog under a mounted page) must
-      // still render a sellable variant, not an empty column.
-      selected: variants.find((variant) => variant.id === selectedId) ?? variants.at(0),
+      // Falls back to the first variant a shopper could actually buy — a
+      // PREVIEW for the price/stock line, not a claim that the shopper chose
+      // it (see `hasChosen`). The same fallback also covers a stale id: a
+      // revalidation that swapped the catalog under a mounted page must still
+      // render a sellable variant, not an empty column.
+      selected: matched ?? variants.find(isPurchasable) ?? variants.at(0),
       select,
-    }),
-    [variants, selectedId, select],
-  );
+      hasChosen: selectedId !== null,
+    };
+  }, [variants, selectedId, select]);
 
   return (
     <SelectedVariantContext.Provider value={value}>{children}</SelectedVariantContext.Provider>

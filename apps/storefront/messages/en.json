@@ -256,7 +256,8 @@
       "rateLimited": "Too many attempts in a row. Wait a few seconds and try again.",
       "generic": "Could not add to cart. Please try again."
     },
-    "variantHeading": "Option",
+    "variantHeading": "Concentration",
+    "chooseVariant": "Choose a concentration before adding it to your cart.",
     "soldOut": "Sold out",
     "backorder": "On backorder",
     "inStock": "In stock",
