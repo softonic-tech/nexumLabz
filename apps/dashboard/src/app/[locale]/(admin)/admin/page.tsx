@@ -22,7 +22,7 @@ import {
   type RowTone,
   type TableMinWidth,
 } from "@/components/ui/table";
-import { Link } from "@/i18n/navigation";
+import { getPathname, Link } from "@/i18n/navigation";
 import {
   getEmailSummary,
   getLowStock,
@@ -146,6 +146,10 @@ const WINDOW_DAYS = [7, 30, 90] as const;
 type WindowDays = (typeof WINDOW_DAYS)[number];
 const DEFAULT_WINDOW_DAYS: WindowDays = 30;
 const WINDOW_PARAM = "days";
+const RANGE_FROM_PARAM = "from";
+const RANGE_TO_PARAM = "to";
+/** Both params the exact-range form owns — dropped whenever a preset is followed. */
+const RANGE_PARAMS = [RANGE_FROM_PARAM, RANGE_TO_PARAM] as const;
 
 function isWindowDays(value: number): value is WindowDays {
   return (WINDOW_DAYS as readonly number[]).includes(value);
@@ -154,6 +158,46 @@ function isWindowDays(value: number): value is WindowDays {
 function resolveWindowDays(raw: string | undefined): WindowDays {
   const parsed = Number(raw);
   return isWindowDays(parsed) ? parsed : DEFAULT_WINDOW_DAYS;
+}
+
+/**
+ * The reporting window — either an exact `?from=&to=` pair, or the
+ * `?days=` preset it falls back to.
+ *
+ * `windowDays` comes back `null` in exact-range mode, which is what tells the
+ * segmented control (and the page's own description line) which of the two
+ * inputs is actually driving the fetches below — the two must never disagree
+ * about that, or a tile could show one window's total under the other
+ * window's label.
+ *
+ * AN INVALID RANGE FALLS BACK SILENTLY, the same instinct `resolveWindowDays`
+ * already has for a stray `?days=`: a hand-edited or fat-fingered URL should
+ * degrade to the default window rather than reach the API at all, which
+ * `metricsWindowQuerySchema` would 400 on anyway (`from` must be before `to`).
+ */
+function resolveWindow(
+  query: Record<string, SearchParamValue>,
+): { readonly from: Date; readonly to: Date; readonly windowDays: WindowDays | null } {
+  const fromRaw = single(query[RANGE_FROM_PARAM]);
+  const toRaw = single(query[RANGE_TO_PARAM]);
+
+  if (fromRaw !== undefined && toRaw !== undefined) {
+    const from = new Date(fromRaw);
+    const to = new Date(toRaw);
+    if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) && from < to) {
+      return { from, to, windowDays: null };
+    }
+  }
+
+  const windowDays = resolveWindowDays(single(query[WINDOW_PARAM]));
+  const to = new Date();
+  const from = new Date(to.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  return { from, to, windowDays };
+}
+
+/** `<input type="date">` wants `YYYY-MM-DD`; nothing here needs the time part. */
+function toDateInputValue(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 interface AdminOverviewPageProps {
@@ -182,9 +226,7 @@ export default async function AdminOverviewPage({ params, searchParams }: AdminO
     maximumFractionDigits: 1,
   });
 
-  const windowDays = resolveWindowDays(single(query[WINDOW_PARAM]));
-  const windowTo = new Date();
-  const windowFrom = new Date(windowTo.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const { from: windowFrom, to: windowTo, windowDays } = resolveWindow(query);
   const windowParams: MetricsWindowParams = {
     from: windowFrom.toISOString(),
     to: windowTo.toISOString(),
@@ -194,6 +236,7 @@ export default async function AdminOverviewPage({ params, searchParams }: AdminO
     value: String(days),
     label: t(`window${days}d`),
   }));
+  const rangeFormAction = getPathname({ href: "/admin", locale: rawLocale });
 
   const http = createAdminHttp(await createServerApiClient());
 
@@ -333,16 +376,64 @@ export default async function AdminOverviewPage({ params, searchParams }: AdminO
     <PageTemplate
       width="admin"
       title={t("title")}
-      description={t("description", { days: windowDays })}
+      description={
+        windowDays === null
+          ? t("descriptionRange", {
+              from: formatDate(windowFrom.toISOString(), locale),
+              to: formatDate(windowTo.toISOString(), locale),
+            })
+          : t("description", { days: windowDays })
+      }
       actions={
-        <SegmentedControl
-          label={t("windowLabel")}
-          segments={windowSegments}
-          value={String(windowDays)}
-          pathname="/admin"
-          param={WINDOW_PARAM}
-          searchParams={query}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            label={t("windowLabel")}
+            segments={windowSegments}
+            value={windowDays === null ? undefined : String(windowDays)}
+            pathname="/admin"
+            param={WINDOW_PARAM}
+            searchParams={query}
+            resets={RANGE_PARAMS}
+          />
+          {/* A NATIVE GET FORM, not client state — same reasoning as the
+              segmented control above: an exact range is a URL, survives a
+              reload and a share, and needs no hydration boundary. Submitting
+              it drops `?days=` implicitly (the preset param is simply absent
+              from this form), the same way a preset click drops `from`/`to`
+              via `resets`. */}
+          <form
+            action={rangeFormAction}
+            method="GET"
+            className="flex flex-wrap items-center gap-2"
+            aria-label={t("exactRangeLabel")}
+          >
+            <label className="flex items-center gap-1.5 text-[13px] text-[var(--label-secondary)]">
+              {t("fromLabel")}
+              <input
+                type="date"
+                name={RANGE_FROM_PARAM}
+                defaultValue={toDateInputValue(windowFrom)}
+                max={toDateInputValue(windowTo)}
+                className="rounded-[var(--r-control)] border-0 bg-[var(--fill-tertiary)] px-2 py-1 text-[13px] text-[var(--label)]"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-[13px] text-[var(--label-secondary)]">
+              {t("toLabel")}
+              <input
+                type="date"
+                name={RANGE_TO_PARAM}
+                defaultValue={toDateInputValue(windowTo)}
+                className="rounded-[var(--r-control)] border-0 bg-[var(--fill-tertiary)] px-2 py-1 text-[13px] text-[var(--label)]"
+              />
+            </label>
+            <button
+              type="submit"
+              className={buttonClassName({ variant: "standard", size: "compact" })}
+            >
+              {t("applyRange")}
+            </button>
+          </form>
+        </div>
       }
     >
       <div className="grid gap-5">

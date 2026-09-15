@@ -319,6 +319,60 @@ describe("AdminOverviewPage", () => {
         "true",
       );
     });
+  });
+
+  describe("the exact date-range form", () => {
+    it("renders a native GET form with the two date fields, no preset selected", async () => {
+      await renderOverview({ from: "2026-08-01", to: "2026-08-15" });
+
+      expect(screen.getByRole("link", { name: "window7d" }).getAttribute("aria-current")).toBeNull();
+      expect(screen.getByRole("link", { name: "window30d" }).getAttribute("aria-current")).toBeNull();
+      expect(screen.getByRole("link", { name: "window90d" }).getAttribute("aria-current")).toBeNull();
+
+      expect(screen.getByText("descriptionRange")).toBeInTheDocument();
+      expect(screen.queryByText("description")).not.toBeInTheDocument();
+    });
+
+    it("pre-fills the two fields from the requested range", async () => {
+      await renderOverview({ from: "2026-08-01", to: "2026-08-15" });
+
+      expect(screen.getByLabelText("fromLabel")).toHaveValue("2026-08-01");
+      expect(screen.getByLabelText("toLabel")).toHaveValue("2026-08-15");
+    });
+
+    it("drops `from`/`to` from every preset link, so switching back to a window actually switches", async () => {
+      await renderOverview({ from: "2026-08-01", to: "2026-08-15" });
+
+      const thirtyDays = screen.getByRole("link", { name: "window30d" });
+      expect(thirtyDays.getAttribute("href")).not.toContain("from=");
+      expect(thirtyDays.getAttribute("href")).not.toContain("to=");
+      expect(thirtyDays.getAttribute("href")).toContain("days=30");
+    });
+
+    it("falls back to the 30-day default when `from` is not before `to`", async () => {
+      await renderOverview({ from: "2026-08-15", to: "2026-08-01" });
+
+      expect(screen.getByRole("link", { name: "window30d" }).getAttribute("aria-current")).toBe(
+        "true",
+      );
+      expect(screen.getByText("description")).toBeInTheDocument();
+    });
+
+    it("falls back to the 30-day default when only one of the two dates is present", async () => {
+      await renderOverview({ from: "2026-08-01" });
+
+      expect(screen.getByRole("link", { name: "window30d" }).getAttribute("aria-current")).toBe(
+        "true",
+      );
+    });
+
+    it("falls back to the 30-day default on an unparseable date", async () => {
+      await renderOverview({ from: "not-a-date", to: "2026-08-15" });
+
+      expect(screen.getByRole("link", { name: "window30d" }).getAttribute("aria-current")).toBe(
+        "true",
+      );
+    });
 
     it("shows the chart panel's own failure without blanking the revenue tiles", async () => {
       getRevenueSeries.mockRejectedValue(
