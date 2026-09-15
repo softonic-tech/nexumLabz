@@ -84,3 +84,26 @@ export const REVALIDATE_TAG_PRODUCTS = "products";
 
 /** Cache tag covering category navigation and filter surfaces. */
 export const REVALIDATE_TAG_CATEGORIES = "categories";
+
+/**
+ * The site-wide admin settings — today, exactly one field.
+ *
+ * `GET /v1/site-settings` (public, throttled — the storefront's own middleware
+ * is the caller, and it has no session to prove) and `PATCH /admin/site-settings`
+ * (STAFF/ADMIN) share this shape; see
+ * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md` §2. Grows a
+ * new field per future admin-togglable setting rather than a second schema —
+ * one row, one shape, same as the `SiteSettings` table it mirrors.
+ */
+export const siteSettingsSchema = z
+  .object({
+    maintenanceMode: z.boolean(),
+  })
+  .strict();
+
+export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+
+/** The admin write — identical shape today, kept as its own type so the two can diverge without a caller silently accepting a field it should not. */
+export const updateSiteSettingsSchema = siteSettingsSchema;
+
+export type UpdateSiteSettings = z.infer<typeof updateSiteSettingsSchema>;

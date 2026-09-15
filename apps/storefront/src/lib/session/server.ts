@@ -1,11 +1,5 @@
 import { cookies } from "next/headers";
-import {
-  createCsrfToken,
-  decodeSession,
-  encodeSession,
-  isSessionExpired,
-  type SessionPayload,
-} from "@nexum/session";
+import { createCsrfToken, encodeSession, type SessionPayload } from "@nexum/session";
 import {
   CSRF_COOKIE_NAME,
   clearedCookieAttributes,
@@ -14,6 +8,9 @@ import {
   sessionCookieAttributes,
   sessionCookieName,
 } from "./cookies";
+import { readSessionFrom, sessionSecret, type ReadonlyCookieStore } from "./read";
+
+export { readSessionFrom, sessionSecret, type ReadonlyCookieStore };
 
 /**
  * Server-side session access for the storefront.
@@ -36,40 +33,6 @@ if (typeof window !== "undefined") {
   throw new Error(
     "apps/storefront/src/lib/session/server.ts was imported from client code — it reads SESSION_SECRET and must stay server-side.",
   );
-}
-
-/**
- * Read once, fail loudly. An unset secret must not degrade to "everyone is
- * anonymous": that is a sign-in page that silently never works.
- */
-export function sessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (secret === undefined || secret.length < 32) {
-    throw new Error(
-      "SESSION_SECRET is missing or shorter than 32 characters — the storefront cannot seal a session without it.",
-    );
-  }
-  return secret;
-}
-
-/** The smallest cookie-store surface this module needs, so it is unit-testable. */
-export interface ReadonlyCookieStore {
-  get(name: string): { value: string } | undefined;
-}
-
-/** Reads a session from an arbitrary cookie store. Pure w.r.t. Next's context. */
-export async function readSessionFrom(
-  store: ReadonlyCookieStore,
-  secret: string = sessionSecret(),
-  name: string = sessionCookieName(),
-): Promise<SessionPayload | null> {
-  const session = await decodeSession(store.get(name)?.value, secret);
-  if (session === null) {
-    return null;
-  }
-  // An expired refresh token is not a session, it is a corpse: returning it
-  // would let a caller attempt an API request that is certain to 401.
-  return isSessionExpired(session) ? null : session;
 }
 
 /**

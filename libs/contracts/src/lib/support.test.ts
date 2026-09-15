@@ -84,3 +84,21 @@ describe("REVALIDATE_SIGNATURE_HEADER", () => {
     expect(REVALIDATE_SIGNATURE_HEADER).toBe(REVALIDATE_SIGNATURE_HEADER.toLowerCase());
   });
 });
+
+describe("siteSettingsSchema", () => {
+  it("accepts exactly one boolean field", () => {
+    expect(siteSettingsSchema.parse({ maintenanceMode: true })).toEqual({
+      maintenanceMode: true,
+    });
+  });
+
+  it("rejects a missing field rather than defaulting it — a caller must state the value it read", () => {
+    expect(siteSettingsSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("rejects an unknown field, matching every other request schema in this platform", () => {
+    expect(
+      siteSettingsSchema.safeParse({ maintenanceMode: true, other: "x" }).success,
+    ).toBe(false);
+  });
+});
