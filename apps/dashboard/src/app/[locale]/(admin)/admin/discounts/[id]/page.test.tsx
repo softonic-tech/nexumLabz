@@ -44,6 +44,9 @@ vi.mock("@/lib/api/client", () => ({ createServerApiClient: async () => ({}) }))
 vi.mock("@/lib/admin/http-adapter", () => ({ createAdminHttp: () => ({}) }));
 vi.mock("@/lib/admin/api", () => ({
   getDiscount: (http: unknown, id: string) => getDiscount(http, id),
+  // Only fetched so `DiscountEditor` can render an affiliate picker — mocked
+  // away below, so the response shape here is not itself under test.
+  listAffiliates: async () => ({ items: [], hasMore: false, nextCursor: null }),
 }));
 
 vi.mock("@/i18n/navigation", () => ({

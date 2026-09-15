@@ -10,6 +10,7 @@ import {
   type Locale,
   type OfferEverywhereResult,
   type OrderStatus,
+  type UpdateSiteSettings,
 } from "@nexum/contracts";
 import { apiBaseUrl, createApiClient } from "../api/client";
 import { refresh as refreshTokens } from "../api/auth";
@@ -27,14 +28,18 @@ import {
 import {
   addVariantRequestSchema,
   adjustInventoryRequestSchema,
+  createAffiliateRequestSchema,
   createDiscountRequestSchema,
   createRefundRequestSchema,
   setInventoryPolicyRequestSchema,
   transitionOrderRequestSchema,
+  updateAffiliateRequestSchema,
   updateDiscountRequestSchema,
   updateVariantRequestSchema,
+  type CreateAffiliateRequest,
   type CreateDiscountRequest,
   type CreateRefundRequest,
+  type UpdateAffiliateRequest,
   type UpdateDiscountRequest,
 } from "./schemas";
 
@@ -584,6 +589,48 @@ export async function deleteDiscountAction(id: string): Promise<ActionResult<nul
   });
 }
 
+// ---------------------------------------------------------------------------
+// Affiliates — §14. Coupon assignment reuses `updateDiscountAction` above
+// (widened with `affiliateId`); there is no separate assignment action.
+// ---------------------------------------------------------------------------
+
+export async function createAffiliateAction(
+  input: CreateAffiliateRequest,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = createAffiliateRequestSchema.parse(input);
+    const http = await adminHttp();
+    const affiliate = await api.createAffiliate(http, body);
+    revalidatePath("/admin/affiliates");
+    return { id: affiliate.id };
+  });
+}
+
+export async function updateAffiliateAction(
+  id: string,
+  input: UpdateAffiliateRequest,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = updateAffiliateRequestSchema.parse(input);
+    const http = await adminHttp();
+    const affiliate = await api.updateAffiliate(http, id, body);
+    revalidatePath("/admin/affiliates");
+    revalidatePath(`/admin/affiliates/${id}`);
+    return { id: affiliate.id };
+  });
+}
+
+/** Soft delete. A coupon still assigned to this affiliate blocks nothing here — see `AffiliateAdminService.softDelete`, which does not check for one at all; the coupon simply keeps pointing at a now-archived affiliate. */
+export async function deleteAffiliateAction(id: string): Promise<ActionResult<null>> {
+  return run(async () => {
+    const http = await adminHttp();
+    await api.deleteAffiliate(http, id);
+    revalidatePath("/admin/affiliates");
+    revalidatePath(`/admin/affiliates/${id}`);
+    return null;
+  });
+}
+
 /*
  * NOTE — there is deliberately no `createProductAndRedirect` here.
  *
@@ -656,4 +703,179 @@ export async function removeProductMediaAction(
     revalidatePath(`/admin/products/${productId}`);
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Batches / certificate of analysis
+// ---------------------------------------------------------------------------
+
+/** Records a new lot for a variant. Does not touch its COA — see the two below. */
+export async function createBatchAction(
+  productId: string,
+  variantId: string,
+  input: api.CreateBatchInput,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createBatch>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.createBatch(http, variantId, input);
+  });
+
+  if (result.ok) {
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
+/**
+ * Issues the signed URL the browser PUTs the COA PDF to directly.
+ *
+ * Same reasoning as `createMediaUploadUrlAction`: presigning needs the admin
+ * bearer, so it runs server-side; the signed URL it hands back carries its own
+ * authority and a ten-minute expiry, so returning it to the browser is safe.
+ */
+export async function createCoaUploadUrlAction(
+  batchId: string,
+  input: { sizeBytes: number },
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createCoaUploadUrl>>>> {
+  return run(async () => {
+    const http = await adminHttp();
+    return api.createCoaUploadUrl(http, batchId, input);
+  });
+}
+
+/**
+ * Records that a COA upload succeeded. Separate from the upload for the same
+ * reason `addProductMediaAction` is: the bytes are already in storage by the
+ * time this runs, so a failure here orphans an object rather than corrupting
+ * the batch record.
+ */
+export async function attachCoaAction(
+  productId: string,
+  batchId: string,
+  input: { objectKey: string },
+): Promise<ActionResult<Awaited<ReturnType<typeof api.attachCoa>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.attachCoa(http, batchId, input);
+  });
+
+  if (result.ok) {
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue display order
+// ---------------------------------------------------------------------------
+
+export async function reorderProductsAction(
+  productIds: readonly string[],
+): Promise<ActionResult<{ reordered: number }>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.reorderProducts(http, productIds);
+  });
+
+  if (result.ok) {
+    // Every "manual"-sorted page (today, just `/products`) is now stale, and
+    // the list this screen itself reads is cursor-paginated by `sortOrder`.
+    revalidatePath("/admin/products");
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+/**
+ * `/admin/products` IS ALSO REVALIDATED ON EVERY CATEGORY WRITE. The product
+ * list's own view and the product editor's category picker both read the
+ * category tree, and a rename or a delete changing what that picker offers is
+ * exactly the kind of "stale until someone reloads twice" bug a missed
+ * revalidation produces. Categories are tens of rows edited rarely, so the
+ * extra invalidation costs nothing an operator would notice.
+ */
+function revalidateCategorySurfaces(): void {
+  revalidatePath("/admin/categories");
+  revalidatePath("/admin/products");
+}
+
+export async function createCategoryAction(
+  input: api.CreateCategoryInput,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createCategory>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.createCategory(http, input);
+  });
+
+  if (result.ok) {
+    revalidateCategorySurfaces();
+  }
+  return result;
+}
+
+export async function updateCategoryAction(
+  id: string,
+  input: api.UpdateCategoryInput,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.updateCategory>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.updateCategory(http, id, input);
+  });
+
+  if (result.ok) {
+    revalidateCategorySurfaces();
+  }
+  return result;
+}
+
+export async function reorderCategoriesAction(
+  categoryIds: readonly string[],
+): Promise<ActionResult<{ reordered: number }>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.reorderCategories(http, categoryIds);
+  });
+
+  if (result.ok) {
+    revalidateCategorySurfaces();
+  }
+  return result;
+}
+
+export async function deleteCategoryAction(id: string): Promise<ActionResult<null>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    await api.deleteCategory(http, id);
+    return null;
+  });
+
+  if (result.ok) {
+    revalidateCategorySurfaces();
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Site settings
+// ---------------------------------------------------------------------------
+
+/**
+ * `/admin/settings` IS NOT REVALIDATED — this page always reads a fresh
+ * `GET /site-settings` on load (a `force-dynamic`-equivalent server
+ * component, not cached), so there is no stale Next.js Data Cache entry for
+ * this action to purge. The storefront's own copy of the flag lives in
+ * `apps/storefront/src/lib/maintenance.ts`'s in-memory poll cache, which
+ * this action does not — and structurally cannot — reach directly; it
+ * catches up within that module's own TTL.
+ */
+export async function updateSiteSettingsAction(
+  input: UpdateSiteSettings,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.updateSiteSettings>>>> {
+  return run(async () => {
+    const http = await adminHttp();
+    return api.updateSiteSettings(http, input);
+  });
 }

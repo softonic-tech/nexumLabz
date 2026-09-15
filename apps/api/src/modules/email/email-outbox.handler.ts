@@ -369,8 +369,11 @@ export class EmailOutboxHandler implements OutboxHandler {
       case "shipping-confirmation":
       case "contact-autoreply":
       case "contact-received":
-        // verify/reset/login-code/contact arrive fully hydrated, never as
-        // references — the token or code exists only at emit time.
+      case "affiliate-application-autoreply":
+      case "affiliate-application-received":
+        // verify/reset/login-code/contact/affiliate-application arrive fully
+        // hydrated, never as references — the token, code or applicant data
+        // exists only at emit time and there is no order to reference at all.
         //
         // `shipping-confirmation` is hydrated for a different reason: an order
         // reference names an order, and an order can hold several parcels, so

@@ -47,8 +47,10 @@ export type NavItemId =
   | "adminCustomers"
   | "adminInventory"
   | "adminDiscounts"
+  | "adminAffiliates"
   | "adminEmails"
-  | "adminJobs";
+  | "adminJobs"
+  | "adminSettings";
 
 /** Also a `nav` message key, for the same reason as `NavItemId`. */
 export type NavGroupId = "customerGroup" | "adminGroup";
@@ -147,9 +149,13 @@ export const CUSTOMER_NAV_GROUP: NavGroup = {
 };
 
 /**
- * The operator's eight, in the artboard's order: the two an operator opens
- * every morning (overview, products) first, then the day's work, then the two
- * they only visit when something is wrong.
+ * The operator's ten, in the artboard's order: the two an operator opens
+ * every morning (overview, products) first, then the day's work, then the
+ * ones they only visit when something is wrong or rarely at all —
+ * `adminSettings` last of all, matching jobs and emails' own placement: not
+ * a daily destination. `adminAffiliates` sits beside `adminDiscounts`: every
+ * affiliate's earnings are read off the coupons pointing at it, so the two
+ * screens are opened together.
  */
 export const ADMIN_NAV_GROUP: NavGroup = {
   id: "adminGroup",
@@ -160,8 +166,10 @@ export const ADMIN_NAV_GROUP: NavGroup = {
     { id: "adminCustomers", href: "/admin/customers", icon: "users" },
     { id: "adminInventory", href: "/admin/inventory", icon: "boxes", count: "adminInventory" },
     { id: "adminDiscounts", href: "/admin/discounts", icon: "percent" },
+    { id: "adminAffiliates", href: "/admin/affiliates", icon: "share" },
     { id: "adminEmails", href: "/admin/emails", icon: "mail", count: "adminEmails" },
     { id: "adminJobs", href: "/admin/jobs", icon: "list-checks", count: "adminJobs" },
+    { id: "adminSettings", href: "/admin/settings", icon: "sliders-horizontal" },
   ],
 };
 

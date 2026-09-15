@@ -65,6 +65,7 @@ function buildDiscount(): AdminDiscount {
     stackable: false,
     startsAt: null,
     endsAt: null,
+    affiliateId: null,
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
     deletedAt: null,

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  type Category,
+  type CategoryListResponse,
   type CreateProduct,
   type EmailEvent,
   type EmailStatus,
@@ -9,10 +11,15 @@ import {
   type Locale,
   type OfferEverywhere,
   type OfferEverywhereResult,
+  type SiteSettings,
   type TranslateRequest,
   type TranslateResponse,
   type UpdateProduct,
+  type UpdateSiteSettings,
   adminCustomerSchema,
+  batchSchema,
+  categoryListResponseSchema,
+  categorySchema,
   emailEventSchema,
   inventoryItemSchema,
   jobSchema,
@@ -24,12 +31,15 @@ import {
   productSchema,
   productVariantSchema,
   refundSchema,
+  siteSettingsSchema,
   translateResponseSchema,
 } from "@nexum/contracts";
 import { parseSanitizedLocales } from "./catalog-headers";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
+  adminAffiliateSchema,
   adminDiscountSchema,
+  paginatedAffiliatesSchema,
   paginatedCustomersSchema,
   paginatedDiscountsSchema,
   paginatedOrdersSchema,
@@ -44,10 +54,12 @@ import {
   topProductSchema,
   type AddVariantRequest,
   type AdjustInventoryRequest,
+  type CreateAffiliateRequest,
   type CreateDiscountRequest,
   type CreateRefundRequest,
   type SetInventoryPolicyRequest,
   type TransitionOrderRequest,
+  type UpdateAffiliateRequest,
   type UpdateDiscountRequest,
   type UpdateVariantRequest,
 } from "./schemas";
@@ -67,7 +79,7 @@ export interface AdminProductListParams {
   readonly status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
   readonly search?: string;
   readonly category?: string;
-  readonly sort?: "newest" | "price_asc" | "price_desc" | "name";
+  readonly sort?: "newest" | "price_asc" | "price_desc" | "name" | "manual";
   readonly includeDeleted?: boolean;
   readonly locale?: "es" | "en";
   readonly cursor?: string;
@@ -96,6 +108,132 @@ export async function offerEverywhere(
   });
 
   return parseOrThrow(offerEverywhereResultSchema, response);
+}
+
+/**
+ * The catalogue's manual display order — full replacement. `productIds` is
+ * the WHOLE new order, not a patch: the API assigns each one's `sortOrder`
+ * from its position in the array, the same "selection order is the value"
+ * shape `offerEverywhere`'s sibling routes already use.
+ *
+ * Returns a count, not a product list: there is no single product this
+ * write is "about".
+ */
+const reorderResultSchema = z.object({ reordered: z.number().int().min(0) }).strict();
+
+export async function reorderProducts(
+  http: AdminHttp,
+  productIds: readonly string[],
+): Promise<z.infer<typeof reorderResultSchema>> {
+  const response = await http.request({
+    method: "PUT",
+    path: "/admin/products/reorder",
+    body: { productIds },
+  });
+
+  return parseOrThrow(reorderResultSchema, response);
+}
+
+/**
+ * Every non-deleted category, admin-visible regardless of product count.
+ *
+ * Not paginated — a store's category tree is tens of rows, matching the
+ * public `GET /v1/categories` this admin route mirrors behind auth.
+ */
+export async function listCategories(http: AdminHttp): Promise<CategoryListResponse> {
+  const response = await http.request({ method: "GET", path: "/admin/categories" });
+  return parseOrThrow(categoryListResponseSchema, response);
+}
+
+export interface CreateCategoryInput {
+  readonly slug: string;
+  readonly name: { readonly es: string; readonly en: string };
+}
+
+export async function createCategory(
+  http: AdminHttp,
+  input: CreateCategoryInput,
+): Promise<Category> {
+  const response = await http.request({
+    method: "POST",
+    path: "/admin/categories",
+    body: input,
+  });
+  return parseOrThrow(categorySchema, response);
+}
+
+export interface UpdateCategoryInput {
+  readonly name: { readonly es: string; readonly en: string };
+}
+
+/** Rename only — slug and manual order each have their own route. */
+export async function updateCategory(
+  http: AdminHttp,
+  id: string,
+  input: UpdateCategoryInput,
+): Promise<Category> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/categories/${id}`,
+    body: input,
+  });
+  return parseOrThrow(categorySchema, response);
+}
+
+/**
+ * The category tree's manual display order — full replacement, the same
+ * "selection order is the value" shape `reorderProducts` above uses.
+ */
+const reorderCategoriesResultSchema = z.object({ reordered: z.number().int().min(0) }).strict();
+
+export async function reorderCategories(
+  http: AdminHttp,
+  categoryIds: readonly string[],
+): Promise<z.infer<typeof reorderCategoriesResultSchema>> {
+  const response = await http.request({
+    method: "PUT",
+    path: "/admin/categories/reorder",
+    body: { categoryIds },
+  });
+  return parseOrThrow(reorderCategoriesResultSchema, response);
+}
+
+/**
+ * Soft delete. 204 with no body, matching `deleteProduct` — the status is
+ * still checked, because a silently-swallowed 403 would render as a
+ * successful delete.
+ */
+export async function deleteCategory(http: AdminHttp, id: string): Promise<void> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/categories/${id}`,
+  });
+  parseOrThrow(z.unknown(), response);
+}
+
+/**
+ * The site-wide admin settings — today, exactly `maintenanceMode`.
+ *
+ * `GET /admin/site-settings` does not exist; the admin screen reads the SAME
+ * public endpoint the storefront's middleware polls
+ * (`GET /v1/site-settings`), because there is nothing about the value that
+ * needs an authenticated read — only the WRITE is role-gated.
+ */
+export async function getSiteSettings(http: AdminHttp): Promise<SiteSettings> {
+  const response = await http.request({ method: "GET", path: "/site-settings" });
+  return parseOrThrow(siteSettingsSchema, response);
+}
+
+export async function updateSiteSettings(
+  http: AdminHttp,
+  input: UpdateSiteSettings,
+): Promise<SiteSettings> {
+  const response = await http.request({
+    method: "PATCH",
+    path: "/admin/site-settings",
+    body: input,
+  });
+  return parseOrThrow(siteSettingsSchema, response);
 }
 
 export async function listProducts(
@@ -635,6 +773,77 @@ export async function deleteDiscount(http: AdminHttp, id: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
+// Affiliates — §14 of docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md.
+// Coupon assignment is NOT here — it is `updateDiscount` above, widened with
+// `affiliateId`. See `AdminAffiliatesController`'s own doc comment for why.
+// ---------------------------------------------------------------------------
+
+export interface AdminAffiliateListParams {
+  readonly includeDeleted?: boolean;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function listAffiliates(
+  http: AdminHttp,
+  params: AdminAffiliateListParams,
+): Promise<z.infer<typeof paginatedAffiliatesSchema>> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/affiliates",
+    query: {
+      includeDeleted: params.includeDeleted,
+      cursor: params.cursor,
+      limit: params.limit,
+    },
+  });
+
+  return parseOrThrow(paginatedAffiliatesSchema, response);
+}
+
+export async function getAffiliate(
+  http: AdminHttp,
+  id: string,
+): Promise<z.infer<typeof adminAffiliateSchema>> {
+  const response = await http.request({ method: "GET", path: `/admin/affiliates/${id}` });
+  return parseOrThrow(adminAffiliateSchema, response);
+}
+
+export async function createAffiliate(
+  http: AdminHttp,
+  body: CreateAffiliateRequest,
+): Promise<z.infer<typeof adminAffiliateSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: "/admin/affiliates",
+    body,
+  });
+  return parseOrThrow(adminAffiliateSchema, response);
+}
+
+export async function updateAffiliate(
+  http: AdminHttp,
+  id: string,
+  body: UpdateAffiliateRequest,
+): Promise<z.infer<typeof adminAffiliateSchema>> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/affiliates/${id}`,
+    body,
+  });
+  return parseOrThrow(adminAffiliateSchema, response);
+}
+
+/** Soft delete. Returns 204 with no body — the status is still checked, same reasoning `deleteDiscount` gives for its own identical call. */
+export async function deleteAffiliate(http: AdminHttp, id: string): Promise<void> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/affiliates/${id}`,
+  });
+  parseOrThrow(z.unknown(), response);
+}
+
+// ---------------------------------------------------------------------------
 // Inventory
 // ---------------------------------------------------------------------------
 
@@ -838,4 +1047,76 @@ export async function removeProductMedia(
   });
 
   return parseOrThrow(productSchema, response);
+}
+
+/**
+ * A batch (lot) and its certificate of analysis — the same presign-then-attach
+ * shape as a product image, minus the parts that are image-specific (no alt
+ * text, no dimensions, no sortOrder: a variant has at most one batch on
+ * screen at a time today, whichever the operator just recorded).
+ */
+export interface CreateBatchInput {
+  readonly lotCode: string;
+  readonly purityPercent: number;
+  readonly testedAt: string;
+  readonly testMethod: string;
+}
+
+export async function createBatch(
+  http: AdminHttp,
+  variantId: string,
+  input: CreateBatchInput,
+): Promise<z.infer<typeof batchSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/variants/${variantId}/batches`,
+    body: input,
+  });
+
+  return parseOrThrow(batchSchema, response);
+}
+
+/**
+ * Declared locally, not imported from the API: `coaUploadUrlResponseSchema`
+ * is one of the API's own admin-only DTOs (`batches.dto.ts`), the same reason
+ * `uploadUrlSchema` above is local rather than shared — it describes an admin
+ * WRITE with no storefront consumer, so it has no home in `@nexum/contracts`.
+ * UNLIKE the media version, there is no `publicUrl`: `S3_BUCKET_COA` grants no
+ * anonymous read, so the only way to read a COA back is the signed `coaUrl`
+ * `batchSchema` itself carries.
+ */
+const coaUploadUrlSchema = z
+  .object({
+    uploadUrl: z.string().url(),
+    objectKey: z.string().min(1),
+    expiresInSeconds: z.number().int().positive(),
+  })
+  .strict();
+
+export async function createCoaUploadUrl(
+  http: AdminHttp,
+  batchId: string,
+  input: { sizeBytes: number },
+): Promise<z.infer<typeof coaUploadUrlSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/batches/${batchId}/coa/upload-url`,
+    body: input,
+  });
+
+  return parseOrThrow(coaUploadUrlSchema, response);
+}
+
+export async function attachCoa(
+  http: AdminHttp,
+  batchId: string,
+  input: { objectKey: string },
+): Promise<z.infer<typeof batchSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/batches/${batchId}/coa`,
+    body: input,
+  });
+
+  return parseOrThrow(batchSchema, response);
 }

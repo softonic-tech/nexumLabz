@@ -41,6 +41,9 @@ vi.mock("@/lib/api/client", () => ({ createServerApiClient: async () => ({}) }))
 vi.mock("@/lib/admin/http-adapter", () => ({ createAdminHttp: () => ({}) }));
 vi.mock("@/lib/admin/api", () => ({
   listDiscounts: (http: unknown, params: unknown) => listDiscounts(http, params),
+  // Only fetched so `DiscountEditor` can render an affiliate picker — mocked
+  // away below, so the response shape here is not itself under test.
+  listAffiliates: async () => ({ items: [], hasMore: false, nextCursor: null }),
 }));
 
 /**
@@ -74,6 +77,7 @@ const DISCOUNTS: readonly AdminDiscount[] = [
     stackable: false,
     startsAt: null,
     endsAt: "2099-09-30T22:00:00.000Z",
+    affiliateId: null,
     createdAt: "2026-06-01T10:00:00.000Z",
     updatedAt: "2026-06-01T10:00:00.000Z",
     deletedAt: null,
@@ -97,6 +101,7 @@ const DISCOUNTS: readonly AdminDiscount[] = [
     stackable: true,
     startsAt: null,
     endsAt: null,
+    affiliateId: null,
     createdAt: "2026-01-01T10:00:00.000Z",
     updatedAt: "2026-01-01T10:00:00.000Z",
     deletedAt: null,
@@ -116,6 +121,7 @@ const DISCOUNTS: readonly AdminDiscount[] = [
     startsAt: null,
     // Long past: the derived state is EXPIRED, which no column stores.
     endsAt: "2025-12-02T10:00:00.000Z",
+    affiliateId: null,
     createdAt: "2025-11-01T10:00:00.000Z",
     updatedAt: "2025-12-03T10:00:00.000Z",
     deletedAt: null,

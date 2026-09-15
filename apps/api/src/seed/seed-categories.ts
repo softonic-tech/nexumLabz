@@ -18,11 +18,20 @@
  * `docs/superpowers/specs/2026-09-12-storefront-visual-and-catalog-changes.md`
  * can be applied to a live database with nothing else at risk.
  *
- * SAFE TO RUN AGAINST A LIVE DATABASE: every write is an upsert keyed on the
- * unique `slug` column (mirroring `seedCategories()` in `seed.ts`), so running
- * it once, twice, or against a database that already has these categories is
- * a no-op past the first run. It never touches `Product`, `Order`, `User`, or
- * any other table.
+ * SAFE TO RUN AGAINST A LIVE DATABASE: every write is find-then-write, keyed
+ * on the LIVE row matching `slug` (mirroring `seedCategories()` in
+ * `seed.ts`), so running it once, twice, or against a database that already
+ * has these categories is a no-op past the first run. It never touches
+ * `Product`, `Order`, `User`, or any other table.
+ *
+ * FIND-THEN-WRITE, NOT `upsert`. `category.slug` is unique among LIVE rows
+ * only (`20260915100000_category_admin_crud` — the admin CRUD screen this
+ * unlocked a real delete path for), so `upsert({ where: { slug } })` no
+ * longer type-checks: a slug is not Prisma's idea of a unique identifier once
+ * the index is partial. A seed re-run building against a LIVE row is exactly
+ * the behaviour wanted — an admin who deliberately deleted one of these seven
+ * categories should get a fresh one back, not a resurrected one carrying
+ * whatever they changed before deleting it.
  */
 
 import { PrismaClient } from "@prisma/client";
@@ -32,19 +41,27 @@ const prisma = new PrismaClient();
 
 async function main(): Promise<void> {
   for (const category of CATEGORIES) {
-    const result = await prisma.category.upsert({
-      where: { slug: category.slug },
-      update: {
-        name: { es: category.es, en: category.en },
-        sortOrder: category.sortOrder,
-        deletedAt: null,
-      },
-      create: {
-        slug: category.slug,
-        name: { es: category.es, en: category.en },
-        sortOrder: category.sortOrder,
-      },
+    const existing = await prisma.category.findFirst({
+      where: { slug: category.slug, deletedAt: null },
+      select: { id: true },
     });
+
+    const result =
+      existing === null
+        ? await prisma.category.create({
+            data: {
+              slug: category.slug,
+              name: { es: category.es, en: category.en },
+              sortOrder: category.sortOrder,
+            },
+          })
+        : await prisma.category.update({
+            where: { id: existing.id },
+            data: {
+              name: { es: category.es, en: category.en },
+              sortOrder: category.sortOrder,
+            },
+          });
     process.stdout.write(`upserted category: ${result.slug}\n`);
   }
 }

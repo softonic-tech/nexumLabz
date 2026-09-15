@@ -10,7 +10,7 @@ import {
   updateDiscountAction,
   type ActionErrorCode,
 } from "@/lib/admin/actions";
-import type { AdminDiscount } from "@/lib/admin/schemas";
+import type { AdminAffiliate, AdminDiscount } from "@/lib/admin/schemas";
 
 import { DiscountForm } from "./discount-form";
 import { ConfirmActionError, TypeToConfirmButton } from "./type-to-confirm-button";
@@ -27,6 +27,8 @@ export interface DiscountEditorProps {
    * stack exactly as they are". Only the caller knows which URL that is.
    */
   readonly cancelHref?: string;
+  /** Forwarded to `DiscountForm`'s picker as-is. See its own doc comment. */
+  readonly affiliates?: readonly AdminAffiliate[];
 }
 
 /**
@@ -70,7 +72,11 @@ export function actionErrorKey(code: ActionErrorCode | null): string {
   return code === null ? "errors.UNKNOWN" : ACTION_ERROR_KEYS[code];
 }
 
-export function DiscountEditor({ discount, cancelHref = "/admin/discounts" }: DiscountEditorProps) {
+export function DiscountEditor({
+  discount,
+  cancelHref = "/admin/discounts",
+  affiliates,
+}: DiscountEditorProps) {
   const t = useTranslations("admin.discounts");
   const router = useRouter();
   const [error, setError] = useState<string | undefined>(undefined);
@@ -135,6 +141,7 @@ export function DiscountEditor({ discount, cancelHref = "/admin/discounts" }: Di
       {...(discount === undefined ? {} : { discount })}
       formError={error}
       cancelHref={cancelHref}
+      {...(affiliates === undefined ? {} : { affiliates })}
       {...(archiveAction === undefined ? {} : { dangerAction: archiveAction })}
       onSubmit={async (submitted) => {
         setError(undefined);

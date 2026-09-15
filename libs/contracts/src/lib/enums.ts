@@ -290,6 +290,10 @@ export const emailTemplateKeySchema = z.enum([
    * renderable to the submitter by a mistaken `to:`.
    */
   "contact-received",
+  /** The applicant's acknowledgement of an affiliate application. Same "two keys, two recipients" split as `contact-autoreply`/`contact-received`. */
+  "affiliate-application-autoreply",
+  /** The STAFF copy of an affiliate application. */
+  "affiliate-application-received",
 ]);
 export type EmailTemplateKey = z.infer<typeof emailTemplateKeySchema>;
 

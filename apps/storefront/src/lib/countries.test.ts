@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countryCodeSchema } from "@nexum/contracts";
 
-import { DESTINATION_COUNTRIES, countryOptions } from "@/lib/countries";
+import { DESTINATION_COUNTRIES, countryOptions, worldCountryOptions } from "@/lib/countries";
 
 /**
  * The checkout country selector.
@@ -74,6 +74,43 @@ describe("countryOptions", () => {
     // `Intl.DisplayNames.of` returns undefined for a code the runtime does not
     // know. The code itself is a poor label and a far better one than that.
     for (const option of countryOptions("en")) {
+      expect(option.name.length).toBeGreaterThan(0);
+      expect(option.name).not.toBe("undefined");
+    }
+  });
+});
+
+describe("worldCountryOptions", () => {
+  it("is NOT scoped to where the store ships — an affiliate can be anywhere", () => {
+    // A country nowhere near DESTINATION_COUNTRIES's EU/EEA-ish set. If this
+    // function ever regressed to reusing that list, this is the case that
+    // would catch it.
+    const codes = worldCountryOptions("en").map((entry) => entry.code);
+    expect(codes).toContain("US");
+    expect(codes).toContain("JP");
+    expect(codes).toContain("BR");
+    expect(codes.length).toBeGreaterThan(DESTINATION_COUNTRIES.length);
+  });
+
+  it("holds only codes the API's own schema accepts", () => {
+    const rejected = worldCountryOptions("en").filter(
+      (entry) => !countryCodeSchema.safeParse(entry.code).success,
+    );
+    expect(rejected).toEqual([]);
+  });
+
+  it("contains no duplicates", () => {
+    const codes = worldCountryOptions("en").map((entry) => entry.code);
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it("sorts with the ACTIVE locale's collation, not with code-point order", () => {
+    const spanish = worldCountryOptions("es").map((entry) => entry.name);
+    expect(spanish).toEqual([...spanish].sort((a, b) => a.localeCompare(b, "es")));
+  });
+
+  it("never labels an option `undefined`", () => {
+    for (const option of worldCountryOptions("en")) {
       expect(option.name.length).toBeGreaterThan(0);
       expect(option.name).not.toBe("undefined");
     }

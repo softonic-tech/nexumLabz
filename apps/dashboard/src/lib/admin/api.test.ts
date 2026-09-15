@@ -5,24 +5,39 @@ import { AdminApiError, type AdminHttp, type AdminHttpRequest, type AdminHttpRes
 import {
   addVariant,
   adjustInventory,
+  createAffiliate,
+  createCategory,
   createDiscount,
   createProduct,
+  deleteAffiliate,
+  deleteCategory,
   deleteDiscount,
   deleteProduct,
+  getAffiliate,
   getDiscount,
   getOrder,
+  getSiteSettings,
+  listAffiliates,
+  listCategories,
   listDiscounts,
   listProducts,
+  reorderCategories,
+  reorderProducts,
   requestRefund,
   setInventoryPolicy,
   transitionOrder,
+  updateAffiliate,
+  updateCategory,
   updateDiscount,
   updateProduct,
+  updateSiteSettings,
   updateVariant,
 } from "./api";
 import {
   addVariantRequestSchema,
+  createAffiliateRequestSchema,
   createDiscountRequestSchema,
+  updateAffiliateRequestSchema,
   updateDiscountRequestSchema,
 } from "./schemas";
 import { CONTENT_SANITIZED_HEADER } from "./catalog-headers";
@@ -320,6 +335,151 @@ describe("updateVariant", () => {
   });
 });
 
+describe("reorderProducts", () => {
+  it("PUTs the whole ordered id list and parses back a count", async () => {
+    const { http, calls } = fakeHttp(ok({ reordered: 2 }));
+
+    const result = await reorderProducts(http, ["p-2", "p-1"]);
+
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.path).toBe("/admin/products/reorder");
+    expect(calls[0]?.body).toEqual({ productIds: ["p-2", "p-1"] });
+    expect(result).toEqual({ reordered: 2 });
+  });
+});
+
+describe("listCategories", () => {
+  it("GETs the admin category list and parses the response", async () => {
+    const { http, calls } = fakeHttp(
+      ok({
+        items: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            slug: "recuperacion",
+            name: { es: "Recuperación", en: "Recovery" },
+            sortOrder: 0,
+            productCount: 4,
+          },
+        ],
+      }),
+    );
+
+    const result = await listCategories(http);
+
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.path).toBe("/admin/categories");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.productCount).toBe(4);
+  });
+});
+
+describe("createCategory", () => {
+  it("POSTs the slug and both locale names, and parses back the category", async () => {
+    const { http, calls } = fakeHttp(
+      ok({
+        id: "11111111-1111-4111-8111-111111111111",
+        slug: "peptidos",
+        name: { es: "Péptidos", en: "Peptides" },
+        sortOrder: 4,
+      }),
+    );
+
+    const result = await createCategory(http, {
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/categories");
+    expect(calls[0]?.body).toEqual({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+    expect(result.sortOrder).toBe(4);
+  });
+});
+
+describe("updateCategory", () => {
+  it("PATCHes the named category with the new name only", async () => {
+    const { http, calls } = fakeHttp(
+      ok({
+        id: "11111111-1111-4111-8111-111111111111",
+        slug: "recuperacion",
+        name: { es: "Recuperación total", en: "Full recovery" },
+        sortOrder: 0,
+      }),
+    );
+
+    const result = await updateCategory(http, "11111111-1111-4111-8111-111111111111", {
+      name: { es: "Recuperación total", en: "Full recovery" },
+    });
+
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
+    expect(calls[0]?.body).toEqual({ name: { es: "Recuperación total", en: "Full recovery" } });
+    expect(result.name).toEqual({ es: "Recuperación total", en: "Full recovery" });
+  });
+});
+
+describe("reorderCategories", () => {
+  it("PUTs the whole ordered id list and parses back a count", async () => {
+    const { http, calls } = fakeHttp(ok({ reordered: 2 }));
+
+    const result = await reorderCategories(http, ["c-2", "c-1"]);
+
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.path).toBe("/admin/categories/reorder");
+    expect(calls[0]?.body).toEqual({ categoryIds: ["c-2", "c-1"] });
+    expect(result).toEqual({ reordered: 2 });
+  });
+});
+
+describe("deleteCategory", () => {
+  it("DELETEs the named category, accepting a 204 with no body", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 204, body: null }));
+
+    await expect(
+      deleteCategory(http, "11111111-1111-4111-8111-111111111111"),
+    ).resolves.toBeUndefined();
+
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
+  });
+});
+
+describe("getSiteSettings", () => {
+  it("GETs the public site-settings endpoint, not an /admin/ path", async () => {
+    const { http, calls } = fakeHttp(ok({ maintenanceMode: true }));
+
+    const result = await getSiteSettings(http);
+
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.path).toBe("/site-settings");
+    expect(result).toEqual({ maintenanceMode: true });
+  });
+});
+
+describe("updateSiteSettings", () => {
+  it("PATCHes the admin endpoint with the new value", async () => {
+    const { http, calls } = fakeHttp(ok({ maintenanceMode: true }));
+
+    const result = await updateSiteSettings(http, { maintenanceMode: true });
+
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe("/admin/site-settings");
+    expect(calls[0]?.body).toEqual({ maintenanceMode: true });
+    expect(result).toEqual({ maintenanceMode: true });
+  });
+
+  it("round-trips false as well as true — turning maintenance off is a real write", async () => {
+    const { http, calls } = fakeHttp(ok({ maintenanceMode: false }));
+
+    await updateSiteSettings(http, { maintenanceMode: false });
+
+    expect(calls[0]?.body).toEqual({ maintenanceMode: false });
+  });
+});
+
 describe("setInventoryPolicy", () => {
   it("PUTs to the policy endpoint and parses the returned inventory item", async () => {
     const { http, calls } = fakeHttp(
@@ -570,6 +730,7 @@ function buildDiscount(overrides: Record<string, unknown> = {}) {
     stackable: false,
     startsAt: null,
     endsAt: null,
+    affiliateId: null,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -761,6 +922,163 @@ describe("deleteDiscount", () => {
     }));
 
     await expect(deleteDiscount(http, DISCOUNT_ID)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Affiliates — §14 of docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md.
+// ---------------------------------------------------------------------------
+
+const AFFILIATE_ID = "88888888-8888-4888-8888-888888888888";
+
+function buildAffiliate(overrides: Record<string, unknown> = {}) {
+  return {
+    id: AFFILIATE_ID,
+    name: "Ana",
+    country: "ES",
+    socialHandle: "@ana",
+    email: "ana@example.com",
+    discountCodes: ["SAVE10"],
+    redemptionCount: 3,
+    revenueMinor: 14997,
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+describe("listAffiliates", () => {
+  it("parses the paginated envelope, including the derived stats", async () => {
+    const { http } = fakeHttp(
+      ok({ items: [buildAffiliate()], nextCursor: null, hasMore: false }),
+    );
+
+    const page = await listAffiliates(http, {});
+    const affiliate = page.items[0];
+
+    expect(affiliate?.discountCodes).toEqual(["SAVE10"]);
+    expect(affiliate?.redemptionCount).toBe(3);
+    expect(affiliate?.revenueMinor).toBe(14997);
+  });
+
+  it("sends includeDeleted and omits an absent cursor", async () => {
+    const { http, calls } = fakeHttp(
+      ok({ items: [], nextCursor: null, hasMore: false }),
+    );
+
+    await listAffiliates(http, { includeDeleted: true, limit: 25 });
+
+    expect(calls[0]?.path).toBe("/admin/affiliates");
+    expect(calls[0]?.query).toMatchObject({ includeDeleted: true, limit: 25 });
+    expect(calls[0]?.query?.cursor).toBeUndefined();
+  });
+
+  it("reports a contract mismatch rather than rendering a blank row", async () => {
+    const incomplete = buildAffiliate();
+    delete (incomplete as Record<string, unknown>)["revenueMinor"];
+
+    const { http } = fakeHttp(
+      ok({ items: [incomplete], nextCursor: null, hasMore: false }),
+    );
+
+    await expect(listAffiliates(http, {})).rejects.toMatchObject({
+      code: "UNPARSEABLE_RESPONSE",
+    });
+  });
+});
+
+describe("getAffiliate", () => {
+  it("reads one affiliate by id", async () => {
+    const { http, calls } = fakeHttp(ok(buildAffiliate()));
+
+    const affiliate = await getAffiliate(http, AFFILIATE_ID);
+
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}`);
+    expect(affiliate.name).toBe("Ana");
+  });
+
+  it("throws a typed NOT_FOUND the page can branch on", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 404,
+      body: {
+        error: {
+          code: "NOT_FOUND",
+          message: "Affiliate not found",
+          requestId: "req-20",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(getAffiliate(http, AFFILIATE_ID)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+  });
+});
+
+describe("createAffiliate", () => {
+  it("POSTs the mirrored body", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 201, body: buildAffiliate() }));
+
+    const body = createAffiliateRequestSchema.parse({
+      name: "Ana",
+      country: "ES",
+      socialHandle: "@ana",
+      email: "ana@example.com",
+    });
+
+    await createAffiliate(http, body);
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/affiliates");
+    expect(calls[0]?.body).toEqual({
+      name: "Ana",
+      country: "ES",
+      socialHandle: "@ana",
+      email: "ana@example.com",
+    });
+  });
+});
+
+describe("updateAffiliate", () => {
+  it("PATCHes the given fields", async () => {
+    const { http, calls } = fakeHttp(ok(buildAffiliate({ name: "Ana María" })));
+
+    const body = updateAffiliateRequestSchema.parse({ name: "Ana María" });
+
+    await updateAffiliate(http, AFFILIATE_ID, body);
+
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}`);
+    expect(calls[0]?.body).toEqual({ name: "Ana María" });
+  });
+});
+
+describe("deleteAffiliate", () => {
+  it("accepts a 204 with no body", async () => {
+    const { http } = fakeHttp(() => ({ status: 204, body: null }));
+    await expect(deleteAffiliate(http, AFFILIATE_ID)).resolves.toBeUndefined();
+  });
+
+  it("still surfaces a 403 rather than silently reporting success", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "Admin role required",
+          requestId: "req-21",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(deleteAffiliate(http, AFFILIATE_ID)).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
   });

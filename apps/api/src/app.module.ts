@@ -13,6 +13,7 @@ import { HealthModule } from "./modules/health/health.module";
 
 // --- Domain (placeholders — filled one module per commit, spec R6) -----------
 import { AdminModule } from "./modules/admin/admin.module";
+import { AffiliatesModule } from "./modules/affiliates/affiliates.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BatchesModule } from "./modules/batches/batches.module";
@@ -108,6 +109,11 @@ import { UsersModule } from "./modules/users/users.module";
     // Platform.
     GdprModule,
     ContactModule,
+    // The affiliate application form and its admin screen — same abuse
+    // shape as ContactModule immediately above (anonymous POST, outbound
+    // email), and its admin surface mounts its own /admin/* controller for
+    // the same reason TranslationModule/SiteSettingsModule below do.
+    AffiliatesModule,
     MetricsModule,
     RevalidationModule,
     // The DeepL vendor layer behind the admin product form. Mounts its own

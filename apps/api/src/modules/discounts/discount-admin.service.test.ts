@@ -30,6 +30,7 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     stackable: false,
     startsAt: null,
     endsAt: null,
+    affiliateId: null,
     createdAt: new Date("2026-07-01T00:00:00.000Z"),
     updatedAt: new Date("2026-07-01T00:00:00.000Z"),
     deletedAt: null,
@@ -76,6 +77,7 @@ describe("DiscountAdminService", () => {
       stackable: false,
       startsAt: null,
       endsAt: null,
+      affiliateId: null,
     });
 
     expect(discount.create.mock.calls[0]?.[0]).toMatchObject({
@@ -100,6 +102,7 @@ describe("DiscountAdminService", () => {
         stackable: false,
         startsAt: null,
         endsAt: null,
+        affiliateId: null,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
   });

@@ -403,6 +403,8 @@ export const adminDiscountSchema = z
     stackable: z.boolean(),
     startsAt: isoDateTimeSchema.nullable(),
     endsAt: isoDateTimeSchema.nullable(),
+    /** The affiliate this coupon currently belongs to, or null — §14. */
+    affiliateId: idSchema.nullable(),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     deletedAt: isoDateTimeSchema.nullable(),
@@ -452,6 +454,8 @@ export const createDiscountRequestSchema = z
     stackable: z.boolean().default(false),
     startsAt: isoDateTimeSchema.nullable().default(null),
     endsAt: isoDateTimeSchema.nullable().default(null),
+    /** Which affiliate this coupon belongs to, if any — §14. */
+    affiliateId: idSchema.nullable().default(null),
   })
   .strict()
   .superRefine(assertDiscountValueInRange);
@@ -478,6 +482,8 @@ export const updateDiscountRequestSchema = z
     stackable: z.boolean().optional(),
     startsAt: isoDateTimeSchema.nullable().optional(),
     endsAt: isoDateTimeSchema.nullable().optional(),
+    /** Assign, reassign or clear (`null`) this coupon's affiliate — §14. */
+    affiliateId: idSchema.nullable().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -487,3 +493,54 @@ export const updateDiscountRequestSchema = z
   });
 
 export type UpdateDiscountRequest = z.infer<typeof updateDiscountRequestSchema>;
+
+/**
+ * Mirrors the API's `AdminAffiliate` — §14 of
+ * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`. Same
+ * "mirrored, not imported" reasoning as every other admin shape in this
+ * file.
+ */
+export const adminAffiliateSchema = z
+  .object({
+    id: idSchema,
+    name: z.string().min(1).max(200),
+    country: z.string().length(2),
+    socialHandle: z.string().min(1).max(200),
+    email: z.string().email(),
+    discountCodes: z.array(z.string()),
+    redemptionCount: z.number().int().min(0),
+    revenueMinor: z.number().int().min(0),
+    createdAt: isoDateTimeSchema,
+    updatedAt: isoDateTimeSchema,
+    deletedAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+
+export type AdminAffiliate = z.infer<typeof adminAffiliateSchema>;
+
+export const paginatedAffiliatesSchema = paginatedSchema(adminAffiliateSchema);
+export type PaginatedAffiliates = z.infer<typeof paginatedAffiliatesSchema>;
+
+/** Mirrors the API's `createAffiliateSchema`. */
+export const createAffiliateRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    country: z.string().length(2),
+    socialHandle: z.string().trim().min(1).max(200),
+    email: z.string().trim().email(),
+  })
+  .strict();
+
+export type CreateAffiliateRequest = z.infer<typeof createAffiliateRequestSchema>;
+
+/** Mirrors the API's `updateAffiliateSchema` — every field individually optional. */
+export const updateAffiliateRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200).optional(),
+    country: z.string().length(2).optional(),
+    socialHandle: z.string().trim().min(1).max(200).optional(),
+    email: z.string().trim().email().optional(),
+  })
+  .strict();
+
+export type UpdateAffiliateRequest = z.infer<typeof updateAffiliateRequestSchema>;

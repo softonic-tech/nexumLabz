@@ -125,6 +125,18 @@ const FIXTURES: { [K in EmailTemplateKey]: EmailPayloadFor<K> } = {
     message: "Which lot is currently shipping for NX-CRE-300?",
     submittedAt: "2026-07-20T10:00:00.000Z",
   },
+  "affiliate-application-autoreply": {
+    name: "Marta",
+    referenceId: "AF-000012",
+  },
+  "affiliate-application-received": {
+    referenceId: "AF-000012",
+    name: "Marta",
+    replyTo: "marta@example.com",
+    country: "ES",
+    socialHandle: "@marta.recovers",
+    submittedAt: "2026-07-20T10:00:00.000Z",
+  },
 };
 
 const ALL_KEYS: readonly EmailTemplateKey[] = emailTemplateKeySchema.options;

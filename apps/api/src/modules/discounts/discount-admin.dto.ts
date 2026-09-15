@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   currencyCodeSchema,
   discountTypeSchema,
+  idSchema,
   isoDateTimeSchema,
   nonNegativeMinorSchema,
   paginationQuerySchema,
@@ -49,6 +50,13 @@ export const createDiscountSchema = z
     stackable: z.boolean().default(false),
     startsAt: isoDateTimeSchema.nullable().default(null),
     endsAt: isoDateTimeSchema.nullable().default(null),
+    /**
+     * Which affiliate this coupon belongs to, if any — §14 of
+     * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`. Set
+     * at create time (a code minted specifically for a partner) or later via
+     * `updateDiscountSchema`'s identical field (reassignment).
+     */
+    affiliateId: idSchema.nullable().default(null),
   })
   .strict()
   .superRefine(assertValueInRange);
@@ -71,6 +79,13 @@ export const updateDiscountSchema = z
     stackable: z.boolean().optional(),
     startsAt: isoDateTimeSchema.nullable().optional(),
     endsAt: isoDateTimeSchema.nullable().optional(),
+    /**
+     * Assign, reassign or clear (`null`) this coupon's affiliate. THE ADMIN
+     * AFFILIATES SCREEN'S "assign a coupon" CONTROL WRITES THROUGH HERE —
+     * see `AdminAffiliatesController`'s own doc comment for why coupon
+     * assignment has no route of its own.
+     */
+    affiliateId: idSchema.nullable().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -119,6 +134,8 @@ export interface AdminDiscount {
   readonly stackable: boolean;
   readonly startsAt: string | null;
   readonly endsAt: string | null;
+  /** The affiliate this coupon currently belongs to, or null. */
+  readonly affiliateId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly deletedAt: string | null;

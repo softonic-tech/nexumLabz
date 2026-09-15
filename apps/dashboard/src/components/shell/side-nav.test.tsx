@@ -124,7 +124,7 @@ describe("<SideNav />", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: esMessages.nav.adminGroup }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(14);
+    expect(screen.getAllByRole("link")).toHaveLength(16);
   });
 
   it("distinguishes the two rows labelled the same by the heading above them", () => {

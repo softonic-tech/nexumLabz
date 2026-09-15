@@ -505,7 +505,18 @@
         "body": "Reliable payouts once you cross the minimum threshold."
       }
     ],
-    "apply": "Apply now"
+    "apply": "Apply now",
+    "form": {
+      "name": "Name",
+      "country": "Country",
+      "countryPlaceholder": "Select your country",
+      "socialHandle": "Social media account",
+      "socialHandlePlaceholder": "@your_handle or a link to your profile",
+      "email": "Email",
+      "sending": "Sending…",
+      "sent": "We received your application. Our team will review it and get back to you within a few days.",
+      "error": "We couldn't send your application. Please try again."
+    }
   },
   "ageGate": {
     "eyebrow": "For laboratory research use only",

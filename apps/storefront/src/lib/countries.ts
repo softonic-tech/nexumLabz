@@ -77,3 +77,66 @@ export function countryOptions(
     name: names.of(code) ?? code,
   })).sort((a, b) => a.name.localeCompare(b.name, locale));
 }
+
+/**
+ * Every ISO-3166-1 alpha-2 country code, for the affiliate application form.
+ *
+ * DELIBERATELY NOT `DESTINATION_COUNTRIES` ABOVE. That list is scoped to
+ * where the STORE SHIPS — a real, narrow constraint a shopper's address must
+ * satisfy. An affiliate applicant is not buying anything and can be based
+ * anywhere in the world; offering only the ~31 shipping zones would silently
+ * tell every applicant outside the EU/EEA the program does not want them.
+ *
+ * A STATIC LIST, NOT AN `Intl` LOOKUP — `Intl.supportedValuesOf` (the
+ * mechanism `DESTINATION_COUNTRIES`'s own comment gestures at for names)
+ * only recognises `"calendar" | "collation" | "currency" |
+ * "numberingSystem" | "timeZone" | "unit"` per ECMA-402; `"region"` is not a
+ * valid key and throws `RangeError: Invalid key`. There is no runtime API
+ * that enumerates countries — every country picker in existence embeds a
+ * list like this one for exactly that reason. Only the NAMES come from the
+ * runtime (`Intl.DisplayNames`, below) — the codes are the one thing that
+ * has to be a table.
+ */
+export const ALL_COUNTRY_CODES: readonly string[] = [
+  "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX", "AZ",
+  "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS",
+  "BT", "BV", "BW", "BY", "BZ",
+  "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN", "CO", "CR", "CU", "CV", "CW",
+  "CX", "CY", "CZ",
+  "DE", "DJ", "DK", "DM", "DO", "DZ",
+  "EC", "EE", "EG", "EH", "ER", "ES", "ET",
+  "FI", "FJ", "FK", "FM", "FO", "FR",
+  "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GS", "GT",
+  "GU", "GW", "GY",
+  "HK", "HM", "HN", "HR", "HT", "HU",
+  "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR", "IS", "IT",
+  "JE", "JM", "JO", "JP",
+  "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ",
+  "LA", "LB", "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY",
+  "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS",
+  "MT", "MU", "MV", "MW", "MX", "MY", "MZ",
+  "NA", "NC", "NE", "NF", "NG", "NI", "NL", "NO", "NP", "NR", "NU", "NZ",
+  "OM",
+  "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM", "PN", "PR", "PS", "PT", "PW", "PY",
+  "QA",
+  "RE", "RO", "RS", "RU", "RW",
+  "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS",
+  "ST", "SV", "SX", "SY", "SZ",
+  "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV", "TW", "TZ",
+  "UA", "UG", "UM", "US", "UY", "UZ",
+  "VA", "VC", "VE", "VG", "VI", "VN", "VU",
+  "WF", "WS",
+  "YE", "YT",
+  "ZA", "ZM", "ZW",
+];
+
+export function worldCountryOptions(
+  locale: Locale,
+): readonly { readonly code: string; readonly name: string }[] {
+  const names = new Intl.DisplayNames([locale], { type: "region" });
+
+  return ALL_COUNTRY_CODES.map((code) => ({
+    code,
+    name: names.of(code) ?? code,
+  })).sort((a, b) => a.name.localeCompare(b.name, locale));
+}

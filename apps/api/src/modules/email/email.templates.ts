@@ -292,6 +292,33 @@ export const contactReceivedPayloadSchema = z
   })
   .strict();
 
+/** Same "quotable reference, nothing else" shape as `contactAutoreplyPayloadSchema`. */
+export const affiliateApplicationAutoreplyPayloadSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    referenceId: z.string().min(1).max(64),
+  })
+  .strict();
+
+/**
+ * The STAFF copy of an affiliate application.
+ *
+ * No `subject`/`message` fields — unlike the contact form, an affiliate
+ * application has no free-text body to quote back; every field here is one
+ * the applicant actually filled in.
+ */
+export const affiliateApplicationReceivedPayloadSchema = z
+  .object({
+    referenceId: z.string().min(1).max(64),
+    name: z.string().min(1).max(200),
+    /** The applicant's address. Staff reply to it; it is never the `to:`. */
+    replyTo: z.string().email().max(254),
+    country: z.string().length(2),
+    socialHandle: z.string().min(1).max(200),
+    submittedAt: z.string().min(1).max(40),
+  })
+  .strict();
+
 /**
  * THE registry. `satisfies` (not an annotation) so each entry keeps its precise
  * schema type for `z.infer` below, while the totality check still runs.
@@ -310,6 +337,8 @@ export const EMAIL_TEMPLATE_PAYLOADS = {
   "admin-new-order": adminNewOrderPayloadSchema,
   "contact-autoreply": contactAutoreplyPayloadSchema,
   "contact-received": contactReceivedPayloadSchema,
+  "affiliate-application-autoreply": affiliateApplicationAutoreplyPayloadSchema,
+  "affiliate-application-received": affiliateApplicationReceivedPayloadSchema,
 } as const satisfies Record<EmailTemplateKey, z.ZodTypeAny>;
 
 export type EmailTemplateRegistry = typeof EMAIL_TEMPLATE_PAYLOADS;
@@ -328,7 +357,7 @@ export type EmailPayloadFor<K extends EmailTemplateKey> = z.infer<
  */
 export const INTERNAL_TEMPLATE_KEYS: ReadonlySet<EmailTemplateKey> = new Set<
   EmailTemplateKey
->(["admin-new-order", "contact-received"]);
+>(["admin-new-order", "contact-received", "affiliate-application-received"]);
 
 /**
  * Templates that must reach the recipient even if the address previously
@@ -386,6 +415,10 @@ const PAYLOAD_PARSERS: { [K in EmailTemplateKey]: PayloadParser<K> } = {
   "admin-new-order": (input) => adminNewOrderPayloadSchema.parse(input),
   "contact-autoreply": (input) => contactAutoreplyPayloadSchema.parse(input),
   "contact-received": (input) => contactReceivedPayloadSchema.parse(input),
+  "affiliate-application-autoreply": (input) =>
+    affiliateApplicationAutoreplyPayloadSchema.parse(input),
+  "affiliate-application-received": (input) =>
+    affiliateApplicationReceivedPayloadSchema.parse(input),
 };
 
 /** Parse an untrusted payload against its template's schema. Throws ZodError. */

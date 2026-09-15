@@ -38,6 +38,7 @@ function buildDiscount(overrides: Record<string, unknown> = {}): AdminDiscount {
     stackable: false,
     startsAt: null,
     endsAt: null,
+    affiliateId: null,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -58,6 +59,7 @@ function validValues(overrides: Partial<DiscountFormValues> = {}): DiscountFormV
     stackable: false,
     startsAt: "",
     endsAt: "",
+    affiliateId: "",
     ...overrides,
   };
 }
@@ -266,6 +268,41 @@ describe("buildDiscountPayload — the rest of the body", () => {
   });
 });
 
+describe("buildDiscountPayload — affiliate assignment", () => {
+  const AFFILIATE_ID = "88888888-8888-4888-8888-888888888888";
+
+  it("sends null for an unassigned code, not an omitted field", () => {
+    const result = buildDiscountPayload(validValues({ affiliateId: "" }), "create");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.affiliateId).toBeNull();
+  });
+
+  it("passes the picked affiliate through on create", () => {
+    const result = buildDiscountPayload(
+      validValues({ affiliateId: AFFILIATE_ID }),
+      "create",
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.affiliateId).toBe(AFFILIATE_ID);
+  });
+
+  it("clears an existing assignment on edit when the picker is reset to none", () => {
+    // The edit schema's `affiliateId` is optional, but this form always sends
+    // it: a controlled picker with an explicit "unassigned" option must be
+    // able to CLEAR the field, and an omitted key would leave the old
+    // affiliate in place instead.
+    const result = buildDiscountPayload(validValues({ affiliateId: "" }), "edit");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.affiliateId).toBeNull();
+  });
+});
+
 describe("toDiscountFormValues", () => {
   it("round-trips a percentage without moving it by a basis point", () => {
     const discount = buildDiscount({ type: "PERCENTAGE", value: 1250 });
@@ -294,6 +331,17 @@ describe("toDiscountFormValues", () => {
       value: "",
       currency: "",
       stackable: false,
+      affiliateId: "",
+    });
+  });
+
+  it("round-trips an assigned affiliate, and a cleared one as empty", () => {
+    const AFFILIATE_ID = "88888888-8888-4888-8888-888888888888";
+    expect(toDiscountFormValues(buildDiscount({ affiliateId: AFFILIATE_ID }))).toMatchObject({
+      affiliateId: AFFILIATE_ID,
+    });
+    expect(toDiscountFormValues(buildDiscount({ affiliateId: null }))).toMatchObject({
+      affiliateId: "",
     });
   });
 });
@@ -311,6 +359,7 @@ function renderForm(options: {
   /** The footer's destructive slot. Absent unless a test is about it. */
   dangerAction?: ReactNode;
   cancelHref?: string;
+  affiliates?: DiscountFormProps["affiliates"];
 }) {
   const onSubmit = options.onSubmit ?? submitSpy();
 
@@ -320,6 +369,7 @@ function renderForm(options: {
         {...(options.discount === undefined ? {} : { discount: options.discount })}
         {...(options.dangerAction === undefined ? {} : { dangerAction: options.dangerAction })}
         {...(options.cancelHref === undefined ? {} : { cancelHref: options.cancelHref })}
+        {...(options.affiliates === undefined ? {} : { affiliates: options.affiliates })}
         onSubmit={onSubmit}
       />
     </NextIntlClientProvider>,
@@ -491,5 +541,61 @@ describe("<DiscountForm />", () => {
         "El envío gratis no lleva importe: el efecto se aplica sobre los gastos de envío.",
       ),
     ).toBeInTheDocument();
+  });
+
+  describe("the affiliate picker", () => {
+    it("is absent while the affiliate list has not loaded", () => {
+      renderForm({});
+      expect(screen.queryByLabelText("Afiliado")).toBeNull();
+    });
+
+    it("offers every affiliate passed in, plus an unassigned option", () => {
+      renderForm({
+        affiliates: [
+          {
+            id: "88888888-8888-4888-8888-888888888888",
+            name: "Ana",
+            country: "ES",
+            socialHandle: "@ana",
+            email: "ana@example.com",
+            discountCodes: [],
+            redemptionCount: 0,
+            revenueMinor: 0,
+            createdAt: ISO,
+            updatedAt: ISO,
+            deletedAt: null,
+          },
+        ],
+      });
+
+      const control = screen.getByLabelText("Afiliado");
+      expect(control.tagName).toBe("SELECT");
+      expect(screen.getByRole("option", { name: "Sin afiliado" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "Ana (@ana)" })).toBeInTheDocument();
+    });
+
+    it("preselects the code's current affiliate when editing", () => {
+      const AFFILIATE_ID = "88888888-8888-4888-8888-888888888888";
+      renderForm({
+        discount: buildDiscount({ affiliateId: AFFILIATE_ID }),
+        affiliates: [
+          {
+            id: AFFILIATE_ID,
+            name: "Ana",
+            country: "ES",
+            socialHandle: "@ana",
+            email: "ana@example.com",
+            discountCodes: ["SAVE10"],
+            redemptionCount: 3,
+            revenueMinor: 4999,
+            createdAt: ISO,
+            updatedAt: ISO,
+            deletedAt: null,
+          },
+        ],
+      });
+
+      expect(screen.getByLabelText("Afiliado")).toHaveValue(AFFILIATE_ID);
+    });
   });
 });

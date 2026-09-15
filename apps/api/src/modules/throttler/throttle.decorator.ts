@@ -66,6 +66,14 @@ export const THROTTLE_RULES = {
    * outbound email, which is the classic spam-relay shape.
    */
   contact: { name: "contact", limit: 5, windowMs: 15 * MINUTE_MS },
+
+  /**
+   * The affiliate application form. IDENTICAL RATE TO `contact`, on purpose —
+   * same shape of risk (an anonymous POST that produces two outbound emails)
+   * — but its OWN NAME, so a burst against one form never spends the other's
+   * budget.
+   */
+  affiliateApply: { name: "affiliate-apply", limit: 5, windowMs: 15 * MINUTE_MS },
 } as const satisfies Readonly<Record<string, ThrottleRule>>;
 
 export type ThrottleBucket = keyof typeof THROTTLE_RULES;

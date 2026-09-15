@@ -39,6 +39,10 @@ export class DiscountAdminService {
       throw new ConflictException(`A discount with code ${code} already exists.`);
     }
 
+    if (input.affiliateId !== null) {
+      await this.assertAffiliateExists(input.affiliateId);
+    }
+
     const row = await this.prisma.discount.create({
       data: {
         code,
@@ -51,6 +55,7 @@ export class DiscountAdminService {
         stackable: input.stackable,
         startsAt: input.startsAt === null ? null : new Date(input.startsAt),
         endsAt: input.endsAt === null ? null : new Date(input.endsAt),
+        affiliateId: input.affiliateId,
       },
     });
 
@@ -91,6 +96,10 @@ export class DiscountAdminService {
     // "record to update not found" surfacing as a 500.
     await this.get(id);
 
+    if (input.affiliateId !== undefined && input.affiliateId !== null) {
+      await this.assertAffiliateExists(input.affiliateId);
+    }
+
     const row = await this.prisma.discount.update({
       where: { id },
       data: {
@@ -113,10 +122,27 @@ export class DiscountAdminService {
         ...(input.endsAt === undefined
           ? {}
           : { endsAt: input.endsAt === null ? null : new Date(input.endsAt) }),
+        ...(input.affiliateId === undefined ? {} : { affiliateId: input.affiliateId }),
       },
     });
 
     return toAdminDiscount(row);
+  }
+
+  /**
+   * A friendlier 409 than the FK constraint would give, and stricter than
+   * it: the FK alone would accept a SOFT-DELETED affiliate (the row still
+   * physically exists), which would assign a coupon to a partner who no
+   * longer appears on the live affiliates screen at all.
+   */
+  private async assertAffiliateExists(affiliateId: string): Promise<void> {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, deletedAt: null },
+      select: { id: true },
+    });
+    if (affiliate === null) {
+      throw new NotFoundException(`Affiliate ${affiliateId} not found`);
+    }
   }
 
   /** Soft delete. Idempotent: a second delete affects zero rows and 404s. */
@@ -144,6 +170,7 @@ interface DiscountRow {
   readonly stackable: boolean;
   readonly startsAt: Date | null;
   readonly endsAt: Date | null;
+  readonly affiliateId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;
@@ -172,6 +199,7 @@ function toAdminDiscount(row: DiscountRow): AdminDiscount {
     stackable: row.stackable,
     startsAt: row.startsAt === null ? null : row.startsAt.toISOString(),
     endsAt: row.endsAt === null ? null : row.endsAt.toISOString(),
+    affiliateId: row.affiliateId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     deletedAt: row.deletedAt === null ? null : row.deletedAt.toISOString(),

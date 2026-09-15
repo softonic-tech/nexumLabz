@@ -72,11 +72,20 @@ vi.mock("./http-adapter", () => ({
 
 const {
   addVariantAction,
+  createAffiliateAction,
+  createCategoryAction,
   createProductAction,
+  deleteAffiliateAction,
+  deleteCategoryAction,
   deleteProductAction,
+  reorderCategoriesAction,
+  reorderProductsAction,
   setVariantInventoryPolicyAction,
   translateProductCopyAction,
+  updateAffiliateAction,
+  updateCategoryAction,
   updateProductAction,
+  updateSiteSettingsAction,
   updateVariantAction,
 } = await import("./actions");
 
@@ -346,6 +355,219 @@ describe("updateProductAction", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.sanitizedLocales).toEqual(["es", "en"]);
+  });
+});
+
+describe("reorderProductsAction", () => {
+  it("PUTs the whole order and reports the count back", async () => {
+    respond = () => ({ status: 200, body: { reordered: 3 } });
+
+    const result = await reorderProductsAction(["p-3", "p-1", "p-2"]);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ reordered: 3 });
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.path).toBe("/admin/products/reorder");
+    expect(calls[0]?.body).toEqual({ productIds: ["p-3", "p-1", "p-2"] });
+  });
+});
+
+describe("createCategoryAction", () => {
+  it("POSTs the slug and both locale names, and reports the created category", async () => {
+    respond = () => ({
+      status: 201,
+      body: {
+        id: "11111111-1111-4111-8111-111111111111",
+        slug: "peptidos",
+        name: { es: "Péptidos", en: "Peptides" },
+        sortOrder: 4,
+      },
+    });
+
+    const result = await createCategoryAction({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.slug).toBe("peptidos");
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/categories");
+  });
+});
+
+describe("updateCategoryAction", () => {
+  it("PATCHes the named category with the new name", async () => {
+    respond = () => ({
+      status: 200,
+      body: {
+        id: "11111111-1111-4111-8111-111111111111",
+        slug: "recuperacion",
+        name: { es: "Recuperación total", en: "Full recovery" },
+        sortOrder: 0,
+      },
+    });
+
+    const result = await updateCategoryAction("11111111-1111-4111-8111-111111111111", {
+      name: { es: "Recuperación total", en: "Full recovery" },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.name).toEqual({ es: "Recuperación total", en: "Full recovery" });
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
+  });
+});
+
+describe("reorderCategoriesAction", () => {
+  it("PUTs the whole order and reports the count back", async () => {
+    respond = () => ({ status: 200, body: { reordered: 2 } });
+
+    const result = await reorderCategoriesAction(["c-2", "c-1"]);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ reordered: 2 });
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.path).toBe("/admin/categories/reorder");
+    expect(calls[0]?.body).toEqual({ categoryIds: ["c-2", "c-1"] });
+  });
+});
+
+describe("deleteCategoryAction", () => {
+  it("DELETEs the named category", async () => {
+    respond = () => ({ status: 204, body: null });
+
+    const result = await deleteCategoryAction("11111111-1111-4111-8111-111111111111");
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
+  });
+
+  it("surfaces a still-assigned conflict rather than pretending the delete happened", async () => {
+    respond = () => envelope("CONFLICT", "CATEGORY_STILL_ASSIGNED", 409);
+
+    const result = await deleteCategoryAction("11111111-1111-4111-8111-111111111111");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("CONFLICT");
+  });
+});
+
+describe("updateSiteSettingsAction", () => {
+  it("PATCHes the admin endpoint and reports the saved value back", async () => {
+    respond = () => ({ status: 200, body: { maintenanceMode: true } });
+
+    const result = await updateSiteSettingsAction({ maintenanceMode: true });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ maintenanceMode: true });
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe("/admin/site-settings");
+    expect(calls[0]?.body).toEqual({ maintenanceMode: true });
+  });
+
+  it("surfaces a failure rather than pretending the toggle saved", async () => {
+    respond = () => envelope("FORBIDDEN", "NOT_ADMIN", 403);
+
+    const result = await updateSiteSettingsAction({ maintenanceMode: true });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("FORBIDDEN");
+  });
+});
+
+const AFFILIATE_ID = "88888888-8888-4888-8888-888888888888";
+
+/** A minimal, genuinely valid affiliate row, as the API would send it back. */
+function affiliateBody(overrides: Record<string, unknown> = {}) {
+  return {
+    id: AFFILIATE_ID,
+    name: "Ana",
+    country: "ES",
+    socialHandle: "@ana",
+    email: "ana@example.com",
+    discountCodes: [],
+    redemptionCount: 0,
+    revenueMinor: 0,
+    createdAt: ISO,
+    updatedAt: ISO,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+describe("createAffiliateAction", () => {
+  it("POSTs and reports the id back", async () => {
+    respond = () => ({ status: 201, body: affiliateBody() });
+
+    const result = await createAffiliateAction({
+      name: "Ana",
+      country: "ES",
+      socialHandle: "@ana",
+      email: "ana@example.com",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ id: AFFILIATE_ID });
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/affiliates");
+  });
+
+  it("rejects a malformed input before ever making a request", async () => {
+    const result = await createAffiliateAction({
+      name: "Ana",
+      country: "ES",
+      socialHandle: "@ana",
+      email: "not-an-email",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("updateAffiliateAction", () => {
+  it("PATCHes the affiliate route and reports the id back", async () => {
+    respond = () => ({ status: 200, body: affiliateBody({ name: "Ana María" }) });
+
+    const result = await updateAffiliateAction(AFFILIATE_ID, { name: "Ana María" });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ id: AFFILIATE_ID });
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}`);
+  });
+});
+
+describe("deleteAffiliateAction", () => {
+  it("DELETEs the affiliate route", async () => {
+    respond = () => ({ status: 204, body: null });
+
+    const result = await deleteAffiliateAction(AFFILIATE_ID);
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}`);
+  });
+
+  it("surfaces a forbidden rather than pretending the archive happened", async () => {
+    respond = () => envelope("FORBIDDEN", "NOT_ADMIN", 403);
+
+    const result = await deleteAffiliateAction(AFFILIATE_ID);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("FORBIDDEN");
   });
 });
 

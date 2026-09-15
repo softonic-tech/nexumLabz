@@ -1,14 +1,16 @@
 import { z } from "zod";
-import { emailSchema, localeSchema } from "./common";
+import { countryCodeSchema, emailSchema, localeSchema } from "./common";
 
 /**
- * Support surfaces that are not commerce: the contact form and cache
- * revalidation.
+ * Support surfaces that are not commerce: the contact form, the affiliate
+ * application form, and cache revalidation.
  *
- * Both replace WordPress endpoints. The contact form used to POST to an
- * unauthenticated mu-plugin route that called `wp_mail`; revalidation used to be
- * triggered by a WordPress save hook. Neither had a home on this API, so
- * deleting WordPress deleted the only implementation of each.
+ * The contact and affiliate forms replace WordPress endpoints. The contact
+ * form used to POST to an unauthenticated mu-plugin route that called
+ * `wp_mail`; revalidation used to be triggered by a WordPress save hook.
+ * Neither had a home on this API, so deleting WordPress deleted the only
+ * implementation of each. The affiliate form is genuinely new — see its own
+ * doc comment.
  */
 
 /**
@@ -51,6 +53,43 @@ export const contactResponseSchema = z
   .strict();
 
 export type ContactResponse = z.infer<typeof contactResponseSchema>;
+
+/**
+ * An affiliate application — §5 of
+ * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`.
+ *
+ * The exact four fields the request named: name, country, social handle,
+ * email. NOT a login and not a customer signup — see the `Affiliate` Prisma
+ * model's own doc comment for why this stays a one-time form rather than an
+ * account.
+ *
+ * Same shape as `contactRequestSchema` for the two fields they share
+ * (`turnstileToken`'s nullable-with-default reasoning is identical — see that
+ * schema's own comment) — this is a second anonymous public write and
+ * deliberately gets the same abuse-resistance treatment, not a lighter one.
+ */
+export const affiliateApplicationSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    country: countryCodeSchema,
+    socialHandle: z.string().trim().min(1).max(200),
+    email: emailSchema,
+    /** Drives the language of the acknowledgement, not routing — same role as `contactRequestSchema.locale`. */
+    locale: localeSchema.default("es"),
+    turnstileToken: z.string().max(2_048).nullable().default(null),
+  })
+  .strict();
+
+export type AffiliateApplication = z.infer<typeof affiliateApplicationSchema>;
+
+/** Accepted, not approved — same "durably queued, not a promise" shape as `contactResponseSchema`. */
+export const affiliateApplicationResponseSchema = z
+  .object({
+    received: z.literal(true),
+  })
+  .strict();
+
+export type AffiliateApplicationResponse = z.infer<typeof affiliateApplicationResponseSchema>;
 
 /**
  * Storefront ISR cache tags to invalidate.

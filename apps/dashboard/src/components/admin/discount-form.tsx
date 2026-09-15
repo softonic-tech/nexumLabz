@@ -31,6 +31,7 @@ import {
   createDiscountRequestSchema,
   currencyCodeSchema,
   updateDiscountRequestSchema,
+  type AdminAffiliate,
   type AdminDiscount,
   type CreateDiscountRequest,
   type UpdateDiscountRequest,
@@ -118,6 +119,8 @@ export interface DiscountFormValues {
   /** `datetime-local` strings, i.e. LOCAL wall-clock. Converted to UTC on submit. */
   readonly startsAt: string;
   readonly endsAt: string;
+  /** "" means unassigned — the API's null. An affiliate id otherwise. */
+  readonly affiliateId: string;
 }
 
 export type DiscountBuildResult =
@@ -154,6 +157,15 @@ export interface DiscountFormProps {
    * open-in-new-tab, works-without-JavaScript half of the product.
    */
   readonly cancelHref?: string;
+  /**
+   * Every non-archived affiliate, for the "who earns this code" picker.
+   *
+   * Optional and absent on a failed fetch — same degrade-gracefully contract
+   * `product-form.tsx`'s `categories` prop uses: a coupon can still be saved
+   * with whatever affiliate it already has, it just cannot be REASSIGNED until
+   * the list loads.
+   */
+  readonly affiliates?: readonly AdminAffiliate[];
 }
 
 /**
@@ -214,6 +226,7 @@ export function DiscountForm({
   formError,
   dangerAction,
   cancelHref,
+  affiliates,
 }: DiscountFormProps) {
   const t = useTranslations("admin.discounts");
   const locale = useLocale();
@@ -266,6 +279,20 @@ export function DiscountForm({
   const typeOptions: readonly PopupButtonOption<DiscountType>[] = DISCOUNT_TYPES.map(
     (type) => ({ value: type, label: t(`type.${type}`) }),
   );
+
+  /**
+   * "" first — an unassigned code is the common case, and how the API spells
+   * it (`affiliateId: null`) here. `name (socialHandle)` disambiguates two
+   * affiliates who happen to share a display name; nothing else on this row
+   * would.
+   */
+  const affiliateOptions: readonly PopupButtonOption<string>[] = [
+    { value: "", label: t("form.affiliateNone") },
+    ...(affiliates ?? []).map((affiliate) => ({
+      value: affiliate.id,
+      label: `${affiliate.name} (${affiliate.socialHandle})`,
+    })),
+  ];
 
   // `formError` outranks the local fallback: the editor's message names the
   // actual failure ("that code is taken"), where this one only says something
@@ -467,6 +494,25 @@ export function DiscountForm({
             onChange={(checked) => patch({ stackable: checked })}
             className="sm:col-span-2"
           />
+
+          {/*
+            Absent, not disabled, when the list failed to load — same reasoning
+            `product-form.tsx`'s category picker gives for its own identical
+            branch: a save that keeps whatever affiliate the code already has is
+            better than one blocked on a fetch this screen does not control.
+          */}
+          {affiliates === undefined ? null : (
+            <PopupButton<string>
+              label={t("form.affiliateLabel")}
+              name="affiliateId"
+              id={`${formId}-affiliate`}
+              value={values.affiliateId}
+              options={affiliateOptions}
+              onChange={(next) => patch({ affiliateId: next })}
+              hint={t("form.affiliateHint")}
+              className="sm:col-span-2"
+            />
+          )}
         </div>
       </fieldset>
 
@@ -666,6 +712,10 @@ export function buildDiscountPayload(
     stackable: values.stackable,
     startsAt: startsAt === "invalid" ? null : startsAt,
     endsAt: endsAt === "invalid" ? null : endsAt,
+    // Always sent, never omitted: this is a controlled picker with an explicit
+    // "unassigned" option, so a blank selection must CLEAR the field on an
+    // edit, not leave a stale affiliate in place.
+    affiliateId: values.affiliateId === "" ? null : values.affiliateId,
   };
 
   // Two explicit branches rather than one ternary: the two schemas have
@@ -729,6 +779,7 @@ export function toDiscountFormValues(
       stackable: false,
       startsAt: "",
       endsAt: "",
+      affiliateId: "",
     };
   }
 
@@ -757,6 +808,7 @@ export function toDiscountFormValues(
     stackable: discount.stackable,
     startsAt: toDateTimeLocal(discount.startsAt),
     endsAt: toDateTimeLocal(discount.endsAt),
+    affiliateId: discount.affiliateId ?? "",
   };
 }
 

@@ -883,6 +883,109 @@ const renderContactReceived: TemplateRenderer<"contact-received"> = (
   };
 };
 
+const renderAffiliateApplicationAutoreply: TemplateRenderer<
+  "affiliate-application-autoreply"
+> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Hemos recibido tu solicitud de afiliado (${payload.referenceId})`,
+        preheader: "Nuestro equipo revisará tu solicitud en unos días.",
+        greeting: `Hola ${payload.name},`,
+        body: "Hemos recibido tu solicitud para el programa de afiliados. Nuestro equipo la revisará y se pondrá en contacto contigo en unos días.",
+        reference: "Referencia",
+        noreply: "Este es un mensaje automático; no hace falta que respondas.",
+      },
+      en: {
+        subject: `We received your affiliate application (${payload.referenceId})`,
+        preheader: "Our team will review your application within a few days.",
+        greeting: `Hi ${payload.name},`,
+        body: "We received your affiliate program application. Our team will review it and get back to you within a few days.",
+        reference: "Reference",
+        noreply: "This is an automated message; there is no need to reply.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      { kind: "paragraph", text: copy.greeting },
+      { kind: "paragraph", text: copy.body },
+      {
+        kind: "keyValue",
+        rows: [{ label: copy.reference, value: payload.referenceId }],
+      },
+      { kind: "note", text: copy.noreply },
+    ],
+  };
+};
+
+/**
+ * The staff copy of an affiliate application.
+ *
+ * Rendered in the APPLICANT's locale, same reasoning `renderContactReceived`
+ * gives for its own choice: the subject line tells whoever picks it up which
+ * language the applicant used. Every field here is form data the applicant
+ * typed, not free text — unlike `renderContactReceived`'s `message` block,
+ * there is no `paragraph` needing HTML-escaping, because there is no
+ * free-text field on this form at all.
+ */
+const renderAffiliateApplicationReceived: TemplateRenderer<
+  "affiliate-application-received"
+> = (payload, locale) => {
+  const copy = pick(
+    {
+      es: {
+        subject: `Nueva solicitud de afiliado (${payload.referenceId})`,
+        preheader: `De ${payload.name} <${payload.replyTo}>`,
+        reference: "Referencia",
+        from: "Nombre",
+        email: "Email",
+        country: "País",
+        social: "Red social",
+        received: "Recibido",
+        note: "Responde directamente a la dirección indicada arriba.",
+      },
+      en: {
+        subject: `New affiliate application (${payload.referenceId})`,
+        preheader: `From ${payload.name} <${payload.replyTo}>`,
+        reference: "Reference",
+        from: "Name",
+        email: "Email",
+        country: "Country",
+        social: "Social handle",
+        received: "Received",
+        note: "Reply directly to the address above.",
+      },
+    },
+    locale,
+  );
+
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.subject },
+      {
+        kind: "keyValue",
+        rows: [
+          { label: copy.reference, value: payload.referenceId },
+          { label: copy.from, value: payload.name },
+          { label: copy.email, value: payload.replyTo },
+          { label: copy.country, value: payload.country },
+          { label: copy.social, value: payload.socialHandle },
+          { label: copy.received, value: formatDate(payload.submittedAt, locale) },
+        ],
+      },
+      { kind: "note", text: copy.note },
+    ],
+  };
+};
+
 /**
  * The renderer table. A MAPPED type over `EmailTemplateKey`, so it is total by
  * construction: a new template key is a compile error here, never a runtime
@@ -902,6 +1005,8 @@ const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
   "admin-new-order": renderAdminNewOrder,
   "contact-autoreply": renderContactAutoreply,
   "contact-received": renderContactReceived,
+  "affiliate-application-autoreply": renderAffiliateApplicationAutoreply,
+  "affiliate-application-received": renderAffiliateApplicationReceived,
 };
 
 /**

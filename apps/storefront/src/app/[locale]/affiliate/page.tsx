@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+import { AffiliateApplicationForm } from "@/components/affiliate-application-form";
 import { asArray } from "@/lib/messages";
 
 const tierSchema = z.object({ title: z.string(), body: z.string() });
@@ -22,11 +22,6 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
   const t = await getTranslations({ locale, namespace: "affiliate" });
 
   const tiers = asArray(tierSchema, t.raw("tiers"));
-
-  // The platform API has no affiliate module yet, so an unconfigured deployment
-  // sends applicants to the contact form — a destination that exists and that a
-  // human reads — rather than to a hardcoded URL that may not resolve.
-  const signupUrl = process.env.NEXT_PUBLIC_AFFILIATE_SIGNUP_URL ?? null;
 
   return (
     <div className="min-h-screen bg-base">
@@ -63,24 +58,8 @@ export default async function AffiliatePage({ params }: AffiliatePageProps) {
           ))}
         </div>
 
-        <div className="reveal" style={{ animationDelay: "0.3s" }}>
-          {signupUrl === null ? (
-            <Link
-              href="/contact"
-              className="inline-block rounded-lg bg-accent px-8 py-3 font-medium text-white transition hover:opacity-90"
-            >
-              {t("apply")}
-            </Link>
-          ) : (
-            <a
-              href={signupUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block rounded-lg bg-accent px-8 py-3 font-medium text-white transition hover:opacity-90"
-            >
-              {t("apply")}
-            </a>
-          )}
+        <div className="reveal max-w-md" style={{ animationDelay: "0.3s" }}>
+          <AffiliateApplicationForm />
         </div>
       </section>
     </div>

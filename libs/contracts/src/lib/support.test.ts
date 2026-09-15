@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   REVALIDATE_SIGNATURE_HEADER,
   REVALIDATE_TAG_PRODUCTS,
+  affiliateApplicationSchema,
+  affiliateApplicationResponseSchema,
   contactRequestSchema,
   contactResponseSchema,
   revalidateRequestSchema,
+  siteSettingsSchema,
 } from "./support";
 
 describe("contactRequestSchema", () => {
@@ -58,6 +61,64 @@ describe("contactResponseSchema", () => {
   it("only admits the accepted state", () => {
     expect(contactResponseSchema.parse({ sent: true })).toEqual({ sent: true });
     expect(contactResponseSchema.safeParse({ sent: false }).success).toBe(false);
+  });
+});
+
+describe("affiliateApplicationSchema", () => {
+  const application = {
+    name: "Ana García",
+    country: "ES",
+    socialHandle: "@ana.recovers",
+    email: "Ana@Example.COM",
+  };
+
+  it("lower-cases the email at the boundary, like every other email in the platform", () => {
+    expect(affiliateApplicationSchema.parse(application).email).toBe("ana@example.com");
+  });
+
+  it("defaults the locale to Spanish and the captcha token to null, same as the contact form", () => {
+    const parsed = affiliateApplicationSchema.parse(application);
+
+    expect(parsed.locale).toBe("es");
+    expect(parsed.turnstileToken).toBeNull();
+  });
+
+  it("is strict — an unknown key is rejected, not silently dropped", () => {
+    expect(
+      affiliateApplicationSchema.safeParse({ ...application, role: "ADMIN" }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a country that is not an uppercase ISO-3166-1 alpha-2 code", () => {
+    expect(affiliateApplicationSchema.safeParse({ ...application, country: "es" }).success)
+      .toBe(false);
+    expect(affiliateApplicationSchema.safeParse({ ...application, country: "Spain" }).success)
+      .toBe(false);
+  });
+
+  it("trims and then rejects a whitespace-only name or social handle", () => {
+    expect(affiliateApplicationSchema.safeParse({ ...application, name: "   " }).success)
+      .toBe(false);
+    expect(
+      affiliateApplicationSchema.safeParse({ ...application, socialHandle: "   " }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a malformed email rather than accepting an undeliverable submission", () => {
+    expect(
+      affiliateApplicationSchema.safeParse({ ...application, email: "not-an-email" }).success,
+    ).toBe(false);
+  });
+});
+
+describe("affiliateApplicationResponseSchema", () => {
+  it("only admits the accepted state", () => {
+    expect(affiliateApplicationResponseSchema.parse({ received: true })).toEqual({
+      received: true,
+    });
+    expect(affiliateApplicationResponseSchema.safeParse({ received: false }).success).toBe(
+      false,
+    );
   });
 });
 

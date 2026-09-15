@@ -56,6 +56,11 @@ export {
 export { sendContactMessage, type ContactSubmission } from "./contact";
 
 export {
+  submitAffiliateApplication,
+  type AffiliateApplicationSubmission,
+} from "./affiliate";
+
+export {
   addCartItem,
   applyDiscountCode,
   clearCart,

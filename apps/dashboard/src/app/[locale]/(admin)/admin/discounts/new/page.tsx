@@ -5,6 +5,9 @@ import { PageTemplate } from "@/components/shell/page-template";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
+import { listAffiliates } from "@/lib/admin/api";
+import { createAdminHttp } from "@/lib/admin/http-adapter";
+import { createServerApiClient } from "@/lib/api/client";
 
 /**
  * Create a discount code.
@@ -21,6 +24,17 @@ import { Link } from "@/i18n/navigation";
 export default async function NewDiscountPage() {
   const t = await getTranslations("admin.discounts");
 
+  // Degrades to `undefined` on failure — same as the product page's category
+  // fetch: a coupon can still be created without an affiliate picker, it just
+  // cannot be assigned one until the list loads.
+  const affiliates = await listAffiliates(
+    createAdminHttp(await createServerApiClient()),
+    { limit: 100 },
+  ).then(
+    (page) => page.items,
+    () => undefined,
+  );
+
   return (
     <PageTemplate
       title={t("newTitle")}
@@ -33,7 +47,7 @@ export default async function NewDiscountPage() {
       }
     >
       <Card>
-        <DiscountEditor />
+        <DiscountEditor {...(affiliates === undefined ? {} : { affiliates })} />
       </Card>
     </PageTemplate>
   );

@@ -21,7 +21,7 @@ import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type Column, type RowTone } from "@/components/ui/table";
 import { Link } from "@/i18n/navigation";
-import { listDiscounts } from "@/lib/admin/api";
+import { listAffiliates, listDiscounts } from "@/lib/admin/api";
 import { formatDate, formatValue, resolveState } from "@/lib/admin/discount-display";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { DEFAULT_CURRENCY, type AdminDiscount } from "@/lib/admin/schemas";
@@ -95,6 +95,14 @@ export default async function AdminDiscountsPage({
   const selectedId = single(query["edit"]);
 
   const http = createAdminHttp(await createServerApiClient());
+
+  // Degrades to `undefined` on failure — the inline editor panel just renders
+  // without an affiliate picker until the list loads; nothing else on this
+  // page depends on it.
+  const affiliates = await listAffiliates(http, { limit: 100 }).then(
+    (result) => result.items,
+    () => undefined,
+  );
 
   let page: Awaited<ReturnType<typeof listDiscounts>>;
   try {
@@ -364,6 +372,7 @@ export default async function AdminDiscountsPage({
             <Card title={selected.code} titleId={`${EDITOR_PANEL_ID}-title`}>
               <DiscountEditor
                 discount={selected}
+                {...(affiliates === undefined ? {} : { affiliates })}
                 // Cancel closes the panel and leaves every filter, the page size
                 // and the cursor stack exactly where they were.
                 cancelHref={buildFilterHref({

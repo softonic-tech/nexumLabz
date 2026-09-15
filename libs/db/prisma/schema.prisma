@@ -915,8 +915,74 @@ model Discount {
 
   redemptions DiscountRedemption[]
 
+  /// Which partner this coupon currently belongs to, or none — §14 of
+  /// `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`. NULLABLE,
+  /// on the DISCOUNT side rather than a single `couponId` on `Affiliate`, because
+  /// the decision recorded there is that one affiliate may hold MULTIPLE codes
+  /// over time (useful if a code is ever reissued) — so this is a plain
+  /// many-codes-to-one-affiliate FK, set through the existing admin discount
+  /// write path (`PATCH /admin/discounts/:id`), not a new endpoint.
+  ///
+  /// REASSIGNING THIS IS NOT RETROACTIVE-SAFE, DELIBERATELY. There is no
+  /// snapshot of "who owned this code at the time" a redemption happened — an
+  /// affiliate's stats are computed by joining `DiscountRedemption` through
+  /// this CURRENT column, so moving a code to a different affiliate moves that
+  /// code's entire redemption history with it. Building point-in-time
+  /// ownership snapshotting was considered and rejected: reassignment is a
+  /// rare, deliberate admin action, and the added storage/complexity was not
+  /// worth it for a case nobody asked to handle differently.
+  affiliateId String?    @db.Uuid
+  affiliate   Affiliate? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+
   @@index([code, deletedAt])
+  @@index([affiliateId])
   @@map("discount")
+}
+
+/// A referral partner — §5 and §14 of
+/// `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`.
+///
+/// DELIBERATELY NOT A LOGIN OR A CUSTOMER. Both spec items are explicit that
+/// this is an admin-only concept: the public surface is a one-time
+/// application form (`POST /affiliates/apply`), and everything an affiliate
+/// themselves would want to see (their own stats) is read by staff on their
+/// behalf, not by the affiliate signing in. Adding self-service accounts
+/// later is a genuinely different feature — a login, a session, a scoped
+/// read API — not an extension of this row.
+///
+/// REVENUE AND REDEMPTION COUNT ARE NOT STORED HERE. They are computed at
+/// read time by joining this row's `Discount`s to `DiscountRedemption` and
+/// `Order` — see `AffiliateAdminService`'s own doc comment for exactly which
+/// order statuses count and why. A denormalized counter (the way
+/// `Discount.timesRedeemed` works) was rejected here because "revenue" needs
+/// a JOIN to `Order.grandTotal` that a single-row increment cannot express.
+model Affiliate {
+  id String @id @default(uuid()) @db.Uuid
+
+  name String @db.VarChar(200)
+
+  /// ISO-3166-1 alpha-2, matching `countryCodeSchema` — the same closed
+  /// vocabulary shipping destinations already use, chosen for admin-list
+  /// consistency (sortable, filterable, renders via the same
+  /// `Intl.DisplayNames` helper), NOT because an affiliate must be based
+  /// somewhere the store ships to. An affiliate can be anywhere in the world.
+  country String @db.Char(2)
+
+  /// Free text on purpose — "cuenta red social" in the request names no
+  /// specific platform, and an affiliate applicant may hand over an
+  /// Instagram handle, a TikTok URL or a YouTube channel name interchangeably.
+  socialHandle String @db.VarChar(200)
+
+  email String @db.VarChar(320)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  discounts Discount[]
+
+  @@index([deletedAt])
+  @@map("affiliate")
 }
 
 model DiscountRedemption {
@@ -1537,4 +1603,34 @@ model InvoiceCounter {
   lastNumber BigInt @default(0)
 
   @@map("invoice_counter")
+}
+
+/// The first (and, today, only) admin-togglable site-wide setting —
+/// §2 of `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`.
+///
+/// SAME SINGLETON SHAPE AS `InvoiceCounter`: `id Boolean @id @default(true)`,
+/// pinned by a CHECK constraint in the migration so the primary key doubles as
+/// the "there is exactly one row" guarantee. A generic key-value settings
+/// table was considered and rejected — this schema's convention throughout is
+/// explicit typed columns, not a JSON blob nobody can grep for — so a future
+/// second setting is a new column on this same row, not a new kind of table.
+///
+/// READ AT REQUEST TIME, DELIBERATELY NOT AT BOOT. `PAYMENTS_ENABLED` is this
+/// codebase's one existing operational flag and it is a boot-time env var —
+/// wrong for THIS flag because this deployment's own quirk (a `git push`
+/// deploys nothing; redeploys are a manual, explicit action) would turn "flip
+/// a switch" into "redeploy the API," defeating the point of an admin toggle.
+model SiteSettings {
+  id Boolean @id @default(true)
+
+  /// Whole-site gate: non-privileged storefront traffic sees a 503 maintenance
+  /// page; STAFF/ADMIN (proven by the shared session cookie) keep browsing.
+  /// `apps/storefront/src/middleware.ts` polls `GET /v1/site-settings` through
+  /// a short-TTL in-memory cache — see that file's own doc comment for the
+  /// fail-open reasoning and the exact latency/staleness trade-off.
+  maintenanceMode Boolean @default(false)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
 }

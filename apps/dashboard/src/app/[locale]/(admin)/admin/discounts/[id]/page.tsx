@@ -10,7 +10,7 @@ import { MetricTile } from "@/components/ui/metric-tile";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Link } from "@/i18n/navigation";
-import { getDiscount } from "@/lib/admin/api";
+import { getDiscount, listAffiliates } from "@/lib/admin/api";
 import { formatDate, resolveState } from "@/lib/admin/discount-display";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -63,6 +63,13 @@ export default async function EditDiscountPage({
   }
 
   const archived = discount.deletedAt !== null;
+
+  // Degrades to `undefined` on failure — see the new-discount page's own
+  // identical fetch for why that is the right failure mode here.
+  const affiliates = await listAffiliates(http, { limit: 100 }).then(
+    (page) => page.items,
+    () => undefined,
+  );
 
   return (
     <PageTemplate
@@ -121,7 +128,10 @@ export default async function EditDiscountPage({
         </div>
 
         <Card>
-          <DiscountEditor discount={discount} />
+          <DiscountEditor
+            discount={discount}
+            {...(affiliates === undefined ? {} : { affiliates })}
+          />
         </Card>
       </div>
     </PageTemplate>
