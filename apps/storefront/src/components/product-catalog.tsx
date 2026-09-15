@@ -72,6 +72,15 @@ interface ProductCatalogProps {
   /** The `limit` the server used for page one, so a re-query matches it. */
   pageSize?: number;
   showFilters?: boolean;
+  /**
+   * The `?q=` the server already validated and used for page one, entered
+   * from the header's search box. There is no in-page way to CHANGE it —
+   * that always goes through a real navigation, the same way `initialCategory`
+   * arrives from the URL rather than from a control this component owns — but
+   * a category-pill click or "load more" still has to carry it forward, or
+   * switching category while a search is active would silently drop the term.
+   */
+  initialSearch?: string;
 }
 
 export function ProductCatalog({
@@ -84,6 +93,7 @@ export function ProductCatalog({
   initialCategory,
   pageSize,
   showFilters = true,
+  initialSearch,
 }: ProductCatalogProps) {
   const t = useTranslations("products");
   const activeLocale = useLocale();
@@ -107,6 +117,11 @@ export function ProductCatalog({
   /** `all` means "no category in the query", not a category slugged `all`. */
   function categoryQuery(slug: string): { category?: string } {
     return slug === ALL_CATEGORIES ? {} : { category: slug };
+  }
+
+  /** Carries the active search term into a re-query; absent means no search. */
+  function searchQuery(): { search?: string } {
+    return initialSearch === undefined ? {} : { search: initialSearch };
   }
 
   /**
@@ -148,6 +163,7 @@ export function ProductCatalog({
         locale,
         cursor,
         ...categoryQuery(category),
+        ...searchQuery(),
       });
       // Concatenated, never merged by id: the cursor guarantees the API does not
       // re-send a row, and de-duplicating here would hide it if it ever did.
@@ -188,6 +204,7 @@ export function ProductCatalog({
         locale,
         ...(pageSize === undefined ? {} : { limit: pageSize }),
         ...categoryQuery(slug),
+        ...searchQuery(),
       });
       setProducts(page.items);
       setCursor(page.nextCursor);
@@ -223,7 +240,9 @@ export function ProductCatalog({
         // products must not take the pills off the page with it, or the shopper
         // has no way back to the rest of the catalog.
         <p className="mt-6 rounded-lg border border-line bg-surface p-10 text-center text-muted">
-          {t("empty")}
+          {initialSearch === undefined
+            ? t("empty")
+            : t("noResultsForQuery", { query: initialSearch })}
         </p>
       ) : (
         <ProductGrid products={products} showFilters={showFilters && !ownsFilter} />

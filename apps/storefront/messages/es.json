@@ -33,6 +33,10 @@
     "addToCart": "Añadir al carrito",
     "checkout": "Finalizar compra",
     "allCategories": "Todos",
+    "search": {
+      "label": "Buscar productos",
+      "placeholder": "Buscar productos…"
+    },
     "verifyBanner": {
       "message": "Confirma tu correo para asegurar tu cuenta.",
       "action": "Verificar ahora"
@@ -239,10 +243,12 @@
     "loading": "Cargando…",
     "loadError": "No se pudieron cargar más productos.",
     "empty": "No hay productos disponibles ahora mismo.",
+    "noResultsForQuery": "No hay resultados para «{query}».",
     "notFoundTitle": "Producto no encontrado"
   },
   "product": {
     "addToCart": "Añadir al carrito",
+    "verified": "Verificado",
     "adding": "Añadiendo…",
     "added": "Añadido ✓",
     "quantity": "Cantidad",

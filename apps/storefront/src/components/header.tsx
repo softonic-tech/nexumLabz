@@ -31,6 +31,33 @@ function IconCart() {
   );
 }
 
+function IconSearch() {
+  return (
+    <svg
+      className="header__search-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+/**
+ * The longest search term the products endpoint accepts
+ * (`search: z.string().max(120)` in `productListQuerySchema`). Enforced here
+ * too so a shopper who pastes something huge sees the field simply stop
+ * accepting characters, rather than typing a query that the server then
+ * rejects after a round trip.
+ */
+const SEARCH_MAX_LENGTH = 120;
+
 /**
  * `GET /api/auth/session`, validated at the boundary.
  *
@@ -69,12 +96,34 @@ export function Header({ viewer = null }: HeaderProps) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
 
   // Stable, so the drawer's document-level key listener is registered once
   // rather than torn down and re-added on every header render.
   const closeCart = useCallback(() => {
     setCartOpen(false);
   }, []);
+
+  /**
+   * ALWAYS A REAL NAVIGATION, even when already on `/products`.
+   *
+   * The category pills next to this box deliberately avoid the router (see
+   * `ProductCatalog`'s own comment) so a fast, local interaction doesn't
+   * re-fetch the page it's already looking at. The header's search box isn't
+   * that: it has to work from ANY page (home, a product page, a category
+   * page), so there is no "already loaded" state to preserve — a real
+   * navigation to the results page is the correct behaviour here, not a
+   * shortcut being skipped.
+   */
+  function submitSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = searchValue.trim();
+    if (query.length === 0) return;
+    router.push(`/products?q=${encodeURIComponent(query)}`);
+    setSearchOpen(false);
+    close();
+  }
 
   /**
    * The session, resolved on the CLIENT because the document is cached.
@@ -231,6 +280,37 @@ export function Header({ viewer = null }: HeaderProps) {
           </nav>
 
           <div className="header__cta">
+            <div className="header__search">
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm header__search-toggle"
+                aria-label={tc("search.label")}
+                aria-expanded={searchOpen}
+                onClick={() => setSearchOpen((open) => !open)}
+              >
+                <IconSearch />
+              </button>
+              {searchOpen && (
+                <form
+                  className="header__search-form"
+                  role="search"
+                  onSubmit={submitSearch}
+                >
+                  <input
+                    type="search"
+                    name="q"
+                    value={searchValue}
+                    onChange={(event) => setSearchValue(event.target.value)}
+                    placeholder={tc("search.placeholder")}
+                    aria-label={tc("search.label")}
+                    maxLength={SEARCH_MAX_LENGTH}
+                    autoFocus
+                    className="header__search-input"
+                  />
+                </form>
+              )}
+            </div>
+
             {/* STILL A LINK TO A REAL URL, and that is the whole design. The
                 drawer is an enhancement: intercepting the click is what opens
                 it, so a visitor without JavaScript — and anyone who middle- or

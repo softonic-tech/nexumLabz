@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 import { Link } from "@/i18n/navigation";
 import { QuickAddButton } from "@/components/quick-add-button";
@@ -14,9 +17,9 @@ import {
 interface ProductCardProps {
   product: PublicProduct;
   /**
-   * Active locale. A prop, not `useLocale()`, so this stays a pure display
-   * component that renders identically on the server and in a test with no
-   * provider around it.
+   * Active locale. A prop, not `useLocale()`, so every resolution below reads
+   * the SAME locale the caller already resolved — this card never has to
+   * agree with itself about which one is active.
    */
   locale: Locale;
 }
@@ -33,6 +36,7 @@ interface ProductCardProps {
  * variant is "the" price or which translation is "the" name.
  */
 export function ProductCard({ product, locale }: ProductCardProps) {
+  const t = useTranslations("product");
   const name = productName(product, locale);
   const image = primaryMedia(product);
   const category = product.categories.at(0);
@@ -45,7 +49,19 @@ export function ProductCard({ product, locale }: ProductCardProps) {
     // `<a>` is invalid HTML, and every click on it would need its own
     // `preventDefault`/`stopPropagation` to stop the anchor navigating too.
     // As a sibling, it is simply never part of the anchor's hit-test at all.
-    <div className="group relative overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink">
+    //
+    // FLEX COLUMN, so the quick-add button below sits in normal document flow
+    // at the bottom of the card rather than floating over the copy — it used
+    // to be an absolutely positioned circle in the image's corner. The picker
+    // it opens is still `absolute inset-0` against THIS div (see
+    // `quick-add-button.tsx`), so moving the trigger does not move what it opens.
+    <div className="group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink">
+      {/* `pcard__badge` is the SAME class the homepage's best-sellers carousel
+          already uses for this exact claim — one class, one "verified" look,
+          rather than a second copy that could drift from it. Unconditional,
+          matching that shipped precedent: the client asked for it on every
+          product, not only the ones with an uploaded certificate. */}
+      <span className="pcard__badge">{t("verified")}</span>
       <Link href={`/products/${product.slug}`} className="block">
         <div className="relative aspect-square overflow-hidden bg-base">
           {image ? (
@@ -78,7 +94,9 @@ export function ProductCard({ product, locale }: ProductCardProps) {
           </div>
         </div>
       </Link>
-      <QuickAddButton product={product} locale={locale} />
+      <div className="mt-auto">
+        <QuickAddButton product={product} locale={locale} />
+      </div>
       <span className="pointer-events-none absolute inset-x-0 top-0 h-px origin-left scale-x-0 bg-accent transition-transform duration-500 group-hover:scale-x-100" />
     </div>
   );

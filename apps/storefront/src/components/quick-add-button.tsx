@@ -101,16 +101,18 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
     <>
       <button
         type="button"
-        aria-label={t("addToCart")}
         onClick={openPicker}
         disabled={status === "adding"}
-        // TOP, NOT BOTTOM: this button is a sibling of the card's `<Link>`, so
-        // it positions against the WHOLE CARD, not just the image. Anchoring
-        // from the top lands it in the image's corner regardless of how tall
-        // the name/price text below happens to wrap to.
-        className="absolute end-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-white shadow-md transition hover:opacity-90 disabled:opacity-60"
+        // IN NORMAL FLOW, NOT ABSOLUTELY POSITIONED. `ProductCard` places this
+        // element's wrapper at the end of a flex column, so it is a full-width
+        // bar under the price rather than a circle floating over the image —
+        // it still positions against the WHOLE CARD for the `role="dialog"`
+        // picker below, which stays `absolute inset-0` regardless of where the
+        // trigger itself sits.
+        className="relative z-10 flex w-full items-center justify-center gap-2 border-t border-line bg-accent px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60"
       >
         <IconCartPlus />
+        {t("addToCart")}
       </button>
 
       {/* `showPicker &&`: without it, the instant single-click path (no

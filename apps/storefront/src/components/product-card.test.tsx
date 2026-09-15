@@ -117,4 +117,29 @@ describe("ProductCard", () => {
     expect(screen.getByAltText("Bote de galería")).toBeInTheDocument();
     expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
   });
+
+  it("shows a verified badge on every card, in the active locale", () => {
+    renderCard(product, "es");
+    expect(screen.getByText("Verificado")).toBeInTheDocument();
+  });
+
+  it("shows the verified badge unconditionally — not gated on a COA", () => {
+    // Matches the homepage best-sellers carousel's own shipped behaviour: the
+    // client asked for it on every product, not only the ones with an
+    // uploaded certificate of analysis.
+    const noCoa = buildProduct({
+      slug: "sin-coa",
+      translations: [{ locale: "es", name: "Sin COA" }],
+      variants: [buildVariant({ sku: "NX-NOCOA" })],
+    });
+    renderCard(noCoa, "es");
+    expect(screen.getByText("Verificado")).toBeInTheDocument();
+  });
+
+  it("labels the quick-add trigger with visible text, not an icon-only button", () => {
+    // It used to be an icon-only circle with only an aria-label; the client
+    // asked for the label to actually be readable on the card.
+    renderCard(product, "es");
+    expect(screen.getByRole("button", { name: "Añadir al carrito" })).toBeInTheDocument();
+  });
 });

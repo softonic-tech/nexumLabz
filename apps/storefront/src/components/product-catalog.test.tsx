@@ -204,6 +204,36 @@ describe("ProductCatalog", () => {
     expect(screen.getByText("No hay productos disponibles ahora mismo.")).toBeInTheDocument();
   });
 
+  it("renders a search-specific empty state when a query found nothing", () => {
+    // Distinct from the generic empty state above: a shopper who searched and
+    // got nothing needs to know THAT is what happened, not that the shop has
+    // no products at all.
+    renderCatalog({
+      initialProducts: [],
+      initialCursor: null,
+      initialHasMore: false,
+      initialSearch: "xyzzy",
+    });
+    expect(screen.getByText("No hay resultados para «xyzzy».")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No hay productos disponibles ahora mismo."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("carries the active search term into 'load more', so paging cannot drop it", async () => {
+    fetchProducts.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
+    renderCatalog({ initialSearch: "bpc-157" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Ver más productos" }));
+
+    expect(fetchProducts).toHaveBeenCalledWith({
+      sort: "name",
+      locale: "es",
+      cursor: "cursor-2",
+      search: "bpc-157",
+    });
+  });
+
   it("does not collide React keys across a page boundary", async () => {
     // The component concatenates pages WITHOUT de-duplicating by id, on purpose:
     // an API that re-sent a row across a cursor boundary must be visible, not
@@ -266,6 +296,24 @@ describe("ProductCatalog category filter", () => {
     // REPLACED, not appended — this is a different query, not the next page.
     expect(await screen.findByText("Omega-3")).toBeInTheDocument();
     expect(screen.queryByText("Creatina")).not.toBeInTheDocument();
+  });
+
+  it("keeps the active search term when a category pill is clicked", async () => {
+    // Without this, switching category while a search is active would
+    // silently drop back to the whole category rather than staying scoped to
+    // the search the shopper is actually looking at.
+    fetchProducts.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
+    renderFiltered({ initialSearch: "bpc-157" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Péptidos" }));
+
+    expect(fetchProducts).toHaveBeenCalledWith({
+      sort: "name",
+      locale: "es",
+      limit: 24,
+      category: "peptides",
+      search: "bpc-157",
+    });
   });
 
   it("drops the category from the query when 'all' is chosen again", async () => {

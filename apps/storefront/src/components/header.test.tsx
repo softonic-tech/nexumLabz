@@ -8,13 +8,15 @@ import { CartProvider } from "@/components/cart-provider";
 import esMessages from "../../messages/es.json";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
 // next-intl navigation needs a Next router at runtime; stub it for jsdom.
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children, ...p }: { href: string | { pathname: string }; children: React.ReactNode }) => (
     <a href={typeof href === "string" ? href : href.pathname} {...p}>{children}</a>
   ),
   usePathname: () => "/",
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: pushMock }),
 }));
 
 // The header renders inside a real CartProvider, so the provider's data source
@@ -69,6 +71,7 @@ describe("Header", () => {
     vi.mocked(api.fetchCart).mockReset();
     vi.unstubAllGlobals();
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
+    pushMock.mockClear();
   });
 
   it("renders the primary nav", () => {
@@ -255,5 +258,58 @@ describe("Header", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: "Carrito" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("reveals the search box only after the icon is clicked", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "Buscar productos" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+  });
+
+  it("navigates to the results page with the typed query on submit", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.click(screen.getByRole("button", { name: "Buscar productos" }));
+    await user.type(screen.getByRole("searchbox"), "bpc-157");
+    await user.keyboard("{Enter}");
+
+    expect(pushMock).toHaveBeenCalledWith("/products?q=bpc-157");
+    // Closes itself, so a second open starts from a clean toggle state.
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("URL-encodes the query and trims surrounding whitespace", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.click(screen.getByRole("button", { name: "Buscar productos" }));
+    await user.type(screen.getByRole("searchbox"), "  crema piel  ");
+    await user.keyboard("{Enter}");
+
+    expect(pushMock).toHaveBeenCalledWith("/products?q=crema%20piel");
+  });
+
+  it("does not navigate on an empty or whitespace-only search", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.click(screen.getByRole("button", { name: "Buscar productos" }));
+    await user.type(screen.getByRole("searchbox"), "   ");
+    await user.keyboard("{Enter}");
+
+    expect(pushMock).not.toHaveBeenCalled();
+    // Stays open: an empty submit is not a real search, so there is nothing to
+    // close back to — the shopper is still mid-typing.
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
   });
 });
