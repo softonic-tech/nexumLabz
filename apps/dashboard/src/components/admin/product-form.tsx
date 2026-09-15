@@ -7,6 +7,7 @@ import {
   computeStackDiscountTiers,
   createProductSchema,
   STACK_DISCOUNT_BEST_PRICE_QUANTITY,
+  type Category,
   type CreateProduct,
   type CreateVariant,
   type CurrencyCode,
@@ -40,6 +41,7 @@ import {
   type PreviewVariant,
 } from "./product-preview-dialog";
 import { VariantImageField, type VariantImageSupport } from "./variant-image";
+import { BatchCoaField, type BatchCoaUploads } from "./batch-coa-field";
 
 /**
  * Create/edit form for a product and its variants — the largest form in the app.
@@ -234,6 +236,17 @@ export interface ProductFormValues {
    * fact about the pair rather than about either product.
    */
   readonly addOns: readonly ProductAddOnInput[];
+  /**
+   * The categories this product belongs to. UNORDERED — `sortOrder` on
+   * `ProductCategory` is the CATEGORY's position on this product's page for
+   * its own related-products rail, a fact the picker below has no UI for yet;
+   * `buildPayload` submits this array in whatever order the operator ticked
+   * the boxes, which the API accepts and assigns positionally the same way
+   * `addOns` above does. See `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`
+   * §6 — this replaces a hardcoded `categoryIds: []` that made category
+   * assignment silently do nothing from this form.
+   */
+  readonly categoryIds: readonly string[];
   readonly translations: readonly TranslationDraft[];
   readonly variants: readonly VariantDraft[];
 }
@@ -427,6 +440,16 @@ export interface ProductFormProps {
    */
   readonly variantImages?: VariantImageSupport;
   /**
+   * Turns on the variant table's certificate-of-analysis column.
+   *
+   * ABSENT MEANS NO COLUMN, same reasoning as `variantImages`. UNLIKE
+   * `variantImages`, there is no staged mode at all: a batch is keyed by
+   * `variantId`, and a variant not yet saved has none — so this column renders
+   * a control only for a variant `product-form.tsx` can already resolve to a
+   * real, stored id, and nothing for a row still being created.
+   */
+  readonly batchUploads?: BatchCoaUploads;
+  /**
    * Product-level images the caller has STAGED but not uploaded, for the eye
    * preview. Only ever set while creating — an existing product's pictures are
    * read from `product.media`, which this form already receives.
@@ -441,6 +464,17 @@ export interface ProductFormProps {
    * `mediaSlot` and `variantImages` already draw.
    */
   readonly addOnCandidates?: readonly AddOnCandidate[];
+  /**
+   * Every live category, for the assignment checklist below.
+   *
+   * ABSENT MEANS NO PANEL, same convention as `addOnCandidates` and
+   * `mediaSlot`: the page fetches the category tree (`GET /admin/categories`,
+   * behind auth), and this form only renders what it is handed. Fixes the
+   * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md` §6
+   * finding that category assignment silently did nothing from this form —
+   * `buildPayload` used to submit a hardcoded empty `categoryIds`.
+   */
+  readonly categories?: readonly Category[];
   /** Shown in the save bar — a reminder of what saving will do. */
   readonly helperText?: string;
   /** Rendered above the actions — e.g. an API error from a failed save. */
@@ -535,8 +569,10 @@ type ListingMode = (typeof LISTING_MODES)[number];
 export function ProductForm({
   mediaSlot,
   variantImages,
+  batchUploads,
   previewImages,
   addOnCandidates,
+  categories,
   helperText = "",
   product,
   currency,
@@ -829,6 +865,39 @@ export function ProductForm({
         variantId={stored.id}
         asset={stored.image}
         uploads={variantImages.uploads}
+      />
+    );
+  }
+
+  /**
+   * One row's certificate-of-analysis control, or nothing when this form
+   * cannot store one.
+   *
+   * NO STAGED BRANCH, unlike `variantImageCell` above — a batch is keyed by
+   * `variantId`, so a row with no stored variant yet (still being created, or
+   * added on the edit page and not yet saved) has nothing to attach a batch
+   * to. It appears the moment the row IS a saved variant, same as the image
+   * column already becomes live-mode at that point.
+   */
+  function batchCoaCell(variant: VariantDraft, index: number): ReactNode {
+    if (batchUploads === undefined) {
+      return null;
+    }
+
+    const stored = storedVariants.get(variant.key);
+    if (stored === undefined) {
+      return null;
+    }
+
+    const sku = variant.sku.trim();
+    const variantName = sku === "" ? t("variantHeading", { index: index + 1 }) : sku;
+
+    return (
+      <BatchCoaField
+        variantName={variantName}
+        variantId={stored.id}
+        batch={stored.batch}
+        uploads={batchUploads}
       />
     );
   }
@@ -1228,6 +1297,7 @@ export function ProductForm({
 
                     <div className="flex items-start gap-2">
                       {variantImageCell(variant, index)}
+                      {batchCoaCell(variant, index)}
                       {values.variants.length > 1 && (
                         <IconButton
                           label={t("removeVariant")}
@@ -1521,6 +1591,39 @@ export function ProductForm({
               )}
             </ul>
           </Panel>
+
+          {categories === undefined ? null : (
+            <Panel
+              title={t("categoriesTitle")}
+              description={t("categoriesHint")}
+              disabled={submitting}
+            >
+              {categories.length === 0 ? (
+                <p className="text-[13px] text-[var(--label-secondary)]">
+                  {t("categoriesEmpty")}
+                </p>
+              ) : (
+                <div className="grid gap-2">
+                  {categories.map((category) => (
+                    <Checkbox
+                      key={category.id}
+                      label={category.name[activeLocale] ?? category.slug}
+                      name={`category-${category.id}`}
+                      checked={values.categoryIds.includes(category.id)}
+                      onChange={(checked) =>
+                        setValues((current) => ({
+                          ...current,
+                          categoryIds: checked
+                            ? [...current.categoryIds, category.id]
+                            : current.categoryIds.filter((id) => id !== category.id),
+                        }))
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Panel>
+          )}
 
           {addOnCandidates === undefined ? null : (
             <Panel
@@ -2308,7 +2411,7 @@ export function buildPayload(
         description: sanitizeRichText(translation.description.trim()),
       })),
     variants,
-    categoryIds: [],
+    categoryIds: values.categoryIds,
     restrictedCountries: [],
   });
 
@@ -2621,6 +2724,7 @@ export function toFormValues(
       listed: true,
       currency,
       addOns: [],
+      categoryIds: [],
       offerOnNewProducts: false,
       newProductDefaultVariantId: null,
       stackDiscountEnabled: false,
@@ -2649,6 +2753,7 @@ export function toFormValues(
       id: ref.id,
       defaultVariantId: ref.defaultVariantId,
     })),
+    categoryIds: product.categories.map((category) => category.id),
     translations: LOCALE_ORDER.map((locale) => {
       const existing = product.translations.find(
         (translation) => translation.locale === locale,

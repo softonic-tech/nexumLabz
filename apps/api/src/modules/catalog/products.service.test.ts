@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { Prisma } from "@nexum/db";
 import type { CreateProduct, CreateVariant } from "@nexum/contracts";
 import type { ServerEnv } from "@nexum/config";
 import { ProductsService } from "./products.service";
@@ -28,6 +29,7 @@ const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ACTOR_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const MEDIA_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const CATEGORY_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 /** A variant of some OTHER product, used to probe the ownership check. */
 const FOREIGN_VARIANT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
@@ -48,6 +50,8 @@ interface Recorded {
   variantCreates: Record<string, unknown>[];
   variantUpdateManyArgs: Record<string, unknown>[];
   productUpdates: Record<string, unknown>[];
+  /** Which row each `productUpdates` entry, at the same index, was scoped to. */
+  productUpdateWheres: Record<string, unknown>[];
   slugHistoryUpserts: Record<string, unknown>[];
   mediaCreates: Record<string, unknown>[];
   mediaDeleteWheres: Record<string, unknown>[];
@@ -55,6 +59,9 @@ interface Recorded {
   addOnDeleteWheres: Record<string, unknown>[];
   priceTierDeleteWheres: Record<string, unknown>[];
   priceTierCreateManyData: Record<string, unknown>[];
+  categoryCreates: Record<string, unknown>[];
+  categoryUpdates: Record<string, unknown>[];
+  categoryUpdateWheres: Record<string, unknown>[];
 }
 
 function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
@@ -64,8 +71,9 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
         recorded.productCreates.push(args.data);
         return { id: PRODUCT_ID, slug: "creatina" };
       }),
-      update: vi.fn(async (args: { data: Record<string, unknown> }) => {
+      update: vi.fn(async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         recorded.productUpdates.push(args.data);
+        recorded.productUpdateWheres.push(args.where);
         return { id: PRODUCT_ID };
       }),
       // Asked by `attachStickyAddOns` on every create. Empty means "no add-on
@@ -107,6 +115,10 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
     productCategory: {
       deleteMany: vi.fn(async () => ({ count: 0 })),
       createMany: vi.fn(async () => ({ count: 0 })),
+      // How many products currently carry a category — the `removeCategory`
+      // guard. 0 by default: most tests are not exercising the "still
+      // assigned" refusal.
+      count: vi.fn(async () => 0),
     },
     productAddOn: {
       deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
@@ -158,6 +170,40 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
       }),
     },
     ...overrides,
+    // MERGED ONE LEVEL, not shallow-replaced like every other key above:
+    // several category CRUD tests override exactly one sub-method (e.g.
+    // `aggregate` alone, to pin the "next sortOrder" without restating
+    // `create`'s whole recording behaviour) and rely on the rest of this
+    // object's defaults. A plain `...overrides` spread would silently drop
+    // `create`/`update`/`findFirst` the moment ANY one of them is overridden.
+    category: {
+      aggregate: vi.fn(async () => ({ _max: { sortOrder: null } })),
+      // Found by default, so update/remove tests do not each have to restate
+      // "this category exists" — only the not-found case overrides it.
+      findFirst: vi.fn(async () => ({ id: CATEGORY_ID })),
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        recorded.categoryCreates.push(args.data);
+        return {
+          id: CATEGORY_ID,
+          slug: args.data["slug"],
+          name: args.data["name"],
+          sortOrder: args.data["sortOrder"],
+        };
+      }),
+      update: vi.fn(
+        async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          recorded.categoryUpdates.push(args.data);
+          recorded.categoryUpdateWheres.push(args.where);
+          return {
+            id: CATEGORY_ID,
+            slug: "recuperacion",
+            name: args.data["name"] ?? { es: "Recuperación", en: "Recovery" },
+            sortOrder: args.data["sortOrder"] ?? 0,
+          };
+        },
+      ),
+      ...(overrides["category"] as Record<string, unknown> | undefined),
+    },
   };
 }
 
@@ -171,6 +217,7 @@ function emptyRecorded(): Recorded {
     variantCreates: [],
     variantUpdateManyArgs: [],
     productUpdates: [],
+    productUpdateWheres: [],
     slugHistoryUpserts: [],
     mediaCreates: [],
     mediaDeleteWheres: [],
@@ -178,6 +225,9 @@ function emptyRecorded(): Recorded {
     addOnDeleteWheres: [],
     priceTierDeleteWheres: [],
     priceTierCreateManyData: [],
+    categoryCreates: [],
+    categoryUpdates: [],
+    categoryUpdateWheres: [],
   };
 }
 
@@ -206,6 +256,9 @@ async function buildHarness(
     productVariant: {
       findFirst: vi.fn(async () => null),
       count: vi.fn(async () => 1),
+    },
+    category: {
+      findMany: vi.fn(async () => []),
     },
     productSlugHistory: { findUnique: vi.fn(async () => null) },
     mediaAsset: { deleteMany: vi.fn(async () => ({ count: 1 })) },
@@ -2136,5 +2189,288 @@ describe("ProductsService.setAddOns", () => {
 
     expect(harness.recorded.addOnDeleteWheres).toEqual([{ productId: PRODUCT_ID }]);
     expect(harness.recorded.addOnCreateManyData).toEqual([]);
+  });
+});
+
+describe("ProductsService.reorder", () => {
+  const PRODUCT_A = "11111111-1111-4111-8111-111111111111";
+  const PRODUCT_B = "22222222-2222-4222-8222-222222222222";
+  const PRODUCT_C = "33333333-3333-4333-8333-333333333333";
+
+  async function harnessWith(liveIds: readonly string[]) {
+    return buildHarness({
+      product: {
+        findMany: vi.fn(async () => liveIds.map((id) => ({ id }))),
+      },
+    });
+  }
+
+  it("assigns sortOrder from array position — the array IS the order, same shape setAddOns uses", async () => {
+    const harness = await harnessWith([PRODUCT_A, PRODUCT_B, PRODUCT_C]);
+
+    const result = await harness.service.reorder({
+      productIds: [PRODUCT_C, PRODUCT_A, PRODUCT_B],
+    });
+
+    expect(harness.recorded.productUpdateWheres).toEqual([
+      { id: PRODUCT_C },
+      { id: PRODUCT_A },
+      { id: PRODUCT_B },
+    ]);
+    expect(harness.recorded.productUpdates).toEqual([
+      { sortOrder: 0 },
+      { sortOrder: 1 },
+      { sortOrder: 2 },
+    ]);
+    expect(result).toEqual({ reordered: 3 });
+  });
+
+  it("silently drops an id that no longer names a live product, rather than rejecting the whole batch", async () => {
+    // Only A and B are still live — C was soft-deleted by someone else between
+    // the reorder screen loading and this save landing.
+    const harness = await harnessWith([PRODUCT_A, PRODUCT_B]);
+
+    const result = await harness.service.reorder({
+      productIds: [PRODUCT_C, PRODUCT_A, PRODUCT_B],
+    });
+
+    // C is gone from the sequence entirely — A and B still get 0 and 1, not
+    // 1 and 2, so there is no gap a later insertion could land inside by luck.
+    expect(harness.recorded.productUpdateWheres).toEqual([{ id: PRODUCT_A }, { id: PRODUCT_B }]);
+    expect(harness.recorded.productUpdates).toEqual([{ sortOrder: 0 }, { sortOrder: 1 }]);
+    expect(result).toEqual({ reordered: 2 });
+  });
+
+  it("emits one catalogue-wide purge, not one per product", async () => {
+    const harness = await harnessWith([PRODUCT_A, PRODUCT_B]);
+
+    await harness.service.reorder({ productIds: [PRODUCT_A, PRODUCT_B] });
+
+    const purges = harness.recorded.outbox.filter(
+      (message) => message.topic === REVALIDATION_TOPIC,
+    );
+    expect(purges).toHaveLength(1);
+    expect(purges[0]?.payload["reason"]).toBe(CATALOG_TOPICS.productUpdated);
+  });
+
+  it("does nothing when every id in the request is already gone", async () => {
+    const harness = await harnessWith([]);
+
+    const result = await harness.service.reorder({ productIds: [PRODUCT_A] });
+
+    expect(harness.recorded.productUpdates).toEqual([]);
+    expect(result).toEqual({ reordered: 0 });
+  });
+});
+
+describe("ProductsService.createCategory", () => {
+  it("appends to the end of the manual order — one past the current max", async () => {
+    const harness = await buildHarness(
+      {},
+      { category: { aggregate: vi.fn(async () => ({ _max: { sortOrder: 3 } })) } },
+    );
+
+    const created = await harness.service.createCategory({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    expect(harness.recorded.categoryCreates).toEqual([
+      { slug: "peptidos", name: { es: "Péptidos", en: "Peptides" }, sortOrder: 4 },
+    ]);
+    expect(created.sortOrder).toBe(4);
+  });
+
+  it("starts at 0 for the very first category — aggregate over an empty table", async () => {
+    const harness = await buildHarness(
+      {},
+      { category: { aggregate: vi.fn(async () => ({ _max: { sortOrder: null } })) } },
+    );
+
+    const created = await harness.service.createCategory({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    expect(created.sortOrder).toBe(0);
+  });
+
+  it("purges the storefront's category navigation on create", async () => {
+    const harness = await buildHarness();
+
+    await harness.service.createCategory({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    const purges = harness.recorded.outbox.filter(
+      (message) => message.topic === REVALIDATION_TOPIC,
+    );
+    expect(purges).toHaveLength(1);
+    expect(purges[0]?.payload["reason"]).toBe(CATALOG_TOPICS.categoryCreated);
+  });
+
+  it("surfaces a duplicate slug as CONFLICT, not a raw constraint error", async () => {
+    const harness = await buildHarness(
+      {},
+      {
+        category: {
+          aggregate: vi.fn(async () => ({ _max: { sortOrder: 0 } })),
+          create: vi.fn(async () => {
+            throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+              code: "P2002",
+              clientVersion: "6.0.0",
+              meta: { target: ["slug"] },
+            });
+          }),
+        },
+      },
+    );
+
+    await expect(
+      harness.service.createCategory({ slug: "peptidos", name: { es: "Péptidos", en: "Peptides" } }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("ProductsService.updateCategory", () => {
+  it("renames — slug and sortOrder are untouched by this write", async () => {
+    const harness = await buildHarness();
+
+    const updated = await harness.service.updateCategory(CATEGORY_ID, {
+      name: { es: "Recuperación", en: "Recovery" },
+    });
+
+    expect(harness.recorded.categoryUpdateWheres).toEqual([{ id: CATEGORY_ID }]);
+    expect(harness.recorded.categoryUpdates).toEqual([
+      { name: { es: "Recuperación", en: "Recovery" } },
+    ]);
+    expect(updated.name).toEqual({ es: "Recuperación", en: "Recovery" });
+  });
+
+  it("refuses to rename a category that does not exist, or is already deleted", async () => {
+    const harness = await buildHarness({}, { category: { findFirst: vi.fn(async () => null) } });
+
+    await expect(
+      harness.service.updateCategory(CATEGORY_ID, { name: { es: "X", en: "Y" } }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(harness.recorded.categoryUpdates).toEqual([]);
+  });
+
+  it("purges the storefront's category navigation on rename", async () => {
+    const harness = await buildHarness();
+
+    await harness.service.updateCategory(CATEGORY_ID, { name: { es: "X", en: "Y" } });
+
+    const purges = harness.recorded.outbox.filter(
+      (message) => message.topic === REVALIDATION_TOPIC,
+    );
+    expect(purges).toHaveLength(1);
+    expect(purges[0]?.payload["reason"]).toBe(CATALOG_TOPICS.categoryUpdated);
+  });
+});
+
+describe("ProductsService.reorderCategories", () => {
+  const CATEGORY_A = "11111111-1111-4111-8111-111111111111";
+  const CATEGORY_B = "22222222-2222-4222-8222-222222222222";
+  const CATEGORY_C = "33333333-3333-4333-8333-333333333333";
+
+  async function harnessWith(liveIds: readonly string[]) {
+    return buildHarness({
+      category: {
+        findMany: vi.fn(async () => liveIds.map((id) => ({ id }))),
+      },
+    });
+  }
+
+  it("assigns sortOrder from array position, the same shape ProductsService.reorder uses", async () => {
+    const harness = await harnessWith([CATEGORY_A, CATEGORY_B, CATEGORY_C]);
+
+    const result = await harness.service.reorderCategories({
+      categoryIds: [CATEGORY_C, CATEGORY_A, CATEGORY_B],
+    });
+
+    expect(harness.recorded.categoryUpdateWheres).toEqual([
+      { id: CATEGORY_C },
+      { id: CATEGORY_A },
+      { id: CATEGORY_B },
+    ]);
+    expect(harness.recorded.categoryUpdates).toEqual([
+      { sortOrder: 0 },
+      { sortOrder: 1 },
+      { sortOrder: 2 },
+    ]);
+    expect(result).toEqual({ reordered: 3 });
+  });
+
+  it("silently drops an id that no longer names a live category", async () => {
+    const harness = await harnessWith([CATEGORY_A, CATEGORY_B]);
+
+    const result = await harness.service.reorderCategories({
+      categoryIds: [CATEGORY_C, CATEGORY_A, CATEGORY_B],
+    });
+
+    expect(harness.recorded.categoryUpdateWheres).toEqual([{ id: CATEGORY_A }, { id: CATEGORY_B }]);
+    expect(result).toEqual({ reordered: 2 });
+  });
+
+  it("does nothing, and purges nothing, when every id in the request is already gone", async () => {
+    const harness = await harnessWith([]);
+
+    const result = await harness.service.reorderCategories({ categoryIds: [CATEGORY_A] });
+
+    expect(harness.recorded.categoryUpdates).toEqual([]);
+    expect(harness.recorded.outbox).toEqual([]);
+    expect(result).toEqual({ reordered: 0 });
+  });
+});
+
+describe("ProductsService.removeCategory", () => {
+  it("soft-deletes a category no product carries", async () => {
+    const harness = await buildHarness(
+      {},
+      { productCategory: { count: vi.fn(async () => 0) } },
+    );
+
+    await harness.service.removeCategory(CATEGORY_ID);
+
+    expect(harness.recorded.categoryUpdateWheres).toEqual([{ id: CATEGORY_ID }]);
+    const [update] = harness.recorded.categoryUpdates;
+    expect(update?.["deletedAt"]).toBeInstanceOf(Date);
+  });
+
+  it("refuses while any product — live or already soft-deleted — still carries it", async () => {
+    const harness = await buildHarness(
+      {},
+      { productCategory: { count: vi.fn(async () => 2) } },
+    );
+
+    await expect(harness.service.removeCategory(CATEGORY_ID)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(harness.recorded.categoryUpdates).toEqual([]);
+  });
+
+  it("refuses to delete a category that does not exist, or is already deleted", async () => {
+    const harness = await buildHarness({}, { category: { findFirst: vi.fn(async () => null) } });
+
+    await expect(harness.service.removeCategory(CATEGORY_ID)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("purges the storefront's category navigation on delete", async () => {
+    const harness = await buildHarness(
+      {},
+      { productCategory: { count: vi.fn(async () => 0) } },
+    );
+
+    await harness.service.removeCategory(CATEGORY_ID);
+
+    const purges = harness.recorded.outbox.filter(
+      (message) => message.topic === REVALIDATION_TOPIC,
+    );
+    expect(purges).toHaveLength(1);
+    expect(purges[0]?.payload["reason"]).toBe(CATALOG_TOPICS.categoryDeleted);
   });
 });

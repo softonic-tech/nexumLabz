@@ -2,7 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { authFailureReasonSchema, type CreateProduct, type CurrencyCode, type Product } from "@nexum/contracts";
+import {
+  authFailureReasonSchema,
+  type Category,
+  type CreateProduct,
+  type CurrencyCode,
+  type Product,
+} from "@nexum/contracts";
 
 import { useRouter } from "@/i18n/navigation";
 
@@ -13,6 +19,9 @@ import type { AddOnCandidate } from "./add-on-picker";
 import {
   addProductMediaAction,
   addVariantAction,
+  attachCoaAction,
+  createBatchAction,
+  createCoaUploadUrlAction,
   createMediaUploadUrlAction,
   createProductAction,
   deleteProductAction,
@@ -66,6 +75,11 @@ export interface ProductEditorProps {
    * component reaching for the catalogue would move one across it.
    */
   readonly addOnCandidates?: readonly AddOnCandidate[];
+  /**
+   * Every live category, fetched by the page — same reasoning as
+   * `addOnCandidates` immediately above.
+   */
+  readonly categories?: readonly Category[];
 }
 
 /**
@@ -153,6 +167,7 @@ export function ProductEditor({
   currency,
   mediaSlot,
   addOnCandidates,
+  categories,
 }: ProductEditorProps) {
   const t = useTranslations("admin.productForm");
   const tErrors = useTranslations("errors");
@@ -585,6 +600,7 @@ export function ProductEditor({
       <ProductForm
         previewImages={staged}
         {...(addOnCandidates === undefined ? {} : { addOnCandidates })}
+        {...(categories === undefined ? {} : { categories })}
         {...(product === undefined ? {} : { product })}
         currency={currency}
         onSubmit={handleSubmit}
@@ -628,6 +644,20 @@ export function ProductEditor({
                 },
               }
         }
+        // ABSENT ENTIRELY WHILE CREATING: a batch is keyed by a real
+        // variantId, which does not exist until the product is saved — there
+        // is no staged equivalent to fall back to, unlike the image column.
+        {...(product === undefined
+          ? {}
+          : {
+              batchUploads: {
+                onCreateBatch: (variantId, input) =>
+                  createBatchAction(product.id, variantId, input),
+                onRequestUpload: (input) =>
+                  createCoaUploadUrlAction(input.batchId, { sizeBytes: input.sizeBytes }),
+                onAttach: (batchId, input) => attachCoaAction(product.id, batchId, input),
+              },
+            })}
       />
     </div>
   );

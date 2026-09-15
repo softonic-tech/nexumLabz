@@ -165,6 +165,7 @@ function validValues() {
     // `withVariant`/override helpers a type error the moment a test supplies a
     // real entry.
     addOns: [] as readonly { id: string; defaultVariantId: string | null }[],
+    categoryIds: [] as readonly string[],
     translations: [
       {
         locale: "es" as const,
@@ -242,6 +243,19 @@ describe("buildPayload", () => {
     // 49.99 euros MUST become 4999 cents. Not 49.99, not 4999.0000001.
     expect(result.value.variants[0]?.priceGross).toBe(4999);
     expect(Number.isInteger(result.value.variants[0]?.priceGross)).toBe(true);
+  });
+
+  it("submits the operator's category selection, not a hardcoded empty list", () => {
+    // §6 of the 2026-09-15 spec: this form used to send `categoryIds: []` on
+    // every save, so category assignment silently did nothing from here.
+    const result = buildPayload(
+      { ...validValues(), categoryIds: ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"] },
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.categoryIds).toEqual(["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]);
   });
 
   it("reports an unparseable price against the price field", () => {
@@ -821,6 +835,25 @@ describe("toFormValues", () => {
     // Listed unless somebody says otherwise: an add-on is a deliberate choice,
     // never the one made by forgetting.
     expect(values.listed).toBe(true);
+    expect(values.categoryIds).toEqual([]);
+  });
+
+  it("seeds categoryIds from the stored product, so an existing assignment survives the round trip", () => {
+    const stored: Product = {
+      ...buildProduct(),
+      categories: [
+        { id: "11111111-1111-4111-8111-111111111111", slug: "recuperacion", name: { es: "Recuperación", en: "Recovery" }, sortOrder: 0 },
+        { id: "22222222-2222-4222-8222-222222222222", slug: "rendimiento", name: { es: "Rendimiento", en: "Performance" }, sortOrder: 1 },
+      ],
+    };
+
+    const values = toFormValues(stored, EUR);
+    expect(values.categoryIds).toEqual(["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]);
+
+    const rebuilt = buildPayload(values, messages);
+    expect(rebuilt.ok).toBe(true);
+    if (!rebuilt.ok) return;
+    expect(rebuilt.value.categoryIds).toEqual(["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]);
   });
 
   it("round-trips an add-on rather than re-listing it on save", () => {
@@ -860,6 +893,68 @@ describe("toFormValues", () => {
   it("seeds stackDiscountEnabled from an existing product", () => {
     const values = toFormValues({ ...buildProduct(), stackDiscountEnabled: true }, EUR);
     expect(values.stackDiscountEnabled).toBe(true);
+  });
+});
+
+describe("<ProductForm /> — category assignment", () => {
+  const CATEGORIES = [
+    { id: "11111111-1111-4111-8111-111111111111", slug: "recuperacion", name: { es: "Recuperación", en: "Recovery" }, sortOrder: 0 },
+    { id: "22222222-2222-4222-8222-222222222222", slug: "rendimiento", name: { es: "Rendimiento", en: "Performance" }, sortOrder: 1 },
+  ];
+
+  it("renders no panel at all when the page did not supply a category list", () => {
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.queryByText(form.categoriesTitle)).not.toBeInTheDocument();
+  });
+
+  it("pre-checks the categories the stored product already belongs to", () => {
+    const recuperacion = CATEGORIES[0];
+    if (recuperacion === undefined) throw new Error("expected a first category");
+
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), categories: [recuperacion] }}
+        currency={EUR}
+        categories={CATEGORIES}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: "Recuperación" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Rendimiento" })).not.toBeChecked();
+  });
+
+  it("submits the ticked categories on save, not the hardcoded empty list this form used to send", async () => {
+    const user = userEvent.setup();
+    const onSubmit =
+      vi.fn<(value: unknown, images: unknown, offer?: unknown) => Promise<void>>(
+        async () => {},
+      );
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        categories={CATEGORIES}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: "Rendimiento" }));
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ categoryIds: ["22222222-2222-4222-8222-222222222222"] });
   });
 });
 

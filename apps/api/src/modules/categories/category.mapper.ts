@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localeSchema, type CategoryListItem } from "@nexum/contracts";
+import { localeSchema, type Category, type CategoryListItem } from "@nexum/contracts";
 
 /**
  * Prisma `category` row → the public list shape.
@@ -49,12 +49,24 @@ export interface CategoryRow {
  * failing query.
  */
 export function mapCategory(row: CategoryRow, productCount: number): CategoryListItem {
+  return { ...mapCategoryEntity(row), productCount };
+}
+
+/**
+ * Map one row to the bare entity — no product count.
+ *
+ * Used by the admin category CRUD writes (`ProductsService.createCategory` and
+ * its siblings in `apps/api/src/modules/catalog/`), which hand back the
+ * category itself, not a navigation listing. A write has no count to report —
+ * computing one would mean a second aggregate query for a number every caller
+ * already knows is unchanged (create) or irrelevant (rename).
+ */
+export function mapCategoryEntity(row: CategoryRow): Category {
   return {
     id: row.id,
     slug: row.slug,
     name: narrowLocalisedText(row.name),
     sortOrder: row.sortOrder,
-    productCount,
   };
 }
 

@@ -41,6 +41,7 @@ import {
   addVariantSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
+  reorderProductsSchema,
   setAddOnsSchema,
   setCategoriesSchema,
   setInventoryPolicySchema,
@@ -49,6 +50,7 @@ import {
   type AddMedia,
   type AdjustInventory,
   type AdminProductListQuery,
+  type ReorderProducts,
   type SetAddOns,
   type SetCategories,
   type SetInventoryPolicy,
@@ -297,6 +299,22 @@ export class AdminProductsController {
     @Body(new ZodValidationPipe(setAddOnsSchema)) body: SetAddOns,
   ): Promise<Product> {
     return this.products.setAddOns(id, body);
+  }
+
+  /**
+   * The catalogue-wide manual display order — full replacement, same
+   * "ordering is part of the value" reasoning as `:id/categories` and
+   * `:id/add-ons` above, just scoped to the whole catalogue rather than one
+   * product's edges. NOT `:id/...`: no single product owns this write.
+   *
+   * Returns a count, not a product list, for the same reason
+   * `offerEverywhere` does: there is no single resource this acted on.
+   */
+  @Put("reorder")
+  async reorder(
+    @Body(new ZodValidationPipe(reorderProductsSchema)) body: ReorderProducts,
+  ): Promise<{ reordered: number }> {
+    return this.products.reorder(body);
   }
 
   /**

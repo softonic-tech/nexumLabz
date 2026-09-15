@@ -241,4 +241,34 @@ describe("buildProductPageQuery — keyset pagination", () => {
     expect(sql).toContain("COALESCE(t.name, '')");
     expect(sql).toContain("ORDER BY (tt.locale =");
   });
+
+  describe("manual sort", () => {
+    it("orders by sortOrder, then falls back to name, then breaks ties on id", () => {
+      // THREE columns, not two: every existing product starts at
+      // `sortOrder = 0`, so a bare `sortOrder, id` tiebreak would render as a
+      // random-looking shuffle on a catalogue nobody has reordered yet. The
+      // name tiebreak is what makes "manual" indistinguishable from "name"
+      // until an admin genuinely uses it.
+      const sql = normalise(buildProductPageQuery(options({ sort: "manual" })).sql);
+
+      expect(sql).toContain(
+        "ORDER BY candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC",
+      );
+    });
+
+    it("selects the raw column, not an aggregate — every other sort key needs a join, this one does not", () => {
+      const sql = normalise(buildProductPageQuery(options({ sort: "manual" })).sql);
+      expect(sql).toContain('p."sortOrder"');
+    });
+
+    it("compares all three keyset columns in the same direction as the ORDER BY", () => {
+      const cursor = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const sql = normalise(buildProductPageQuery(options({ sort: "manual", cursor })).sql);
+
+      expect(sql).toContain(
+        "(candidate.sort_order, candidate.sort_name, candidate.id) > (",
+      );
+      expect(sql).toContain("SELECT c2.sort_order, c2.sort_name, c2.id FROM candidate c2");
+    });
+  });
 });

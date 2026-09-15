@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { ProductEditor } from "@/components/admin/product-editor";
 import { PageTemplate } from "@/components/shell/page-template";
 import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
+import { listCategories } from "@/lib/admin/api";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
 import { createServerApiClient } from "@/lib/api/client";
@@ -42,9 +43,20 @@ export default async function NewProductPage({
     locale,
   );
 
+  // Degrades to NO PANEL rather than failing the whole page, same reasoning
+  // as `loadAddOnCandidates` above: a category-tree outage should not block
+  // writing a product.
+  const categories = await listCategories(createAdminHttp(await createServerApiClient()))
+    .then((response) => response.items)
+    .catch(() => undefined);
+
   return (
     <PageTemplate title={t("newTitle")} description={t("newDescription")} width="admin">
-      <ProductEditor currency={DEFAULT_CURRENCY} addOnCandidates={addOnCandidates} />
+      <ProductEditor
+        currency={DEFAULT_CURRENCY}
+        addOnCandidates={addOnCandidates}
+        {...(categories === undefined ? {} : { categories })}
+      />
     </PageTemplate>
   );
 }

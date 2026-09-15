@@ -715,6 +715,13 @@ export type UpdateProduct = z.infer<typeof updateProductSchema>;
  * representations. A store with no orders yet gets a deterministic zero-unit
  * ordering rather than an error; the section degrades to a stable list rather
  * than to a lie.
+ *
+ * `manual` is the ONE mode that is a plain admin-set position
+ * (`Product.sortOrder`), not derived from anything — the exception the note
+ * above is about, deliberately opted into per catalogue page rather than a
+ * default nobody can see they turned on. It carries no such representation
+ * risk: it makes no claim about popularity or recency, only "this is the
+ * order the shop chose to show these in", which needs no evidence behind it.
  */
 export const productSortSchema = z.enum([
   "newest",
@@ -722,6 +729,7 @@ export const productSortSchema = z.enum([
   "price_desc",
   "name",
   "best_selling",
+  "manual",
 ]);
 
 export type ProductSortMode = z.infer<typeof productSortSchema>;

@@ -91,6 +91,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     offerOnNewProducts: false,
     newProductDefaultVariantId: null,
     stackDiscountEnabled: false,
+    sortOrder: 0,
     addOns: [],
     createdAt: CREATED,
     updatedAt: CREATED,

@@ -228,17 +228,41 @@ export default async function AdminProductsPage({
       description={t("description")}
       width="admin"
       actions={
-        <Link
-          href={`${PATHNAME}/new`}
-          className={buttonClassName({
-            variant: "prominent",
-            size: "compact",
-            leadingIcon: true,
-          })}
-        >
-          <Icon name="plus" size={14} />
-          {t("new")}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/categories"
+            className={buttonClassName({
+              variant: "standard",
+              size: "compact",
+              leadingIcon: true,
+            })}
+          >
+            <Icon name="tag" size={14} />
+            {t("categories")}
+          </Link>
+          <Link
+            href={`${PATHNAME}/reorder`}
+            className={buttonClassName({
+              variant: "standard",
+              size: "compact",
+              leadingIcon: true,
+            })}
+          >
+            <Icon name="chevrons-up-down" size={14} />
+            {t("reorder")}
+          </Link>
+          <Link
+            href={`${PATHNAME}/new`}
+            className={buttonClassName({
+              variant: "prominent",
+              size: "compact",
+              leadingIcon: true,
+            })}
+          >
+            <Icon name="plus" size={14} />
+            {t("new")}
+          </Link>
+        </div>
       }
       filters={filters}
       pagination={

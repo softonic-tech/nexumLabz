@@ -10,10 +10,16 @@ import { localeAlternates } from "@/lib/site";
  * The catalog index.
  *
  * Reads `GET /v1/products` through the typed client. `revalidate = 60` is a
- * literal because Next only accepts a statically analysable value here, and the
- * sort is `name` — Woo's `orderby=title`. Name ordering is LOCALE-DEPENDENT on
- * the API, so the active locale is part of the request and not merely part of
- * the render.
+ * literal because Next only accepts a statically analysable value here.
+ *
+ * The default sort is `manual` — `Product.sortOrder`, the admin's own
+ * catalogue-wide ordering (`docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`
+ * §8). This is safe to default to BECAUSE the API's `manual` sort tiebreaks
+ * on the same locale-dependent name ordering `name` sort uses whenever two
+ * rows share a `sortOrder` — and every row does, until an admin visits the
+ * new reorder screen — so a catalogue nobody has reordered yet renders
+ * IDENTICALLY to the old `name` default. The active locale stays part of the
+ * request, not merely of the render, for exactly that tiebreak.
  *
  * ONLY THE FIRST PAGE IS FETCHED HERE. The response is cursor-paginated and its
  * `nextCursor` / `hasMore` are handed to `<ProductCatalog>`, which loads further
@@ -68,6 +74,25 @@ function requestedCategory(
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The search term the URL asked for, or `undefined`.
+ *
+ * Bounded to the same 120-character limit the API's own `search` field
+ * enforces (`productListQuerySchema`), so an over-long query is dropped here
+ * rather than spent as a round trip the API would reject anyway. A repeated
+ * `?q=a&q=b` degrades to no search, the same way a repeated `?category=`
+ * degrades to no filter above.
+ */
+function requestedSearch(
+  searchParams: Record<string, string | string[] | undefined>,
+): string | undefined {
+  const raw = searchParams["q"];
+  if (typeof raw !== "string") return undefined;
+
+  const trimmed = raw.trim();
+  return trimmed.length === 0 || trimmed.length > 120 ? undefined : trimmed;
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -109,11 +134,14 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
   // In parallel: the two reads are independent, and a category tree is tens of
   // rows against a cached endpoint, so serialising them would add a round trip
   // to first paint for nothing.
-  const requested = requestedCategory(await searchParams);
+  const resolvedSearchParams = await searchParams;
+  const requested = requestedCategory(resolvedSearchParams);
+  const search = requestedSearch(resolvedSearchParams);
   const baseQuery = {
-    sort: "name",
+    sort: "manual",
     limit: CATALOG_PAGE_SIZE,
     locale: activeLocale,
+    ...(search === undefined ? {} : { search }),
   } as const;
 
   const [requestedPage, categories] = await Promise.all([
@@ -141,10 +169,11 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
           initialProducts={page.items}
           initialCursor={page.nextCursor}
           initialHasMore={page.hasMore}
-          sort="name"
+          sort="manual"
           categories={categories}
           pageSize={CATALOG_PAGE_SIZE}
           {...(selected === null ? {} : { initialCategory: selected })}
+          {...(search === undefined ? {} : { initialSearch: search })}
         />
       </div>
     </div>

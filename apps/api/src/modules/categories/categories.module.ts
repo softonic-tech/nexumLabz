@@ -25,9 +25,13 @@ import { CategoriesService } from "./categories.service";
  *  * This module owns the category list AS NAVIGATION — the standalone entity,
  *    its own ordering, and the shopper-visible product count.
  *
- * Nothing here writes. If a category CRUD surface is ever needed it belongs on
- * the admin controller alongside the assignment route it must stay consistent
- * with, not here.
+ * Nothing here writes. The admin category CRUD surface (create, rename,
+ * reorder, delete — `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`
+ * §6) landed exactly where this comment said it must: on `ProductsService`,
+ * beside `PUT /admin/products/:id/categories`, in `apps/api/src/modules/catalog`.
+ * `CatalogModule` imports this module for `CategoriesService` — the ADMIN
+ * LIST reuses the same read this module already owned — but every write still
+ * goes through `ProductsService`. `CategoriesService` stays reading-only.
  */
 @Module({
   imports: [PrismaModule, ThrottlerModule],

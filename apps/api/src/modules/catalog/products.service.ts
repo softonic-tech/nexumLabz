@@ -6,6 +6,7 @@ import {
   computeStackDiscountTiers,
   REVALIDATE_TAG_CATEGORIES,
   REVALIDATE_TAG_PRODUCTS,
+  type Category,
   type CreateProduct,
   type CreateVariant,
   type Locale,
@@ -39,13 +40,18 @@ import {
 import { buildProductPageQuery, type ProductSort } from "./product-query";
 import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 import { TaxRateResolver } from "./tax-rate.resolver";
+import { mapCategoryEntity } from "../categories/category.mapper";
 import type {
   AddMedia,
   AdminProductListQuery,
+  CreateCategory,
   PublicAddOnListQuery,
+  ReorderCategories,
+  ReorderProducts,
   SetAddOns,
   SetCategories,
   SetRestrictions,
+  UpdateCategory,
   UpdateVariant,
 } from "./dto/catalog.dto";
 
@@ -1121,6 +1127,167 @@ export class ProductsService {
     );
 
     return this.getByIdAdmin(productId);
+  }
+
+  /**
+   * Sets the catalogue-wide manual display order from the given id sequence —
+   * a product's new `sortOrder` is its array index, the same "selection
+   * order is the value" shape `replaceCategories`/`setAddOns` already use for
+   * THEIR ordered lists (`add-on-picker.tsx`'s own doc comment names the same
+   * convention client-side).
+   *
+   * SILENTLY DROPS AN ID THAT NO LONGER NAMES A LIVE PRODUCT, rather than
+   * rejecting the whole batch. The admin's reorder screen loaded a real
+   * snapshot of the catalogue; the only way an id in it stops being live
+   * before the save lands is another operator soft-deleting that product in
+   * the meantime — losing this operator's entire reorder over that race
+   * would be worse than quietly reordering the rest.
+   */
+  async reorder(input: ReorderProducts): Promise<{ reordered: number }> {
+    const live = await this.prisma.product.findMany({
+      where: { id: { in: [...input.productIds] }, deletedAt: null },
+      select: { id: true },
+    });
+    const liveIds = new Set(live.map((row) => row.id));
+    const ordered = input.productIds.filter((id) => liveIds.has(id));
+
+    await this.runWrite(async (tx) => {
+      for (const [index, id] of ordered.entries()) {
+        await tx.product.update({ where: { id }, data: { sortOrder: index } });
+      }
+      // One event for the catalogue, same reasoning `offerEverywhere` gives:
+      // every page a "manual"-sorted listing might render is now stale, and
+      // there is no single product this write is "about".
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
+    }, "Product");
+
+    return { reordered: ordered.length };
+  }
+
+  // -------------------------------------------------------------------------
+  // Category CRUD
+  //
+  // DELIBERATELY HERE, NOT IN `CategoriesService`. `CategoriesModule`'s own
+  // doc comment reserves this: that module owns READING the category list as
+  // navigation; a CRUD surface "belongs on the admin controller alongside the
+  // [product/category] assignment route it must stay consistent with" —
+  // `setCategories`/`replaceCategories` above, in this file. Splitting reads
+  // and writes across two services would still be one entity with one set of
+  // write rules, so nothing here is duplicated: `mapCategoryEntity` is the
+  // categories module's own mapper, reused rather than re-implemented.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Create a category, appended to the end of the manual navigation order.
+   *
+   * `_max.sortOrder` is scoped to LIVE categories only — a soft-deleted
+   * category's old position should not push a new one further down a list it
+   * is not even part of.
+   */
+  async createCategory(input: CreateCategory): Promise<Category> {
+    return this.runWrite(async (tx) => {
+      const { _max } = await tx.category.aggregate({
+        where: { deletedAt: null },
+        _max: { sortOrder: true },
+      });
+      const sortOrder = (_max.sortOrder ?? -1) + 1;
+
+      const created = await tx.category.create({
+        data: { slug: input.slug, name: toJsonObject(input.name), sortOrder },
+      });
+
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryCreated);
+      return mapCategoryEntity(created);
+    }, "Category");
+  }
+
+  /**
+   * Rename a category. `slug` and `sortOrder` are absent from the input on
+   * purpose: `slug` is what the public `?category=` filter and every
+   * bookmarked storefront link key on, and the storefront resolves it purely
+   * client-side against `CategoryListResponse` — silently changing it here
+   * would 404 every link pointing at the old one with nothing to redirect it.
+   * `sortOrder` has its own route, `PUT /admin/categories/reorder`, the same
+   * split `reorder`/`setRestrictions` already draw for products.
+   */
+  async updateCategory(id: string, input: UpdateCategory): Promise<Category> {
+    return this.runWrite(async (tx) => {
+      const existing = await tx.category.findFirst({
+        where: { id, deletedAt: null },
+        select: { id: true },
+      });
+      if (existing === null) {
+        throw CatalogError.notFound("Category");
+      }
+
+      const updated = await tx.category.update({
+        where: { id },
+        data: { name: toJsonObject(input.name) },
+      });
+
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryUpdated);
+      return mapCategoryEntity(updated);
+    }, "Category");
+  }
+
+  /**
+   * The category list's manual display order, the same "array position is
+   * the value, and a since-deleted id is silently dropped rather than failing
+   * the whole batch" shape `reorder` above uses for products.
+   */
+  async reorderCategories(input: ReorderCategories): Promise<{ reordered: number }> {
+    const live = await this.prisma.category.findMany({
+      where: { id: { in: [...input.categoryIds] }, deletedAt: null },
+      select: { id: true },
+    });
+    const liveIds = new Set(live.map((row) => row.id));
+    const ordered = input.categoryIds.filter((id) => liveIds.has(id));
+
+    await this.runWrite(async (tx) => {
+      for (const [index, id] of ordered.entries()) {
+        await tx.category.update({ where: { id }, data: { sortOrder: index } });
+      }
+      if (ordered.length > 0) {
+        await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryReordered);
+      }
+    }, "Category");
+
+    return { reordered: ordered.length };
+  }
+
+  /**
+   * Soft delete. REFUSES while any product — live or already soft-deleted —
+   * still carries this category.
+   *
+   * A category deleted out from under an assigned product would leave
+   * `product.categories` pointing at a row the storefront's own nav no longer
+   * lists — a dangling reference `product.mapper.ts`'s `categories` include
+   * has no `deletedAt` filter to catch, because until this method existed a
+   * category could never actually disappear while assigned. Refusing is safer
+   * than silently un-assigning: the admin can see exactly which products hold
+   * it (each product's own edit screen) and clear them deliberately, rather
+   * than a delete click quietly rewriting product data nobody asked to change.
+   */
+  async removeCategory(id: string): Promise<void> {
+    await this.runWrite(async (tx) => {
+      const existing = await tx.category.findFirst({
+        where: { id, deletedAt: null },
+        select: { id: true },
+      });
+      if (existing === null) {
+        throw CatalogError.notFound("Category");
+      }
+
+      const assigned = await tx.productCategory.count({ where: { categoryId: id } });
+      if (assigned > 0) {
+        throw CatalogError.conflict(
+          `Category is assigned to ${assigned} product(s); remove it from every product first`,
+        );
+      }
+
+      await tx.category.update({ where: { id }, data: { deletedAt: new Date() } });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryDeleted);
+    }, "Category");
   }
 
   async setRestrictions(productId: string, input: SetRestrictions): Promise<Product> {

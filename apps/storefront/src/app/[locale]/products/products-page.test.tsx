@@ -32,6 +32,7 @@ vi.mock("@/components/product-catalog", () => ({
     categories,
     initialCategory,
     pageSize,
+    initialSearch,
   }: {
     initialProducts: ReadonlyArray<{ slug: string }>;
     initialCursor: string | null;
@@ -40,6 +41,7 @@ vi.mock("@/components/product-catalog", () => ({
     categories?: ReadonlyArray<{ slug: string }>;
     initialCategory?: string;
     pageSize?: number;
+    initialSearch?: string;
   }) => (
     <div
       data-testid="grid"
@@ -49,6 +51,7 @@ vi.mock("@/components/product-catalog", () => ({
       data-categories={(categories ?? []).map((entry) => entry.slug).join(",")}
       data-initial-category={initialCategory ?? ""}
       data-page-size={pageSize === undefined ? "" : String(pageSize)}
+      data-initial-search={initialSearch ?? ""}
     >
       {initialProducts.map((product) => (
         <span key={product.slug}>{product.slug}</span>
@@ -154,14 +157,14 @@ describe("ProductsPage", () => {
     expect(revalidate).toBe(60);
   });
 
-  it("asks the API for a name-sorted page in the active locale", async () => {
+  it("asks the API for the manually-ordered page in the active locale", async () => {
     fetchProducts.mockResolvedValue(page([]));
 
     render(await ProductsPage(props("en")));
 
-    // Woo's `orderby=title` is `sort: "name"` on the API, and name ordering is
-    // locale-dependent server-side — so the locale is part of the QUERY.
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "name", limit: 24, locale: "en" });
+    // `sort: "manual"` tiebreaks on locale-dependent name ordering on the
+    // API, so the locale is part of the QUERY, not merely of the render.
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "en" });
   });
 
   it("falls back to the default locale for an unroutable segment", async () => {
@@ -169,7 +172,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("fr")));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "name", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
   });
 
   it("renders every product the API returned", async () => {
@@ -205,7 +208,7 @@ describe("ProductsPage", () => {
     expect(grid).toHaveAttribute("data-cursor", "cursor-2");
     expect(grid).toHaveAttribute("data-has-more", "true");
     // The sort travels with the cursor: page two must be ordered like page one.
-    expect(grid).toHaveAttribute("data-sort", "name");
+    expect(grid).toHaveAttribute("data-sort", "manual");
   });
 
   it("hands down the CANONICAL category list, not the categories on page one", async () => {
@@ -239,7 +242,7 @@ describe("ProductsPage", () => {
     render(await ProductsPage(props("es", { category: "recuperacion" })));
 
     expect(fetchProducts).toHaveBeenCalledWith({
-      sort: "name",
+      sort: "manual",
       limit: 24,
       locale: "es",
       category: "recuperacion",
@@ -256,7 +259,7 @@ describe("ProductsPage", () => {
     render(await ProductsPage(props("es", { category: "../../etc/passwd" })));
 
     expect(fetchProducts).toHaveBeenCalledTimes(1);
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "name", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-category", "");
   });
 
@@ -268,7 +271,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { category: ["peptides", "bundles"] })));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "name", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
   });
 
   it("falls back to the whole catalog for a slug no category has", async () => {
@@ -281,7 +284,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { category: "discontinued" })));
 
-    expect(fetchProducts).toHaveBeenLastCalledWith({ sort: "name", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenLastCalledWith({ sort: "manual", limit: 24, locale: "es" });
     expect(screen.getByText("creatine")).toBeInTheDocument();
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-category", "");
   });
@@ -295,6 +298,65 @@ describe("ProductsPage", () => {
     render(await ProductsPage(props("es", { category: "peptides" })));
 
     expect(fetchProducts).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies `?q=` to the SERVER query, and hands it to the catalog as the initial search", async () => {
+    fetchProducts.mockResolvedValue(page([makeProduct("bpc-157", "BPC-157")]));
+
+    render(await ProductsPage(props("es", { q: "bpc-157" })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({
+      sort: "manual",
+      limit: 24,
+      locale: "es",
+      search: "bpc-157",
+    });
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "bpc-157");
+  });
+
+  it("trims a search term before sending it", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+
+    render(await ProductsPage(props("es", { q: "  bpc-157  " })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({
+      sort: "manual",
+      limit: 24,
+      locale: "es",
+      search: "bpc-157",
+    });
+  });
+
+  it("ignores a search term over the API's 120-character limit", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+
+    render(await ProductsPage(props("es", { q: "x".repeat(121) })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "");
+  });
+
+  it("ignores a REPEATED `?q=` instead of picking one of them", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+
+    render(await ProductsPage(props("es", { q: ["bpc-157", "tb-500"] })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+  });
+
+  it("combines `?q=` and `?category=` in the same query", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+    fetchCategories.mockResolvedValue([makeCategory("peptides", "Péptidos", 4)]);
+
+    render(await ProductsPage(props("es", { q: "bpc-157", category: "peptides" })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({
+      sort: "manual",
+      limit: 24,
+      locale: "es",
+      search: "bpc-157",
+      category: "peptides",
+    });
   });
 
   it("titles the page from the translated catalog namespace", async () => {

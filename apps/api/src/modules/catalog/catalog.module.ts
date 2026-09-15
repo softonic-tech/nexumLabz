@@ -2,10 +2,12 @@ import { Module } from "@nestjs/common";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ThrottlerModule } from "../throttler/throttler.module";
 import { CLOCK, systemClock } from "../auth/ports/clock.port";
+import { CategoriesModule } from "../categories/categories.module";
 import { ProductsService } from "./products.service";
 import { ProductInventoryService } from "./product-inventory.service";
 import { ProductsController } from "./products.controller";
 import { AdminProductsController } from "./admin-products.controller";
+import { AdminCategoriesController } from "./admin-categories.controller";
 import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
 
 /**
@@ -33,14 +35,20 @@ import { CATALOG_BASE_COUNTRY, TaxRateResolver } from "./tax-rate.resolver";
  * import this module rather than reach into Prisma for catalog tables — which
  * is what keeps price derivation and the oversell guard in one place instead of
  * reimplemented per caller.
+ *
+ * `CategoriesModule` IS IMPORTED, for exactly one export —
+ * `AdminCategoriesController` reads the category list through
+ * `CategoriesService` rather than re-deriving "which categories are visible" a
+ * second way. Category CRUD WRITES still live here (`ProductsService`), per
+ * `CategoriesModule`'s own doc comment; see `admin-categories.controller.ts`.
  */
 @Module({
   // ThrottlerModule imported EXPLICITLY, not relied upon as global: the
   // public catalog routes carry @UseGuards(ThrottleGuard), and a guard whose
   // provider is only present when some other module happened to pull it in
   // is a rate limit that silently disappears under a different composition.
-  imports: [PrismaModule, ThrottlerModule],
-  controllers: [ProductsController, AdminProductsController],
+  imports: [PrismaModule, ThrottlerModule, CategoriesModule],
+  controllers: [ProductsController, AdminProductsController, AdminCategoriesController],
   providers: [
     ProductsService,
     ProductInventoryService,

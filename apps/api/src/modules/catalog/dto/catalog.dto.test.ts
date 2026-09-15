@@ -3,10 +3,13 @@ import {
   addMediaSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
+  createCategorySchema,
   publicAddOnListQuerySchema,
   publicProductListQuerySchema,
+  reorderCategoriesSchema,
   reserveStockSchema,
   setCategoriesSchema,
+  updateCategorySchema,
   updateVariantSchema,
 } from "./catalog.dto";
 
@@ -297,6 +300,97 @@ describe("setCategoriesSchema", () => {
 
   it("rejects non-uuid ids", () => {
     expect(setCategoriesSchema.safeParse({ categoryIds: ["../../etc/passwd"] }).success)
+      .toBe(false);
+  });
+});
+
+describe("createCategorySchema", () => {
+  it("accepts a slug and both locale names", () => {
+    const parsed = createCategorySchema.parse({
+      slug: "peptidos",
+      name: { es: "Péptidos", en: "Peptides" },
+    });
+
+    expect(parsed).toEqual({ slug: "peptidos", name: { es: "Péptidos", en: "Peptides" } });
+  });
+
+  it("rejects a name missing either locale — no half-bilingual category", () => {
+    expect(
+      createCategorySchema.safeParse({ slug: "peptidos", name: { es: "Péptidos" } }).success,
+    ).toBe(false);
+    expect(
+      createCategorySchema.safeParse({ slug: "peptidos", name: { en: "Peptides" } }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an empty name in either locale", () => {
+    expect(
+      createCategorySchema.safeParse({ slug: "peptidos", name: { es: "", en: "Peptides" } })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rejects an unknown field — no sortOrder, no id, at create", () => {
+    expect(
+      createCategorySchema.safeParse({
+        slug: "peptidos",
+        name: { es: "Péptidos", en: "Peptides" },
+        sortOrder: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an invalid slug", () => {
+    expect(
+      createCategorySchema.safeParse({
+        slug: "../../etc/passwd",
+        name: { es: "Péptidos", en: "Peptides" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("updateCategorySchema", () => {
+  it("accepts both locale names, and nothing else — slug and sortOrder are absent", () => {
+    const parsed = updateCategorySchema.parse({ name: { es: "Recuperación", en: "Recovery" } });
+    expect(parsed).toEqual({ name: { es: "Recuperación", en: "Recovery" } });
+  });
+
+  it("rejects a slug or a sortOrder on the request — rename has its own reasons not to accept either", () => {
+    expect(
+      updateCategorySchema.safeParse({
+        name: { es: "Recuperación", en: "Recovery" },
+        slug: "recovery",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateCategorySchema.safeParse({
+        name: { es: "Recuperación", en: "Recovery" },
+        sortOrder: 2,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a partial name", () => {
+    expect(updateCategorySchema.safeParse({ name: { es: "Recuperación" } }).success).toBe(false);
+  });
+});
+
+describe("reorderCategoriesSchema", () => {
+  it("accepts an ordered id list", () => {
+    const ids = [
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    ];
+    expect(reorderCategoriesSchema.parse({ categoryIds: ids }).categoryIds).toEqual(ids);
+  });
+
+  it("rejects an empty list — unlike setCategoriesSchema, reordering nothing is not a valid request", () => {
+    expect(reorderCategoriesSchema.safeParse({ categoryIds: [] }).success).toBe(false);
+  });
+
+  it("rejects non-uuid ids", () => {
+    expect(reorderCategoriesSchema.safeParse({ categoryIds: ["../../etc/passwd"] }).success)
       .toBe(false);
   });
 });

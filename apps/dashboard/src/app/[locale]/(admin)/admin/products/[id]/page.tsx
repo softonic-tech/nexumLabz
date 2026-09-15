@@ -18,7 +18,7 @@ import {
   removeProductMediaAction,
 } from "@/lib/admin/actions";
 import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
-import { getProduct } from "@/lib/admin/api";
+import { getProduct, listCategories } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
@@ -90,6 +90,12 @@ export default async function EditProductPage({
     locale,
     product.id,
   );
+
+  // Degrades to NO PANEL rather than failing the whole page — a category-tree
+  // outage should not block editing everything else about a product.
+  const categories = await listCategories(createAdminHttp(await createServerApiClient()))
+    .then((response) => response.items)
+    .catch(() => undefined);
 
   const variantColumns: readonly Column<ProductVariant>[] = [
     {
@@ -206,6 +212,7 @@ export default async function EditProductPage({
           product={product}
           currency={currency}
           addOnCandidates={addOnCandidates}
+          {...(categories === undefined ? {} : { categories })}
           // Built here because it binds server actions to an id that exists.
           // The labels are assembled inside `LiveProductMedia`, which is a
           // client component for a structural reason: three of them are

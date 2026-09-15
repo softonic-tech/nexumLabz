@@ -446,6 +446,19 @@ model Product {
   /// replaces every affected variant's `priceTiers` whenever this is true.
   stackDiscountEnabled Boolean @default(false)
 
+  /// The catalogue-wide manual display order — GLOBAL, not per-category (this
+  /// column has no `categoryId`; a product's position is the same everywhere
+  /// it's listed). Lower sorts first. Read only by the `"manual"` `ProductSort`
+  /// mode (`product-query.ts`); every other mode ignores it entirely, so
+  /// setting this never silently changes what "Price ↑" or "Best sellers" show.
+  ///
+  /// DEFAULTS 0, same as every OTHER product ever created before this column
+  /// existed — an admin has to deliberately reorder the catalogue once before
+  /// "manual" says anything more than "insertion order", exactly like
+  /// `ProductCategory.sortOrder` already does for one product's position
+  /// inside a category.
+  sortOrder Int @default(0)
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
@@ -465,6 +478,7 @@ model Product {
 
   @@index([status, deletedAt])
   @@index([createdAt])
+  @@index([sortOrder])
   @@map("product")
 }
 
@@ -721,8 +735,23 @@ model MediaAsset {
 }
 
 model Category {
-  id        String @id @default(uuid()) @db.Uuid
-  slug      String @unique @db.VarChar(160)
+  id String @id @default(uuid()) @db.Uuid
+
+  /// NOTE: unique among LIVE categories only. Prisma's schema language has no
+  /// `WHERE` clause for `@unique`, so the constraint is a PARTIAL index created
+  /// in `20260915100000_category_admin_crud` as:
+  ///
+  ///   CREATE UNIQUE INDEX "category_slug_key"
+  ///     ON "category" ("slug") WHERE "deletedAt" IS NULL;
+  ///
+  /// Same reasoning, same fix, as `Product.slug` and `ProductVariant.sku` in
+  /// `20260911190000_release_unique_keys_on_soft_delete`: a soft-deleted
+  /// category keeps its row (a deleted product may still reference it) but
+  /// RELEASES its slug, so an admin can delete "bundles" and later create a
+  /// new "bundles" category without inventing a different name. Declaring
+  /// `@unique` here would recreate the unconditional index and break that.
+  slug String @db.VarChar(160)
+
   /// Per-locale names, e.g. {"es":"Recuperación","en":"Recovery"}.
   name      Json
   sortOrder Int    @default(0)

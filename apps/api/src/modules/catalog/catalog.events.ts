@@ -47,6 +47,17 @@ export const CATALOG_TOPICS = {
   variantPriceChanged: "catalog.variant.price_changed",
   variantDeactivated: "catalog.variant.deactivated",
   inventoryAdjusted: "catalog.inventory.adjusted",
+  /**
+   * The category admin CRUD's four write reasons. `ProductsService` writes
+   * these, not `CategoriesService` — category CRUD deliberately lives beside
+   * the product/category ASSIGNMENT write it must stay consistent with (see
+   * `CategoriesModule`'s own doc comment), and `CategoriesService` owns
+   * reading the list only.
+   */
+  categoryCreated: "catalog.category.created",
+  categoryUpdated: "catalog.category.updated",
+  categoryReordered: "catalog.category.reordered",
+  categoryDeleted: "catalog.category.deleted",
 } as const;
 
 export type CatalogTopic = (typeof CATALOG_TOPICS)[keyof typeof CATALOG_TOPICS];

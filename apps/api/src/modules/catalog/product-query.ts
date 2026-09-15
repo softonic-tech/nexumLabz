@@ -35,7 +35,8 @@ export type ProductSort =
   | "price_asc"
   | "price_desc"
   | "name"
-  | "best_selling";
+  | "best_selling"
+  | "manual";
 
 /**
  * Order statuses whose lines count toward "best selling".
@@ -238,6 +239,22 @@ function planFor(sort: ProductSort): SortPlan {
         )`,
         priceSentinel: PRICE_SENTINEL_ASC,
       };
+    case "manual":
+      // TIES BREAK ALPHABETICALLY, NOT BY ID. Every product starts at
+      // `sortOrder = 0` — this column's default and every row's value until an
+      // admin actually reorders something — so a raw-id tiebreak would make
+      // "manual" order look like a random shuffle on a catalogue nobody has
+      // touched yet. Falling back to `sort_name` (already computed for every
+      // sort by the CTE below) means this mode is indistinguishable from
+      // `"name"` until it is genuinely used, which is what makes it safe to be
+      // the storefront's actual default rather than an option nobody selects.
+      return {
+        orderBy: Prisma.sql`ORDER BY candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC`,
+        keyset: (cursor) => Prisma.sql`(candidate.sort_order, candidate.sort_name, candidate.id) > (
+          SELECT c2.sort_order, c2.sort_name, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+        priceSentinel: PRICE_SENTINEL_ASC,
+      };
   }
 }
 
@@ -272,7 +289,8 @@ export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql 
         p."createdAt"                                   AS created_at,
         COALESCE(t.name, '')                            AS sort_name,
         COALESCE(pv.min_price, ${plan.priceSentinel})   AS sort_price,
-        COALESCE(sold.units, 0)                         AS sort_units
+        COALESCE(sold.units, 0)                         AS sort_units,
+        p."sortOrder"                                    AS sort_order
       FROM "product" p
       LEFT JOIN LATERAL (
         -- Prefer the requested locale, but fall back to any translation rather

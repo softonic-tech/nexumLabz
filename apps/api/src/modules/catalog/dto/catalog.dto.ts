@@ -199,6 +199,84 @@ export const setCategoriesSchema = z
 export type SetCategories = z.infer<typeof setCategoriesSchema>;
 
 /**
+ * Both locale names, required, for a category admin CRUD write.
+ *
+ * STRICTER than `categorySchema.name` (a `z.record` in @nexum/contracts, which
+ * tolerates a partial or malformed blob on READ so one bad row degrades rather
+ * than takes the whole nav down). A WRITE has no such excuse: the two locales
+ * this store serves are a closed set, and an admin creating or renaming a
+ * category with only one filled in would ship a storefront that switches
+ * languages mid-navigation.
+ */
+export const categoryNameSchema = z
+  .object({
+    es: z.string().min(1).max(120),
+    en: z.string().min(1).max(120),
+  })
+  .strict();
+
+export type CategoryName = z.infer<typeof categoryNameSchema>;
+
+/**
+ * Create a category. Appended to the end of the manual order — see
+ * `ProductsService.createCategory`.
+ */
+export const createCategorySchema = z
+  .object({
+    slug: slugSchema,
+    name: categoryNameSchema,
+  })
+  .strict();
+
+export type CreateCategory = z.infer<typeof createCategorySchema>;
+
+/**
+ * Rename a category. `slug` and `sortOrder` are deliberately absent —
+ * `admin-categories.controller.ts` has why.
+ */
+export const updateCategorySchema = z
+  .object({
+    name: categoryNameSchema,
+  })
+  .strict();
+
+export type UpdateCategory = z.infer<typeof updateCategorySchema>;
+
+/**
+ * The category list's manual display order — same "selection order is the
+ * value" shape as `reorderProductsSchema` below, scoped to categories instead.
+ * 200 is the same sanity ceiling, not a real expected size — a store's
+ * category tree is tens of rows.
+ */
+export const reorderCategoriesSchema = z
+  .object({
+    categoryIds: z.array(idSchema).min(1).max(200),
+  })
+  .strict();
+
+export type ReorderCategories = z.infer<typeof reorderCategoriesSchema>;
+
+/**
+ * The catalogue's manual display order — the WHOLE of it, not a patch.
+ *
+ * Every non-deleted product id, in the order they should render; the service
+ * assigns `Product.sortOrder` from each one's array position, the same
+ * "selection order is the value" shape `setCategoriesSchema` and
+ * `setAddOnsSchema` already use for THEIR ordered lists. 200 is comfortably
+ * above the catalogue sizes this store actually runs — see
+ * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md` §8 — and
+ * exists only as the same kind of sanity ceiling those two schemas already
+ * carry, not a real expected size.
+ */
+export const reorderProductsSchema = z
+  .object({
+    productIds: z.array(idSchema).min(1).max(200),
+  })
+  .strict();
+
+export type ReorderProducts = z.infer<typeof reorderProductsSchema>;
+
+/**
  * Which products a product page offers as add-ons. Full replacement, not a
  * patch — ordering is part of the value being set, exactly as it is for
  * categories.
@@ -321,7 +399,7 @@ export const adminProductListQuerySchema = z
     status: productStatusSchema.optional(),
     category: slugSchema.optional(),
     search: z.string().max(120).optional(),
-    sort: z.enum(["newest", "price_asc", "price_desc", "name"]).default("newest"),
+    sort: z.enum(["newest", "price_asc", "price_desc", "name", "manual"]).default("newest"),
     includeDeleted: z.coerce.boolean().default(false),
     locale: localeSchema.default("es"),
     cursor: idSchema.optional(),

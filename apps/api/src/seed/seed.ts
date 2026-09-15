@@ -557,24 +557,38 @@ function seededRateKey(value: unknown): string | null {
 /**
  * The navigation taxonomy.
  *
- * Upserted on `slug`, which IS a unique column, so re-running is a no-op rather
- * than a second tree.
+ * FIND-THEN-WRITE, keyed on the LIVE row matching `slug` — not `upsert`.
+ * `slug` is unique among live categories only (partial index, see
+ * `20260915100000_category_admin_crud`), so it is not a unique identifier
+ * Prisma's `upsert` can key on. Re-running against a live row is still a
+ * no-op past the first run; against one an admin deliberately deleted through
+ * the category CRUD screen, it creates a fresh row rather than resurrecting
+ * the deleted one.
  */
 async function seedCategories(): Promise<void> {
   for (const category of CATEGORIES) {
-    await prisma.category.upsert({
-      where: { slug: category.slug },
-      update: {
-        name: { es: category.es, en: category.en },
-        sortOrder: category.sortOrder,
-        deletedAt: null,
-      },
-      create: {
-        slug: category.slug,
-        name: { es: category.es, en: category.en },
-        sortOrder: category.sortOrder,
-      },
+    const existing = await prisma.category.findFirst({
+      where: { slug: category.slug, deletedAt: null },
+      select: { id: true },
     });
+
+    if (existing === null) {
+      await prisma.category.create({
+        data: {
+          slug: category.slug,
+          name: { es: category.es, en: category.en },
+          sortOrder: category.sortOrder,
+        },
+      });
+    } else {
+      await prisma.category.update({
+        where: { id: existing.id },
+        data: {
+          name: { es: category.es, en: category.en },
+          sortOrder: category.sortOrder,
+        },
+      });
+    }
   }
 }
 
@@ -849,7 +863,11 @@ async function seedAddOnAttachments(): Promise<void> {
  */
 async function linkCategories(productId: string, product: SeedProduct): Promise<void> {
   for (const [index, slug] of product.categories.entries()) {
-    const category = await prisma.category.findUnique({ where: { slug } });
+    // `slug` is unique among LIVE categories only (partial index, see
+    // `20260915100000_category_admin_crud`), so `findUnique` can no longer key
+    // on it directly — and a soft-deleted category is correctly no match here
+    // anyway; a product should never link to a category the admin deleted.
+    const category = await prisma.category.findFirst({ where: { slug, deletedAt: null } });
     if (category === null) {
       // A typo in PRODUCTS should fail the seed loudly rather than quietly
       // producing a product that belongs to nothing.
