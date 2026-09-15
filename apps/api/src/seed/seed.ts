@@ -403,9 +403,30 @@ async function seedShipping(): Promise<void> {
         maxValue: null,
       },
       {
+        // €19.95, changed from the original €9.95 per the client's 2026-09-15
+        // request — matched and updated in place by its stable `en` name
+        // rather than as a new row, so re-running the seed does not leave the
+        // old price sitting alongside this one under a second name.
         name: { es: "Exprés (24 h)", en: "Express (next day)" },
         strategy: "FLAT",
-        priceGross: 995,
+        priceGross: 1995,
+        freeOverSubtotal: null,
+        minValue: null,
+        maxValue: null,
+      },
+      {
+        // NEW, 2026-09-15: a pickup-point option. No carrier/fulfilment-type
+        // axis exists in `shipping_rate` — see the model's own fields — so
+        // this is a FLAT rate whose NAME states the carriers, the same shape
+        // every other rate here already is; staff pick the actual InPost or
+        // SEUR point off-system when they mark the order shipped, exactly as
+        // `Shipment.carrier` already works today.
+        name: {
+          es: "Punto de recogida (InPost / SEUR)",
+          en: "Pickup point (InPost / SEUR)",
+        },
+        strategy: "FLAT",
+        priceGross: 999,
         freeOverSubtotal: null,
         minValue: null,
         maxValue: null,

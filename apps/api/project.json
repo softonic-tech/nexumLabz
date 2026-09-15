@@ -76,6 +76,13 @@
         "cwd": ".",
         "command": "tsx --tsconfig apps/api/tsconfig.app.json apps/api/src/seed/seed-categories.ts"
       }
+    },
+    "seed-shipping": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": ".",
+        "command": "tsx --tsconfig apps/api/tsconfig.app.json apps/api/src/seed/seed-shipping.ts"
+      }
     }
   }
 }
