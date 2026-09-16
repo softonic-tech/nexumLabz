@@ -25,12 +25,14 @@ import { CurrentCartActor, type CartActor } from "./cart-actor";
 import { CART_TOKEN_HEADER } from "./cart.constants";
 import {
   addCartItemSchema,
+  addPackToCartSchema,
   applyDiscountSchema,
   cartLocaleQuerySchema,
   mergeCartSchema,
   updateCartItemSchema,
   validateCartSchema,
   type AddCartItemDto,
+  type AddPackToCartDto,
   type ApplyDiscountDto,
   type CartLocaleQueryDto,
   type MergeCartDto,
@@ -138,6 +140,49 @@ export class CartController {
   ): Promise<Cart> {
     return this.respond(
       await this.cart.removeItem(actor, itemId, query.locale),
+      response,
+    );
+  }
+
+  /**
+   * "Add pack to cart" — a SEPARATE route from `POST items`, not the same one
+   * with a discriminated body, because the two resolve completely
+   * differently server-side: this expands into N real component lines and
+   * never creates a line for the pack's own variant. See `CartService.addPack`.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.cartWrite)
+  @Post("packs")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Add a pack to the cart (writes its real components as real lines)" })
+  async addPack(
+    @CurrentCartActor() actor: CartActor,
+    @Query(new ZodValidationPipe(cartLocaleQuerySchema)) query: CartLocaleQueryDto,
+    @Body(new ZodValidationPipe(addPackToCartSchema)) body: AddPackToCartDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Cart> {
+    return this.respond(await this.cart.addPack(actor, body, query.locale), response);
+  }
+
+  /**
+   * Removes every component line of one pack instance atomically. A pack's
+   * lines are add/remove-atomic — `DELETE items/:itemId` on one of them is
+   * refused; see `CartService.assertNotPackLine`.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.cartWrite)
+  @Delete("packs/:packInstanceId")
+  @ApiOperation({ summary: "Remove a whole pack instance from the cart" })
+  async removePack(
+    @CurrentCartActor() actor: CartActor,
+    @Param("packInstanceId", ParseUUIDPipe) packInstanceId: string,
+    @Query(new ZodValidationPipe(cartLocaleQuerySchema)) query: CartLocaleQueryDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Cart> {
+    return this.respond(
+      await this.cart.removePack(actor, packInstanceId, query.locale),
       response,
     );
   }

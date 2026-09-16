@@ -49,6 +49,14 @@ export interface PricedLine {
   /** Gross discount applied to this whole line (not per unit). */
   readonly lineDiscount: Minor;
   readonly batchLotCode: string | null;
+  /**
+   * Set together, or both null. Pure passthrough — never read by any
+   * computation in this file, exactly like `batchLotCode` beside it. Carried
+   * from `CartItem` through to `OrderItem` purely so a pack purchase's lines
+   * stay grouped for display after checkout.
+   */
+  readonly packProductId: string | null;
+  readonly packInstanceId: string | null;
 }
 
 /** An immutable order line, ready to persist. Mirrors the OrderItem columns. */
@@ -67,6 +75,8 @@ export interface OrderLineSnapshot {
   readonly lineTotalNet: Minor;
   readonly lineTotalGross: Minor;
   readonly batchLotCode: string | null;
+  readonly packProductId: string | null;
+  readonly packInstanceId: string | null;
 }
 
 /** Per-line intermediates the order-level totals need but the line row does not store. */
@@ -156,6 +166,8 @@ function computeLine(line: PricedLine): LineComputation {
       lineTotalNet: after.net,
       lineTotalGross: grossAfterDiscount,
       batchLotCode: line.batchLotCode,
+      packProductId: line.packProductId,
+      packInstanceId: line.packInstanceId,
     },
     netBeforeDiscount: before.net,
     netDiscount: subtract(before.net, after.net),

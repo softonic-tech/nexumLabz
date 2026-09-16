@@ -82,6 +82,8 @@ export function buildOrderItem(overrides: Overrides<Record<string, unknown>> = {
     lineTotalNet: 4131,
     lineTotalGross: 4999,
     batchLotCode: "LOT-2026-001",
+    packProductId: null,
+    packInstanceId: null,
     ...overrides,
   };
 }

@@ -55,6 +55,8 @@ function cartItem(variantId: string, quantity: number): Cart["items"][number] {
     unitPriceGross: toMinor(4999),
     lineTotalGross: toMinor(4999 * quantity),
     priceChanged: false,
+    packProductId: null,
+    packInstanceId: null,
   };
 }
 

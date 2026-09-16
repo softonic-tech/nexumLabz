@@ -14,6 +14,8 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  PackLineInput,
+  PackPriceSnapshot,
   SetItemQuantityInput,
   VariantSnapshot,
 } from "./cart.repository";
@@ -29,6 +31,8 @@ interface StoredItem {
   quantity: number;
   unitPriceGross: number;
   currency: string;
+  packProductId: string | null;
+  packInstanceId: string | null;
 }
 
 interface StoredCart {
@@ -55,6 +59,8 @@ interface StoredCart {
 class InMemoryCartRepository implements CartRepository {
   readonly carts = new Map<string, StoredCart>();
   readonly variants = new Map<string, VariantSnapshot>();
+  readonly packPrices = new Map<string, PackPriceSnapshot>();
+  readonly packComponentVariantIds = new Map<string, readonly string[]>();
 
   private toRecord(cart: StoredCart): CartRecord {
     return {
@@ -116,7 +122,9 @@ class InMemoryCartRepository implements CartRepository {
 
   async setItemQuantity(input: SetItemQuantityInput): Promise<void> {
     const cart = this.require(input.cartId);
-    const existing = cart.items.find((item) => item.variantId === input.variantId);
+    const existing = cart.items.find(
+      (item) => item.variantId === input.variantId && item.packInstanceId === null,
+    );
 
     if (existing === undefined) {
       cart.items.push({
@@ -125,6 +133,8 @@ class InMemoryCartRepository implements CartRepository {
         quantity: input.quantity,
         unitPriceGross: input.unitPriceGross,
         currency: input.currency,
+        packProductId: null,
+        packInstanceId: null,
       });
       return;
     }
@@ -132,6 +142,57 @@ class InMemoryCartRepository implements CartRepository {
     existing.quantity = input.quantity;
     existing.unitPriceGross = input.unitPriceGross;
     existing.currency = input.currency;
+  }
+
+  async upsertPackLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    lines: readonly PackLineInput[],
+  ): Promise<void> {
+    const cart = this.require(cartId);
+    for (const line of lines) {
+      const existing = cart.items.find(
+        (item) => item.variantId === line.variantId && item.packInstanceId === packInstanceId,
+      );
+      if (existing === undefined) {
+        cart.items.push({
+          id: randomUUID(),
+          variantId: line.variantId,
+          quantity: line.quantity,
+          unitPriceGross: line.unitPriceGross,
+          currency: line.currency,
+          packProductId,
+          packInstanceId,
+        });
+        continue;
+      }
+      existing.quantity = line.quantity;
+      existing.unitPriceGross = line.unitPriceGross;
+      existing.currency = line.currency;
+    }
+  }
+
+  async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
+    const cart = this.require(cartId);
+    cart.items = cart.items.filter((item) => item.packInstanceId !== packInstanceId);
+  }
+
+  async loadPackPrices(
+    packProductIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PackPriceSnapshot>> {
+    const found = new Map<string, PackPriceSnapshot>();
+    for (const id of packProductIds) {
+      const price = this.packPrices.get(id);
+      if (price !== undefined) {
+        found.set(id, price);
+      }
+    }
+    return found;
+  }
+
+  async loadPackComponentVariantIds(packProductId: string): Promise<readonly string[] | null> {
+    return this.packComponentVariantIds.get(packProductId) ?? null;
   }
 
   async removeItem(cartId: string, itemId: string): Promise<void> {
@@ -720,6 +781,227 @@ describe("CartService", () => {
 
       expect(created.issuedToken).not.toBeNull();
       expect(created.cart.items).toHaveLength(1);
+    });
+  });
+
+  describe("addPack / removePack", () => {
+    const PACK_ID = "33333333-3333-4333-8333-333333333333";
+
+    /** Registers a pack's three component variants plus its own flat price. */
+    function registerPack(
+      packPriceGross: number,
+      componentPrices: readonly number[] = [1000, 2000, 3000],
+    ): readonly string[] {
+      const componentIds = componentPrices.map(
+        (priceGross) => registerVariant({ priceGross }).variantId,
+      );
+      repository.packComponentVariantIds.set(PACK_ID, componentIds);
+      repository.packPrices.set(PACK_ID, {
+        packProductId: PACK_ID,
+        priceGross: toMinor(packPriceGross),
+        currency: "EUR",
+        isPurchasable: true,
+      });
+      return componentIds;
+    }
+
+    it("writes one real cart line per component, never a line for the pack itself", async () => {
+      registerPack(5499);
+
+      const created = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+
+      expect(created.cart.items).toHaveLength(3);
+      expect(created.cart.items.map((item) => item.variantId)).not.toContain(PACK_ID);
+      for (const item of created.cart.items) {
+        expect(item.packProductId).toBe(PACK_ID);
+        expect(item.packInstanceId).not.toBeNull();
+      }
+      // Every line shares the SAME instance id.
+      const instanceIds = new Set(created.cart.items.map((item) => item.packInstanceId));
+      expect(instanceIds.size).toBe(1);
+    });
+
+    it("the component lines sum EXACTLY to the pack's flat price", async () => {
+      registerPack(5499, [1000, 2000, 3000]);
+
+      const created = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+
+      const total = created.cart.items.reduce(
+        (sum, item) => sum + item.lineTotalGross,
+        0,
+      );
+      expect(total).toBe(5499);
+    });
+
+    it("adding the same pack again increments the SAME instance rather than duplicating it", async () => {
+      registerPack(5499);
+      const created = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+      const again = await service.addPack(anonymous(created.issuedToken), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+
+      expect(again.cart.items).toHaveLength(3);
+      expect(again.cart.items.every((item) => item.quantity === 2)).toBe(true);
+      // Same instance id as before — not a second, parallel set of lines.
+      const instanceIds = new Set(again.cart.items.map((item) => item.packInstanceId));
+      expect(instanceIds.size).toBe(1);
+      expect([...instanceIds][0]).toBe(created.cart.items[0]?.packInstanceId);
+    });
+
+    it("refuses when any one component is out of stock, and writes nothing", async () => {
+      registerPack(5499);
+      const shortVariantId = repository.packComponentVariantIds.get(PACK_ID)?.[1];
+      if (shortVariantId === undefined) throw new Error("fixture");
+      const shortVariant = repository.variants.get(shortVariantId);
+      if (shortVariant === undefined) throw new Error("fixture");
+      repository.variants.set(shortVariantId, { ...shortVariant, availableQuantity: 0 });
+
+      // Pre-existing standalone line, so we can prove the failed pack add
+      // touched nothing in this SAME cart, not just an unrelated fresh one.
+      const standalone = registerVariant();
+      const created = await service.addItem(anonymous(), {
+        variantId: standalone.variantId,
+        quantity: 1,
+      });
+
+      await expect(
+        service.addPack(anonymous(created.issuedToken), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const cart = await service.getOrCreateCart(anonymous(created.issuedToken));
+      expect(cart.cart.items).toHaveLength(1);
+      expect(cart.cart.items[0]?.variantId).toBe(standalone.variantId);
+    });
+
+    it("404s on an unknown pack", async () => {
+      await expect(
+        service.addPack(anonymous(), { packProductId: randomUUID(), quantity: 1 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("rejects a pack priced in a different currency to the cart", async () => {
+      registerPack(5499);
+      const packPrice = repository.packPrices.get(PACK_ID);
+      if (packPrice === undefined) throw new Error("fixture");
+      repository.packPrices.set(PACK_ID, { ...packPrice, currency: "USD" });
+
+      await expect(
+        service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("removePack removes every component line atomically", async () => {
+      registerPack(5499);
+      const standalone = registerVariant();
+
+      const withPack = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+      const withStandalone = await service.addItem(
+        anonymous(withPack.issuedToken),
+        { variantId: standalone.variantId, quantity: 1 },
+      );
+
+      const packInstanceId = withStandalone.cart.items.find(
+        (item) => item.packInstanceId !== null,
+      )?.packInstanceId;
+      if (packInstanceId === null || packInstanceId === undefined) {
+        throw new Error("fixture");
+      }
+
+      const removed = await service.removePack(
+        anonymous(withPack.issuedToken),
+        packInstanceId,
+      );
+
+      // Only the standalone line survives.
+      expect(removed.cart.items).toHaveLength(1);
+      expect(removed.cart.items[0]?.variantId).toBe(standalone.variantId);
+    });
+
+    it("404s removing a pack instance id belonging to a DIFFERENT cart (IDOR)", async () => {
+      registerPack(5499);
+      const ownerCart = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+      const packInstanceId = ownerCart.cart.items[0]?.packInstanceId;
+      if (packInstanceId === null || packInstanceId === undefined) {
+        throw new Error("fixture");
+      }
+
+      // A second, unrelated cart — same pack, its own separate instance.
+      const otherCart = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+
+      await expect(
+        service.removePack(anonymous(otherCart.issuedToken), packInstanceId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      // Neither cart lost anything: the owner's pack is still there, and the
+      // caller's OWN cart was left untouched by the refused cross-cart attempt.
+      const stillOwned = await service.getOrCreateCart(anonymous(ownerCart.issuedToken));
+      expect(stillOwned.cart.items).toHaveLength(3);
+      const stillOther = await service.getOrCreateCart(anonymous(otherCart.issuedToken));
+      expect(stillOther.cart.items).toHaveLength(3);
+    });
+
+    it("a pack component line cannot be edited or removed individually — only as a whole pack", async () => {
+      registerPack(5499);
+      const created = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+      const line = created.cart.items[0];
+      if (line === undefined) throw new Error("fixture");
+
+      await expect(
+        service.updateItemQuantity(anonymous(created.issuedToken), line.id, {
+          quantity: 5,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        service.removeItem(anonymous(created.issuedToken), line.id),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it("the SAME component variant can sit both standalone and inside a pack, priced independently", async () => {
+      const componentIds = registerPack(5499, [1000, 2000, 3000]);
+      const sharedVariantId = componentIds[0];
+      if (sharedVariantId === undefined) throw new Error("fixture");
+
+      const withPack = await service.addPack(anonymous(), {
+        packProductId: PACK_ID,
+        quantity: 1,
+      });
+      const withStandalone = await service.addItem(
+        anonymous(withPack.issuedToken),
+        { variantId: sharedVariantId, quantity: 1 },
+      );
+
+      const linesForVariant = withStandalone.cart.items.filter(
+        (item) => item.variantId === sharedVariantId,
+      );
+      expect(linesForVariant).toHaveLength(2);
+      // One priced at its own standalone price (1000), one at its pack share.
+      const standaloneLine = linesForVariant.find((item) => item.packInstanceId === null);
+      expect(standaloneLine?.unitPriceGross).toBe(1000);
     });
   });
 

@@ -24,6 +24,7 @@ import esMessages from "../../messages/es.json";
 
 const update = vi.fn<(itemId: string, quantity: number) => Promise<void>>();
 const remove = vi.fn<(itemId: string) => Promise<void>>();
+const removePack = vi.fn<(packInstanceId: string) => Promise<void>>();
 const refresh = vi.fn<() => Promise<void>>();
 const cartState: { current: Cart | null } = { current: null };
 
@@ -35,6 +36,8 @@ vi.mock("@/components/cart-provider", () => ({
     add: vi.fn(),
     update,
     remove,
+    addPack: vi.fn(),
+    removePack,
     applyDiscount: vi.fn(),
     removeDiscount: vi.fn(),
     refresh,
@@ -72,6 +75,8 @@ function cart(problems: readonly CartProblem[] = []): Cart {
         unitPriceGross: toMinor(3450),
         lineTotalGross: toMinor(6900),
         priceChanged: false,
+        packProductId: null,
+        packInstanceId: null,
       },
     ],
     itemCount: 2,
@@ -87,6 +92,56 @@ function cart(problems: readonly CartProblem[] = []): Cart {
     problems: [...problems],
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
+  };
+}
+
+const PACK_INSTANCE_ID = "c0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d";
+
+/** A cart holding ONE pack instance (two components) and nothing else. */
+function cartWithPack(): Cart {
+  const base = cart();
+  return {
+    ...base,
+    items: [
+      {
+        id: "d0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        variantId: "e0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        productId: "f0b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        productSlug: "creatine",
+        name: "Creatina",
+        variantName: null,
+        sku: "NX-CRE-300",
+        imageUrl: null,
+        quantity: 1,
+        unitPriceGross: toMinor(1000),
+        lineTotalGross: toMinor(1000),
+        priceChanged: false,
+        packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        packInstanceId: PACK_INSTANCE_ID,
+      },
+      {
+        id: "20b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        variantId: "30b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        productId: "40b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        productSlug: "magnesio",
+        name: "Magnesio",
+        variantName: null,
+        sku: "NX-MAG-100",
+        imageUrl: null,
+        quantity: 1,
+        unitPriceGross: toMinor(2000),
+        lineTotalGross: toMinor(2000),
+        priceChanged: false,
+        packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
+        packInstanceId: PACK_INSTANCE_ID,
+      },
+    ],
+    itemCount: 2,
+    totals: {
+      ...base.totals,
+      subtotal: toMinor(3000),
+      grandTotal: toMinor(3000),
+    },
   };
 }
 
@@ -131,6 +186,8 @@ beforeEach(() => {
   update.mockResolvedValue(undefined);
   remove.mockReset();
   remove.mockResolvedValue(undefined);
+  removePack.mockReset();
+  removePack.mockResolvedValue(undefined);
   refresh.mockReset();
   refresh.mockResolvedValue(undefined);
 });
@@ -342,5 +399,61 @@ describe("CartDrawer", () => {
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Creatina: el precio se ha actualizado",
     );
+  });
+
+  describe("pack lines", () => {
+    it("groups every component under one label and one total", async () => {
+      cartState.current = cartWithPack();
+      renderDrawer();
+      const { dialog } = await openDrawer();
+
+      expect(within(dialog).getByText("Pack")).toBeInTheDocument();
+      expect(within(dialog).getByText("Creatina")).toBeInTheDocument();
+      expect(within(dialog).getByText("Magnesio")).toBeInTheDocument();
+      // The group total (1000 + 2000 = 3000 cents = 30,00 €) AND the cart's own
+      // grand total — the fixture makes them equal on purpose, one pack being
+      // the whole basket, so both instances of the figure are expected here.
+      expect(within(dialog).getAllByText(/30,00/)).toHaveLength(2);
+    });
+
+    it("offers ONE remove action for the whole pack, not one per component", async () => {
+      cartState.current = cartWithPack();
+      renderDrawer();
+      const { dialog } = await openDrawer();
+
+      expect(within(dialog).getAllByRole("button", { name: "Quitar pack" })).toHaveLength(1);
+      // No per-line "Eliminar" for a pack member — that endpoint refuses it.
+      expect(within(dialog).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
+    });
+
+    it("removePack() is called with the shared packInstanceId", async () => {
+      cartState.current = cartWithPack();
+      renderDrawer();
+      const { dialog } = await openDrawer();
+      const user = userEvent.setup();
+
+      await user.click(within(dialog).getByRole("button", { name: "Quitar pack" }));
+
+      expect(removePack).toHaveBeenCalledWith(PACK_INSTANCE_ID);
+    });
+
+    it("renders a standalone line and a pack group side by side, unconfused", async () => {
+      const withPack = cartWithPack();
+      const standalone = cart().items[0];
+      if (standalone === undefined) throw new Error("fixture");
+
+      cartState.current = {
+        ...withPack,
+        items: [standalone, ...withPack.items],
+        itemCount: standalone.quantity + withPack.itemCount,
+      };
+      renderDrawer();
+      const { dialog } = await openDrawer();
+
+      // The standalone line keeps its OWN quantity controls and remove button...
+      expect(within(dialog).getAllByRole("button", { name: "Eliminar" })).toHaveLength(1);
+      // ...and the pack still offers exactly one, separate action.
+      expect(within(dialog).getAllByRole("button", { name: "Quitar pack" })).toHaveLength(1);
+    });
   });
 });

@@ -40,6 +40,24 @@ export const cartItemSchema = z
     lineTotalGross: nonNegativeMinorSchema,
     /** Set when the live price moved since this line was added. */
     priceChanged: z.boolean(),
+    /**
+     * Set together, or both null. Every component line of one "add pack to
+     * cart" event shares the same `packInstanceId` — the cart UI groups them
+     * and offers one "remove pack" action instead of N independent ones.
+     * `unitPriceGross`/`lineTotalGross` above already carry this line's share
+     * of the pack's flat price; nothing downstream needs to re-derive it.
+     *
+     * DEFAULTED FOR THE SAME ROLLOUT REASON `listed`/`offerOnNewProducts`
+     * ARE ON `productSchema` — this is a response schema, and the storefront
+     * and dashboard deploy separately from the API. Without a default, a
+     * client that already knows this field cannot parse a cart from an API
+     * that predates it, which makes deploy order a trap in BOTH directions
+     * (deploy clients first and they fail on the still-running old API;
+     * deploy the API first and `.strict()` rejects the new key on the still-
+     * running old clients). A default breaks only the first of those.
+     */
+    packProductId: idSchema.nullable().default(null),
+    packInstanceId: idSchema.nullable().default(null),
   })
   .strict();
 
@@ -113,6 +131,22 @@ export const updateCartItemSchema = z
   })
   .strict();
 
+/**
+ * "Add pack to cart" — a SEPARATE route from `addCartItemSchema`, not a
+ * variant-or-pack union on it, because the two resolve completely
+ * differently server-side: this one expands into N real component lines
+ * (see `CartService.addPack`), never a line for the pack's own variant.
+ */
+export const addPackToCartSchema = z
+  .object({
+    packProductId: idSchema,
+    /** How many of the whole pack — scales every component line together. */
+    quantity: z.number().int().min(1).max(10),
+  })
+  .strict();
+
+export type AddPackToCart = z.infer<typeof addPackToCartSchema>;
+
 // ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
@@ -143,6 +177,17 @@ export const orderItemSchema = z
     lineTotalGross: nonNegativeMinorSchema,
     /** The lot actually shipped, for traceability. */
     batchLotCode: z.string().nullable(),
+    /**
+     * Set together, or both null. Carried over verbatim from `CartItem` at
+     * order-creation time — every component line of one pack purchase shares
+     * the same `packInstanceId`. Purely for display/reporting grouping; no
+     * pricing or tax logic reads these.
+     *
+     * DEFAULTED for the same deploy-order reason `cartItemSchema` gives for
+     * its own identical pair of fields, immediately above in this file.
+     */
+    packProductId: idSchema.nullable().default(null),
+    packInstanceId: idSchema.nullable().default(null),
   })
   .strict();
 

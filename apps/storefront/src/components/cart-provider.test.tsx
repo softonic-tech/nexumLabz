@@ -19,8 +19,10 @@ vi.mock("@/lib/api", () => ({
   clearStoredCartToken: vi.fn(),
   fetchCart: vi.fn(),
   addCartItem: vi.fn(),
+  addPackToCart: vi.fn(),
   updateCartItemQuantity: vi.fn(),
   removeCartItem: vi.fn(),
+  removePack: vi.fn(),
   applyDiscountCode: vi.fn(),
   removeDiscountCode: vi.fn(),
 }));
@@ -30,6 +32,8 @@ import * as api from "@/lib/api";
 const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
 const VARIANT_ID = "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
 const ITEM_ID = "5d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
+const PACK_PRODUCT_ID = "9d2c1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
+const PACK_INSTANCE_ID = "0d2c1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
 const CODE = "SUMMER10";
 
 /** A typed `Cart`; the money fields are branded, so they are minted, not literal. */
@@ -55,7 +59,16 @@ const cartWith = (itemCount: number, discountCode: string | null = null): Cart =
 const result = (cart: Cart) => ({ cart, issuedToken: null });
 
 function CartProbe() {
-  const { itemCount, add, update, remove, applyDiscount, removeDiscount } = useCart();
+  const {
+    itemCount,
+    add,
+    update,
+    remove,
+    addPack,
+    removePack,
+    applyDiscount,
+    removeDiscount,
+  } = useCart();
   const [error, setError] = useState<string | null>(null);
   const capture = (e: unknown) => setError(e instanceof Error ? e.message : "unknown");
 
@@ -66,6 +79,8 @@ function CartProbe() {
       <button onClick={() => void add(VARIANT_ID, 2).catch(capture)}>add</button>
       <button onClick={() => void update(ITEM_ID, 3)}>update</button>
       <button onClick={() => void remove(ITEM_ID)}>remove</button>
+      <button onClick={() => void addPack(PACK_PRODUCT_ID, 2).catch(capture)}>add-pack</button>
+      <button onClick={() => void removePack(PACK_INSTANCE_ID)}>remove-pack</button>
       <button onClick={() => void applyDiscount(CODE).catch(capture)}>apply-discount</button>
       <button onClick={() => void removeDiscount().catch(capture)}>remove-discount</button>
     </div>
@@ -163,6 +178,53 @@ describe("CartProvider", () => {
     await userEvent.click(screen.getByRole("button", { name: "remove" }));
 
     // Once on mount, once more to resync after the rejected removal.
+    await waitFor(() => expect(vi.mocked(api.fetchCart).mock.calls.length).toBe(2));
+    expect(screen.getByTestId("count")).toHaveTextContent("2");
+  });
+
+  it("addPack() sends the PRODUCT id, never a variant id, and adopts the returned cart", async () => {
+    vi.mocked(api.addPackToCart).mockResolvedValue(result(cartWith(6)));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "add-pack" }));
+
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("6"));
+    expect(api.addPackToCart).toHaveBeenCalledWith(
+      { packProductId: PACK_PRODUCT_ID, quantity: 2 },
+      { locale: "es" },
+    );
+  });
+
+  it("addPack() rejects to the caller instead of swallowing the failure", async () => {
+    vi.mocked(api.addPackToCart).mockRejectedValue(new Error("CONFLICT"));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "add-pack" }));
+
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("CONFLICT"));
+    expect(screen.getByTestId("count")).toHaveTextContent("0");
+  });
+
+  it("removePack() adopts the returned cart", async () => {
+    vi.mocked(api.removePack).mockResolvedValue(result(cartWith(0)));
+
+    renderProvider();
+    await userEvent.click(screen.getByRole("button", { name: "remove-pack" }));
+
+    await waitFor(() => expect(api.removePack).toHaveBeenCalledWith(PACK_INSTANCE_ID, { locale: "es" }));
+    expect(screen.getByTestId("count")).toHaveTextContent("0");
+  });
+
+  it("removePack() re-reads from the server when it fails, same as remove()", async () => {
+    vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2)));
+    vi.mocked(api.removePack).mockRejectedValue(new Error("conflict"));
+
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
+
+    await userEvent.click(screen.getByRole("button", { name: "remove-pack" }));
+
     await waitFor(() => expect(vi.mocked(api.fetchCart).mock.calls.length).toBe(2));
     expect(screen.getByTestId("count")).toHaveTextContent("2");
   });

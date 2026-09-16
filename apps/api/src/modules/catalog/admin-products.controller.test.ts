@@ -289,6 +289,8 @@ function productFixture(): ProductWriteResult["product"] {
     offerOnNewProducts: false,
     newProductDefaultVariantId: null,
     stackDiscountEnabled: false,
+    kind: "SIMPLE",
+    packComponents: [],
     createdAt: "2026-03-01T00:00:00.000Z",
     updatedAt: "2026-03-01T00:00:00.000Z",
     deletedAt: null,

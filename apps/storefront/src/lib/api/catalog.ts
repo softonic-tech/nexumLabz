@@ -195,6 +195,32 @@ export async function fetchProductAddOns(
   return data.items;
 }
 
+/**
+ * The products ONE pack is made of, resolved from its thin `packComponents`
+ * refs and already IN THE ADMIN'S CHOSEN ORDER — the API sorts by `sortOrder`
+ * server-side, so this never needs to re-sort what it gets back.
+ *
+ * Exactly mirrors `fetchProductAddOns` above, for the identical reason:
+ * `publicProductSchema.packComponents` cannot embed the components' own full
+ * shape without becoming recursive, so a PACK product's page makes one extra
+ * call — and only a PACK product's page ever does, since every other product
+ * carries an empty `packComponents` array and this is never invoked for it.
+ */
+export async function fetchProductPackComponents(
+  slug: string,
+  options: CatalogFetchOptions = {},
+): Promise<readonly PublicProduct[]> {
+  const { data } = await apiRequest({
+    path: `/products/${encodeURIComponent(slug)}/pack-components`,
+    schema: paginatedSchema(publicProductSchema),
+    revalidate: CATALOG_REVALIDATE_SECONDS,
+    tags: [REVALIDATE_TAG_PRODUCTS],
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+
+  return data.items;
+}
+
 export async function fetchProductBySlug(
   slug: string,
   options: { readonly locale?: Locale } & CatalogFetchOptions = {},

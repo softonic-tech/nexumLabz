@@ -432,6 +432,7 @@
     "account": "Cuenta",
     "adminOverview": "Resumen",
     "adminProducts": "Productos",
+    "adminPacks": "Packs",
     "adminDiscounts": "Descuentos",
     "adminAffiliates": "Afiliados",
     "adminOrders": "Pedidos",
@@ -575,7 +576,8 @@
         "quantity": "Cant.",
         "unitPrice": "Unidad (IVA incl.)",
         "tax": "IVA",
-        "lineTotal": "Total línea"
+        "lineTotal": "Total línea",
+        "packBadge": "Pack"
       },
       "totals": "Totales",
       "totalLabels": {
@@ -659,6 +661,29 @@
       "emptyFirstBody": "Crea el primer producto para empezar.",
       "emptyFilteredBody": "Prueba a quitar el filtro de búsqueda o el de estado.",
       "editProduct": "Editar {name}"
+    },
+    "productPacks": {
+      "title": "Packs",
+      "description": "Packs de 3 a 6 productos, vendidos a un precio fijo. Los precios se muestran con IVA incluido.",
+      "loadErrorTitle": "No hemos podido cargar los packs",
+      "new": "Nuevo pack…",
+      "filters": "Filtros de packs",
+      "searchLabel": "Buscar",
+      "searchPlaceholder": "Nombre o slug",
+      "statusLabel": "Estado",
+      "anyStatus": "Todos",
+      "tableLabel": "Packs",
+      "columns": {
+        "name": "Nombre",
+        "slug": "Slug",
+        "status": "Estado",
+        "components": "Componentes",
+        "price": "Precio"
+      },
+      "emptyTitle": "Ningún pack coincide con estos filtros.",
+      "emptyFirstBody": "Crea el primer pack para empezar.",
+      "emptyFilteredBody": "Prueba a quitar el filtro de búsqueda o el de estado.",
+      "editPack": "Editar {name}"
     },
     "productReorder": {
       "title": "Ordenar productos",
@@ -854,6 +879,21 @@
         "LISTED": "Aparece en el listado de productos",
         "ADDON": "Solo como complemento"
       },
+      "kindLabel": "Tipo de producto",
+      "kindHint": "Un pack agrupa de 3 a 6 productos a un precio fijo. Su propia variante nunca se vende: al añadir el pack al carrito se añaden los productos reales que contiene.",
+      "kindOptions": {
+        "SIMPLE": "Producto normal",
+        "PACK": "Pack de productos"
+      },
+      "packComponentsTitle": "Productos del pack",
+      "packComponentsHint": "Elige de 3 a 6 productos y fija la variante exacta de cada uno. El precio de este pack se escribe arriba, en el precio de la variante.",
+      "packComponentsEmpty": "Todavía no hay ningún producto disponible para formar parte de un pack.",
+      "packComponentsSearch": "Buscar productos",
+      "packComponentsSelected": "{count, plural, =0 {Ninguno seleccionado} one {# producto} other {# productos}} (entre {min} y {max})",
+      "packComponentsCountInvalid": "Un pack debe tener entre {min} y {max} productos.",
+      "packComponentsNoVariant": "Sin ninguna variante activa — no puede formar parte de un pack.",
+      "packComponentVariantLabel": "Variante incluida",
+      "packComponentsTotalHint": "Suma de los productos por separado: {componentsTotal}. Precio del pack: {packPrice}.",
       "submitCreate": "Crear producto",
       "submitSave": "Guardar cambios",
       "unsavedChanges": "Cambios sin guardar",

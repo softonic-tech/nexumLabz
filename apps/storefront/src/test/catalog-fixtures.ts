@@ -2,6 +2,7 @@ import {
   publicProductSchema,
   type Category,
   type MediaAsset,
+  type ProductKind,
   type PublicProduct,
   type PublicProductVariant,
 } from "@nexum/contracts";
@@ -185,6 +186,23 @@ export interface ProductOverrides {
    * flag existed.
    */
   readonly stackDiscountEnabled?: boolean;
+  /**
+   * SIMPLE (the default) or PACK. Defaulted by `publicProductSchema` for the
+   * same rollout reason as every flag above, so a fixture that omits it is an
+   * ordinary product — every fixture written before packs existed.
+   */
+  readonly kind?: ProductKind;
+  /**
+   * The pack's components, as thin REFERENCES — `publicProductSchema`'s own
+   * shape (`productPackComponentRefSchema`), not the resolved products. Empty
+   * (the default) is every non-PACK fixture.
+   */
+  readonly packComponents?: ReadonlyArray<{
+    id: string;
+    slug: string;
+    sortOrder: number;
+    variantId: string;
+  }>;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -212,6 +230,8 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     categories: overrides.categories ?? [],
     addOns: overrides.addOns ?? [],
     stackDiscountEnabled: overrides.stackDiscountEnabled ?? false,
+    kind: overrides.kind ?? "SIMPLE",
+    packComponents: overrides.packComponents ?? [],
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

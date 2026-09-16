@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   addCartItem,
+  addPackToCart,
   applyDiscountCode,
   clearCart,
   fetchCart,
   removeCartItem,
   removeDiscountCode,
+  removePack,
   updateCartItemQuantity,
   validateCart,
 } from "@/lib/api/cart";
@@ -35,6 +37,8 @@ const CART = {
       unitPriceGross: 1990,
       lineTotalGross: 3980,
       priceChanged: false,
+      packProductId: null,
+      packInstanceId: null,
     },
   ],
   itemCount: 2,
@@ -233,6 +237,43 @@ describe("cart mutations", () => {
     expect(initOf(fetchMock, 0)).toMatchObject({ method: "DELETE" });
     expect(fetchMock.mock.calls[1]?.[0]).toBe("https://api.test/v1/cart?locale=es");
     expect(initOf(fetchMock, 1)).toMatchObject({ method: "DELETE" });
+  });
+
+  it("adds a whole PACK by its product id, never a variant id", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => cartResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const PACK_PRODUCT_ID = "6f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    await addPackToCart({ packProductId: PACK_PRODUCT_ID, quantity: 2 });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.test/v1/cart/packs?locale=es");
+    expect(initOf(fetchMock)).toMatchObject({ method: "POST" });
+    expect(initOf(fetchMock).body).toBe(
+      JSON.stringify({ packProductId: PACK_PRODUCT_ID, quantity: 2 }),
+    );
+  });
+
+  it("REJECTS a pack quantity past the API's ceiling of 10 before sending it", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => cartResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      addPackToCart({ packProductId: VARIANT_ID, quantity: 11 }),
+    ).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("DELETEs every line of one pack instance in a single call", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => cartResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const PACK_INSTANCE_ID = "7f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    await removePack(PACK_INSTANCE_ID);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `https://api.test/v1/cart/packs/${PACK_INSTANCE_ID}?locale=es`,
+    );
+    expect(initOf(fetchMock)).toMatchObject({ method: "DELETE" });
   });
 
   it("surfaces line problems by CODE, which is what the UI must translate", async () => {

@@ -14,12 +14,14 @@ import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
 import {
   addCartItem,
+  addPackToCart,
   applyDiscountCode,
   clearStoredCartToken,
   fetchCart,
   readStoredCartToken,
   removeCartItem,
   removeDiscountCode,
+  removePack,
   updateCartItemQuantity,
 } from "@/lib/api";
 
@@ -55,6 +57,15 @@ export interface CartContextValue {
   readonly add: (variantId: string, quantity?: number) => Promise<void>;
   readonly update: (itemId: string, quantity: number) => Promise<void>;
   readonly remove: (itemId: string) => Promise<void>;
+  /**
+   * Add a whole pack. `packProductId` is a PRODUCT id, not a variant — the
+   * pack's own variant is never added to the cart, only its resolved
+   * components. Deliberately NOT caught, for the same reason `add` is not: the
+   * add-pack button is where a shopper is waiting on a specific answer.
+   */
+  readonly addPack: (packProductId: string, quantity?: number) => Promise<void>;
+  /** Remove every line of one pack instance atomically. Same failure handling as `remove`. */
+  readonly removePack: (packInstanceId: string) => Promise<void>;
   /**
    * Attach a discount code to the cart, or REJECT with the reason it was
    * refused.
@@ -96,6 +107,13 @@ const CartContext = createContext<CartContextValue | null>(null);
  * as a 400 the shopper experiences as a dead button.
  */
 export const MAX_LINE_QUANTITY = 99;
+
+/**
+ * The API's hard ceiling on "how many of this whole pack" (`addPackToCartSchema`).
+ * Lower than `MAX_LINE_QUANTITY`: a pack already multiplies 3-6 real lines, so
+ * ten packs is up to 60 lines written in one call.
+ */
+export const MAX_PACK_QUANTITY = 10;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -163,6 +181,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [locale, refresh],
   );
 
+  const addPack = useCallback(
+    async (packProductId: string, quantity = 1) => {
+      const { cart: next } = await addPackToCart({ packProductId, quantity }, { locale });
+      setCart(next);
+    },
+    [locale],
+  );
+
+  const removePackInstance = useCallback(
+    async (packInstanceId: string) => {
+      try {
+        const { cart: next } = await removePack(packInstanceId, { locale });
+        setCart(next);
+      } catch {
+        void refresh();
+      }
+    },
+    [locale, refresh],
+  );
+
   const applyDiscount = useCallback(
     async (code: string) => {
       // NOT caught — see `CartContextValue.applyDiscount`. A swallowed refusal
@@ -191,6 +229,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         add,
         update,
         remove,
+        addPack,
+        removePack: removePackInstance,
         applyDiscount,
         removeDiscount,
         refresh,

@@ -1,5 +1,5 @@
 import { Prisma } from "@nexum/db";
-import type { Locale, ProductStatus } from "@nexum/contracts";
+import type { Locale, ProductKind, ProductStatus } from "@nexum/contracts";
 
 /**
  * Builds the SQL that selects ONE PAGE OF PRODUCT IDS, in order.
@@ -61,6 +61,8 @@ const SOLD_ORDER_STATUSES = [
 
 export interface ProductQueryFilters {
   readonly status?: ProductStatus | undefined;
+  /** Absent means every kind — the ordinary product list. Admin-only, same reasoning `listed` gives for its own undefined-means-both default. */
+  readonly kind?: ProductKind | undefined;
   /**
    * Restrict to catalogue products (`true`) or to add-ons (`false`).
    *
@@ -136,6 +138,10 @@ function buildFilters(options: ProductQueryFilters): Prisma.Sql[] {
     // A plain bound boolean — no enum cast, because `listed` is a Postgres
     // `boolean` column rather than one of Prisma's generated enum types.
     conditions.push(Prisma.sql`p.listed = ${options.listed}`);
+  }
+
+  if (options.kind !== undefined) {
+    conditions.push(Prisma.sql`p.kind = ${options.kind}::"ProductKind"`);
   }
 
   if (options.categorySlug !== undefined) {

@@ -9,6 +9,7 @@ import {
   ORDER_REFUND_PANEL_ID,
   ORDER_STATUS_PANEL_ID,
 } from "@/components/admin/order-actions";
+import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
@@ -90,11 +91,24 @@ export default async function AdminOrderDetailPage({
     {
       key: "item",
       header: t("itemColumns.item"),
+      // A PACK'S OWN VARIANT NEVER APPEARS HERE — this table shows the REAL
+      // component lines an "add pack to cart" wrote (see `OrderItem`'s own
+      // `packInstanceId` comment), one row per product exactly like any other
+      // order. The badge is the only thing that says a row came in as part of
+      // a pack rather than bought on its own; no structural change is needed
+      // beyond it — grouping N sibling rows under one heading would need the
+      // pack's own name, which `OrderItem` does not carry and is not worth a
+      // second lookup for a label this small.
       cell: (item) => (
         <>
           {item.productName}
           {item.variantName === null ? null : (
             <span className="text-[var(--label-secondary)]"> · {item.variantName}</span>
+          )}
+          {item.packInstanceId !== null && (
+            <span className="ms-1.5 inline-block align-middle">
+              <Badge tone="neutral" density="compact" label={t("itemColumns.packBadge")} />
+            </span>
           )}
         </>
       ),

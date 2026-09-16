@@ -51,6 +51,13 @@ enum ProductStatus {
   ARCHIVED
 }
 
+/// SIMPLE is every product that exists today. PACK is a product whose own
+/// variant is never sold directly — see `Product.kind`'s own comment.
+enum ProductKind {
+  SIMPLE
+  PACK
+}
+
 enum TaxClass {
   STANDARD
   REDUCED
@@ -459,6 +466,14 @@ model Product {
   /// inside a category.
   sortOrder Int @default(0)
 
+  /// SIMPLE (default) is an ordinary, directly sellable product. PACK means
+  /// this product's own variant exists ONLY to carry a display price and a
+  /// slug/PDP/SEO surface — it is never added to a cart or order. "Add pack to
+  /// cart" resolves `packComponents` and adds THEIR real variants instead, so
+  /// checkout, inventory reservation and tax resolution need no special case
+  /// for packs at all. See `ProductPackComponent`'s own doc comment.
+  kind ProductKind @default(SIMPLE)
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
@@ -476,9 +491,15 @@ model Product {
   /// the same model apart without naming them.
   offeredAsAddOn ProductAddOn[] @relation("ProductAddOnOffered")
 
+  /// The 3-6 products THIS pack is made of. Empty unless `kind == PACK`.
+  packComponents ProductPackComponent[] @relation("PackComponents")
+  /// The packs that include THIS product as a component.
+  packMemberships ProductPackComponent[] @relation("PackComponentOf")
+
   @@index([status, deletedAt])
   @@index([createdAt])
   @@index([sortOrder])
+  @@index([kind])
   @@map("product")
 }
 
@@ -569,6 +590,8 @@ model ProductVariant {
   reservations StockReservation[]
   /// Edges that pre-select this variant. Back-reference only; nothing reads it.
   defaultForAddOns ProductAddOn[] @relation("ProductAddOnDefaultVariant")
+  /// Pack components pinned to exactly this variant. Back-reference only.
+  pinnedByPacks ProductPackComponent[] @relation("PackComponentVariant")
 
   @@index([productId])
   @@index([isActive, deletedAt])
@@ -819,6 +842,39 @@ model ProductAddOn {
   @@map("product_add_on")
 }
 
+/// The 3-6 products one PACK product (`Product.kind == PACK`) is made of.
+///
+/// UNLIKE `ProductAddOn.defaultVariantId`, `componentVariantId` here is
+/// REQUIRED, not nullable — an add-on's default is a suggestion the shopper
+/// may decline; a pack's pinned variant IS the sale. The admin pins one
+/// variant per component; the shopper never chooses.
+///
+/// `onDelete: Restrict` on `component` (not Cascade, unlike `ProductAddOn`):
+/// a product that is a live pack component must not vanish out from under a
+/// pack silently. The service layer additionally refuses to soft-delete a
+/// product still referenced here (409), the same guard shape
+/// `removeCategory` already applies to a category still assigned to a
+/// product.
+model ProductPackComponent {
+  packProductId      String @db.Uuid
+  componentProductId String @db.Uuid
+  componentVariantId String @db.Uuid
+  /// Display order of the components on the pack's own PDP.
+  sortOrder Int @default(0)
+
+  pack      Product        @relation("PackComponents", fields: [packProductId], references: [id], onDelete: Cascade)
+  component Product        @relation("PackComponentOf", fields: [componentProductId], references: [id], onDelete: Restrict)
+  /// COMPOSITE, carrying `componentProductId` into the reference so the
+  /// database itself rejects a pinned variant that belongs to some OTHER
+  /// product — the exact mechanism `ProductAddOn.defaultVariant` already
+  /// uses against `ProductVariant`'s own `@@unique([productId, id])`.
+  componentVariant ProductVariant @relation("PackComponentVariant", fields: [componentProductId, componentVariantId], references: [productId, id])
+
+  @@id([packProductId, componentProductId])
+  @@index([componentProductId])
+  @@map("product_pack_component")
+}
+
 model ProductCategory {
   productId  String @db.Uuid
   categoryId String @db.Uuid
@@ -870,14 +926,35 @@ model CartItem {
   unitPriceGross Int
   currency       String @db.Char(3)
 
+  /// Set together, or both null. Identify which PACK product this line came
+  /// from and which "add pack to cart" event it belongs to — every component
+  /// line of one pack purchase shares the same `packInstanceId`, minted once
+  /// per add. Never set on an ordinary, directly-added line.
+  packProductId  String? @db.Uuid
+  packInstanceId String? @db.Uuid
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
   variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
-  /// One line per variant: a second "add" increments rather than duplicating.
-  @@unique([cartId, variantId])
+  /// NOTE: "one line per variant" no longer holds unconditionally. It is now
+  /// TWO partial unique indexes, created in `<migration>_product_packs` as:
+  ///
+  ///   CREATE UNIQUE INDEX "cart_item_standalone_key"
+  ///     ON "cart_item" ("cartId", "variantId") WHERE "packInstanceId" IS NULL;
+  ///   CREATE UNIQUE INDEX "cart_item_pack_key"
+  ///     ON "cart_item" ("cartId", "variantId", "packInstanceId") WHERE "packInstanceId" IS NOT NULL;
+  ///
+  /// A single `@@unique([cartId, variantId, packInstanceId])` would NOT do
+  /// this: Postgres treats every NULL as distinct from every other NULL in a
+  /// unique index, so it would silently stop enforcing "one standalone line
+  /// per variant" at all. The split preserves that existing rule while still
+  /// letting the SAME variant appear as its own standalone line AND,
+  /// separately, inside a pack instance — correctly priced differently in
+  /// each.
+  @@index([cartId, variantId])
   @@index([cartId])
   @@map("cart_item")
 }
@@ -1197,6 +1274,12 @@ model OrderItem {
 
   /// The lot actually shipped, for traceability.
   batchLotCode String? @db.VarChar(64)
+
+  /// Carried over from `CartItem` at order-creation time, unchanged — see that
+  /// field's own comment. Purely for display/reporting grouping here; no
+  /// uniqueness constraint, `OrderItem` never had one.
+  packProductId  String? @db.Uuid
+  packInstanceId String? @db.Uuid
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

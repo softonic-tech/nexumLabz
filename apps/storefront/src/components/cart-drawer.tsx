@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
+import type { CartItem } from "@nexum/contracts";
 import { formatMoney, type Minor } from "@nexum/money";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
@@ -11,6 +12,7 @@ import { Link } from "@/i18n/navigation";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
+import { groupCartItems } from "@/lib/cart/group-pack-lines";
 
 /**
  * The basket, as a slide-over panel.
@@ -67,7 +69,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const t = useTranslations("cart");
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
-  const { cart, update, remove, refresh } = useCart();
+  const { cart, update, remove, removePack, refresh } = useCart();
 
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -223,6 +225,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   if (!mounted || !open) return null;
 
   const items = cart?.items ?? [];
+  const rows = groupCartItems(items);
   const problems = cart?.problems ?? [];
   const blocked = isCheckoutBlocked(problems);
   const money = (amount: Minor): string =>
@@ -296,58 +299,101 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               )}
 
               <ul className="divide-y divide-line">
-                {items.map((item) => (
-                  <li key={item.id} className="flex gap-3 py-4">
-                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded border border-line bg-surface">
-                      {item.imageUrl && (
-                        <Image
-                          src={item.imageUrl}
-                          alt={item.name}
-                          fill
-                          className="object-cover"
-                          sizes="64px"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-ink">{item.name}</p>
-                      {item.variantName && (
-                        <p className="truncate text-xs text-muted2">{item.variantName}</p>
-                      )}
-                      <div className="mt-2 flex items-center gap-2 text-sm">
+                {rows.map((row) =>
+                  row.kind === "item" ? (
+                    <li key={row.item.id} className="flex gap-3 py-4">
+                      <CartLineThumb item={row.item} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-ink">{row.item.name}</p>
+                        {row.item.variantName && (
+                          <p className="truncate text-xs text-muted2">{row.item.variantName}</p>
+                        )}
+                        <div className="mt-2 flex items-center gap-2 text-sm">
+                          <button
+                            type="button"
+                            aria-label={t("decrease")}
+                            onClick={() =>
+                              void update(row.item.id, Math.max(1, row.item.quantity - 1))
+                            }
+                            className="rounded border border-line px-2 text-ink hover:border-accent"
+                          >
+                            −
+                          </button>
+                          <span className="w-8 text-center text-ink">{row.item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={t("increase")}
+                            // Clamped to the API's per-line ceiling: sending 100 is
+                            // a 400 the shopper would experience as a dead button.
+                            onClick={() =>
+                              void update(
+                                row.item.id,
+                                Math.min(MAX_LINE_QUANTITY, row.item.quantity + 1),
+                              )
+                            }
+                            className="rounded border border-line px-2 text-ink hover:border-accent"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void remove(row.item.id)}
+                            className="ml-2 text-muted2 hover:text-red-600"
+                          >
+                            {t("remove")}
+                          </button>
+                        </div>
+                      </div>
+                      <span className="font-mono text-sm text-ink">
+                        {money(row.item.lineTotalGross)}
+                      </span>
+                    </li>
+                  ) : (
+                    // A PACK GROUP: every component line of one "add pack to
+                    // cart" event, under one label and one "remove pack"
+                    // action. NO PER-LINE quantity controls or remove button —
+                    // the API refuses editing one line of a pack individually
+                    // (`assertNotPackLine`), so offering that control here
+                    // would only produce a 409 the shopper cannot explain.
+                    <li key={row.packInstanceId} className="py-4">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-medium uppercase tracking-wider text-muted2">
+                          {t("pack.label")}
+                        </span>
                         <button
                           type="button"
-                          aria-label={t("decrease")}
-                          onClick={() => void update(item.id, Math.max(1, item.quantity - 1))}
-                          className="rounded border border-line px-2 text-ink hover:border-accent"
+                          onClick={() => void removePack(row.packInstanceId)}
+                          className="text-xs text-muted2 hover:text-red-600"
                         >
-                          −
-                        </button>
-                        <span className="w-8 text-center text-ink">{item.quantity}</span>
-                        <button
-                          type="button"
-                          aria-label={t("increase")}
-                          // Clamped to the API's per-line ceiling: sending 100 is
-                          // a 400 the shopper would experience as a dead button.
-                          onClick={() =>
-                            void update(item.id, Math.min(MAX_LINE_QUANTITY, item.quantity + 1))
-                          }
-                          className="rounded border border-line px-2 text-ink hover:border-accent"
-                        >
-                          +
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void remove(item.id)}
-                          className="ml-2 text-muted2 hover:text-red-600"
-                        >
-                          {t("remove")}
+                          {t("pack.remove")}
                         </button>
                       </div>
-                    </div>
-                    <span className="font-mono text-sm text-ink">{money(item.lineTotalGross)}</span>
-                  </li>
-                ))}
+                      <ul className="grid gap-3 rounded-[12px] border border-line p-3">
+                        {row.items.map((item) => (
+                          <li key={item.id} className="flex gap-3">
+                            <CartLineThumb item={item} size={12} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm text-ink">{item.name}</p>
+                              {item.variantName && (
+                                <p className="truncate text-xs text-muted2">
+                                  {item.variantName}
+                                </p>
+                              )}
+                              <p className="mt-0.5 text-xs text-muted2">×{item.quantity}</p>
+                            </div>
+                            <span className="font-mono text-sm text-ink">
+                              {money(item.lineTotalGross)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-2 flex items-center justify-between text-sm">
+                        <span className="text-muted2">{t("total")}</span>
+                        <span className="font-mono text-ink">{money(row.lineTotalGross)}</span>
+                      </p>
+                    </li>
+                  ),
+                )}
               </ul>
             </>
           )}
@@ -402,5 +448,25 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** One line's thumbnail — shared between a standalone row and a pack member row. */
+function CartLineThumb({ item, size = 16 }: { readonly item: CartItem; readonly size?: 12 | 16 }) {
+  const box = size === 12 ? "h-12 w-12" : "h-16 w-16";
+  return (
+    <div
+      className={`relative ${box} shrink-0 overflow-hidden rounded border border-line bg-surface`}
+    >
+      {item.imageUrl && (
+        <Image
+          src={item.imageUrl}
+          alt={item.name}
+          fill
+          className="object-cover"
+          sizes={size === 12 ? "48px" : "64px"}
+        />
+      )}
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   addCartItemSchema,
+  addPackToCartSchema,
   countryCodeSchema,
   localeSchema,
   updateCartItemSchema,
@@ -23,10 +24,11 @@ import { CART_TOKEN_ENCODED_LENGTH, DEFAULT_CART_LOCALE } from "./cart.constants
  * shape of the input, not by a check someone has to remember to write.
  */
 
-export { addCartItemSchema, updateCartItemSchema };
+export { addCartItemSchema, addPackToCartSchema, updateCartItemSchema };
 
 export type AddCartItemDto = z.infer<typeof addCartItemSchema>;
 export type UpdateCartItemDto = z.infer<typeof updateCartItemSchema>;
+export type AddPackToCartDto = z.infer<typeof addPackToCartSchema>;
 
 /**
  * Merge-on-login payload: the anonymous token whose cart should be folded into

@@ -293,6 +293,16 @@
       "free": "Free",
       "none": "No, thanks"
     },
+    "pack": {
+      "heading": "This pack includes",
+      "quantity": "How many packs",
+      "decrease": "Remove one pack",
+      "increase": "Add one pack",
+      "addToCart": "Add pack to cart",
+      "adding": "Adding…",
+      "added": "Pack added ✓",
+      "lineTotal": "Total"
+    },
     "trust": {
       "purity": "{value} % purity",
       "batchTested": "Batch-tested"
@@ -325,6 +335,10 @@
     "close": "Close",
     "loading": "Updating your cart…",
     "viewFullCart": "View full cart",
+    "pack": {
+      "label": "Pack",
+      "remove": "Remove pack"
+    },
     "discount": {
       "label": "Discount code",
       "placeholder": "Enter your code",

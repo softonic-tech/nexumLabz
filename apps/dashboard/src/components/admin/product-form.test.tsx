@@ -114,6 +114,8 @@ function buildProduct(): Product {
     media: [],
     categories: [],
     addOns: [],
+    kind: "SIMPLE",
+    packComponents: [],
     restrictedCountries: [],
     listed: true,
     offerOnNewProducts: false,
@@ -160,6 +162,9 @@ function validValues() {
     newProductDefaultVariantId: null as string | null,
     stackDiscountEnabled: false,
     currency: EUR,
+    kind: "SIMPLE" as "SIMPLE" | "PACK",
+    // Annotated structurally, same reasoning as `addOns` immediately below.
+    packComponents: [] as readonly { id: string; variantId: string }[],
     // Annotated structurally rather than via an import, exactly as
     // `priceTiers` below is: a bare [] infers as never[], which would make
     // `withVariant`/override helpers a type error the moment a test supplies a

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import { publicProductSchema, type PublicProduct } from "@nexum/contracts";
+import { publicProductSchema, type ProductKind, type PublicProduct } from "@nexum/contracts";
 
 import esMessages from "../../../../../messages/es.json";
 import enMessages from "../../../../../messages/en.json";
@@ -18,33 +18,43 @@ import enMessages from "../../../../../messages/en.json";
  * size but the default unbuyable.
  */
 
-const { fetchProductBySlug, fetchAllProducts, fetchProductAddOns, fetchProducts } = vi.hoisted(
-  () => ({
-    fetchProductBySlug: vi.fn(),
-    fetchAllProducts: vi.fn(),
-    fetchProductAddOns: vi.fn(async () => []),
-    // Related products' list call. Defaults to an empty page so every
-    // existing fixture (none of which sets `categories`) never reaches this
-    // path at all — see the "related products" describe block below for the
-    // one that does. Typed explicitly so a later `mockResolvedValue` with real
-    // fixture products is not narrowed to `never[]` from this empty default.
-    fetchProducts: vi.fn(async (): Promise<{ items: PublicProduct[]; nextCursor: string | null }> => ({
-      items: [],
-      nextCursor: null,
-    })),
-  }),
-);
+const {
+  fetchProductBySlug,
+  fetchAllProducts,
+  fetchProductAddOns,
+  fetchProductPackComponents,
+  fetchProducts,
+} = vi.hoisted(() => ({
+  fetchProductBySlug: vi.fn(),
+  fetchAllProducts: vi.fn(),
+  fetchProductAddOns: vi.fn(async () => []),
+  // Typed explicitly for the same reason `fetchProducts` below is: an
+  // inferred `() => Promise<never[]>` would narrow every later
+  // `mockResolvedValue([...])` with real fixture products to `never`.
+  fetchProductPackComponents: vi.fn(async (): Promise<PublicProduct[]> => []),
+  // Related products' list call. Defaults to an empty page so every
+  // existing fixture (none of which sets `categories`) never reaches this
+  // path at all — see the "related products" describe block below for the
+  // one that does. Typed explicitly so a later `mockResolvedValue` with real
+  // fixture products is not narrowed to `never[]` from this empty default.
+  fetchProducts: vi.fn(async (): Promise<{ items: PublicProduct[]; nextCursor: string | null }> => ({
+    items: [],
+    nextCursor: null,
+  })),
+}));
 
 // NAMES EVERY EXPORT THIS PAGE'S TREE IMPORTS, including `fetchProductAddOns`
-// which `lib/catalog/add-ons.ts` reaches for, and `fetchProducts`, which the
-// page now calls for the related-products section. A factory that omits one
-// does not return undefined — the import THROWS — so a fixture that ever
-// grows a category would take this whole suite down rather than fail one
+// which `lib/catalog/add-ons.ts` reaches for, `fetchProductPackComponents`
+// which `lib/catalog/pack-components.ts` reaches for, and `fetchProducts`,
+// which the page now calls for the related-products section. A factory that
+// omits one does not return undefined — the import THROWS — so a fixture that
+// ever grows a category would take this whole suite down rather than fail one
 // assertion.
 vi.mock("@/lib/api", () => ({
   fetchProductBySlug,
   fetchAllProducts,
   fetchProductAddOns,
+  fetchProductPackComponents,
   fetchProducts,
 }));
 
@@ -87,11 +97,15 @@ vi.mock("next/navigation", () => ({
  * than wrapping in a provider keeps this suite about the PAGE: what it fetches,
  * which locale it resolves and which variant the buy column ends up targeting.
  */
-const { addMock } = vi.hoisted(() => ({ addMock: vi.fn(async () => {}) }));
+const { addMock, addPackMock } = vi.hoisted(() => ({
+  addMock: vi.fn(async () => {}),
+  addPackMock: vi.fn(async () => {}),
+}));
 
 vi.mock("@/components/cart-provider", () => ({
-  useCart: () => ({ add: addMock }),
+  useCart: () => ({ add: addMock, addPack: addPackMock }),
   MAX_LINE_QUANTITY: 99,
+  MAX_PACK_QUANTITY: 10,
 }));
 
 import ProductPage, { generateMetadata, generateStaticParams, revalidate } from "./page";
@@ -132,6 +146,15 @@ function makeProduct(options: {
   categories?: readonly { slug: string; name: Record<string, string> }[];
   /** Defaults to "Creatina Monohidrato" / "Creatine Monohydrate". */
   name?: { es: string; en: string };
+  /** SIMPLE (the default) or PACK. */
+  kind?: ProductKind;
+  /** The pack's components, as thin refs. Empty (the default) for every non-PACK fixture. */
+  packComponents?: readonly {
+    id: string;
+    slug: string;
+    sortOrder: number;
+    variantId: string;
+  }[];
 }): PublicProduct {
   const productId = uuid();
   const slug = options.slug ?? "creatine-monohydrate";
@@ -222,6 +245,8 @@ function makeProduct(options: {
       sortOrder: index,
     })),
     restrictedCountries: [],
+    kind: options.kind ?? "SIMPLE",
+    packComponents: options.packComponents ?? [],
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -252,7 +277,9 @@ function renderPage(element: React.ReactElement, locale: "es" | "en" = "es") {
 beforeEach(() => {
   vi.clearAllMocks();
   addMock.mockImplementation(async () => {});
+  addPackMock.mockImplementation(async () => {});
   fetchProducts.mockImplementation(async () => ({ items: [], nextCursor: null }));
+  fetchProductPackComponents.mockImplementation(async () => []);
 });
 
 describe("ProductPage", () => {
@@ -598,5 +625,73 @@ describe("ProductPage — related products", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     expect(screen.queryByRole("heading", { name: "product.relatedHeading" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductPage — PACK products", () => {
+  const COMPONENT_A_ID = "10000000-0000-4000-8000-000000000001";
+  const COMPONENT_A_VARIANT = "20000000-0000-4000-8000-000000000001";
+
+  function makePack(overrides: Parameters<typeof makeProduct>[0] = {}) {
+    return makeProduct({
+      variants: [{ gross: 5499, available: 5 }],
+      kind: "PACK",
+      packComponents: [
+        {
+          id: COMPONENT_A_ID,
+          slug: "creatina",
+          sortOrder: 0,
+          variantId: COMPONENT_A_VARIANT,
+        },
+      ],
+      ...overrides,
+    });
+  }
+
+  it("renders the pack purchase panel instead of the normal variant picker", async () => {
+    fetchProductBySlug.mockResolvedValue(makePack());
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("54,99");
+    expect(screen.getByTestId("add-pack-to-cart")).toBeInTheDocument();
+    expect(screen.queryByTestId("add-to-cart")).not.toBeInTheDocument();
+  });
+
+  it("resolves and renders the pack's own components", async () => {
+    // A DIFFERENT name from the pack host's own default ("Creatina
+    // Monohidrato", the page's own <h1>) — asserting on a name that collides
+    // with the heading cannot tell which one actually rendered.
+    fetchProductPackComponents.mockResolvedValue([
+      makeProduct({
+        slug: "omega-3",
+        name: { es: "Omega 3", en: "Omega 3" },
+      }),
+    ]);
+    fetchProductBySlug.mockResolvedValue(makePack());
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(await screen.findByText("Omega 3")).toBeInTheDocument();
+    expect(fetchProductPackComponents).toHaveBeenCalledWith("creatine-monohydrate");
+  });
+
+  it("adds the PACK's own product id, never a component's variant id", async () => {
+    fetchProductBySlug.mockResolvedValue(makePack());
+
+    renderPage(await ProductPage(params("es")), "es");
+    await userEvent.click(screen.getByTestId("add-pack-to-cart"));
+
+    expect(addPackMock).toHaveBeenCalledWith(expect.any(String), 1);
+    expect(addPackMock).not.toHaveBeenCalledWith(COMPONENT_A_VARIANT, expect.anything());
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it("makes no pack-components request at all for an ordinary SIMPLE product", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(fetchProductPackComponents).not.toHaveBeenCalled();
   });
 });

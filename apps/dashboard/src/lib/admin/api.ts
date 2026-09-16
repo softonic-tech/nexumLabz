@@ -11,6 +11,7 @@ import {
   type Locale,
   type OfferEverywhere,
   type OfferEverywhereResult,
+  type ProductKind,
   type SiteSettings,
   type TranslateRequest,
   type TranslateResponse,
@@ -84,6 +85,8 @@ export interface AdminProductListParams {
   readonly locale?: "es" | "en";
   readonly cursor?: string;
   readonly limit?: number;
+  /** `PACK` powers the dedicated `/admin/products/packs` list. */
+  readonly kind?: ProductKind;
 }
 
 /**
@@ -252,6 +255,7 @@ export async function listProducts(
       locale: params.locale,
       cursor: params.cursor,
       limit: params.limit,
+      kind: params.kind,
     },
   });
 

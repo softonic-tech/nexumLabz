@@ -95,6 +95,13 @@ export const productInclude = {
     orderBy: { sortOrder: "asc" },
     include: { addOn: { select: { id: true, slug: true } } },
   },
+  // The 3-6 products THIS pack is made of. Same soft-deleted-target filter as
+  // addOns above, for the same reason. Empty for every SIMPLE product.
+  packComponents: {
+    where: { component: { deletedAt: null } },
+    orderBy: { sortOrder: "asc" },
+    include: { component: { select: { id: true, slug: true } } },
+  },
   variants: {
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
@@ -363,6 +370,17 @@ export function mapProduct(
     offerOnNewProducts: product.offerOnNewProducts,
     newProductDefaultVariantId: product.newProductDefaultVariantId,
     stackDiscountEnabled: product.stackDiscountEnabled,
+    kind: product.kind,
+    packComponents: product.packComponents.map((edge) => ({
+      id: edge.component.id,
+      slug: edge.component.slug,
+      sortOrder: edge.sortOrder,
+      // UNLIKE addOns.defaultVariantId above, this is never null — the
+      // composite foreign key on the row guarantees it belongs to
+      // `edge.component`, and its own doc comment records why it is required
+      // rather than advisory.
+      variantId: edge.componentVariantId,
+    })),
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

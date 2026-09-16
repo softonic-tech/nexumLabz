@@ -55,6 +55,9 @@ import {
   priceOrder,
   refundableRemaining,
 } from "./order-totals";
+// The SAME allocator the cart's own live re-pricing uses — see its own doc
+// comment for why one function has to serve both call sites.
+import { allocatePackComponents } from "../cart/pack-pricing";
 import {
   toOrderDto,
   toOrderSummaryDto,
@@ -256,6 +259,70 @@ export class OrdersService {
         return bps;
       };
 
+      // PACK PRICING, RESOLVED FIRST. A pack-tagged cart item's charged price
+      // is NOT its own `variant.priceGross` — it is that component's pro-rata
+      // SHARE of the pack's flat price, computed by the exact same
+      // `allocatePackComponents` the cart's own live preview uses (see that
+      // function's doc comment for why one function has to serve both call
+      // sites). Resolved once, per pack instance, before the main per-item
+      // loop below reads from it.
+      const packProductIds = [
+        ...new Set(
+          cart.items
+            .map((item) => item.packProductId)
+            .filter((id): id is string => id !== null),
+        ),
+      ];
+      const packs =
+        packProductIds.length === 0
+          ? []
+          : await tx.product.findMany({
+              where: { id: { in: packProductIds }, kind: "PACK", deletedAt: null },
+              include: { variants: { where: { deletedAt: null }, take: 1 } },
+            });
+      const packPriceByProductId = new Map<string, Minor>(
+        packs.flatMap((pack) => {
+          const variant = pack.variants[0];
+          return variant === undefined ? [] : [[pack.id, toMinor(variant.priceGross)] as const];
+        }),
+      );
+
+      const packInstanceGroups = new Map<string, typeof cart.items>();
+      for (const item of cart.items) {
+        if (item.packInstanceId === null) {
+          continue;
+        }
+        const group = packInstanceGroups.get(item.packInstanceId) ?? [];
+        group.push(item);
+        packInstanceGroups.set(item.packInstanceId, group);
+      }
+
+      const packUnitPriceByItemId = new Map<string, Minor>();
+      for (const [, group] of packInstanceGroups) {
+        const packProductId = group[0]?.packProductId ?? null;
+        const packPrice = packProductId === null ? undefined : packPriceByProductId.get(packProductId);
+        if (packPrice === undefined) {
+          throw new ConflictException(
+            "A pack in this cart is no longer available and cannot be ordered.",
+          );
+        }
+        const allocated = allocatePackComponents(
+          packPrice,
+          group.map((item) => ({
+            lineId: item.id,
+            // SAME PRICE BASIS the rest of this function already uses for
+            // every line — this function never resolves volume tiers here
+            // (see the surrounding lines' own `toMinor(variant.priceGross)`),
+            // so the pack allocation ratio must not introduce a different
+            // basis for its components alone.
+            liveUnitPrice: toMinor(item.variant.priceGross),
+          })),
+        );
+        for (const share of allocated) {
+          packUnitPriceByItemId.set(share.lineId, share.unitPriceGross);
+        }
+      }
+
       // Two passes. First build every priced line (re-priced from the LIVE variant,
       // taxed by destination); then push the order-level discount down onto the
       // lines with the remainder-distributing allocator, so the per-line discounts
@@ -284,7 +351,17 @@ export class OrdersService {
         // THE RE-PRICE. `item.unitPriceGross` is the snapshot taken when the line
         // was added to the cart and is deliberately ignored here: an order must
         // charge the live price or refuse, never the stale one.
-        const unitPriceGross = toMinor(variant.priceGross);
+        //
+        // A PACK-TAGGED LINE CHARGES ITS ALLOCATED SHARE, NEVER ITS OWN
+        // `variant.priceGross` — that raw figure is what the component costs
+        // standalone, not what this pack sold it for. `packUnitPriceByItemId`
+        // is populated for every pack line above; a pack item missing from it
+        // would mean `packPriceByProductId` came back empty for its pack,
+        // which already threw before this loop runs.
+        const unitPriceGross =
+          item.packInstanceId === null
+            ? toMinor(variant.priceGross)
+            : (packUnitPriceByItemId.get(item.id) ?? toMinor(variant.priceGross));
 
         drafts.push({
           line: {
@@ -300,6 +377,8 @@ export class OrdersService {
             taxRateBps: await resolveTaxBps(variant.product.taxClass),
             lineDiscount: ZERO,
             batchLotCode: null,
+            packProductId: item.packProductId,
+            packInstanceId: item.packInstanceId,
           },
           grossAmount: multiply(unitPriceGross, item.quantity),
         });

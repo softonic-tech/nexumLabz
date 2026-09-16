@@ -18,6 +18,7 @@ import {
   removeProductMediaAction,
 } from "@/lib/admin/actions";
 import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
+import { loadPackComponentCandidates } from "@/lib/admin/pack-component-candidates";
 import { getProduct, listCategories } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -86,6 +87,13 @@ export default async function EditProductPage({
   // Excludes this product: a page cannot offer itself, and showing it in the
   // list only invites the 400 the service would answer with.
   const addOnCandidates = await loadAddOnCandidates(
+    createAdminHttp(await createServerApiClient()),
+    locale,
+    product.id,
+  );
+
+  // Same exclusion, for the pack-components picker.
+  const packComponentCandidates = await loadPackComponentCandidates(
     createAdminHttp(await createServerApiClient()),
     locale,
     product.id,
@@ -212,6 +220,7 @@ export default async function EditProductPage({
           product={product}
           currency={currency}
           addOnCandidates={addOnCandidates}
+          packComponentCandidates={packComponentCandidates}
           {...(categories === undefined ? {} : { categories })}
           // Built here because it binds server actions to an id that exists.
           // The labels are assembled inside `LiveProductMedia`, which is a

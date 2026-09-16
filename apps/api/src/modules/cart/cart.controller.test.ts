@@ -65,6 +65,11 @@ describe("CartController", () => {
       addItem: vi.fn(async () => view(null)),
       updateItemQuantity: vi.fn(async () => view(null)),
       removeItem: vi.fn(async () => view(null)),
+      // Added with the pack feature: "add pack to cart" and "remove whole
+      // pack" are separate verbs from the ordinary item ones above, so they
+      // are separate mocks here too.
+      addPack: vi.fn(async () => view(null)),
+      removePack: vi.fn(async () => view(null)),
       clearCart: vi.fn(async () => view(null)),
       mergeGuestCart: vi.fn(async () => view(null)),
       expireStaleCarts: vi.fn(async () => 0),

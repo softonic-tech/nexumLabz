@@ -25,6 +25,8 @@ function line(overrides: Partial<PricedLine> = {}): PricedLine {
     taxRateBps: VAT_21,
     lineDiscount: toMinor(0),
     batchLotCode: null,
+    packProductId: null,
+    packInstanceId: null,
     ...overrides,
   };
 }

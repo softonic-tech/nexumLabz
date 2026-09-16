@@ -129,6 +129,8 @@ export function buildOrder(overrides: Record<string, unknown> = {}): Order {
         lineTotalNet: 7_437,
         lineTotalGross: 8_999,
         batchLotCode: "LOT-2026-041",
+        packProductId: null,
+        packInstanceId: null,
       },
       {
         id: UUID.orderItemB,
@@ -146,6 +148,8 @@ export function buildOrder(overrides: Record<string, unknown> = {}): Order {
         lineTotalNet: 2_065,
         lineTotalGross: 2_499,
         batchLotCode: null,
+        packProductId: null,
+        packInstanceId: null,
       },
     ],
     subtotal: 11_498,

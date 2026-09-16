@@ -293,6 +293,16 @@
       "free": "Gratis",
       "none": "No, gracias"
     },
+    "pack": {
+      "heading": "Este pack incluye",
+      "quantity": "Cantidad de packs",
+      "decrease": "Quitar un pack",
+      "increase": "Añadir un pack",
+      "addToCart": "Añadir pack al carrito",
+      "adding": "Añadiendo…",
+      "added": "Pack añadido ✓",
+      "lineTotal": "Total"
+    },
     "trust": {
       "purity": "Pureza {value} %",
       "batchTested": "Analizado por lote"
@@ -325,6 +335,10 @@
     "close": "Cerrar",
     "loading": "Actualizando tu carrito…",
     "viewFullCart": "Ver el carrito completo",
+    "pack": {
+      "label": "Pack",
+      "remove": "Quitar pack"
+    },
     "discount": {
       "label": "Código de descuento",
       "placeholder": "Introduce tu código",

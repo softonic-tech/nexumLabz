@@ -51,6 +51,7 @@ export {
   type CatalogFetchOptions,
   type ProductListOptions,
   fetchProductAddOns,
+  fetchProductPackComponents,
 } from "./catalog";
 
 export { sendContactMessage, type ContactSubmission } from "./contact";
@@ -62,12 +63,14 @@ export {
 
 export {
   addCartItem,
+  addPackToCart,
   applyDiscountCode,
   clearCart,
   discountCodeSchema,
   fetchCart,
   removeCartItem,
   removeDiscountCode,
+  removePack,
   updateCartItemQuantity,
   validateCart,
   validateCartRequestSchema,

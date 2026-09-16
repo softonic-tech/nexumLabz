@@ -43,6 +43,7 @@ export type NavItemId =
   | "returns"
   | "adminOverview"
   | "adminProducts"
+  | "adminPacks"
   | "adminOrders"
   | "adminCustomers"
   | "adminInventory"
@@ -162,6 +163,7 @@ export const ADMIN_NAV_GROUP: NavGroup = {
   items: [
     { id: "adminOverview", href: "/admin", icon: "chart-line", exact: true },
     { id: "adminProducts", href: "/admin/products", icon: "tag" },
+    { id: "adminPacks", href: "/admin/products/packs", icon: "shopping-bag" },
     { id: "adminOrders", href: "/admin/orders", icon: "package", count: "adminOrders" },
     { id: "adminCustomers", href: "/admin/customers", icon: "users" },
     { id: "adminInventory", href: "/admin/inventory", icon: "boxes", count: "adminInventory" },

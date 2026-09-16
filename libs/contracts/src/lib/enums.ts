@@ -20,6 +20,15 @@ export const productStatusSchema = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
 export type ProductStatus = z.infer<typeof productStatusSchema>;
 
 /**
+ * SIMPLE is every product that exists today. PACK is a product whose own
+ * variant is never sold directly — see `productSchema.packComponents`'s own
+ * comment for why, and the `ProductPackComponent` Prisma model for the full
+ * design.
+ */
+export const productKindSchema = z.enum(["SIMPLE", "PACK"]);
+export type ProductKind = z.infer<typeof productKindSchema>;
+
+/**
  * Order lifecycle. The OrdersModule state machine THROWS on an illegal
  * transition rather than coercing (spec §13) — The provider delivers events out of
  * order, and coercion is how a refunded order silently becomes PAID again.

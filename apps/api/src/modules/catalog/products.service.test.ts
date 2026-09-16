@@ -57,6 +57,8 @@ interface Recorded {
   mediaDeleteWheres: Record<string, unknown>[];
   addOnCreateManyData: Record<string, unknown>[];
   addOnDeleteWheres: Record<string, unknown>[];
+  packComponentCreateManyData: Record<string, unknown>[];
+  packComponentDeleteWheres: Record<string, unknown>[];
   priceTierDeleteWheres: Record<string, unknown>[];
   priceTierCreateManyData: Record<string, unknown>[];
   categoryCreates: Record<string, unknown>[];
@@ -130,6 +132,19 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
       // reason the edge carries one.
       createMany: vi.fn(async (args: { data: Record<string, unknown>[] }) => {
         recorded.addOnCreateManyData.push(...args.data);
+        return { count: args.data.length };
+      }),
+    },
+    // `update()`'s `replacePackComponents` — delete-then-recreate inside the
+    // transaction, same shape as `productAddOn` immediately above, and
+    // RECORDED for the same reason: array position becomes `sortOrder`.
+    productPackComponent: {
+      deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
+        recorded.packComponentDeleteWheres.push(args.where);
+        return { count: 0 };
+      }),
+      createMany: vi.fn(async (args: { data: Record<string, unknown>[] }) => {
+        recorded.packComponentCreateManyData.push(...args.data);
         return { count: args.data.length };
       }),
     },
@@ -223,6 +238,8 @@ function emptyRecorded(): Recorded {
     mediaDeleteWheres: [],
     addOnCreateManyData: [],
     addOnDeleteWheres: [],
+    packComponentCreateManyData: [],
+    packComponentDeleteWheres: [],
     priceTierDeleteWheres: [],
     priceTierCreateManyData: [],
     categoryCreates: [],
@@ -262,6 +279,10 @@ async function buildHarness(
     },
     productSlugHistory: { findUnique: vi.fn(async () => null) },
     mediaAsset: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    // Read by softDelete's pack-membership guard. Zero means "not a live
+    // pack's component" — the assumption every test here makes unless it
+    // overrides this model.
+    productPackComponent: { count: vi.fn(async () => 0) },
     $queryRaw: vi.fn(async () => []),
     ...prismaOverrides,
   };
@@ -336,6 +357,8 @@ describe("ProductsService.create", () => {
           media: [],
           categories: [],
           addOns: [],
+          packComponents: [],
+          kind: "SIMPLE" as const,
           variants: [],
         })),
       },
@@ -492,6 +515,127 @@ describe("ProductsService.create", () => {
   });
 });
 
+describe("ProductsService.create — packs", () => {
+  const COMPONENT_A = "10000000-0000-4000-8000-000000000001";
+  const COMPONENT_B = "10000000-0000-4000-8000-000000000002";
+  const COMPONENT_C = "10000000-0000-4000-8000-000000000003";
+  const VARIANT_A = "20000000-0000-4000-8000-000000000001";
+  const VARIANT_B = "20000000-0000-4000-8000-000000000002";
+  const VARIANT_C = "20000000-0000-4000-8000-000000000003";
+
+  const THREE_COMPONENTS = [
+    { id: COMPONENT_A, variantId: VARIANT_A },
+    { id: COMPONENT_B, variantId: VARIANT_B },
+    { id: COMPONENT_C, variantId: VARIANT_C },
+  ];
+
+  /** Every pack test needs the ownership check to resolve — each pinned variant really belongs to its named component product. */
+  async function buildPackHarness(): Promise<Harness> {
+    return buildHarness({
+      product: {
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+      productVariant: {
+        findFirst: vi.fn(async () => null),
+        count: vi.fn(async () => 1),
+        findMany: vi.fn(async () => [
+          { id: VARIANT_A, productId: COMPONENT_A },
+          { id: VARIANT_B, productId: COMPONENT_B },
+          { id: VARIANT_C, productId: COMPONENT_C },
+        ]),
+      },
+    });
+  }
+
+  it("writes kind and a nested pack-components create, position becoming sortOrder", async () => {
+    const harness = await buildPackHarness();
+
+    await harness.service.create(
+      createInput({ kind: "PACK", packComponents: THREE_COMPONENTS }),
+      ACTOR_ID,
+    );
+
+    const [product] = harness.recorded.productCreates;
+    expect(product?.["kind"]).toBe("PACK");
+    expect(product?.["packComponents"]).toEqual({
+      create: [
+        { componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0 },
+        { componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1 },
+        { componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2 },
+      ],
+    });
+  });
+
+  it("rejects a pack with fewer than 3 components", async () => {
+    const harness = await buildPackHarness();
+
+    await expect(
+      harness.service.create(
+        createInput({ kind: "PACK", packComponents: THREE_COMPONENTS.slice(0, 2) }),
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("rejects a non-PACK product that names pack components", async () => {
+    const harness = await buildPackHarness();
+
+    await expect(
+      harness.service.create(
+        createInput({ kind: "SIMPLE", packComponents: THREE_COMPONENTS }),
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("rejects the same component listed twice", async () => {
+    const harness = await buildPackHarness();
+
+    await expect(
+      harness.service.create(
+        createInput({
+          kind: "PACK",
+          packComponents: [...THREE_COMPONENTS, { id: COMPONENT_A, variantId: VARIANT_A }],
+        }),
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("rejects a pinned variant that does not belong to its named component product", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => hydratedProduct()) },
+      productVariant: {
+        findFirst: vi.fn(async () => null),
+        count: vi.fn(async () => 1),
+        // VARIANT_A actually belongs to COMPONENT_B, not COMPONENT_A.
+        findMany: vi.fn(async () => [
+          { id: VARIANT_A, productId: COMPONENT_B },
+          { id: VARIANT_B, productId: COMPONENT_B },
+          { id: VARIANT_C, productId: COMPONENT_C },
+        ]),
+      },
+    });
+
+    await expect(
+      harness.service.create(
+        createInput({ kind: "PACK", packComponents: THREE_COMPONENTS }),
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("defaults kind to SIMPLE and writes no pack components when the caller sends neither", async () => {
+    const harness = await buildPackHarness();
+
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    const [product] = harness.recorded.productCreates;
+    expect(product?.["kind"]).toBe("SIMPLE");
+    expect(product?.["packComponents"]).toBeUndefined();
+  });
+});
+
 describe("ProductsService.setPublished", () => {
   /**
    * Publishing a product with nothing purchasable behind it renders a detail
@@ -554,6 +698,8 @@ describe("ProductsService.setPublished", () => {
           media: [],
           categories: [],
           addOns: [],
+          packComponents: [],
+          kind: "SIMPLE" as const,
           variants: [],
         })),
       },
@@ -611,6 +757,23 @@ describe("ProductsService.softDelete", () => {
       CATALOG_TOPICS.productArchived,
     );
   });
+
+  it("refuses while it is still a live pack's component", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+      },
+      // Same guard shape `removeCategory` applies to a category still
+      // assigned — checked directly against the top-level client, before any
+      // transaction opens, so a 409 never leaves a half-applied write behind.
+      productPackComponent: { count: vi.fn(async () => 1) },
+    });
+
+    await expect(harness.service.softDelete(PRODUCT_ID)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(harness.recorded.productUpdates).toEqual([]);
+  });
 });
 
 describe("ProductsService.updateVariant", () => {
@@ -643,6 +806,8 @@ describe("ProductsService.updateVariant", () => {
       media: [],
       categories: [],
       addOns: [],
+      packComponents: [],
+      kind: "SIMPLE" as const,
       variants: [
         {
           id: VARIANT_ID,
@@ -950,6 +1115,8 @@ describe("ProductsService.addVariant", () => {
       media: [],
       categories: [],
       addOns: [],
+      packComponents: [],
+      kind: "SIMPLE" as const,
       variants: [
         {
           id: VARIANT_ID,
@@ -1095,6 +1262,131 @@ describe("ProductsService.update — stack discount", () => {
   });
 });
 
+describe("ProductsService.update — packs", () => {
+  const COMPONENT_A = "10000000-0000-4000-8000-000000000001";
+  const COMPONENT_B = "10000000-0000-4000-8000-000000000002";
+  const COMPONENT_C = "10000000-0000-4000-8000-000000000003";
+  const VARIANT_A = "20000000-0000-4000-8000-000000000001";
+  const VARIANT_B = "20000000-0000-4000-8000-000000000002";
+  const VARIANT_C = "20000000-0000-4000-8000-000000000003";
+
+  const THREE_COMPONENTS = [
+    { id: COMPONENT_A, variantId: VARIANT_A },
+    { id: COMPONENT_B, variantId: VARIANT_B },
+    { id: COMPONENT_C, variantId: VARIANT_C },
+  ];
+
+  function existingProduct(kind: "SIMPLE" | "PACK") {
+    return { ...hydratedProduct(), kind };
+  }
+
+  /** The ownership check the update path runs whenever `packComponents` is sent. */
+  async function buildPackUpdateHarness(existingKind: "SIMPLE" | "PACK"): Promise<Harness> {
+    return buildHarness({
+      product: { findUnique: vi.fn(async () => existingProduct(existingKind)) },
+      productVariant: {
+        findFirst: vi.fn(async () => null),
+        count: vi.fn(async () => 1),
+        findMany: vi.fn(async () => [
+          { id: VARIANT_A, productId: COMPONENT_A },
+          { id: VARIANT_B, productId: COMPONENT_B },
+          { id: VARIANT_C, productId: COMPONENT_C },
+        ]),
+      },
+    });
+  }
+
+  it("writes the component list via delete-then-recreate, position becoming sortOrder", async () => {
+    const harness = await buildPackUpdateHarness("SIMPLE");
+
+    await harness.service.update(PRODUCT_ID, { kind: "PACK", packComponents: THREE_COMPONENTS });
+
+    expect(harness.recorded.packComponentDeleteWheres).toEqual([{ packProductId: PRODUCT_ID }]);
+    expect(harness.recorded.packComponentCreateManyData).toEqual([
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0 },
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1 },
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2 },
+    ]);
+  });
+
+  it("editing an existing pack's components without resending kind uses the row's own kind", async () => {
+    const harness = await buildPackUpdateHarness("PACK");
+
+    await harness.service.update(PRODUCT_ID, { packComponents: THREE_COMPONENTS });
+
+    expect(harness.recorded.packComponentCreateManyData).toHaveLength(3);
+  });
+
+  it("rejects fewer than 3 components against an EXISTING pack, kind omitted", async () => {
+    const harness = await buildPackUpdateHarness("PACK");
+
+    await expect(
+      harness.service.update(PRODUCT_ID, { packComponents: THREE_COMPONENTS.slice(0, 2) }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("turning kind away from PACK clears the component list, even unasked", async () => {
+    const harness = await buildPackUpdateHarness("PACK");
+
+    await harness.service.update(PRODUCT_ID, { kind: "SIMPLE" });
+
+    expect(harness.recorded.packComponentDeleteWheres).toEqual([{ packProductId: PRODUCT_ID }]);
+    expect(harness.recorded.packComponentCreateManyData).toEqual([]);
+  });
+
+  it("leaves pack component rows untouched when neither kind nor packComponents is sent", async () => {
+    const harness = await buildPackUpdateHarness("PACK");
+
+    await harness.service.update(PRODUCT_ID, { listed: false });
+
+    expect(harness.recorded.packComponentDeleteWheres).toEqual([]);
+    expect(harness.recorded.packComponentCreateManyData).toEqual([]);
+  });
+
+  it("rejects a pack naming itself as one of its own components", async () => {
+    const harness = await buildPackUpdateHarness("SIMPLE");
+
+    await expect(
+      harness.service.update(PRODUCT_ID, {
+        kind: "PACK",
+        packComponents: [
+          { id: COMPONENT_A, variantId: VARIANT_A },
+          { id: PRODUCT_ID, variantId: VARIANT_ID },
+          { id: COMPONENT_C, variantId: VARIANT_C },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("rejects a pinned variant that does not belong to its named component product", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => existingProduct("SIMPLE")) },
+      productVariant: {
+        findFirst: vi.fn(async () => null),
+        count: vi.fn(async () => 1),
+        // VARIANT_B is pinned twice below and actually belongs to COMPONENT_B
+        // in reality, but the update names it under COMPONENT_A.
+        findMany: vi.fn(async () => [
+          { id: VARIANT_A, productId: COMPONENT_A },
+          { id: VARIANT_B, productId: COMPONENT_B },
+          { id: VARIANT_C, productId: COMPONENT_C },
+        ]),
+      },
+    });
+
+    await expect(
+      harness.service.update(PRODUCT_ID, {
+        kind: "PACK",
+        packComponents: [
+          { id: COMPONENT_A, variantId: VARIANT_B },
+          { id: COMPONENT_B, variantId: VARIANT_B },
+          { id: COMPONENT_C, variantId: VARIANT_C },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+});
+
 describe("ProductsService.getBySlugPublic", () => {
   function activeProduct(slug: string) {
     return {
@@ -1110,6 +1402,8 @@ describe("ProductsService.getBySlugPublic", () => {
       media: [],
       categories: [],
       addOns: [],
+      packComponents: [],
+      kind: "SIMPLE" as const,
       variants: [
         {
           id: VARIANT_ID,
@@ -1229,6 +1523,8 @@ describe("ProductsService.listPublic", () => {
             media: [],
             categories: [],
             addOns: [],
+            packComponents: [],
+            kind: "SIMPLE" as const,
             variants: [
               {
                 id: VARIANT_ID,
@@ -1297,6 +1593,8 @@ function hydratedProduct() {
     media: [],
     categories: [],
     addOns: [],
+    packComponents: [],
+    kind: "SIMPLE" as const,
     variants: [],
   };
 }
@@ -1520,6 +1818,8 @@ function addOnHydratedProduct() {
     media: [],
     categories: [],
     addOns: [],
+    packComponents: [],
+    kind: "SIMPLE" as const,
     variants: [
       {
         id: VARIANT_ID,
@@ -1836,6 +2136,167 @@ describe("ProductsService.getBySlugPublic — add-ons stay reachable", () => {
   });
 });
 
+describe("ProductsService.listPackComponentsFor", () => {
+  const COMPONENT_A = "10000000-0000-4000-8000-000000000001";
+  const COMPONENT_B = "10000000-0000-4000-8000-000000000002";
+  const COMPONENT_C = "10000000-0000-4000-8000-000000000003";
+  const VARIANT_A = "20000000-0000-4000-8000-000000000001";
+  const VARIANT_B = "20000000-0000-4000-8000-000000000002";
+  const VARIANT_C = "20000000-0000-4000-8000-000000000003";
+  const PACK_VARIANT_ID = "20000000-0000-4000-8000-000000000099";
+
+  /** A PACK product whose page names three real components, in order. */
+  function packHost() {
+    return {
+      ...hydratedProduct(),
+      slug: "pack-recuperacion",
+      kind: "PACK" as const,
+      status: "ACTIVE" as const,
+      // RAW PRISMA EDGE SHAPE, not the mapped `{id, slug, sortOrder,
+      // variantId}` output — `getBySlugPublic` runs this through `mapProduct`,
+      // which reads `edge.component.{id,slug}` and `edge.componentVariantId`.
+      packComponents: [
+        { sortOrder: 0, componentVariantId: VARIANT_A, component: { id: COMPONENT_A, slug: "creatina" } },
+        { sortOrder: 1, componentVariantId: VARIANT_B, component: { id: COMPONENT_B, slug: "omega-3" } },
+        { sortOrder: 2, componentVariantId: VARIANT_C, component: { id: COMPONENT_C, slug: "magnesio" } },
+      ],
+      // The pack's OWN variant — never sold, but `getBySlugPublic` 404s any
+      // product with no active variant at all, pack or not.
+      variants: [
+        {
+          id: PACK_VARIANT_ID,
+          productId: PRODUCT_ID,
+          sku: "NX-PACK",
+          name: null,
+          options: {},
+          currency: "EUR",
+          priceNet: 4545,
+          priceTax: 954,
+          priceGross: 5499,
+          compareAtGross: null,
+          taxRateBps: 2100,
+          priceTiers: [],
+          weightGrams: null,
+          isActive: true,
+          version: 0,
+          inventory: null,
+          image: null,
+          batches: [],
+        },
+      ],
+    };
+  }
+
+  /** A resolvable component product row, active with one purchasable variant. */
+  function componentRow(id: string, slug: string, variantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...addOnHydratedProduct(),
+      id,
+      slug,
+      status: "ACTIVE" as const,
+      packComponents: [],
+      variants: [
+        {
+          id: variantId,
+          productId: id,
+          sku: `NX-${slug}`,
+          name: null,
+          options: {},
+          currency: "EUR",
+          priceNet: 826,
+          priceTax: 173,
+          priceGross: 999,
+          compareAtGross: null,
+          taxRateBps: 2100,
+          priceTiers: [],
+          weightGrams: 120,
+          isActive: true,
+          version: 0,
+          inventory: null,
+          image: null,
+          batches: [],
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  it("resolves the pack's components, in the admin's chosen order", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => packHost()),
+        findMany: vi.fn(async () => [
+          componentRow(COMPONENT_A, "creatina", VARIANT_A),
+          componentRow(COMPONENT_B, "omega-3", VARIANT_B),
+          componentRow(COMPONENT_C, "magnesio", VARIANT_C),
+        ]),
+      },
+    });
+
+    const result = await harness.service.listPackComponentsFor("pack-recuperacion");
+
+    expect(result.items.map((item) => item.slug)).toEqual([
+      "creatina",
+      "omega-3",
+      "magnesio",
+    ]);
+  });
+
+  it("returns nothing, and queries nothing, for a product with no pack components", async () => {
+    const findMany = vi.fn(async () => []);
+    const harness = await buildHarness({
+      product: {
+        // A SIMPLE product with one active variant and no pack components —
+        // `addOnHydratedProduct()` already carries both.
+        findFirst: vi.fn(async () => addOnHydratedProduct()),
+        findMany,
+      },
+    });
+
+    const result = await harness.service.listPackComponentsFor("shaker");
+
+    expect(result.items).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("silently drops a component that has since been soft-deleted or archived", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => packHost()),
+        // The findMany's own where clause already excludes deletedAt/status,
+        // so a vanished component simply is not among the rows returned —
+        // modelled here by omitting it entirely.
+        findMany: vi.fn(async () => [
+          componentRow(COMPONENT_A, "creatina", VARIANT_A),
+          componentRow(COMPONENT_C, "magnesio", VARIANT_C),
+        ]),
+      },
+    });
+
+    const result = await harness.service.listPackComponentsFor("pack-recuperacion");
+
+    expect(result.items.map((item) => item.slug)).toEqual(["creatina", "magnesio"]);
+  });
+
+  it("drops a component left with no active variant at all", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => packHost()),
+        findMany: vi.fn(async () => [
+          componentRow(COMPONENT_A, "creatina", VARIANT_A),
+          componentRow(COMPONENT_B, "omega-3", VARIANT_B, {
+            variants: [],
+          }),
+          componentRow(COMPONENT_C, "magnesio", VARIANT_C),
+        ]),
+      },
+    });
+
+    const result = await harness.service.listPackComponentsFor("pack-recuperacion");
+
+    expect(result.items.map((item) => item.slug)).toEqual(["creatina", "magnesio"]);
+  });
+});
 
 describe("ProductsService.create — add-ons that asked for new products", () => {
   const STICKY_A = "77777777-7777-4777-8777-777777777777";
@@ -1860,6 +2321,8 @@ describe("ProductsService.create — add-ons that asked for new products", () =>
       media: [],
       categories: [],
       addOns: [],
+      packComponents: [],
+      kind: "SIMPLE" as const,
       variants: [],
     };
   }
@@ -2116,6 +2579,8 @@ describe("ProductsService.setAddOns", () => {
       media: [],
       categories: [],
       addOns: [],
+      packComponents: [],
+      kind: "SIMPLE" as const,
       variants: [],
     };
   }

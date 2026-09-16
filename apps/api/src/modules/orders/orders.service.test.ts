@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { ConflictException, ForbiddenException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { RecordNotFoundError } from "@nexum/db";
+import { toMinor } from "@nexum/money";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerEnv } from "@nexum/config";
@@ -162,6 +163,9 @@ interface PrismaHarness {
   };
   readonly outboxMessage: { readonly create: Mock };
   readonly queryRaw: Mock;
+  readonly cart: { readonly findUnique: Mock };
+  readonly product: { readonly findMany: Mock };
+  readonly stockReservation: { readonly updateMany: Mock };
 }
 
 function createPrismaFake(): PrismaHarness {
@@ -179,6 +183,11 @@ function createPrismaFake(): PrismaHarness {
   const outboxMessage = { create: vi.fn(async () => ({ id: "outbox-1" })) };
   const cart = { findUnique: vi.fn() };
   const queryRaw = vi.fn(async () => [{ value: "INV-2026-000045" }]);
+  // Read by `createFromCart`'s pack-pricing resolution and by its
+  // reservation-linking step. Empty/no-op by default — only the
+  // `createFromCart` suite below exercises either.
+  const product = { findMany: vi.fn(async () => []) };
+  const stockReservation = { updateMany: vi.fn(async () => ({ count: 0 })) };
 
   const fake: Record<string, unknown> = {
     order,
@@ -187,6 +196,8 @@ function createPrismaFake(): PrismaHarness {
     shipment,
     outboxMessage,
     cart,
+    product,
+    stockReservation,
     $queryRaw: queryRaw,
   };
   // The transaction callback receives the same fake, so a method under test
@@ -195,7 +206,18 @@ function createPrismaFake(): PrismaHarness {
     async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> => run(fake),
   );
 
-  return { fake, order, orderEvent, refund, shipment, outboxMessage, queryRaw };
+  return {
+    fake,
+    order,
+    orderEvent,
+    refund,
+    shipment,
+    outboxMessage,
+    queryRaw,
+    cart,
+    product,
+    stockReservation,
+  };
 }
 
 /**
@@ -1068,5 +1090,244 @@ describe("OrdersService — order-cancelled producer", () => {
     // PAID -> FULFILLING is warehouse bookkeeping. The customer-facing signal
     // is the shipping mail, which fires when a parcel actually exists.
     expect(harness.outboxMessage.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("OrdersService.createFromCart — packs", () => {
+  const CART_ID = "dddddddd-0000-4000-8000-000000000001";
+  const PACK_PRODUCT_ID = "10000000-0000-4000-8000-000000000099";
+  const PACK_INSTANCE_ID = "99999999-0000-4000-8000-000000000001";
+  const VARIANT_A = "20000000-0000-4000-8000-000000000001";
+  const VARIANT_B = "20000000-0000-4000-8000-000000000002";
+  const VARIANT_C = "20000000-0000-4000-8000-000000000003";
+
+  const ADDRESS = {
+    firstName: "Ana",
+    lastName: "García",
+    company: null,
+    line1: "Calle Mayor 1",
+    line2: null,
+    city: "Madrid",
+    region: null,
+    postalCode: "28013",
+    countryCode: "ES",
+    phone: null,
+  };
+
+  function componentItem(
+    id: string,
+    variantId: string,
+    priceGross: number,
+    overrides: Record<string, unknown> = {},
+  ) {
+    return {
+      id,
+      variantId,
+      quantity: 1,
+      packProductId: PACK_PRODUCT_ID,
+      packInstanceId: PACK_INSTANCE_ID,
+      variant: {
+        id: variantId,
+        sku: `NX-${variantId.slice(-1)}`,
+        priceGross,
+        currency: "EUR",
+        isActive: true,
+        deletedAt: null,
+        name: { es: "Variante" },
+        product: {
+          slug: `producto-${variantId.slice(-1)}`,
+          taxClass: "STANDARD",
+          translations: [{ locale: "es", name: `Producto ${variantId.slice(-1)}` }],
+          media: [],
+        },
+      },
+      ...overrides,
+    };
+  }
+
+  function standaloneItem(id: string, variantId: string, priceGross: number) {
+    return {
+      id,
+      variantId,
+      quantity: 1,
+      packProductId: null,
+      packInstanceId: null,
+      variant: {
+        id: variantId,
+        sku: "NX-STANDALONE",
+        priceGross,
+        currency: "EUR",
+        isActive: true,
+        deletedAt: null,
+        name: { es: "Variante" },
+        product: {
+          slug: "producto-suelto",
+          taxClass: "STANDARD",
+          translations: [{ locale: "es", name: "Producto suelto" }],
+          media: [],
+        },
+      },
+    };
+  }
+
+  function cartRow(items: unknown[], overrides: Record<string, unknown> = {}) {
+    return {
+      id: CART_ID,
+      customerId: null,
+      currency: "EUR",
+      discountCode: null,
+      items,
+      ...overrides,
+    };
+  }
+
+  async function buildOrdersHarness() {
+    const harness = createPrismaFake();
+    harness.order.create.mockImplementation(
+      async (args: { data: Record<string, unknown> }) => {
+        const itemsCreate = (args.data["items"] as { create: Record<string, unknown>[] }).create;
+        const eventsCreate = (args.data["events"] as { create: Record<string, unknown>[] }).create;
+        return {
+          id: "order-uuid-1",
+          ...args.data,
+          items: itemsCreate.map((item, index) => ({ ...item, id: `oi-${index}` })),
+          events: eventsCreate.map((event, index) => ({
+            ...event,
+            id: `oe-${index}`,
+            createdAt: new Date("2026-07-20T10:00:00.000Z"),
+          })),
+          placedAt: new Date("2026-07-20T10:00:00.000Z"),
+          updatedAt: new Date("2026-07-20T10:00:00.000Z"),
+          paidAt: null,
+          cancelledAt: null,
+          version: 0,
+          refundedTotal: 0,
+          invoiceNumber: null,
+        };
+      },
+    );
+    const service = await buildService(harness.fake);
+    return { harness, service };
+  }
+
+  function baseInput(cartId: string = CART_ID) {
+    return {
+      cartId,
+      customerId: null,
+      email: "cliente@example.com",
+      locale: "es" as const,
+      shippingAddress: ADDRESS,
+      billingAddress: ADDRESS,
+      shipping: { net: toMinor(0), taxRateBps: 2100 },
+      shippingMethodName: "Estándar",
+      acceptedTermsVersion: "2026-01",
+      vatNumber: null,
+    };
+  }
+
+  it("charges each component its pro-rata SHARE of the pack price, never its own standalone price", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    // Components priced 1000/2000/3000 standalone; the pack itself sells for
+    // 5499 — none of the three lines may be charged its own 1000/2000/3000.
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    harness.product.findMany.mockResolvedValueOnce([
+      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 5499 }] },
+    ]);
+
+    const order = await service.createFromCart(baseInput());
+
+    expect(order.items).toHaveLength(3);
+    for (const item of order.items) {
+      expect([1000, 2000, 3000]).not.toContain(item.unitPriceGross);
+      expect(item.packProductId).toBe(PACK_PRODUCT_ID);
+      expect(item.packInstanceId).toBe(PACK_INSTANCE_ID);
+    }
+    // Exactly the flat pack price, no cent lost or gained.
+    const total = order.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
+    expect(total).toBe(5499);
+  });
+
+  it("prices proportionally to each component's own live price, not evenly", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    harness.product.findMany.mockResolvedValueOnce([
+      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 6000 }] },
+    ]);
+
+    const order = await service.createFromCart(baseInput());
+
+    const byVariant = new Map(order.items.map((item) => [item.variantId, item.unitPriceGross]));
+    expect(byVariant.get(VARIANT_A)).toBe(1000);
+    expect(byVariant.get(VARIANT_B)).toBe(2000);
+    expect(byVariant.get(VARIANT_C)).toBe(3000);
+  });
+
+  it("throws ConflictException when the pack has vanished (deleted, or no longer kind PACK)", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    // The pack query (`kind: PACK, deletedAt: null`) comes back empty.
+    harness.product.findMany.mockResolvedValueOnce([]);
+
+    await expect(service.createFromCart(baseInput())).rejects.toBeInstanceOf(ConflictException);
+    expect(harness.order.create).not.toHaveBeenCalled();
+  });
+
+  it("leaves an ordinary standalone line priced at its own live variant price", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([standaloneItem("item-x", VARIANT_A, 4999)]),
+    );
+
+    const order = await service.createFromCart(baseInput());
+
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0]?.unitPriceGross).toBe(4999);
+    expect(order.items[0]?.packProductId).toBeNull();
+    expect(order.items[0]?.packInstanceId).toBeNull();
+    // No pack in this cart — the (empty) pack lookup must not even run.
+    expect(harness.product.findMany).not.toHaveBeenCalled();
+  });
+
+  it("a pack line and an ordinary line for the SAME variant price independently in one order", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+        standaloneItem("item-standalone", VARIANT_A, 1000),
+      ]),
+    );
+    harness.product.findMany.mockResolvedValueOnce([
+      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 5499 }] },
+    ]);
+
+    const order = await service.createFromCart(baseInput());
+
+    expect(order.items).toHaveLength(4);
+    const linesForVariantA = order.items.filter((item) => item.variantId === VARIANT_A);
+    expect(linesForVariantA).toHaveLength(2);
+    const standaloneLine = linesForVariantA.find((item) => item.packInstanceId === null);
+    expect(standaloneLine?.unitPriceGross).toBe(1000);
+    const packLine = linesForVariantA.find((item) => item.packInstanceId === PACK_INSTANCE_ID);
+    expect(packLine?.unitPriceGross).not.toBe(1000);
   });
 });

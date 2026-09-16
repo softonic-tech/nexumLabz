@@ -4,6 +4,7 @@ import {
   fetchAllProducts,
   fetchCategories,
   fetchProductBySlug,
+  fetchProductPackComponents,
   fetchProducts,
   type ProductListOptions,
 } from "@/lib/api/catalog";
@@ -230,6 +231,32 @@ describe("fetchProductBySlug", () => {
 
     await expect(fetchProductBySlug("../../admin")).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchProductPackComponents", () => {
+  it("requests the pack's resolved components, mirroring fetchProductAddOns", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PAGE));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await fetchProductPackComponents("pack-recuperacion");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.test/v1/products/pack-recuperacion/pack-components",
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.slug).toBe("creatine-monohydrate");
+  });
+
+  it("caches on the products tag, same as every other catalog read", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PAGE));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchProductPackComponents("pack-recuperacion");
+
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      next: { revalidate: 60, tags: ["products"] },
+    });
   });
 });
 

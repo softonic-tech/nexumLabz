@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import type { StagedImage } from "@/components/ui/media-uploader";
 import type { AddOnCandidate } from "./add-on-picker";
+import type { PackComponentCandidate } from "./pack-components-picker";
 import {
   addProductMediaAction,
   addVariantAction,
@@ -75,6 +76,13 @@ export interface ProductEditorProps {
    * component reaching for the catalogue would move one across it.
    */
   readonly addOnCandidates?: readonly AddOnCandidate[];
+  /**
+   * The products that MAY be pinned as a pack's components, fetched by the
+   * page — same reasoning as `addOnCandidates` immediately above.
+   */
+  readonly packComponentCandidates?: readonly PackComponentCandidate[];
+  /** Pre-selects Simple/Pack on the blank "new product" form. See `ProductForm`. */
+  readonly initialKind?: "SIMPLE" | "PACK";
   /**
    * Every live category, fetched by the page — same reasoning as
    * `addOnCandidates` immediately above.
@@ -167,6 +175,8 @@ export function ProductEditor({
   currency,
   mediaSlot,
   addOnCandidates,
+  packComponentCandidates,
+  initialKind,
   categories,
 }: ProductEditorProps) {
   const t = useTranslations("admin.productForm");
@@ -600,6 +610,8 @@ export function ProductEditor({
       <ProductForm
         previewImages={staged}
         {...(addOnCandidates === undefined ? {} : { addOnCandidates })}
+        {...(packComponentCandidates === undefined ? {} : { packComponentCandidates })}
+        {...(initialKind === undefined ? {} : { initialKind })}
         {...(categories === undefined ? {} : { categories })}
         {...(product === undefined ? {} : { product })}
         currency={currency}

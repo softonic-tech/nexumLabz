@@ -15,6 +15,7 @@ import {
   type Paginated,
   type Product,
   type ProductAddOnInput,
+  type ProductKind,
   type ProductListQuery,
   type ProductTranslation,
   type ProductVariant,
@@ -251,6 +252,7 @@ export class ProductsService {
     return this.list(
       {
         status: query.status,
+        kind: query.kind,
         // Undefined, not `true`: an admin managing add-ons must be able to SEE
         // them in the catalogue list, which is the only surface from which the
         // flag can be flipped back.
@@ -271,6 +273,7 @@ export class ProductsService {
   private async list(
     options: {
       status: Product["status"] | undefined;
+      kind?: Product["kind"] | undefined;
       listed: boolean | undefined;
       categorySlug: string | undefined;
       search: string | undefined;
@@ -287,6 +290,7 @@ export class ProductsService {
     // COUNT query, which on a filtered catalog costs as much as the page itself.
     const sql = buildProductPageQuery({
       status: options.status,
+      kind: options.kind,
       listed: options.listed,
       categorySlug: options.categorySlug,
       search: options.search,
@@ -394,6 +398,50 @@ export class ProductsService {
     return { items, nextCursor: null, hasMore: false };
   }
 
+  /**
+   * The products THIS pack is made of, resolved from `packComponents`' thin
+   * refs — same shape and same reasoning as `listAddOnsFor` immediately
+   * above, and it exists for the identical reason: `productSchema` cannot
+   * embed the components' own full shape without becoming recursive, so the
+   * storefront PDP makes one extra call, and only for a product that is
+   * actually a pack.
+   *
+   * DISPLAY ONLY — "has an active variant" gates what appears here, not
+   * whether the pack is currently sellable. The real per-component
+   * purchasability check (the pinned variant specifically, not just any
+   * variant of the product) lives where it has to: `CartService.addPack()`,
+   * at add-to-cart time.
+   */
+  async listPackComponentsFor(slug: string): Promise<Paginated<PublicProduct>> {
+    const host = await this.getBySlugPublic(slug);
+
+    if (host.packComponents.length === 0) {
+      return { items: [], nextCursor: null, hasMore: false };
+    }
+
+    const rows = await this.prisma.product.findMany({
+      where: {
+        id: { in: host.packComponents.map((ref) => ref.id) },
+        deletedAt: null,
+        status: "ACTIVE",
+      },
+      include: productInclude,
+    });
+
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const items: PublicProduct[] = [];
+
+    for (const ref of host.packComponents) {
+      const row = byId.get(ref.id);
+      if (row === undefined || !row.variants.some((variant) => variant.isActive)) {
+        continue;
+      }
+      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)));
+    }
+
+    return { items, nextCursor: null, hasMore: false };
+  }
+
   async getBySlugPublic(slug: string): Promise<PublicProduct> {
     const direct = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, status: "ACTIVE" },
@@ -457,6 +505,13 @@ export class ProductsService {
     const addOnInput = ProductsService.resolveAddOnInput(input);
     await this.assertDefaultVariantsBelong(addOnInput);
 
+    // No existing row on create, so there is no self-reference to guard and no
+    // "leave kind alone" case — `input.kind` alone decides.
+    this.assertValidPackComponentInput(input.kind, undefined, input.packComponents);
+    if (input.packComponents !== undefined) {
+      await this.assertPackVariantsBelong(input.packComponents);
+    }
+
     // Sanitised OUTSIDE the transaction: it is pure string work, and holding a
     // Postgres transaction open across a parse of up to 20,000 characters per
     // locale buys nothing and locks rows for longer.
@@ -484,6 +539,11 @@ export class ProductsService {
           // not repeat that for this field: `?? false` means a stack-discount
           // choice made while CREATING a product is never silently dropped.
           stackDiscountEnabled: input.stackDiscountEnabled ?? false,
+          // Same "explicit, never omitted when absent" reasoning the comment
+          // above gives for stackDiscountEnabled: a kind chosen while creating
+          // a product must not silently keep the column's own SIMPLE default
+          // until a later update.
+          kind: input.kind ?? "SIMPLE",
           translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
@@ -491,6 +551,21 @@ export class ProductsService {
               sortOrder: index,
             })),
           },
+          // Nested-created with the product, exactly as categories/addOns
+          // above are. Self-reference is not possible here — the product has
+          // no id yet — a component id naming no product fails on the foreign
+          // key the same way a bad categoryId already does on this path.
+          ...(input.packComponents === undefined
+            ? {}
+            : {
+                packComponents: {
+                  create: input.packComponents.map((entry, index) => ({
+                    componentProductId: entry.id,
+                    componentVariantId: entry.variantId,
+                    sortOrder: index,
+                  })),
+                },
+              }),
           // Nested-created with the product, exactly as the categories above
           // are, so an operator who chose add-ons while building a product does
           // not have to save, reopen and choose again. Self-reference is not
@@ -532,7 +607,7 @@ export class ProductsService {
   async update(id: string, input: UpdateProduct): Promise<ProductWriteResult> {
     const existing = await this.prisma.product.findUnique({
       where: { id },
-      select: { id: true, slug: true, deletedAt: true },
+      select: { id: true, slug: true, deletedAt: true, kind: true },
     });
 
     if (existing === null) {
@@ -556,6 +631,21 @@ export class ProductsService {
     if (addOnsTouched) {
       await this.assertDefaultVariantsBelong(addOnInput);
     }
+
+    this.assertValidPackComponentInput(input.kind, existing.kind, input.packComponents, id);
+    if (input.packComponents !== undefined) {
+      await this.assertPackVariantsBelong(input.packComponents);
+    }
+    // TURNING KIND AWAY FROM PACK CLEARS THE COMPONENT LIST even when the
+    // caller did not separately touch `packComponents` — a SIMPLE product
+    // carrying stale `ProductPackComponent` rows would still show them in its
+    // API response (the mapper reads the table unconditionally), which is a
+    // lie about what the product now is. Matches `assertValidPackComponentInput`
+    // refusing the opposite: a non-PACK product may never gain components.
+    const packComponentsTouched =
+      input.packComponents !== undefined || (input.kind !== undefined && input.kind !== "PACK");
+    const packComponentsToWrite =
+      input.kind !== undefined && input.kind !== "PACK" ? [] : (input.packComponents ?? []);
 
     // The STICKY default names a variant of this product itself — it is the one
     // those automatic edges pre-select — so the same ownership check applies
@@ -610,6 +700,7 @@ export class ProductsService {
           ...(input.stackDiscountEnabled === undefined
             ? {}
             : { stackDiscountEnabled: input.stackDiscountEnabled }),
+          ...(input.kind === undefined ? {} : { kind: input.kind }),
         },
       });
 
@@ -665,6 +756,10 @@ export class ProductsService {
 
       if (addOnsTouched) {
         await this.replaceAddOns(tx, id, addOnInput);
+      }
+
+      if (packComponentsTouched) {
+        await this.replacePackComponents(tx, id, packComponentsToWrite);
       }
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
@@ -737,6 +832,20 @@ export class ProductsService {
 
     if (product === null) {
       throw CatalogError.notFound("Product");
+    }
+
+    // A product still referenced as a live pack's component must not vanish
+    // out from under it — same guard shape `removeCategory` already applies
+    // to a category still assigned to a product. `onDelete: Restrict` on the
+    // foreign key is defence in depth for a hard delete; this is what
+    // actually fires, because soft delete is a plain UPDATE the FK cannot see.
+    const packMemberships = await this.prisma.productPackComponent.count({
+      where: { componentProductId: id, pack: { deletedAt: null } },
+    });
+    if (packMemberships > 0) {
+      throw CatalogError.conflict(
+        `Product is a component of ${packMemberships} pack(s); remove it from every pack first`,
+      );
     }
 
     await this.runWrite(async (tx) => {
@@ -1356,6 +1465,94 @@ export class ProductsService {
     );
 
     return this.getByIdAdmin(productId);
+  }
+
+  /**
+   * Cross-field pack rules the schema cannot express — it validates `kind` and
+   * `packComponents` independently, these are about how the two relate.
+   *
+   * `resolvedKind` is NOT simply `input.kind ?? "SIMPLE"`: on an UPDATE that
+   * touches `packComponents` without resending `kind` (editing an existing
+   * pack's component list), defaulting to SIMPLE here would reject a
+   * perfectly legitimate call. The caller passes the EXISTING row's kind for
+   * exactly that case; `create()` has no existing row, so it passes `undefined`
+   * and the SIMPLE default is correct there.
+   */
+  private assertValidPackComponentInput(
+    kind: ProductKind | undefined,
+    existingKind: ProductKind | undefined,
+    packComponents: readonly { readonly id: string; readonly variantId: string }[] | undefined,
+    ownId?: string,
+  ): void {
+    const resolvedKind = kind ?? existingKind ?? "SIMPLE";
+
+    if (resolvedKind === "PACK") {
+      if (packComponents !== undefined && (packComponents.length < 3 || packComponents.length > 6)) {
+        throw CatalogError.validation("A pack must name 3 to 6 component products");
+      }
+    } else if (packComponents !== undefined && packComponents.length > 0) {
+      throw CatalogError.validation("Only a PACK product may have pack components");
+    }
+
+    if (packComponents === undefined) {
+      return;
+    }
+
+    const ids = packComponents.map((component) => component.id);
+    if (new Set(ids).size !== ids.length) {
+      throw CatalogError.validation("A pack cannot list the same component twice");
+    }
+    if (ownId !== undefined && ids.includes(ownId)) {
+      throw CatalogError.validation("A pack cannot include itself as a component");
+    }
+  }
+
+  /**
+   * The pinned variant belongs to the named component product — the composite
+   * foreign key on `product_pack_component` already guarantees this at the
+   * database level; checked here first for the same reason
+   * `assertDefaultVariantsBelong` runs before the transaction for add-ons: a
+   * 400 that names what is wrong beats a constraint violation mapped to a
+   * generic conflict.
+   */
+  private async assertPackVariantsBelong(
+    packComponents: readonly { readonly id: string; readonly variantId: string }[],
+  ): Promise<void> {
+    if (packComponents.length === 0) {
+      return;
+    }
+    const variants = await this.prisma.productVariant.findMany({
+      where: { id: { in: packComponents.map((component) => component.variantId) } },
+      select: { id: true, productId: true },
+    });
+    const ownerByVariantId = new Map(variants.map((variant) => [variant.id, variant.productId]));
+
+    for (const component of packComponents) {
+      if (ownerByVariantId.get(component.variantId) !== component.id) {
+        throw CatalogError.validation(
+          `Variant ${component.variantId} does not belong to product ${component.id}`,
+        );
+      }
+    }
+  }
+
+  private async replacePackComponents(
+    tx: Prisma.TransactionClient,
+    packProductId: string,
+    packComponents: readonly { readonly id: string; readonly variantId: string }[],
+  ): Promise<void> {
+    // Delete-then-recreate inside the transaction, so the array's position IS
+    // the sort order — the exact shape `replaceAddOns` immediately below
+    // already uses.
+    await tx.productPackComponent.deleteMany({ where: { packProductId } });
+    await tx.productPackComponent.createMany({
+      data: packComponents.map((entry, index) => ({
+        packProductId,
+        componentProductId: entry.id,
+        componentVariantId: entry.variantId,
+        sortOrder: index,
+      })),
+    });
   }
 
   private async replaceAddOns(

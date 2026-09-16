@@ -99,6 +99,8 @@ function cart(overrides: Partial<Cart> = {}): Cart {
         unitPriceGross: toMinor(3450),
         lineTotalGross: toMinor(6900),
         priceChanged: false,
+        packProductId: null,
+        packInstanceId: null,
       },
     ],
     itemCount: 2,

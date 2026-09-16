@@ -30,6 +30,8 @@ function itemRow(
     lineTotalNet: 8263,
     lineTotalGross: 9998,
     batchLotCode: "LOT-2026-04",
+    packProductId: null,
+    packInstanceId: null,
     ...overrides,
   };
 }

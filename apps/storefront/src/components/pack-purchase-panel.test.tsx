@@ -1,0 +1,137 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+
+import { ApiError } from "@/lib/api/http";
+import { PackPurchasePanel } from "@/components/pack-purchase-panel";
+import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
+import esMessages from "../../messages/es.json";
+
+/**
+ * The pack buy column: no variant picker, ever — a pack has exactly one
+ * (never-sold) variant, and "add pack to cart" always names the PRODUCT, never
+ * that variant.
+ */
+const { addPackMock } = vi.hoisted(() => ({
+  addPackMock: vi.fn<(packProductId: string, quantity?: number) => Promise<void>>(
+    async () => {},
+  ),
+}));
+
+vi.mock("@/components/cart-provider", () => ({
+  useCart: () => ({ addPack: addPackMock }),
+  MAX_PACK_QUANTITY: 10,
+}));
+
+beforeEach(() => {
+  addPackMock.mockClear();
+  addPackMock.mockImplementation(async () => {});
+});
+
+const PACK_PRODUCT_ID = "33333333-3333-4333-8333-333333333333";
+const PACK_VARIANT_ID = "44444444-4444-4444-8444-444444444444";
+
+function renderPanel() {
+  const product = buildProduct({
+    id: PACK_PRODUCT_ID,
+    kind: "PACK",
+    variants: [buildVariant({ id: PACK_VARIANT_ID, productId: PACK_PRODUCT_ID, priceGross: 5499 })],
+    packComponents: [
+      {
+        id: "10000000-0000-4000-8000-000000000001",
+        slug: "creatina",
+        sortOrder: 0,
+        variantId: "20000000-0000-4000-8000-000000000001",
+      },
+      {
+        id: "10000000-0000-4000-8000-000000000002",
+        slug: "omega-3",
+        sortOrder: 1,
+        variantId: "20000000-0000-4000-8000-000000000002",
+      },
+      {
+        id: "10000000-0000-4000-8000-000000000003",
+        slug: "magnesio",
+        sortOrder: 2,
+        variantId: "20000000-0000-4000-8000-000000000003",
+      },
+    ],
+  });
+  return render(
+    <NextIntlClientProvider locale="es" messages={esMessages}>
+      <PackPurchasePanel locale="es" product={product} />
+    </NextIntlClientProvider>,
+  );
+}
+
+async function addToCart(): Promise<void> {
+  await userEvent.click(screen.getByTestId("add-pack-to-cart"));
+}
+
+describe("PackPurchasePanel", () => {
+  it("shows the flat pack price, never a per-component figure", () => {
+    renderPanel();
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("54,99");
+  });
+
+  it("adds the PACK's product id, never its own variant id", async () => {
+    renderPanel();
+    await addToCart();
+    expect(addPackMock).toHaveBeenCalledWith(PACK_PRODUCT_ID, 1);
+    expect(addPackMock).not.toHaveBeenCalledWith(PACK_VARIANT_ID, expect.anything());
+  });
+
+  it("scales the quantity via the stepper, and sends the chosen amount", async () => {
+    renderPanel();
+    await userEvent.click(screen.getByRole("button", { name: "Añadir un pack" }));
+    await userEvent.click(screen.getByRole("button", { name: "Añadir un pack" }));
+
+    expect(screen.getByRole("spinbutton", { name: "Cantidad de packs" })).toHaveValue(3);
+    await addToCart();
+    expect(addPackMock).toHaveBeenCalledWith(PACK_PRODUCT_ID, 3);
+  });
+
+  it("clamps the stepper to the API's ceiling of 10 packs", async () => {
+    renderPanel();
+    const increase = screen.getByRole("button", { name: "Añadir un pack" });
+    for (let i = 0; i < 15; i += 1) {
+      await userEvent.click(increase);
+    }
+    expect(screen.getByRole("spinbutton", { name: "Cantidad de packs" })).toHaveValue(10);
+  });
+
+  it("never drops below 1", async () => {
+    renderPanel();
+    const decrease = screen.getByRole("button", { name: "Quitar un pack" });
+    expect(decrease).toBeDisabled();
+    await userEvent.click(decrease);
+    expect(screen.getByRole("spinbutton", { name: "Cantidad de packs" })).toHaveValue(1);
+  });
+
+  it("shows the line total only once more than one pack is chosen", async () => {
+    renderPanel();
+    expect(screen.queryByTestId("line-total")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Añadir un pack" }));
+
+    expect(screen.getByTestId("line-total")).toHaveTextContent("109,98");
+  });
+
+  it("translates a rejected add into the closed-code sentence, not raw English", async () => {
+    addPackMock.mockRejectedValueOnce(
+      new ApiError(409, {
+        code: "CONFLICT",
+        message: "pack missing a component",
+        requestId: "req-1",
+      }),
+    );
+    renderPanel();
+
+    await addToCart();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Este producto ya no está disponible.");
+    expect(alert).not.toHaveTextContent("component");
+  });
+});

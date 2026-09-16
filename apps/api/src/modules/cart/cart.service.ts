@@ -10,6 +10,7 @@ import type { Cart, CartItem, CartProblem, Minor } from "@nexum/contracts";
 // from the same function.
 import { resolveUnitPrice } from "@nexum/contracts";
 import { ZERO, multiply, toMinor } from "@nexum/money";
+import { randomUUID } from "node:crypto";
 
 import type { CartActor } from "./cart-actor";
 import { CART_CLOCK, type CartClock } from "./cart-clock";
@@ -25,7 +26,7 @@ import {
   DEFAULT_CART_LOCALE,
   MAX_LINE_QUANTITY,
 } from "./cart.constants";
-import type { AddCartItemDto, MergeCartDto, UpdateCartItemDto } from "./cart.dto";
+import type { AddCartItemDto, AddPackToCartDto, MergeCartDto, UpdateCartItemDto } from "./cart.dto";
 import {
   CART_REPOSITORY,
   type CartItemRecord,
@@ -33,6 +34,7 @@ import {
   type CartRepository,
   type VariantSnapshot,
 } from "./cart.repository";
+import { allocatePackComponents } from "./pack-pricing";
 
 /**
  * The result of any cart operation.
@@ -195,15 +197,20 @@ export class CartService {
     const variant = await this.requirePurchasableVariant(dto.variantId);
     this.assertSameCurrency(record, variant);
 
+    // SCOPED TO STANDALONE LINES (`packInstanceId === null`). The SAME variant
+    // can also be sitting in this cart as part of a pack instance — see
+    // `CartItem`'s own schema comment — and that line must never be the one
+    // this ordinary add increments; the two partial indexes in the database
+    // enforce the same separation on write.
     const existingLine = record.items.find(
-      (item) => item.variantId === dto.variantId,
+      (item) => item.variantId === dto.variantId && item.packInstanceId === null,
     );
 
     // A second add INCREMENTS the existing line rather than creating a duplicate
-    // (the schema's unique (cartId, variantId) says the same thing at the DB
-    // level). The stock check therefore runs against the resulting total, not
-    // against the delta — otherwise ten adds of one unit each would each pass a
-    // "1 <= available" check and collectively oversell.
+    // (the `cart_item_standalone_key` partial index says the same thing at the
+    // DB level). The stock check therefore runs against the resulting total,
+    // not against the delta — otherwise ten adds of one unit each would each
+    // pass a "1 <= available" check and collectively oversell.
     const desiredQuantity = (existingLine?.quantity ?? 0) + dto.quantity;
     this.assertQuantityAvailable(variant, desiredQuantity);
 
@@ -238,6 +245,7 @@ export class CartService {
   ): Promise<CartView> {
     const record = await this.requireCart(actor);
     const line = this.requireLine(record, itemId);
+    this.assertNotPackLine(line);
 
     if (dto.quantity === 0) {
       await this.repository.removeItem(record.id, line.id);
@@ -270,6 +278,7 @@ export class CartService {
   ): Promise<CartView> {
     const record = await this.requireCart(actor);
     const line = this.requireLine(record, itemId);
+    this.assertNotPackLine(line);
 
     await this.repository.removeItem(record.id, line.id);
     await this.touch(record.id);
@@ -283,6 +292,138 @@ export class CartService {
   ): Promise<CartView> {
     const record = await this.requireCart(actor);
     await this.repository.removeAllItems(record.id);
+    await this.touch(record.id);
+    return { cart: await this.presentById(record.id, locale), issuedToken: null };
+  }
+
+  // -------------------------------------------------------------------------
+  // Packs — "add pack to cart" resolves the pack's pinned components and
+  // writes THEIR real variants as real cart lines. The pack's own variant is
+  // never added here. See `ProductPackComponent`'s schema comment for the
+  // full design and why checkout needs no special case for any of this.
+  // -------------------------------------------------------------------------
+
+  async addPack(
+    actor: CartActor,
+    dto: AddPackToCartDto,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
+    const resolved = await this.resolveCart(actor);
+    const created = resolved === null ? await this.createCartRecord(actor) : null;
+    const record = resolved ?? created?.record;
+    if (record === undefined) {
+      throw new NotFoundException("Cart not found");
+    }
+
+    const componentVariantIds = await this.repository.loadPackComponentVariantIds(
+      dto.packProductId,
+    );
+    // 404 for "does not exist" AND for "is not a pack" — same reasoning
+    // `requirePurchasableVariant` gives for collapsing its own two cases: an
+    // enumeration oracle over which products are packs is not something this
+    // endpoint should hand out either.
+    if (componentVariantIds === null || componentVariantIds.length === 0) {
+      throw new NotFoundException("Pack not found");
+    }
+
+    const packPrices = await this.repository.loadPackPrices([dto.packProductId]);
+    const packPrice = packPrices.get(dto.packProductId);
+    if (packPrice === undefined || !packPrice.isPurchasable) {
+      throw new NotFoundException("Pack not found");
+    }
+    // Same rule `assertSameCurrency` states for an ordinary variant — the pack
+    // itself has no variant record to run it against, so this is the direct
+    // form of the same check.
+    if (packPrice.currency !== record.currency) {
+      throw new ConflictException(
+        "This product is priced in a different currency to your cart",
+      );
+    }
+
+    const variants = await this.repository.loadVariants(componentVariantIds, locale);
+    for (const variantId of componentVariantIds) {
+      const variant = variants.get(variantId);
+      if (variant === undefined || !variant.isPurchasable) {
+        throw new ConflictException(
+          "This pack is missing a component that is no longer available",
+        );
+      }
+    }
+
+    // REUSING AN EXISTING INSTANCE, NOT MINTING A SECOND ONE. "Add this pack
+    // again" scales every component line together — the same "a second add
+    // increments" rule `addItem` follows for an ordinary line — rather than
+    // creating a parallel, independently-priced copy of the same pack.
+    const existing = record.items.find((item) => item.packProductId === dto.packProductId);
+    const packInstanceId = existing?.packInstanceId ?? randomUUID();
+    const previousQuantity = existing?.quantity ?? 0;
+    const desiredQuantity = previousQuantity + dto.quantity;
+
+    // NO PACK-LEVEL STOCK CHECK — the whole point of the recorded decision
+    // (spec §1: strict per-component stock, not a separate pack-level count).
+    // Every component's OWN stock is checked below, against the resulting
+    // quantity, exactly as `addItem` checks an ordinary line.
+    for (const variantId of componentVariantIds) {
+      const variant = variants.get(variantId);
+      if (variant === undefined) {
+        continue;
+      }
+      this.assertQuantityAvailable(variant, desiredQuantity);
+    }
+
+    const allocated = allocatePackComponents(
+      packPrice.priceGross,
+      componentVariantIds.map((variantId) => {
+        const variant = variants.get(variantId);
+        return {
+          lineId: variantId,
+          liveUnitPrice:
+            variant === undefined
+              ? toMinor(0)
+              : resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, desiredQuantity),
+        };
+      }),
+    );
+    const shareByVariant = new Map(allocated.map((share) => [share.lineId, share.unitPriceGross]));
+
+    await this.repository.upsertPackLines(
+      record.id,
+      dto.packProductId,
+      packInstanceId,
+      componentVariantIds.map((variantId) => {
+        const variant = variants.get(variantId);
+        const unitPriceGross = shareByVariant.get(variantId) ?? toMinor(0);
+        return {
+          variantId,
+          quantity: desiredQuantity,
+          unitPriceGross,
+          currency: variant?.currency ?? packPrice.currency,
+        };
+      }),
+    );
+
+    await this.touch(record.id);
+    return {
+      cart: await this.presentById(record.id, locale),
+      issuedToken: created?.token ?? null,
+    };
+  }
+
+  async removePack(
+    actor: CartActor,
+    packInstanceId: string,
+    locale: string = DEFAULT_CART_LOCALE,
+  ): Promise<CartView> {
+    const record = await this.requireCart(actor);
+    // Ownership check: at least one line of this instance must belong to the
+    // caller's own cart — the same IDOR shape `requireLine` guards against for
+    // an ordinary item id.
+    const owned = record.items.some((item) => item.packInstanceId === packInstanceId);
+    if (!owned) {
+      throw new NotFoundException("Pack not found in cart");
+    }
+
+    await this.repository.removePackInstance(record.id, packInstanceId);
     await this.touch(record.id);
     return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
@@ -552,6 +693,20 @@ export class CartService {
     return line;
   }
 
+  /**
+   * A pack's component lines are add/remove-atomic — see `CartItem`'s own
+   * schema comment for why. `updateItem`/`removeItem` operate on ONE line and
+   * would leave a pack partially edited, which has no sensible flat price;
+   * `removePack` is the only way to touch one of these.
+   */
+  private assertNotPackLine(line: CartItemRecord): void {
+    if (line.packInstanceId !== null) {
+      throw new ConflictException(
+        "This item is part of a pack. Remove the whole pack instead.",
+      );
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Creation / persistence helpers
   // -------------------------------------------------------------------------
@@ -674,13 +829,44 @@ export class CartService {
       locale,
     );
 
+    // Every PACK product referenced by any line, resolved in one batched call
+    // — a cart typically holds at most a handful of distinct packs, never one
+    // query per line.
+    const packProductIds = [
+      ...new Set(
+        record.items
+          .map((item) => item.packProductId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const packPrices = await this.repository.loadPackPrices(packProductIds);
+
+    // GROUP BY packInstanceId. Every line with a null packInstanceId is its
+    // own group of one — ordinary lines are priced exactly as before, one at
+    // a time; a pack's N component lines are priced TOGETHER, because the
+    // allocation of the pack's flat price across them is only meaningful as a
+    // group (see `pack-pricing.ts`).
+    const standaloneLines = record.items.filter((item) => item.packInstanceId === null);
+    const packGroups = new Map<string, CartItemRecord[]>();
+    for (const item of record.items) {
+      if (item.packInstanceId === null) {
+        continue;
+      }
+      const group = packGroups.get(item.packInstanceId) ?? [];
+      group.push(item);
+      packGroups.set(item.packInstanceId, group);
+    }
+
     const items: CartItem[] = [];
     const problems: CartProblem[] = [];
     const totalsLines: TotalsLine[] = [];
 
-    for (const line of record.items) {
-      const variant = variants.get(line.variantId);
-
+    const emit = (
+      line: CartItemRecord,
+      variant: VariantSnapshot | undefined,
+      overridePrice?: Minor,
+      forcedProblem?: { readonly code: CartProblem["code"]; readonly message: string },
+    ): void => {
       // The variant row is gone entirely (hard-deleted under a live cart), so
       // there is no name, sku or price to render. The line is dropped from
       // `items` — an unrenderable line is worse than an absent one — and the
@@ -691,10 +877,10 @@ export class CartService {
           code: "PRODUCT_UNAVAILABLE",
           message: "This product is no longer available",
         });
-        continue;
+        return;
       }
 
-      const evaluated = this.evaluateLine(record, line, variant);
+      const evaluated = this.evaluateLine(record, line, variant, overridePrice, forcedProblem);
       items.push(evaluated.item);
       problems.push(...evaluated.problems);
       totalsLines.push(evaluated.totalsLine);
@@ -710,6 +896,49 @@ export class CartService {
           code: "COUNTRY_RESTRICTED",
           message: "This product cannot be shipped to the selected country",
         });
+      }
+    };
+
+    for (const line of standaloneLines) {
+      emit(line, variants.get(line.variantId));
+    }
+
+    for (const [, lines] of packGroups) {
+      const packProductId = lines[0]?.packProductId ?? null;
+      const packPrice = packProductId === null ? undefined : packPrices.get(packProductId);
+      const unavailable = packPrice === undefined || !packPrice.isPurchasable;
+
+      if (unavailable) {
+        // THE WHOLE INSTANCE DEGRADES TOGETHER, at each component's own live
+        // price — never a partial pack silently priced as if it were still
+        // whole. Every surviving line still renders so the customer can see
+        // and remove it; none of them count toward the totals.
+        for (const line of lines) {
+          emit(line, variants.get(line.variantId), undefined, {
+            code: "PRODUCT_UNAVAILABLE",
+            message: "This pack is no longer available",
+          });
+        }
+        continue;
+      }
+
+      const allocated = allocatePackComponents(
+        packPrice.priceGross,
+        lines.map((line) => {
+          const variant = variants.get(line.variantId);
+          return {
+            lineId: line.id,
+            liveUnitPrice:
+              variant === undefined
+                ? toMinor(0)
+                : resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, line.quantity),
+          };
+        }),
+      );
+      const shareByLine = new Map(allocated.map((share) => [share.lineId, share.unitPriceGross]));
+
+      for (const line of lines) {
+        emit(line, variants.get(line.variantId), shareByLine.get(line.id));
       }
     }
 
@@ -761,24 +990,37 @@ export class CartService {
    *
    * The snapshot price on the row is used for exactly one thing — detecting that
    * the price moved — and never for arithmetic.
+   *
+   * `overridePrice` is how a pack-component line reuses every one of the
+   * checks below (purchasability, currency, stock, max quantity) unchanged —
+   * only WHICH price counts as "live" differs, never how a line is validated.
+   * `forcedProblem` is how `present()` degrades a whole pack instance
+   * together when the PACK itself (not this component) is unavailable: it is
+   * always added and always disqualifies the line from the totals, on top of
+   * whatever this component's own checks find.
    */
   private evaluateLine(
     cart: CartRecord,
     line: CartItemRecord,
     variant: VariantSnapshot,
+    overridePrice?: Minor,
+    forcedProblem?: { readonly code: CartProblem["code"]; readonly message: string },
   ): { item: CartItem; problems: CartProblem[]; totalsLine: TotalsLine } {
     const problems: CartProblem[] = [];
     let countsTowardTotals = true;
+
+    if (forcedProblem !== undefined) {
+      problems.push({ itemId: line.id, ...forcedProblem });
+      countsTowardTotals = false;
+    }
 
     // THE PRICE IS A FUNCTION OF THE QUANTITY, not of the variant alone. This
     // single expression is what makes the cart, its totals and the checkout sum
     // agree about volume pricing: `lineTotalGross` and `totalsLine` below are
     // both derived from it, and checkout sums `lineTotalGross`.
-    const livePrice: Minor = resolveUnitPrice(
-      toMinor(variant.priceGross),
-      variant.priceTiers,
-      line.quantity,
-    );
+    const livePrice: Minor =
+      overridePrice ??
+      resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, line.quantity);
 
     if (!variant.isPurchasable) {
       problems.push({
@@ -857,6 +1099,8 @@ export class CartService {
         unitPriceGross: livePrice,
         lineTotalGross: multiply(livePrice, line.quantity),
         priceChanged,
+        packProductId: line.packProductId,
+        packInstanceId: line.packInstanceId,
       },
       problems,
       totalsLine: {

@@ -1,5 +1,6 @@
 import {
   addCartItemSchema,
+  addPackToCartSchema,
   cartSchema,
   countryCodeSchema,
   localeSchema,
@@ -168,6 +169,33 @@ export async function removeCartItem(
 ): Promise<CartResult> {
   return cartRequest(
     { method: "DELETE", path: `/cart/items/${encodeURIComponent(itemId)}` },
+    options,
+  );
+}
+
+/**
+ * Add a whole PACK to the cart — a SEPARATE call from `addCartItem`, never a
+ * variant id. The API resolves the pack's pinned components server-side and
+ * writes THEIR real variants as real cart lines, grouped under one shared
+ * `packInstanceId`; nothing about that resolution happens here.
+ */
+export async function addPackToCart(
+  input: z.infer<typeof addPackToCartSchema>,
+  options: CartRequestOptions = {},
+): Promise<CartResult> {
+  return cartRequest(
+    { method: "POST", path: "/cart/packs", body: addPackToCartSchema.parse(input) },
+    options,
+  );
+}
+
+/** Remove every component line of one pack instance — atomic, same as adding. */
+export async function removePack(
+  packInstanceId: string,
+  options: CartRequestOptions = {},
+): Promise<CartResult> {
+  return cartRequest(
+    { method: "DELETE", path: `/cart/packs/${encodeURIComponent(packInstanceId)}` },
     options,
   );
 }

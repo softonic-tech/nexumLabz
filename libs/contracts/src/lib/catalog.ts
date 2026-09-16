@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { productStatusSchema, taxClassSchema } from "./enums";
+import { productKindSchema, productStatusSchema, taxClassSchema } from "./enums";
 import {
   countryCodeSchema,
   idSchema,
@@ -377,6 +377,27 @@ export const productAddOnRefSchema = z
 
 export type ProductAddOnRef = z.infer<typeof productAddOnRefSchema>;
 
+/**
+ * One product this PACK product is made of, as an EDGE — same "names a
+ * product, is not one" shape `productAddOnRefSchema` uses, for the same
+ * non-recursive reason.
+ *
+ * UNLIKE `productAddOnRefSchema.defaultVariantId`, `variantId` here is NOT
+ * nullable. An add-on's default is a suggestion the shopper may decline; a
+ * pack's pinned variant is the sale itself — the admin pins it when building
+ * the pack, and the shopper never chooses (recorded decision, spec §1).
+ */
+export const productPackComponentRefSchema = z
+  .object({
+    id: idSchema,
+    slug: slugSchema,
+    sortOrder: z.number().int().min(0),
+    variantId: idSchema,
+  })
+  .strict();
+
+export type ProductPackComponentRef = z.infer<typeof productPackComponentRefSchema>;
+
 export const productSchema = z
   .object({
     id: idSchema,
@@ -462,6 +483,28 @@ export const productSchema = z
      * parsing for every product for the length of a deploy.
      */
     stackDiscountEnabled: z.boolean().default(false),
+    /**
+     * SIMPLE (default) is directly sellable. PACK means this product's own
+     * variant carries a display price only — it is never added to a cart or
+     * order. See `packComponents` immediately below.
+     *
+     * DEFAULTED for the same rollout reason as `listed`/`offerOnNewProducts`
+     * above.
+     */
+    kind: productKindSchema.default("SIMPLE"),
+    /**
+     * The 3-6 products THIS pack is made of, in the admin's chosen order.
+     * Empty unless `kind === "PACK"`.
+     *
+     * REFERENCES, NOT PRODUCTS — see `productPackComponentRefSchema`. The
+     * storefront resolves them in one call to
+     * `GET /v1/products/:slug/pack-components`, mirroring exactly how
+     * `addOns` above is resolved via `:slug/add-ons` — same non-recursive,
+     * pay-only-if-you-use-it reasoning.
+     *
+     * DEFAULTED for the same rollout reason as `addOns` above.
+     */
+    packComponents: z.array(productPackComponentRefSchema).default([]),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -692,6 +735,27 @@ export const createProductSchema = z
      * `offerOnNewProducts` above gives.
      */
     stackDiscountEnabled: z.boolean().optional(),
+    /**
+     * `.optional()`, not `.default("SIMPLE")`, for the exact reason
+     * `offerOnNewProducts` above gives.
+     */
+    kind: productKindSchema.optional(),
+    /**
+     * The 3-6 products this pack is made of, each with its pinned variant.
+     * Required (and 3-6 long) only when `kind === "PACK"` — that cross-field
+     * rule is checked by the service, not here, because it also has to hold
+     * on update, where `kind` itself is frequently omitted (unchanged).
+     *
+     * `.optional()`, not `.default([])`: an ordinary SIMPLE product must never
+     * be forced to state an empty pack component list just to mean "this is
+     * not a pack" — the same reasoning `addOns` above gives for the same
+     * shape of field.
+     */
+    packComponents: z
+      .array(z.object({ id: idSchema, variantId: idSchema }).strict())
+      .min(3)
+      .max(6)
+      .optional(),
   })
   .strict();
 

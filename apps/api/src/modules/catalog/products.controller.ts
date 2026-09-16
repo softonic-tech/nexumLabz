@@ -95,6 +95,23 @@ export class ProductsController {
   }
 
   /**
+   * The products THIS pack is made of. ALSO DECLARED BEFORE `@Get(":slug")`,
+   * for the identical routing reason `:slug/add-ons` above states — a literal
+   * segment ahead of the wildcard slug route. Empty for every non-PACK
+   * product, so `ProductsService.listPackComponentsFor` is the only place
+   * that pays for it.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
+  @Get(":slug/pack-components")
+  async packComponentsFor(
+    @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
+  ): Promise<Paginated<PublicProduct>> {
+    return this.products.listPackComponentsFor(slug);
+  }
+
+  /**
    * Resolves current slugs and historic ones alike, so a renamed product does
    * not 404 every inbound link that predates the rename.
    *

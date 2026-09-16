@@ -121,6 +121,8 @@ function buildProduct(): Product {
     media: [],
     categories: [],
     addOns: [],
+    kind: "SIMPLE",
+    packComponents: [],
     restrictedCountries: [],
     listed: true,
     // Required in the inferred type because `productSchema` DEFAULTS them for

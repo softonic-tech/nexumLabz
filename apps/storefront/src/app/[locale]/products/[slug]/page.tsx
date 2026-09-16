@@ -12,7 +12,10 @@ import {
   purchasableVariants,
 } from "@/lib/catalog/view";
 import { fetchAddOns } from "@/lib/catalog/add-ons";
+import { fetchPackComponents } from "@/lib/catalog/pack-components";
 import { Link } from "@/i18n/navigation";
+import { PackContents } from "@/components/pack-contents";
+import { PackPurchasePanel } from "@/components/pack-purchase-panel";
 import { ProductDescription } from "@/components/product-description";
 import { ProductGrid } from "@/components/product-grid";
 import { ProductHeroImage } from "@/components/product-hero-image";
@@ -148,6 +151,11 @@ export default async function ProductPage({
   // an upsell can never take down the page that sells.
   const addOns = await fetchAddOns({ product });
 
+  // A PACK's own components, resolved for the read-only "this pack includes…"
+  // panel below. `fetchPackComponents` costs nothing for every non-PACK
+  // product — `packComponents` is empty for all of them, so no request runs.
+  const packComponents = await fetchPackComponents(product);
+
   // RELATED = "same category", the only signal the catalog actually carries —
   // there is no curated or purchase-history-based relation to read instead.
   // A product with no category, or an API hiccup, simply shows no section
@@ -208,14 +216,31 @@ export default async function ProductPage({
                 {translation.shortDescription}
               </div>
             )}
-            {/* Client component: choosing a variant is state, and the price, the
-                volume table, the add-ons and the add button all follow from that
-                choice — which is why they are ONE component and ONE button. */}
-            <ProductPurchasePanel
-              locale={activeLocale}
-              product={product}
-              addOns={addOns}
-            />
+            {/* A PACK skips variant selection entirely — there is nothing to
+                choose between, only a flat price and a fixed set of
+                components — so it renders its own, smaller purchase column
+                plus a read-only list of what it contains, rather than the
+                normal picker/tiers/add-ons column below. */}
+            {product.kind === "PACK" ? (
+              <>
+                <PackPurchasePanel locale={activeLocale} product={product} />
+                <PackContents
+                  components={packComponents}
+                  locale={activeLocale}
+                  heading={t("pack.heading")}
+                />
+              </>
+            ) : (
+              // Client component: choosing a variant is state, and the price,
+              // the volume table, the add-ons and the add button all follow
+              // from that choice — which is why they are ONE component and
+              // ONE button.
+              <ProductPurchasePanel
+                locale={activeLocale}
+                product={product}
+                addOns={addOns}
+              />
+            )}
 
             {/* THE REASSURANCE ROW, and every claim on it is substantiated by
                 data on this page. Purity is the batch's own figure, so a product

@@ -45,6 +45,13 @@ export interface CartItemRecord {
    */
   readonly unitPriceGross: number;
   readonly currency: string;
+  /**
+   * Set together, or both null. Every component line of one "add pack to
+   * cart" event shares the same `packInstanceId` — see `CartItem`'s own
+   * schema comment (libs/db/prisma/schema.prisma) for the full design.
+   */
+  readonly packProductId: string | null;
+  readonly packInstanceId: string | null;
 }
 
 /**
@@ -117,6 +124,25 @@ export interface SetItemQuantityInput {
   readonly currency: string;
 }
 
+/** One component line to write as part of one pack instance. */
+export interface PackLineInput {
+  readonly variantId: string;
+  readonly quantity: number;
+  readonly unitPriceGross: Minor;
+  readonly currency: string;
+}
+
+/**
+ * The pack product's OWN live price — never a cart line, but the reference
+ * figure `CartService.addPack` pro-rates across the real component lines.
+ */
+export interface PackPriceSnapshot {
+  readonly packProductId: string;
+  readonly priceGross: Minor;
+  readonly currency: string;
+  readonly isPurchasable: boolean;
+}
+
 export interface CartRepository {
   /** Anonymous lookup. The hash is the stored form; the raw token never is. */
   findByTokenHash(tokenHash: string): Promise<CartRecord | null>;
@@ -135,8 +161,50 @@ export interface CartRepository {
 
   create(input: CreateCartInput): Promise<CartRecord>;
 
-  /** Upsert by (cartId, variantId) — a second add increments, never duplicates. */
+  /**
+   * Upsert a STANDALONE (non-pack) line by (cartId, variantId) — a second add
+   * increments, never duplicates. Targets the `cart_item_standalone_key`
+   * partial index (`WHERE packInstanceId IS NULL`); never touches a line that
+   * belongs to a pack instance, even one on the same variant — see
+   * `CartItem`'s own schema comment for why both can coexist.
+   */
   setItemQuantity(input: SetItemQuantityInput): Promise<void>;
+
+  /**
+   * Atomically upsert every component line of ONE pack instance. Targets the
+   * `cart_item_pack_key` partial index (`WHERE packInstanceId IS NOT NULL`):
+   * calling this again with the SAME `packInstanceId` updates the existing
+   * lines in place (the "add the same pack again" path), never duplicates
+   * them.
+   */
+  upsertPackLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    lines: readonly PackLineInput[],
+  ): Promise<void>;
+
+  /** Removes every line sharing this `packInstanceId`, atomically. */
+  removePackInstance(cartId: string, packInstanceId: string): Promise<void>;
+
+  /**
+   * Live price for however many of the given PACK products are asked for —
+   * batched so `present()` resolves every pack instance in one cart with one
+   * query rather than N. Missing ids are simply absent from the map, the same
+   * "absence means unavailable" contract `loadVariants` already has.
+   */
+  loadPackPrices(
+    packProductIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PackPriceSnapshot>>;
+
+  /**
+   * The pinned component variant ids of one pack, in the admin's chosen
+   * order. `null` when `packProductId` does not name a live product with
+   * `kind === PACK` — the caller (`CartService.addPack`) treats that
+   * identically to "product not found", the same 404 `requirePurchasableVariant`
+   * gives an ordinary missing variant.
+   */
+  loadPackComponentVariantIds(packProductId: string): Promise<readonly string[] | null>;
 
   removeItem(cartId: string, itemId: string): Promise<void>;
 

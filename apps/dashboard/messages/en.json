@@ -432,6 +432,7 @@
     "account": "Account",
     "adminOverview": "Overview",
     "adminProducts": "Products",
+    "adminPacks": "Packs",
     "adminDiscounts": "Discounts",
     "adminAffiliates": "Affiliates",
     "adminOrders": "Orders",
@@ -575,7 +576,8 @@
         "quantity": "Qty",
         "unitPrice": "Unit (incl. VAT)",
         "tax": "Tax",
-        "lineTotal": "Line total"
+        "lineTotal": "Line total",
+        "packBadge": "Pack"
       },
       "totals": "Totals",
       "totalLabels": {
@@ -659,6 +661,29 @@
       "emptyFirstBody": "Create the first product to get started.",
       "emptyFilteredBody": "Try clearing the search or status filter.",
       "editProduct": "Edit {name}"
+    },
+    "productPacks": {
+      "title": "Packs",
+      "description": "Packs of 3 to 6 products, sold at a flat price. Prices shown include VAT.",
+      "loadErrorTitle": "We couldn't load the packs",
+      "new": "New pack…",
+      "filters": "Pack filters",
+      "searchLabel": "Search",
+      "searchPlaceholder": "Name or slug",
+      "statusLabel": "Status",
+      "anyStatus": "Any",
+      "tableLabel": "Packs",
+      "columns": {
+        "name": "Name",
+        "slug": "Slug",
+        "status": "Status",
+        "components": "Components",
+        "price": "Price"
+      },
+      "emptyTitle": "No pack matches these filters.",
+      "emptyFirstBody": "Create the first pack to get started.",
+      "emptyFilteredBody": "Try clearing the search or status filter.",
+      "editPack": "Edit {name}"
     },
     "productReorder": {
       "title": "Reorder products",
@@ -854,6 +879,21 @@
         "LISTED": "Shown in the product listing",
         "ADDON": "Add-on only"
       },
+      "kindLabel": "Product type",
+      "kindHint": "A pack groups 3 to 6 products at a flat price. Its own variant is never sold: adding the pack to a cart adds the real products it contains instead.",
+      "kindOptions": {
+        "SIMPLE": "Regular product",
+        "PACK": "Product pack"
+      },
+      "packComponentsTitle": "Pack components",
+      "packComponentsHint": "Choose 3 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
+      "packComponentsEmpty": "No product is available to be part of a pack yet.",
+      "packComponentsSearch": "Search products",
+      "packComponentsSelected": "{count, plural, =0 {None selected} one {# product} other {# products}} ({min}–{max})",
+      "packComponentsCountInvalid": "A pack must have between {min} and {max} products.",
+      "packComponentsNoVariant": "No active variant — cannot be part of a pack.",
+      "packComponentVariantLabel": "Included variant",
+      "packComponentsTotalHint": "Components priced separately: {componentsTotal}. Pack price: {packPrice}.",
       "submitCreate": "Create Product",
       "submitSave": "Save Changes",
       "unsavedChanges": "Unsaved changes",

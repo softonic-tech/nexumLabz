@@ -1,0 +1,142 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import type { Locale, PublicProduct } from "@nexum/contracts";
+import { formatMoney, multiply } from "@nexum/money";
+
+import { MAX_PACK_QUANTITY, useCart } from "@/components/cart-provider";
+import { addToCartMessageKey } from "@/lib/cart/add-error";
+
+/**
+ * THE PACK BUY COLUMN: a genuinely separate, smaller sibling of
+ * `ProductPurchasePanel`, not a branch inside it.
+ *
+ * NO VARIANT PICKER, EVER. A pack carries exactly one variant — the one whose
+ * `priceGross` IS the flat admin-typed pack price — and that variant is never
+ * itself added to a cart (see `ProductPackComponent`'s doc comment on the API
+ * side). "Add pack to cart" always calls `addPack(product.id, quantity)`,
+ * never a variant id, which is the one thing that makes this component simpler
+ * than the one it sits beside rather than a fork of it.
+ *
+ * SAME ERROR-CODE MAPPING AS EVERY OTHER ADD-TO-CART FLOW. `addToCartMessageKey`
+ * is shared, not duplicated: `CartService.addPack` fails through the same
+ * closed set of codes (`NOT_FOUND`, `CONFLICT`, ...) an ordinary add already
+ * does, so a second map here would be a second place for a new code to be
+ * forgotten.
+ */
+interface PackPurchasePanelProps {
+  readonly locale: Locale;
+  /** The PACK product itself — its own (never-sold) variant carries the flat price. */
+  readonly product: PublicProduct;
+}
+
+type Status = "idle" | "adding" | "added" | "error";
+
+export function PackPurchasePanel({ locale, product }: PackPurchasePanelProps) {
+  const t = useTranslations("product");
+  const { addPack } = useCart();
+
+  const [quantity, setQuantity] = useState(1);
+  const [status, setStatus] = useState<Status>("idle");
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  const variant = product.variants.at(0);
+  if (variant === undefined) return null;
+
+  const currency = variant.price.currency;
+  const lineTotal = multiply(variant.price.gross, quantity);
+
+  async function handleAdd(): Promise<void> {
+    setStatus("adding");
+    setErrorKey(null);
+    try {
+      await addPack(product.id, quantity);
+      setStatus("added");
+      setTimeout(() => setStatus("idle"), 2000);
+    } catch (error: unknown) {
+      setStatus("error");
+      setErrorKey(addToCartMessageKey(error));
+    }
+  }
+
+  return (
+    <div>
+      <p data-testid="selected-price" className="mt-3 font-mono text-3xl text-ink">
+        {formatMoney(variant.price.gross, currency, locale)}
+      </p>
+
+      <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted2">
+        {t("refLabel")} {variant.sku}
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="flex items-center rounded border border-line">
+          <button
+            type="button"
+            aria-label={t("pack.decrease")}
+            disabled={quantity <= 1}
+            onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+            className="px-3 py-3 text-ink transition hover:text-accent disabled:opacity-40"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            min={1}
+            max={MAX_PACK_QUANTITY}
+            value={quantity}
+            aria-label={t("pack.quantity")}
+            onChange={(event) => setQuantity(clampQuantity(event.target.value))}
+            className="w-14 border-x border-line bg-paper py-3 text-center text-ink"
+          />
+          <button
+            type="button"
+            aria-label={t("pack.increase")}
+            disabled={quantity >= MAX_PACK_QUANTITY}
+            onClick={() =>
+              setQuantity((current) => Math.min(MAX_PACK_QUANTITY, current + 1))
+            }
+            className="px-3 py-3 text-ink transition hover:text-accent disabled:opacity-40"
+          >
+            +
+          </button>
+        </div>
+
+        <button
+          type="button"
+          data-testid="add-pack-to-cart"
+          onClick={() => void handleAdd()}
+          disabled={status === "adding"}
+          className="rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          {status === "adding"
+            ? t("pack.adding")
+            : status === "added"
+              ? t("pack.added")
+              : t("pack.addToCart")}
+        </button>
+      </div>
+
+      {quantity > 1 && (
+        <p className="mt-2 text-sm text-muted">
+          {t("pack.lineTotal")}{" "}
+          <span data-testid="line-total" className="font-mono text-ink">
+            {formatMoney(lineTotal, currency, locale)}
+          </span>
+        </p>
+      )}
+
+      {status === "error" && errorKey !== null && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {t(errorKey)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Clamped to the API's per-pack ceiling AND its floor: posting 0 is a 400. */
+function clampQuantity(raw: string): number {
+  return Math.min(MAX_PACK_QUANTITY, Math.max(1, parseInt(raw, 10) || 1));
+}

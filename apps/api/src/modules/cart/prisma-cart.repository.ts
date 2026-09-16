@@ -8,6 +8,8 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  PackLineInput,
+  PackPriceSnapshot,
   SetItemQuantityInput,
   VariantSnapshot,
 } from "./cart.repository";
@@ -86,32 +88,106 @@ export class PrismaCartRepository implements CartRepository {
   }
 
   /**
-   * Upsert on the unique `(cartId, variantId)`.
+   * Upsert a STANDALONE line on the partial-unique `(cartId, variantId) WHERE
+   * "packInstanceId" IS NULL`.
    *
-   * The uniqueness is enforced by the DATABASE, so two concurrent adds of the
-   * same variant cannot produce duplicate lines — a check-then-insert in
-   * application code would race exactly there.
+   * RAW SQL, NOT `prisma.cartItem.upsert`. Prisma only generates a typed
+   * compound `where` for an `@@unique`/`@@id`, and this constraint is a
+   * PARTIAL index instead (see `CartItem`'s own schema comment for why) — it
+   * has no such generated name to upsert against. Postgres's own
+   * `ON CONFLICT (...) WHERE ...` targets a specific partial index directly,
+   * so this stays exactly as atomic as the `upsert()` call it replaces: two
+   * concurrent adds of the same variant still cannot produce duplicate lines.
    */
   async setItemQuantity(input: SetItemQuantityInput): Promise<void> {
-    await this.prisma.cartItem.upsert({
+    await this.prisma.$executeRaw`
+      INSERT INTO "cart_item"
+        ("id", "cartId", "variantId", "quantity", "unitPriceGross", "currency", "updatedAt")
+      VALUES
+        (gen_random_uuid(), ${input.cartId}::uuid, ${input.variantId}::uuid, ${input.quantity}, ${input.unitPriceGross}, ${input.currency}, now())
+      ON CONFLICT ("cartId", "variantId") WHERE "packInstanceId" IS NULL
+      DO UPDATE SET
+        "quantity" = EXCLUDED."quantity",
+        "unitPriceGross" = EXCLUDED."unitPriceGross",
+        "currency" = EXCLUDED."currency",
+        "updatedAt" = now()
+    `;
+  }
+
+  /**
+   * Atomically upsert every component line of one pack instance, each
+   * against the OTHER partial index — `(cartId, variantId, packInstanceId)
+   * WHERE packInstanceId IS NOT NULL`. One statement per line inside one
+   * transaction, so "add pack" either writes every component or none of
+   * them.
+   */
+  async upsertPackLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    lines: readonly PackLineInput[],
+  ): Promise<void> {
+    await this.prisma.$transaction(
+      lines.map(
+        (line) => this.prisma.$executeRaw`
+          INSERT INTO "cart_item"
+            ("id", "cartId", "variantId", "quantity", "unitPriceGross", "currency", "packProductId", "packInstanceId", "updatedAt")
+          VALUES
+            (gen_random_uuid(), ${cartId}::uuid, ${line.variantId}::uuid, ${line.quantity}, ${line.unitPriceGross}, ${line.currency}, ${packProductId}::uuid, ${packInstanceId}::uuid, now())
+          ON CONFLICT ("cartId", "variantId", "packInstanceId") WHERE "packInstanceId" IS NOT NULL
+          DO UPDATE SET
+            "quantity" = EXCLUDED."quantity",
+            "unitPriceGross" = EXCLUDED."unitPriceGross",
+            "currency" = EXCLUDED."currency",
+            "updatedAt" = now()
+        `,
+      ),
+    );
+  }
+
+  async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
+    await this.prisma.cartItem.deleteMany({
+      where: { cartId, packInstanceId },
+    });
+  }
+
+  async loadPackPrices(
+    packProductIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PackPriceSnapshot>> {
+    if (packProductIds.length === 0) {
+      return new Map<string, PackPriceSnapshot>();
+    }
+
+    // A pack has exactly one variant by construction (the admin form enforces
+    // it), so `variants[0]` is that variant — not an arbitrary pick among
+    // several.
+    const packs = await this.prisma.product.findMany({
       where: {
-        cartId_variantId: { cartId: input.cartId, variantId: input.variantId },
+        id: { in: [...new Set(packProductIds)] },
+        kind: "PACK",
       },
-      create: {
-        cartId: input.cartId,
-        variantId: input.variantId,
-        quantity: input.quantity,
-        unitPriceGross: input.unitPriceGross,
-        currency: input.currency,
-      },
-      update: {
-        quantity: input.quantity,
-        // Re-snapshot the price on every write so "price changed since you
-        // added it" is measured from the last time the customer actually saw it.
-        unitPriceGross: input.unitPriceGross,
-        currency: input.currency,
+      include: {
+        variants: { where: { deletedAt: null }, take: 1 },
       },
     });
+
+    const snapshots = new Map<string, PackPriceSnapshot>();
+    for (const pack of packs) {
+      const variant = pack.variants[0];
+      if (variant === undefined) {
+        continue;
+      }
+      snapshots.set(pack.id, {
+        packProductId: pack.id,
+        priceGross: toMinor(variant.priceGross),
+        currency: variant.currency,
+        isPurchasable:
+          variant.isActive &&
+          pack.deletedAt === null &&
+          pack.status === ProductStatus.ACTIVE,
+      });
+    }
+    return snapshots;
   }
 
   /**
@@ -232,6 +308,24 @@ export class PrismaCartRepository implements CartRepository {
 
     return snapshots;
   }
+
+  async loadPackComponentVariantIds(
+    packProductId: string,
+  ): Promise<readonly string[] | null> {
+    const pack = await this.prisma.product.findFirst({
+      where: { id: packProductId, kind: "PACK", deletedAt: null },
+      select: {
+        packComponents: {
+          orderBy: { sortOrder: "asc" },
+          select: { componentVariantId: true },
+        },
+      },
+    });
+    if (pack === null) {
+      return null;
+    }
+    return pack.packComponents.map((component) => component.componentVariantId);
+  }
 }
 
 interface CartRowLike {
@@ -247,6 +341,8 @@ interface CartRowLike {
     readonly quantity: number;
     readonly unitPriceGross: number;
     readonly currency: string;
+    readonly packProductId: string | null;
+    readonly packInstanceId: string | null;
   }[];
 }
 
@@ -272,6 +368,8 @@ function toCartRecord(row: CartRowLike): CartRecord {
       quantity: item.quantity,
       unitPriceGross: item.unitPriceGross,
       currency: item.currency,
+      packProductId: item.packProductId,
+      packInstanceId: item.packInstanceId,
     })),
   };
 }

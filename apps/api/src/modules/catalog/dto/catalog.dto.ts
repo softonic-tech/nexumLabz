@@ -7,6 +7,7 @@ import {
   nonNegativeMinorSchema,
   priceTierSchema,
   productAddOnInputSchema,
+  productKindSchema,
   productListQuerySchema,
   productStatusSchema,
   slugSchema,
@@ -397,6 +398,8 @@ export type PublicAddOnListQuery = z.infer<typeof publicAddOnListQuerySchema>;
 export const adminProductListQuerySchema = z
   .object({
     status: productStatusSchema.optional(),
+    /** Absent means "every kind" — the ordinary product list. `PACK` is how the dedicated packs screen scopes itself to the same underlying list. */
+    kind: productKindSchema.optional(),
     category: slugSchema.optional(),
     search: z.string().max(120).optional(),
     sort: z.enum(["newest", "price_asc", "price_desc", "name", "manual"]).default("newest"),

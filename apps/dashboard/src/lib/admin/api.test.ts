@@ -664,6 +664,8 @@ describe("getOrder", () => {
             lineTotalNet: 8264,
             lineTotalGross: 9998,
             batchLotCode: "LOT-A",
+            packProductId: null,
+            packInstanceId: null,
           },
         ],
         subtotal: 9998,

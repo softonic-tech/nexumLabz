@@ -33,6 +33,7 @@ import {
 import type { SetInventoryPolicyRequest, UpdateVariantRequest } from "@/lib/admin/schemas";
 
 import { AddOnPicker, type AddOnCandidate } from "./add-on-picker";
+import { PackComponentsPicker, type PackComponentCandidate } from "./pack-components-picker";
 import {
   ProductPreviewDialog,
   type PreviewAddOn,
@@ -225,6 +226,20 @@ export interface ProductFormValues {
    */
   readonly stackDiscountEnabled: boolean;
   readonly currency: CurrencyCode;
+  /**
+   * SIMPLE (default) is directly sellable. PACK means this product's own
+   * variant carries a display price only, and the add-ons/price-tier panels
+   * below are replaced by the pack-components picker.
+   */
+  readonly kind: "SIMPLE" | "PACK";
+  /**
+   * The 3–6 products a PACK is made of, each with its pinned variant. Always
+   * `[]` for a SIMPLE product — `buildPayload` never sends it unless
+   * `kind === "PACK"`, so this array existing on a SIMPLE product's draft
+   * state is harmless, but keeping it empty here means the picker never has
+   * to reconcile stale selections against a kind that no longer wants them.
+   */
+  readonly packComponents: readonly { readonly id: string; readonly variantId: string }[];
   /**
    * The add-ons this product's page offers, in the operator's order.
    *
@@ -465,6 +480,20 @@ export interface ProductFormProps {
    */
   readonly addOnCandidates?: readonly AddOnCandidate[];
   /**
+   * The products that MAY be pinned as a pack's components — every live
+   * product that is not itself a pack. Same "absent means no panel"
+   * convention as `addOnCandidates` immediately above, and the same reason:
+   * the page fetches, the form only renders.
+   */
+  readonly packComponentCandidates?: readonly PackComponentCandidate[];
+  /**
+   * The initial `kind` for a brand-new product, from a query hint
+   * (`?kind=PACK`) on the "New product" page's own link from the packs list.
+   * Ignored once `product` is defined — an existing row's own `kind` always
+   * wins.
+   */
+  readonly initialKind?: "SIMPLE" | "PACK";
+  /**
    * Every live category, for the assignment checklist below.
    *
    * ABSENT MEANS NO PANEL, same convention as `addOnCandidates` and
@@ -565,6 +594,15 @@ const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
 const LISTING_MODES = ["LISTED", "ADDON"] as const;
 type ListingMode = (typeof LISTING_MODES)[number];
 
+/**
+ * Simple/Pack, the way an operator reads it — never the word `kind`.
+ *
+ * TWO NAMED OPTIONS, same reasoning `LISTING_MODES` gives immediately above:
+ * "this is a pack of several products" is a fact the operator picks, not a
+ * flag they toggle.
+ */
+const PRODUCT_KINDS = ["SIMPLE", "PACK"] as const;
+
 
 export function ProductForm({
   mediaSlot,
@@ -572,6 +610,8 @@ export function ProductForm({
   batchUploads,
   previewImages,
   addOnCandidates,
+  packComponentCandidates,
+  initialKind,
   categories,
   helperText = "",
   product,
@@ -594,7 +634,9 @@ export function ProductForm({
    * that arrives again after a server re-render must not silently redefine what
    * "unsaved" means while the operator is typing.
    */
-  const [initial] = useState<ProductFormValues>(() => toFormValues(product, currency));
+  const [initial] = useState<ProductFormValues>(() =>
+    toFormValues(product, currency, initialKind),
+  );
   const [values, setValues] = useState<ProductFormValues>(initial);
   /**
    * Whether the size fields and the add-a-variant control are on screen.
@@ -765,6 +807,16 @@ export function ProductForm({
   const activeCopy = translationFor(values, activeLocale);
   const sourceLocale = otherLocale(activeLocale);
   const sourceCopy = translationFor(values, sourceLocale);
+
+  // The pack's own flat price, parsed — a pack has exactly one variant, so
+  // this is always `values.variants[0]`. Feeds the components picker's
+  // running-total hint; `null` while the field is empty or unparseable, which
+  // simply suppresses the hint rather than blocking the picker.
+  const firstVariantPrice = parseMajorUnitInput(
+    values.variants[0]?.priceGross ?? "",
+    values.currency,
+  );
+  const packPriceGross = firstVariantPrice.ok ? firstVariantPrice.value : null;
 
   /**
    * The variants the SERVER holds, by id — which is the row key for a variant
@@ -1231,7 +1283,12 @@ export function ProductForm({
 
           {/* PRODUCT-LEVEL, gating the variant tier UI directly below it: a
               product either has manually-entered tiers or this fixed schedule,
-              never both, so the toggle sits where its effect is visible. */}
+              never both, so the toggle sits where its effect is visible.
+
+              ABSENT FOR A PACK, same reasoning as the tier block itself below:
+              its one variant carries the flat pack price, and there is nothing
+              here for this toggle to gate once that block is hidden. */}
+          {values.kind !== "PACK" && (
           <Panel
             title={t("stackDiscountTitle")}
             description={t("stackDiscountHint")}
@@ -1253,6 +1310,7 @@ export function ProductForm({
               )}
             </div>
           </Panel>
+          )}
 
           <Panel
             title={t("variantsTitle")}
@@ -1436,7 +1494,15 @@ export function ProductForm({
                         two-column grid reads as a field somebody forgot to fill.
                         Mutations go through `updateVariant` rather than their own
                         helpers: the tier list is a field OF the variant, and a
-                        second mutation path is how the two states drift. */}
+                        second mutation path is how the two states drift.
+
+                        ABSENT ENTIRELY FOR A PACK. Its one variant carries the
+                        flat pack price, and a per-quantity discount on top of a
+                        price that is already a discount off the components has
+                        no sensible reading — `buildPayload` submits an empty
+                        `priceTiers` for it regardless of whatever this panel
+                        last held, so hiding it is display only. */}
+                    {values.kind !== "PACK" && (
                     <div className="mt-3 rounded-[var(--r-control)] border border-dashed border-[var(--separator-weak)] p-2">
                       <p className="px-1 text-[11px] font-semibold text-[var(--label-secondary)]">
                         {t("tiersLabel")}
@@ -1574,6 +1640,7 @@ export function ProductForm({
                         </>
                       )}
                     </div>
+                    )}
                   </fieldset>
                 </li>
               ))}
@@ -1625,7 +1692,29 @@ export function ProductForm({
             </Panel>
           )}
 
-          {addOnCandidates === undefined ? null : (
+          {/* PACK COMPONENTS REPLACES ADD-ONS, never both: a pack's own
+              variant is never sold, so offering IT as an add-on host makes no
+              sense, and the picker below is what the pack actually needs. */}
+          {values.kind === "PACK" ? (
+            packComponentCandidates === undefined ? null : (
+              <Panel
+                title={t("packComponentsTitle")}
+                description={t("packComponentsHint")}
+                disabled={submitting}
+              >
+                <PackComponentsPicker
+                  candidates={packComponentCandidates}
+                  selected={values.packComponents}
+                  locale={activeLocale}
+                  currency={values.currency}
+                  packPriceGross={packPriceGross}
+                  onChange={(packComponents) =>
+                    setValues((current) => ({ ...current, packComponents }))
+                  }
+                />
+              </Panel>
+            )
+          ) : addOnCandidates === undefined ? null : (
             <Panel
               title={t("addOnsTitle")}
               description={t("addOnsHint")}
@@ -1775,6 +1864,22 @@ export function ProductForm({
                 onChange={(mode) =>
                   setValues((current) => ({ ...current, listed: mode === "LISTED" }))
                 }
+              />
+
+              {/* SIMPLE/PACK. Beside `listing` rather than in its own panel: it
+                  is the same kind of one-off, rarely-revisited choice, made once
+                  near the top of the form before the operator gets to pricing
+                  and components. */}
+              <PopupButton
+                label={t("kindLabel")}
+                name="kind"
+                value={values.kind}
+                hint={t("kindHint")}
+                options={PRODUCT_KINDS.map((kind) => ({
+                  value: kind,
+                  label: t(`kindOptions.${kind}`),
+                }))}
+                onChange={(kind) => setValues((current) => ({ ...current, kind }))}
               />
             </div>
           </Panel>
@@ -2302,7 +2407,11 @@ export function buildPayload(
     //     as "−0 %" beside a volume table is a false saving claim.
     const priceTiers: { minQuantity: number; unitPriceGross: number }[] = [];
 
-    if (values.stackDiscountEnabled) {
+    if (values.kind === "PACK") {
+      // NEVER SUBMITTED FOR A PACK, whatever this row's own `priceTiers`
+      // state still holds from before the operator switched to PACK — the
+      // panel that edits it is hidden the same way, and the two must agree.
+    } else if (values.stackDiscountEnabled) {
       // FIXED AND COMPUTED: none of the freeform rules above apply, because a
       // schedule this function derives itself cannot violate them. `!price.ok`
       // leaves this empty, but that payload is never sent — the money error
@@ -2388,6 +2497,15 @@ export function buildPayload(
     // Update-only: while creating, the variants have no ids for it to name.
     newProductDefaultVariantId: values.newProductDefaultVariantId,
     stackDiscountEnabled: values.stackDiscountEnabled,
+    kind: values.kind,
+    // OMITTED ENTIRELY for a SIMPLE product, not sent as `[]`: the schema's
+    // own `.min(3)` rejects an explicit empty array just as it would reject
+    // one or two entries, so `undefined` — "not touching this" — is the only
+    // legal way to say "no components" here. The server clears a product's
+    // stored components on its own the moment `kind` turns away from PACK
+    // (`assertValidPackComponentInput`/`update()`'s own comment), so this
+    // never has to ask for that explicitly.
+    ...(values.kind === "PACK" ? { packComponents: values.packComponents } : {}),
     addOns: values.addOns,
     translations: values.translations
       .filter((translation) => translation.name.trim().length > 0)
@@ -2712,6 +2830,7 @@ function buildVariantName(
 export function toFormValues(
   product: Product | undefined,
   currency: CurrencyCode,
+  initialKind?: "SIMPLE" | "PACK",
 ): ProductFormValues {
   if (product === undefined) {
     return {
@@ -2723,6 +2842,8 @@ export function toFormValues(
       // choice, never the one made by forgetting.
       listed: true,
       currency,
+      kind: initialKind ?? "SIMPLE",
+      packComponents: [],
       addOns: [],
       categoryIds: [],
       offerOnNewProducts: false,
@@ -2747,6 +2868,14 @@ export function toFormValues(
     newProductDefaultVariantId: product.newProductDefaultVariantId,
     stackDiscountEnabled: product.stackDiscountEnabled,
     currency,
+    // An EXISTING row's own kind always wins over `initialKind` — that hint is
+    // only ever meaningful before the first save.
+    kind: product.kind,
+    // Already ordered by the edge's `sortOrder`, same as `addOns` below.
+    packComponents: product.packComponents.map((ref) => ({
+      id: ref.id,
+      variantId: ref.variantId,
+    })),
     // Already ordered by the edge's `sortOrder`, so the operator's arrangement
     // survives a round trip through the form untouched.
     addOns: product.addOns.map((ref) => ({
