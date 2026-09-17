@@ -393,6 +393,15 @@ export const productPackComponentRefSchema = z
     slug: slugSchema,
     sortOrder: z.number().int().min(0),
     variantId: idSchema,
+    /**
+     * How many of THIS component one pack contains — "5x Reta 20mg" as one
+     * slot, not five identical slots.
+     *
+     * DEFAULTED for the same rollout reason `listed`/`offerOnNewProducts`
+     * give on `productSchema` below: a response schema field, and the
+     * storefront/dashboard deploy separately from the API.
+     */
+    quantity: z.number().int().min(1).default(1),
   })
   .strict();
 
@@ -493,7 +502,7 @@ export const productSchema = z
      */
     kind: productKindSchema.default("SIMPLE"),
     /**
-     * The 3-6 products THIS pack is made of, in the admin's chosen order.
+     * The 2-6 products THIS pack is made of, in the admin's chosen order.
      * Empty unless `kind === "PACK"`.
      *
      * REFERENCES, NOT PRODUCTS — see `productPackComponentRefSchema`. The
@@ -569,6 +578,32 @@ export const publicProductSchema = productSchema
   .strict();
 
 export type PublicProduct = z.infer<typeof publicProductSchema>;
+
+/**
+ * One resolved component of a pack's "this pack includes…" panel —
+ * `GET /v1/products/:slug/pack-components`.
+ *
+ * WRAPS `PublicProduct` RATHER THAN RETURNING IT BARE, unlike `listAddOnsFor`'s
+ * response: an add-on has no pinned variant to single out (the shopper may pick
+ * any of them, or none), but a pack component's whole point is that ONE
+ * specific variant was pinned by the admin — the storefront must price and
+ * label the "this pack includes…" row from THAT variant, never from
+ * `product.variants`' own cheapest-first default (`purchasableVariants()`),
+ * which is the wrong resolution for this call site and was the exact bug
+ * this schema exists to prevent a recurrence of.
+ */
+export const publicPackComponentSchema = z
+  .object({
+    product: publicProductSchema,
+    /** Which of `product.variants` is pinned — resolve by id, never guess. */
+    variantId: idSchema,
+    /** How many of this component one pack contains. */
+    quantity: z.number().int().min(1).default(1),
+    sortOrder: z.number().int().min(0),
+  })
+  .strict();
+
+export type PublicPackComponent = z.infer<typeof publicPackComponentSchema>;
 
 // ---------------------------------------------------------------------------
 // Admin write shapes
@@ -741,8 +776,8 @@ export const createProductSchema = z
      */
     kind: productKindSchema.optional(),
     /**
-     * The 3-6 products this pack is made of, each with its pinned variant.
-     * Required (and 3-6 long) only when `kind === "PACK"` — that cross-field
+     * The 2-6 products this pack is made of, each with its pinned variant.
+     * Required (and 2-6 long) only when `kind === "PACK"` — that cross-field
      * rule is checked by the service, not here, because it also has to hold
      * on update, where `kind` itself is frequently omitted (unchanged).
      *
@@ -752,8 +787,25 @@ export const createProductSchema = z
      * shape of field.
      */
     packComponents: z
-      .array(z.object({ id: idSchema, variantId: idSchema }).strict())
-      .min(3)
+      .array(
+        z
+          .object({
+            id: idSchema,
+            variantId: idSchema,
+            /**
+             * How many of THIS component one pack contains. Required, like
+             * `id`/`variantId` beside it — every entry in this array is a
+             * complete component spec, and the admin UI always has a value
+             * (defaulting to 1) by the time it submits. The real per-line
+             * ceiling (`MAX_LINE_QUANTITY`) is enforced dynamically at
+             * add-to-cart time against `quantity × how many packs`, not here
+             * — this bound is just a sane input ceiling.
+             */
+            quantity: z.number().int().min(1).max(20),
+          })
+          .strict(),
+      )
+      .min(2)
       .max(6)
       .optional(),
   })
@@ -802,6 +854,13 @@ export type ProductSortMode = z.infer<typeof productSortSchema>;
 export const productListQuerySchema = z
   .object({
     category: slugSchema.optional(),
+    /**
+     * Restrict to one product kind — e.g. `PACK` for a packs-only listing
+     * (the home page and `/bundles` use this rather than a manually-applied
+     * category tag, so a pack can never fail to appear just because someone
+     * forgot to tag it). Omitted means "every kind", same as today.
+     */
+    kind: productKindSchema.optional(),
     search: z.string().max(120).optional(),
     sort: productSortSchema.default("newest"),
     cursor: idSchema.optional(),

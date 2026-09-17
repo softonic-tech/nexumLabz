@@ -70,6 +70,13 @@ const PRODUCT = {
 
 const PAGE = { items: [PRODUCT], nextCursor: null, hasMore: false };
 
+/** `GET /:slug/pack-components` wraps each product with its pinned variant. */
+const PACK_COMPONENT_PAGE = {
+  items: [{ product: PRODUCT, variantId: PRODUCT.variants[0]?.id, quantity: 1, sortOrder: 0 }],
+  nextCursor: null,
+  hasMore: false,
+};
+
 const CATEGORY = {
   id: "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
   slug: "recovery",
@@ -236,7 +243,7 @@ describe("fetchProductBySlug", () => {
 
 describe("fetchProductPackComponents", () => {
   it("requests the pack's resolved components, mirroring fetchProductAddOns", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PAGE));
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PACK_COMPONENT_PAGE));
     vi.stubGlobal("fetch", fetchMock);
 
     const items = await fetchProductPackComponents("pack-recuperacion");
@@ -245,11 +252,14 @@ describe("fetchProductPackComponents", () => {
       "https://api.test/v1/products/pack-recuperacion/pack-components",
     );
     expect(items).toHaveLength(1);
-    expect(items[0]?.slug).toBe("creatine-monohydrate");
+    expect(items[0]?.product.slug).toBe("creatine-monohydrate");
+    // The pinned variant travels with each component — never left for the
+    // caller to guess.
+    expect(items[0]?.variantId).toBe(PRODUCT.variants[0]?.id);
   });
 
   it("caches on the products tag, same as every other catalog read", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PAGE));
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(PACK_COMPONENT_PAGE));
     vi.stubGlobal("fetch", fetchMock);
 
     await fetchProductPackComponents("pack-recuperacion");

@@ -165,10 +165,10 @@ export default async function HomePage({ params }: HomePageProps) {
 
   const bestSellers = catalog.slice(0, BEST_SELLERS_COUNT);
 
-  // Bundles = products tagged with the "bundles" category
-  const bundles = catalog.filter((product) =>
-    product.categories.some((category) => category.slug === BUNDLES_CATEGORY_SLUG),
-  );
+  // Bundles = pack products. Structural (product.kind), not a merchandising tag — a
+  // newly-created pack appears here automatically, with no separate "remember to
+  // tag it bundles" step an operator can forget.
+  const bundles = catalog.filter((product) => product.kind === "PACK");
 
   // Vial rail — up to 16 products, doubled for seamless CSS loop
   const railProducts = catalog.slice(0, VIAL_RAIL_COUNT);

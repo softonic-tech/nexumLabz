@@ -10,17 +10,19 @@ import { Checkbox } from "@/components/ui/toggle";
 import { Notice } from "@/components/ui/notice";
 
 /**
- * Choose the 3–6 products THIS pack is made of, and pin one variant per
+ * Choose the 2–6 products THIS pack is made of, and pin one variant per
  * component.
  *
  * CLOSELY MIRRORS `AddOnPicker` (same candidate-list/checkbox/`PopupButton`
- * shape), with two differences that follow directly from a pack's own rules
+ * shape), with three differences that follow directly from a pack's own rules
  * (see `ProductPackComponent`'s schema comment): the pinned variant is
  * REQUIRED the moment a component is ticked — there is no "no variant yet"
  * state a pack component can be left in, so ticking a candidate immediately
  * pins its first active variant rather than leaving the entry unresolved —
- * and the selection COUNT is validated 3–6 inline, which `AddOnPicker` has no
- * reason to do.
+ * the selection COUNT is validated 2–6 inline, which `AddOnPicker` has no
+ * reason to do — and each entry carries its own QUANTITY ("5x Reta 20mg" as
+ * one slot, not five identical slots), defaulting to 1, which weights the
+ * running total hint below and, server-side, the pro-rata price allocation.
  *
  * Pure display, same reasoning as `AddOnPicker`: it fetches nothing, so it
  * stays testable without a network and keeps every admin request on the
@@ -45,11 +47,17 @@ export interface PackComponentCandidateVariant {
   readonly isActive: boolean;
 }
 
-/** One entry of the pack's chosen component list — a component and its pinned variant. */
+/** One entry of the pack's chosen component list — a component, its pinned variant, and how many. */
 export interface PackComponentSelection {
   readonly id: string;
   readonly variantId: string;
+  /** How many of this component one pack contains — "5x Reta 20mg" as one slot. */
+  readonly quantity: number;
 }
+
+/** Mirrors the contract's own `quantity: z.number().int().min(1).max(20)`. */
+const MIN_COMPONENT_QUANTITY = 1;
+const MAX_COMPONENT_QUANTITY = 20;
 
 export interface PackComponentsPickerProps {
   readonly candidates: readonly PackComponentCandidate[];
@@ -67,7 +75,7 @@ export interface PackComponentsPickerProps {
   readonly currency: CurrencyCode;
 }
 
-const MIN_COMPONENTS = 3;
+const MIN_COMPONENTS = 2;
 const MAX_COMPONENTS = 6;
 
 export function PackComponentsPicker({
@@ -97,8 +105,9 @@ export function PackComponentsPicker({
   );
 
   // The running total: each selected component priced at its OWN pinned
-  // variant, so the hint reflects exactly what the picker has chosen rather
-  // than a candidate's first-active-variant guess.
+  // variant TIMES its own quantity, so the hint reflects exactly what the
+  // picker has chosen rather than a candidate's first-active-variant guess
+  // or an implicit "1 of each" that no longer holds once quantity > 1.
   const componentsTotal = useMemo(() => {
     let total = 0;
     let resolvable = true;
@@ -109,7 +118,7 @@ export function PackComponentsPicker({
         resolvable = false;
         continue;
       }
-      total += variant.priceGross;
+      total += variant.priceGross * entry.quantity;
     }
     return resolvable ? total : null;
   }, [selected, byId]);
@@ -142,7 +151,7 @@ export function PackComponentsPicker({
       // component until it has a sellable variant.
       return;
     }
-    onChange([...selected, { id, variantId: variant.id }]);
+    onChange([...selected, { id, variantId: variant.id, quantity: 1 }]);
   }
 
   /** Change which variant this component pins. */
@@ -150,6 +159,15 @@ export function PackComponentsPicker({
     onChange(
       selected.map((entry) => (entry.id === id ? { ...entry, variantId } : entry)),
     );
+  }
+
+  /** Change how many of this component one pack contains — raw text, clamped and parsed on change. */
+  function setQuantity(id: string, raw: string): void {
+    const parsed = Math.trunc(Number(raw));
+    const quantity = Number.isFinite(parsed)
+      ? Math.min(MAX_COMPONENT_QUANTITY, Math.max(MIN_COMPONENT_QUANTITY, parsed))
+      : MIN_COMPONENT_QUANTITY;
+    onChange(selected.map((entry) => (entry.id === id ? { ...entry, quantity } : entry)));
   }
 
   function variantLabel(variant: PackComponentCandidateVariant): string {
@@ -205,9 +223,11 @@ export function PackComponentsPicker({
                 </p>
               )}
               {/* ALWAYS SHOWN ONCE TICKED — a pinned variant is never optional
-                  for a pack component, unlike an add-on's default. */}
+                  for a pack component, unlike an add-on's default. Quantity
+                  sits beside it, same reasoning: "how many" is never optional
+                  either, it just defaults to the ordinary case (1). */}
               {entry !== undefined && (
-                <div className="ms-6 mt-1">
+                <div className="ms-6 mt-1 flex flex-wrap items-end gap-2">
                   <PopupButton<string>
                     label={t("packComponentVariantLabel")}
                     name={`pack-component-variant-${candidate.id}`}
@@ -218,6 +238,18 @@ export function PackComponentsPicker({
                       label: variantLabel(variant),
                     }))}
                     onChange={(variantId) => setVariant(candidate.id, variantId)}
+                  />
+                  <TextField
+                    label={t("packComponentQuantityLabel")}
+                    name={`pack-component-quantity-${candidate.id}`}
+                    value={String(entry.quantity)}
+                    onChange={(next) => setQuantity(candidate.id, next)}
+                    // `inputMode` rather than `type="number"` — same reasoning
+                    // discount-form.tsx gives for its own numeric field: the
+                    // native spinner and locale coercion fight the string
+                    // parsing `setQuantity` does instead.
+                    inputMode="numeric"
+                    className="w-20"
                   />
                 </div>
               )}

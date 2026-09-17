@@ -228,18 +228,23 @@ export interface ProductFormValues {
   readonly currency: CurrencyCode;
   /**
    * SIMPLE (default) is directly sellable. PACK means this product's own
-   * variant carries a display price only, and the add-ons/price-tier panels
-   * below are replaced by the pack-components picker.
+   * variant carries a display price only, and the price-tier panel below is
+   * replaced by the pack-components picker. Add-ons are unaffected — a pack
+   * can offer them on its own page exactly like a SIMPLE product can.
    */
   readonly kind: "SIMPLE" | "PACK";
   /**
-   * The 3–6 products a PACK is made of, each with its pinned variant. Always
+   * The 2–6 products a PACK is made of, each with its pinned variant. Always
    * `[]` for a SIMPLE product — `buildPayload` never sends it unless
    * `kind === "PACK"`, so this array existing on a SIMPLE product's draft
    * state is harmless, but keeping it empty here means the picker never has
    * to reconcile stale selections against a kind that no longer wants them.
    */
-  readonly packComponents: readonly { readonly id: string; readonly variantId: string }[];
+  readonly packComponents: readonly {
+    readonly id: string;
+    readonly variantId: string;
+    readonly quantity: number;
+  }[];
   /**
    * The add-ons this product's page offers, in the operator's order.
    *
@@ -1692,11 +1697,18 @@ export function ProductForm({
             </Panel>
           )}
 
-          {/* PACK COMPONENTS REPLACES ADD-ONS, never both: a pack's own
-              variant is never sold, so offering IT as an add-on host makes no
-              sense, and the picker below is what the pack actually needs. */}
-          {values.kind === "PACK" ? (
-            packComponentCandidates === undefined ? null : (
+          {/* PACK COMPONENTS, ALONGSIDE ADD-ONS — NOT INSTEAD OF THEM. A
+              pack's own variant is never sold (the picker below is what the
+              pack actually needs), but the pack PRODUCT ITSELF can still
+              offer add-ons on its own page exactly like any SIMPLE product —
+              "would you also like a shaker with this pack?" is a perfectly
+              normal upsell. `ProductAddOn` and `ProductPackComponent` are
+              independent tables end to end (see `ProductPackComponent`'s
+              schema comment), so there is no backend reason to keep these
+              panels mutually exclusive; they used to be, which was a UI gap
+              a pack could never actually use, not a rule. */}
+          {values.kind === "PACK" &&
+            packComponentCandidates !== undefined && (
               <Panel
                 title={t("packComponentsTitle")}
                 description={t("packComponentsHint")}
@@ -1713,8 +1725,8 @@ export function ProductForm({
                   }
                 />
               </Panel>
-            )
-          ) : addOnCandidates === undefined ? null : (
+            )}
+          {addOnCandidates !== undefined && (
             <Panel
               title={t("addOnsTitle")}
               description={t("addOnsHint")}
@@ -2875,6 +2887,7 @@ export function toFormValues(
     packComponents: product.packComponents.map((ref) => ({
       id: ref.id,
       variantId: ref.variantId,
+      quantity: ref.quantity,
     })),
     // Already ordered by the edge's `sortOrder`, so the operator's arrangement
     // survives a round trip through the form untouched.

@@ -1,4 +1,4 @@
-import type { PublicProduct } from "@nexum/contracts";
+import type { PublicPackComponent, PublicProduct } from "@nexum/contracts";
 import { fetchProductPackComponents } from "@/lib/api";
 
 /**
@@ -22,7 +22,7 @@ import { fetchProductPackComponents } from "@/lib/api";
  */
 export async function fetchPackComponents(
   product: PublicProduct,
-): Promise<readonly PublicProduct[]> {
+): Promise<readonly PublicPackComponent[]> {
   if (product.packComponents.length === 0) {
     return [];
   }

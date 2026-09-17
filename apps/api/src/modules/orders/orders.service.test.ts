@@ -1181,6 +1181,31 @@ describe("OrdersService.createFromCart — packs", () => {
     };
   }
 
+  /**
+   * The pack PRODUCT row `tx.product.findMany` resolves — its own flat
+   * price plus its CURRENT recipe (`packComponents`), fetched fresh rather
+   * than trusted from the cart. Defaults to the same 3-component recipe
+   * (VARIANT_A/B/C, quantity 1 each) every `componentItem` fixture in this
+   * file assumes.
+   */
+  function packRow(
+    priceGross: number,
+    components: readonly { variantId: string; quantity: number }[] = [
+      { variantId: VARIANT_A, quantity: 1 },
+      { variantId: VARIANT_B, quantity: 1 },
+      { variantId: VARIANT_C, quantity: 1 },
+    ],
+  ) {
+    return {
+      id: PACK_PRODUCT_ID,
+      variants: [{ priceGross }],
+      packComponents: components.map((component) => ({
+        componentVariantId: component.variantId,
+        quantity: component.quantity,
+      })),
+    };
+  }
+
   async function buildOrdersHarness() {
     const harness = createPrismaFake();
     harness.order.create.mockImplementation(
@@ -1236,9 +1261,7 @@ describe("OrdersService.createFromCart — packs", () => {
         componentItem("item-c", VARIANT_C, 3000),
       ]),
     );
-    harness.product.findMany.mockResolvedValueOnce([
-      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 5499 }] },
-    ]);
+    harness.product.findMany.mockResolvedValueOnce([packRow(5499)]);
 
     const order = await service.createFromCart(baseInput());
 
@@ -1262,9 +1285,7 @@ describe("OrdersService.createFromCart — packs", () => {
         componentItem("item-c", VARIANT_C, 3000),
       ]),
     );
-    harness.product.findMany.mockResolvedValueOnce([
-      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 6000 }] },
-    ]);
+    harness.product.findMany.mockResolvedValueOnce([packRow(6000)]);
 
     const order = await service.createFromCart(baseInput());
 
@@ -1316,9 +1337,7 @@ describe("OrdersService.createFromCart — packs", () => {
         standaloneItem("item-standalone", VARIANT_A, 1000),
       ]),
     );
-    harness.product.findMany.mockResolvedValueOnce([
-      { id: PACK_PRODUCT_ID, variants: [{ priceGross: 5499 }] },
-    ]);
+    harness.product.findMany.mockResolvedValueOnce([packRow(5499)]);
 
     const order = await service.createFromCart(baseInput());
 
@@ -1329,5 +1348,57 @@ describe("OrdersService.createFromCart — packs", () => {
     expect(standaloneLine?.unitPriceGross).toBe(1000);
     const packLine = linesForVariantA.find((item) => item.packInstanceId === PACK_INSTANCE_ID);
     expect(packLine?.unitPriceGross).not.toBe(1000);
+  });
+
+  it("a component with quantity > 1 still sums exactly to the pack price, split across at most 2 order lines", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    // "b" claims 5 units per pack — the cart's stored row already reflects
+    // that (quantity: 5, one pack bought).
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 1000, { quantity: 5 }),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    harness.product.findMany.mockResolvedValueOnce([
+      packRow(5499, [
+        { variantId: VARIANT_A, quantity: 1 },
+        { variantId: VARIANT_B, quantity: 5 },
+        { variantId: VARIANT_C, quantity: 1 },
+      ]),
+    ]);
+
+    const order = await service.createFromCart(baseInput());
+
+    const bLines = order.items.filter((item) => item.variantId === VARIANT_B);
+    expect(bLines.length).toBeLessThanOrEqual(2);
+    expect(bLines.reduce((sum, item) => sum + item.quantity, 0)).toBe(5);
+
+    // Exactly the flat pack price, no cent lost or gained, regardless of the
+    // split.
+    const total = order.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
+    expect(total).toBe(5499);
+  });
+
+  it("refuses a pack whose recipe changed since it was added, rather than charging against a stale one", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    // The live recipe no longer contains ANY of the cart's stored variants —
+    // as if the admin replaced every component after this cart's items were
+    // added.
+    const REPLACED_VARIANT = "20000000-0000-4000-8000-000000000099";
+    harness.product.findMany.mockResolvedValueOnce([
+      packRow(5499, [{ variantId: REPLACED_VARIANT, quantity: 1 }]),
+    ]);
+
+    await expect(service.createFromCart(baseInput())).rejects.toBeInstanceOf(ConflictException);
+    expect(harness.order.create).not.toHaveBeenCalled();
   });
 });

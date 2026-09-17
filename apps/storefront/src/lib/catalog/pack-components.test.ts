@@ -15,11 +15,17 @@ vi.mock("@/lib/api", () => ({ fetchProductPackComponents }));
 
 function component(slot: number, slug: string) {
   const id = fixtureId(slot);
-  return buildProduct({
-    id,
-    slug,
-    variants: [buildVariant({ id: fixtureId(slot + 1), productId: id, sku: `NX-${slug}` })],
-  });
+  const variantId = fixtureId(slot + 1);
+  return {
+    product: buildProduct({
+      id,
+      slug,
+      variants: [buildVariant({ id: variantId, productId: id, sku: `NX-${slug}` })],
+    }),
+    variantId,
+    quantity: 1,
+    sortOrder: 0,
+  };
 }
 
 /** The pack product, naming `count` components it is made of. */
@@ -55,23 +61,29 @@ describe("fetchPackComponents", () => {
     const result = await fetchPackComponents(pack(1));
 
     expect(fetchProductPackComponents).toHaveBeenCalledWith("pack-recuperacion");
-    expect(result.map((entry) => entry.slug)).toEqual(["creatina"]);
+    expect(result.map((entry) => entry.product.slug)).toEqual(["creatina"]);
   });
 
   it("does NOT filter out a currently out-of-stock component — the pack contents are what they are", async () => {
     const id = fixtureId(0);
-    const soldOut = buildProduct({
-      id,
-      slug: "magnesio",
-      variants: [
-        buildVariant({ id: fixtureId(1), productId: id, available: 0, allowBackorder: false }),
-      ],
-    });
+    const variantId = fixtureId(1);
+    const soldOut = {
+      product: buildProduct({
+        id,
+        slug: "magnesio",
+        variants: [
+          buildVariant({ id: variantId, productId: id, available: 0, allowBackorder: false }),
+        ],
+      }),
+      variantId,
+      quantity: 1,
+      sortOrder: 0,
+    };
     fetchProductPackComponents.mockResolvedValue([soldOut]);
 
     const result = await fetchPackComponents(pack(1));
 
-    expect(result.map((entry) => entry.slug)).toEqual(["magnesio"]);
+    expect(result.map((entry) => entry.product.slug)).toEqual(["magnesio"]);
   });
 
   it("returns nothing — and does NOT throw — when the read fails", async () => {

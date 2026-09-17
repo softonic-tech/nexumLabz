@@ -132,6 +132,12 @@ export interface PackLineInput {
   readonly currency: string;
 }
 
+/** One component of a pack's recipe: which variant is pinned, and how many. */
+export interface PackComponentSpec {
+  readonly variantId: string;
+  readonly quantity: number;
+}
+
 /**
  * The pack product's OWN live price — never a cart line, but the reference
  * figure `CartService.addPack` pro-rates across the real component lines.
@@ -171,13 +177,20 @@ export interface CartRepository {
   setItemQuantity(input: SetItemQuantityInput): Promise<void>;
 
   /**
-   * Atomically upsert every component line of ONE pack instance. Targets the
-   * `cart_item_pack_key` partial index (`WHERE packInstanceId IS NOT NULL`):
-   * calling this again with the SAME `packInstanceId` updates the existing
-   * lines in place (the "add the same pack again" path), never duplicates
-   * them.
+   * Atomically REPLACE every component line of ONE pack instance: delete
+   * whatever is currently stored for `(cartId, packInstanceId)`, then insert
+   * `lines` fresh, inside one transaction.
+   *
+   * REPLACE, NOT UPSERT — deliberately, since a component with quantity > 1
+   * can legitimately need a DIFFERENT NUMBER of stored rows between calls
+   * (one when its allocated share divides evenly, two when it doesn't — see
+   * `pack-pricing.ts`), so there is no stable per-row identity to upsert
+   * against. A pack instance is never partially edited by a caller (only
+   * added-as-a-whole or removed-as-a-whole), so replacing the whole set on
+   * every write is safe and much simpler than reconciling a row count that
+   * can shift as live prices move.
    */
-  upsertPackLines(
+  replacePackInstanceLines(
     cartId: string,
     packProductId: string,
     packInstanceId: string,
@@ -198,13 +211,13 @@ export interface CartRepository {
   ): Promise<ReadonlyMap<string, PackPriceSnapshot>>;
 
   /**
-   * The pinned component variant ids of one pack, in the admin's chosen
-   * order. `null` when `packProductId` does not name a live product with
-   * `kind === PACK` — the caller (`CartService.addPack`) treats that
-   * identically to "product not found", the same 404 `requirePurchasableVariant`
-   * gives an ordinary missing variant.
+   * One pack's recipe: which variant is pinned per component and how many of
+   * it, in the admin's chosen order. `null` when `packProductId` does not
+   * name a live product with `kind === PACK` — the caller
+   * (`CartService.addPack`) treats that identically to "product not found",
+   * the same 404 `requirePurchasableVariant` gives an ordinary missing variant.
    */
-  loadPackComponentVariantIds(packProductId: string): Promise<readonly string[] | null>;
+  loadPackComponents(packProductId: string): Promise<readonly PackComponentSpec[] | null>;
 
   removeItem(cartId: string, itemId: string): Promise<void>;
 

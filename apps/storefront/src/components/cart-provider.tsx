@@ -110,7 +110,7 @@ export const MAX_LINE_QUANTITY = 99;
 
 /**
  * The API's hard ceiling on "how many of this whole pack" (`addPackToCartSchema`).
- * Lower than `MAX_LINE_QUANTITY`: a pack already multiplies 3-6 real lines, so
+ * Lower than `MAX_LINE_QUANTITY`: a pack already multiplies 2-6 real lines, so
  * ten packs is up to 60 lines written in one call.
  */
 export const MAX_PACK_QUANTITY = 10;

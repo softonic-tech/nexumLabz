@@ -22,6 +22,8 @@ import {
   type TranslateCopyRequest,
   type SizeUnit,
 } from "./product-form";
+import type { AddOnCandidate } from "./add-on-picker";
+import type { PackComponentCandidate } from "./pack-components-picker";
 import esMessages from "../../../messages/es.json";
 
 // The variant image control reaches `MediaUploader`, which refreshes the server
@@ -164,7 +166,7 @@ function validValues() {
     currency: EUR,
     kind: "SIMPLE" as "SIMPLE" | "PACK",
     // Annotated structurally, same reasoning as `addOns` immediately below.
-    packComponents: [] as readonly { id: string; variantId: string }[],
+    packComponents: [] as readonly { id: string; variantId: string; quantity: number }[],
     // Annotated structurally rather than via an import, exactly as
     // `priceTiers` below is: a bare [] infers as never[], which would make
     // `withVariant`/override helpers a type error the moment a test supplies a
@@ -898,6 +900,62 @@ describe("toFormValues", () => {
   it("seeds stackDiscountEnabled from an existing product", () => {
     const values = toFormValues({ ...buildProduct(), stackDiscountEnabled: true }, EUR);
     expect(values.stackDiscountEnabled).toBe(true);
+  });
+});
+
+describe("<ProductForm /> — pack components alongside add-ons", () => {
+  const PACK_COMPONENT_CANDIDATES: readonly PackComponentCandidate[] = [
+    { id: "c1", slug: "creatina", name: "Creatina" },
+    { id: "c2", slug: "magnesio", name: "Magnesio" },
+  ];
+  const ADD_ON_CANDIDATES: readonly AddOnCandidate[] = [
+    { id: "a1", slug: "shaker", name: "Shaker" },
+  ];
+
+  it("shows BOTH panels for a PACK product — a pack can offer add-ons on its own page too", () => {
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), kind: "PACK" }}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+        addOnCandidates={ADD_ON_CANDIDATES}
+        packComponentCandidates={PACK_COMPONENT_CANDIDATES}
+      />,
+    );
+
+    expect(screen.getByText(form.packComponentsTitle)).toBeInTheDocument();
+    expect(screen.getByText(form.addOnsTitle)).toBeInTheDocument();
+  });
+
+  it("shows only the add-ons panel for a SIMPLE product, even when pack candidates are supplied", () => {
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), kind: "SIMPLE" }}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+        addOnCandidates={ADD_ON_CANDIDATES}
+        packComponentCandidates={PACK_COMPONENT_CANDIDATES}
+      />,
+    );
+
+    expect(screen.queryByText(form.packComponentsTitle)).not.toBeInTheDocument();
+    expect(screen.getByText(form.addOnsTitle)).toBeInTheDocument();
+  });
+
+  it("shows neither panel when no candidates were supplied at all", () => {
+    renderForm(
+      <ProductForm
+        product={{ ...buildProduct(), kind: "PACK" }}
+        currency={EUR}
+        onSubmit={async () => {}}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.queryByText(form.packComponentsTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(form.addOnsTitle)).not.toBeInTheDocument();
   });
 });
 

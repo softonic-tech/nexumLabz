@@ -1,29 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { toMinor } from "@nexum/money";
 
-import { allocatePackComponents } from "./pack-pricing";
+import { allocatePackComponents, type AllocatedPackComponentLine } from "./pack-pricing";
+
+/** Total value across every returned sub-line — what the pack is actually charged. */
+function totalValue(shares: readonly AllocatedPackComponentLine[]): number {
+  return shares.reduce((sum, share) => sum + share.unitPriceGross * share.quantity, 0);
+}
+
+/** Every sub-line's own quantity, summed back per component. */
+function quantityByLineId(shares: readonly AllocatedPackComponentLine[]): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const share of shares) {
+    totals.set(share.lineId, (totals.get(share.lineId) ?? 0) + share.quantity);
+  }
+  return totals;
+}
 
 describe("allocatePackComponents", () => {
   it("sums EXACTLY to the pack's flat price, no cent lost or gained", () => {
-    // €54.99 pack, three components priced 1000/2000/3000 — not evenly
-    // divisible, so the remainder-distribution is actually exercised.
     const shares = allocatePackComponents(toMinor(5499), [
-      { lineId: "a", liveUnitPrice: toMinor(1000) },
-      { lineId: "b", liveUnitPrice: toMinor(2000) },
-      { lineId: "c", liveUnitPrice: toMinor(3000) },
+      { lineId: "a", liveUnitPrice: toMinor(1000), quantity: 1 },
+      { lineId: "b", liveUnitPrice: toMinor(2000), quantity: 1 },
+      { lineId: "c", liveUnitPrice: toMinor(3000), quantity: 1 },
     ]);
 
-    const total = shares.reduce((sum, share) => sum + share.unitPriceGross, 0);
-    expect(total).toBe(5499);
+    expect(totalValue(shares)).toBe(5499);
   });
 
   it("distributes proportionally to each component's own live price, not evenly", () => {
-    // b is worth twice a, c is worth three times a — the shares should keep
-    // roughly that ratio, not split 1/3 each.
     const shares = allocatePackComponents(toMinor(6000), [
-      { lineId: "a", liveUnitPrice: toMinor(1000) },
-      { lineId: "b", liveUnitPrice: toMinor(2000) },
-      { lineId: "c", liveUnitPrice: toMinor(3000) },
+      { lineId: "a", liveUnitPrice: toMinor(1000), quantity: 1 },
+      { lineId: "b", liveUnitPrice: toMinor(2000), quantity: 1 },
+      { lineId: "c", liveUnitPrice: toMinor(3000), quantity: 1 },
     ]);
 
     const byId = new Map(shares.map((share) => [share.lineId, share.unitPriceGross]));
@@ -33,18 +42,14 @@ describe("allocatePackComponents", () => {
   });
 
   it("still sums exactly with a genuine discount applied (pack cheaper than components)", () => {
-    // Components sum to €100.00; the pack sells for €79.99 — an 8-cent-off-even
-    // split, so the remainder distribution has real work to do.
     const shares = allocatePackComponents(toMinor(7999), [
-      { lineId: "a", liveUnitPrice: toMinor(2500) },
-      { lineId: "b", liveUnitPrice: toMinor(2500) },
-      { lineId: "c", liveUnitPrice: toMinor(2500) },
-      { lineId: "d", liveUnitPrice: toMinor(2500) },
+      { lineId: "a", liveUnitPrice: toMinor(2500), quantity: 1 },
+      { lineId: "b", liveUnitPrice: toMinor(2500), quantity: 1 },
+      { lineId: "c", liveUnitPrice: toMinor(2500), quantity: 1 },
+      { lineId: "d", liveUnitPrice: toMinor(2500), quantity: 1 },
     ]);
 
-    const total = shares.reduce((sum, share) => sum + share.unitPriceGross, 0);
-    expect(total).toBe(7999);
-    // Every share is a real, non-negative integer.
+    expect(totalValue(shares)).toBe(7999);
     for (const share of shares) {
       expect(Number.isInteger(share.unitPriceGross)).toBe(true);
       expect(share.unitPriceGross).toBeGreaterThanOrEqual(0);
@@ -55,20 +60,105 @@ describe("allocatePackComponents", () => {
     const components = Array.from({ length: 6 }, (_, index) => ({
       lineId: `line-${index}`,
       liveUnitPrice: toMinor(1111 + index * 137),
+      quantity: 1,
     }));
 
     const shares = allocatePackComponents(toMinor(9999), components);
 
-    expect(shares).toHaveLength(6);
-    const total = shares.reduce((sum, share) => sum + share.unitPriceGross, 0);
-    expect(total).toBe(9999);
+    expect(totalValue(shares)).toBe(9999);
   });
 
   it("gives a single component the whole pack price", () => {
     const shares = allocatePackComponents(toMinor(2500), [
-      { lineId: "only", liveUnitPrice: toMinor(9999) },
+      { lineId: "only", liveUnitPrice: toMinor(9999), quantity: 1 },
     ]);
 
-    expect(shares).toEqual([{ lineId: "only", unitPriceGross: 2500 }]);
+    expect(shares).toEqual([{ lineId: "only", unitPriceGross: 2500, quantity: 1 }]);
+  });
+
+  describe("component quantity > 1", () => {
+    it("weights by quantity × liveUnitPrice, not liveUnitPrice alone", () => {
+      // "b" is worth 5x "a" in TOTAL value (5 units at the same unit price as
+      // "a" has 1 of) — the share should follow total value, not per-unit price.
+      const shares = allocatePackComponents(toMinor(6000), [
+        { lineId: "a", liveUnitPrice: toMinor(1000), quantity: 1 },
+        { lineId: "b", liveUnitPrice: toMinor(1000), quantity: 5 },
+      ]);
+
+      const totals = new Map<string, number>();
+      for (const share of shares) {
+        totals.set(share.lineId, (totals.get(share.lineId) ?? 0) + share.unitPriceGross * share.quantity);
+      }
+      // a : b should split 1 : 5 of 6000 — 1000 and 5000.
+      expect(totals.get("a")).toBe(1000);
+      expect(totals.get("b")).toBe(5000);
+    });
+
+    it("every sub-line's quantity sums back to exactly the component's own quantity", () => {
+      const shares = allocatePackComponents(toMinor(5499), [
+        { lineId: "a", liveUnitPrice: toMinor(1000), quantity: 1 },
+        { lineId: "b", liveUnitPrice: toMinor(2000), quantity: 5 },
+        { lineId: "c", liveUnitPrice: toMinor(3000), quantity: 2 },
+      ]);
+
+      const byId = quantityByLineId(shares);
+      expect(byId.get("a")).toBe(1);
+      expect(byId.get("b")).toBe(5);
+      expect(byId.get("c")).toBe(2);
+      expect(totalValue(shares)).toBe(5499);
+    });
+
+    it("splits a component into AT MOST TWO sub-lines when its share doesn't divide evenly", () => {
+      // €54.99 pack, weighted so "b" (quantity 5) gets a total share that
+      // does NOT divide evenly by 5 — this is the common case, not a rare one.
+      const shares = allocatePackComponents(toMinor(5499), [
+        { lineId: "a", liveUnitPrice: toMinor(1000), quantity: 1 },
+        { lineId: "b", liveUnitPrice: toMinor(1000), quantity: 5 },
+      ]);
+
+      const bLines = shares.filter((share) => share.lineId === "b");
+      expect(bLines.length).toBeLessThanOrEqual(2);
+      expect(bLines.length).toBeGreaterThanOrEqual(1);
+
+      // Every sub-line is a real, non-negative integer price.
+      for (const share of shares) {
+        expect(Number.isInteger(share.unitPriceGross)).toBe(true);
+        expect(share.unitPriceGross).toBeGreaterThanOrEqual(0);
+      }
+
+      // If split, the two prices are adjacent (differ by exactly 1 minor unit).
+      if (bLines.length === 2) {
+        const prices = bLines.map((share) => share.unitPriceGross).sort((x, y) => x - y);
+        expect(prices[1]).toBe((prices[0] ?? 0) + 1);
+      }
+
+      expect(quantityByLineId(shares).get("b")).toBe(5);
+      expect(totalValue(shares)).toBe(5499);
+    });
+
+    it("still balances exactly at the maximum component count with mixed quantities", () => {
+      const components = Array.from({ length: 6 }, (_, index) => ({
+        lineId: `line-${index}`,
+        liveUnitPrice: toMinor(1111 + index * 137),
+        quantity: index + 1, // 1, 2, 3, 4, 5, 6
+      }));
+
+      const shares = allocatePackComponents(toMinor(9999), components);
+
+      expect(totalValue(shares)).toBe(9999);
+      const byId = quantityByLineId(shares);
+      components.forEach((component, index) => {
+        expect(byId.get(`line-${index}`)).toBe(component.quantity);
+      });
+    });
+
+    it("a single component with quantity > 1 gets the whole pack price, split across its own units", () => {
+      const shares = allocatePackComponents(toMinor(2501), [
+        { lineId: "only", liveUnitPrice: toMinor(9999), quantity: 3 },
+      ]);
+
+      expect(quantityByLineId(shares).get("only")).toBe(3);
+      expect(totalValue(shares)).toBe(2501);
+    });
   });
 });

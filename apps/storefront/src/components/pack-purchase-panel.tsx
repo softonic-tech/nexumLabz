@@ -6,6 +6,11 @@ import type { Locale, PublicProduct } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 
 import { MAX_PACK_QUANTITY, useCart } from "@/components/cart-provider";
+import {
+  defaultAddOnSelection,
+  ProductAddOnsField,
+  type AddOnSelection,
+} from "@/components/product-add-ons-field";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 
 /**
@@ -19,6 +24,14 @@ import { addToCartMessageKey } from "@/lib/cart/add-error";
  * never a variant id, which is the one thing that makes this component simpler
  * than the one it sits beside rather than a fork of it.
  *
+ * ADD-ONS ARE STILL POSSIBLE — a pack is an ordinary Product with its own
+ * `addOns` edges (independent of `packComponents` end to end, see
+ * `ProductPackComponent`'s schema comment), so "would you also like a shaker
+ * with this pack?" works exactly as it does for a SIMPLE product. Mirrors
+ * `ProductPurchasePanel`'s own `addOnSelection` state and sequential-add
+ * pattern rather than sharing code with it, since everything else about the
+ * two panels (variant selection, volume tiers) differs completely.
+ *
  * SAME ERROR-CODE MAPPING AS EVERY OTHER ADD-TO-CART FLOW. `addToCartMessageKey`
  * is shared, not duplicated: `CartService.addPack` fails through the same
  * closed set of codes (`NOT_FOUND`, `CONFLICT`, ...) an ordinary add already
@@ -29,15 +42,23 @@ interface PackPurchasePanelProps {
   readonly locale: Locale;
   /** The PACK product itself — its own (never-sold) variant carries the flat price. */
   readonly product: PublicProduct;
+  /** The add-ons THIS pack's page offers — empty for the overwhelming majority of packs. */
+  readonly addOns?: readonly PublicProduct[];
 }
 
 type Status = "idle" | "adding" | "added" | "error";
 
-export function PackPurchasePanel({ locale, product }: PackPurchasePanelProps) {
+export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchasePanelProps) {
   const t = useTranslations("product");
-  const { addPack } = useCart();
+  const { addPack, add } = useCart();
 
   const [quantity, setQuantity] = useState(1);
+  // Same reasoning `ProductPurchasePanel` gives for its own identical state:
+  // pre-selected from the host's own sticky edges, computed once since these
+  // are server props that do not change under this panel.
+  const [addOnSelection, setAddOnSelection] = useState<readonly AddOnSelection[]>(() =>
+    defaultAddOnSelection(product, addOns),
+  );
   const [status, setStatus] = useState<Status>("idle");
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -51,7 +72,14 @@ export function PackPurchasePanel({ locale, product }: PackPurchasePanelProps) {
     setStatus("adding");
     setErrorKey(null);
     try {
+      // SEQUENTIAL, AND THE PACK FIRST — same reasoning
+      // `ProductPurchasePanel.handleAdd` gives for its own identical order: a
+      // failure part-way leaves the basket holding the thing the shopper came
+      // for rather than only its accessories.
       await addPack(product.id, quantity);
+      for (const entry of addOnSelection) {
+        await add(entry.variantId, 1);
+      }
       setStatus("added");
       setTimeout(() => setStatus("idle"), 2000);
     } catch (error: unknown) {
@@ -66,11 +94,15 @@ export function PackPurchasePanel({ locale, product }: PackPurchasePanelProps) {
         {formatMoney(variant.price.gross, currency, locale)}
       </p>
 
-      <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted2">
-        {t("refLabel")} {variant.sku}
-      </p>
+      <ProductAddOnsField
+        addOns={addOns}
+        locale={locale}
+        selected={addOnSelection}
+        onChange={setAddOnSelection}
+        disabled={status === "adding"}
+      />
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         <div className="flex items-center rounded border border-line">
           <button
             type="button"

@@ -524,9 +524,9 @@ describe("ProductsService.create — packs", () => {
   const VARIANT_C = "20000000-0000-4000-8000-000000000003";
 
   const THREE_COMPONENTS = [
-    { id: COMPONENT_A, variantId: VARIANT_A },
-    { id: COMPONENT_B, variantId: VARIANT_B },
-    { id: COMPONENT_C, variantId: VARIANT_C },
+    { id: COMPONENT_A, variantId: VARIANT_A, quantity: 1 },
+    { id: COMPONENT_B, variantId: VARIANT_B, quantity: 1 },
+    { id: COMPONENT_C, variantId: VARIANT_C, quantity: 1 },
   ];
 
   /** Every pack test needs the ownership check to resolve — each pinned variant really belongs to its named component product. */
@@ -559,22 +559,34 @@ describe("ProductsService.create — packs", () => {
     expect(product?.["kind"]).toBe("PACK");
     expect(product?.["packComponents"]).toEqual({
       create: [
-        { componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0 },
-        { componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1 },
-        { componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2 },
+        { componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0, quantity: 1 },
+        { componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1, quantity: 1 },
+        { componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2, quantity: 1 },
       ],
     });
   });
 
-  it("rejects a pack with fewer than 3 components", async () => {
+  it("rejects a pack with fewer than 2 components", async () => {
     const harness = await buildPackHarness();
 
     await expect(
       harness.service.create(
-        createInput({ kind: "PACK", packComponents: THREE_COMPONENTS.slice(0, 2) }),
+        createInput({ kind: "PACK", packComponents: THREE_COMPONENTS.slice(0, 1) }),
         ACTOR_ID,
       ),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("accepts a pack with exactly 2 components (the new floor)", async () => {
+    const harness = await buildPackHarness();
+
+    await harness.service.create(
+      createInput({ kind: "PACK", packComponents: THREE_COMPONENTS.slice(0, 2) }),
+      ACTOR_ID,
+    );
+
+    const [product] = harness.recorded.productCreates;
+    expect(product?.["kind"]).toBe("PACK");
   });
 
   it("rejects a non-PACK product that names pack components", async () => {
@@ -595,7 +607,7 @@ describe("ProductsService.create — packs", () => {
       harness.service.create(
         createInput({
           kind: "PACK",
-          packComponents: [...THREE_COMPONENTS, { id: COMPONENT_A, variantId: VARIANT_A }],
+          packComponents: [...THREE_COMPONENTS, { id: COMPONENT_A, variantId: VARIANT_A, quantity: 1 }],
         }),
         ACTOR_ID,
       ),
@@ -1271,9 +1283,9 @@ describe("ProductsService.update — packs", () => {
   const VARIANT_C = "20000000-0000-4000-8000-000000000003";
 
   const THREE_COMPONENTS = [
-    { id: COMPONENT_A, variantId: VARIANT_A },
-    { id: COMPONENT_B, variantId: VARIANT_B },
-    { id: COMPONENT_C, variantId: VARIANT_C },
+    { id: COMPONENT_A, variantId: VARIANT_A, quantity: 1 },
+    { id: COMPONENT_B, variantId: VARIANT_B, quantity: 1 },
+    { id: COMPONENT_C, variantId: VARIANT_C, quantity: 1 },
   ];
 
   function existingProduct(kind: "SIMPLE" | "PACK") {
@@ -1303,9 +1315,9 @@ describe("ProductsService.update — packs", () => {
 
     expect(harness.recorded.packComponentDeleteWheres).toEqual([{ packProductId: PRODUCT_ID }]);
     expect(harness.recorded.packComponentCreateManyData).toEqual([
-      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0 },
-      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1 },
-      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2 },
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_A, componentVariantId: VARIANT_A, sortOrder: 0, quantity: 1 },
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_B, componentVariantId: VARIANT_B, sortOrder: 1, quantity: 1 },
+      { packProductId: PRODUCT_ID, componentProductId: COMPONENT_C, componentVariantId: VARIANT_C, sortOrder: 2, quantity: 1 },
     ]);
   });
 
@@ -1317,12 +1329,22 @@ describe("ProductsService.update — packs", () => {
     expect(harness.recorded.packComponentCreateManyData).toHaveLength(3);
   });
 
-  it("rejects fewer than 3 components against an EXISTING pack, kind omitted", async () => {
+  it("rejects fewer than 2 components against an EXISTING pack, kind omitted", async () => {
     const harness = await buildPackUpdateHarness("PACK");
 
     await expect(
-      harness.service.update(PRODUCT_ID, { packComponents: THREE_COMPONENTS.slice(0, 2) }),
+      harness.service.update(PRODUCT_ID, { packComponents: THREE_COMPONENTS.slice(0, 1) }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("accepts exactly 2 components against an EXISTING pack (the new floor)", async () => {
+    const harness = await buildPackUpdateHarness("PACK");
+
+    await harness.service.update(PRODUCT_ID, {
+      packComponents: THREE_COMPONENTS.slice(0, 2),
+    });
+
+    expect(harness.recorded.packComponentCreateManyData).toHaveLength(2);
   });
 
   it("turning kind away from PACK clears the component list, even unasked", async () => {
@@ -1350,9 +1372,9 @@ describe("ProductsService.update — packs", () => {
       harness.service.update(PRODUCT_ID, {
         kind: "PACK",
         packComponents: [
-          { id: COMPONENT_A, variantId: VARIANT_A },
-          { id: PRODUCT_ID, variantId: VARIANT_ID },
-          { id: COMPONENT_C, variantId: VARIANT_C },
+          { id: COMPONENT_A, variantId: VARIANT_A, quantity: 1 },
+          { id: PRODUCT_ID, variantId: VARIANT_ID, quantity: 1 },
+          { id: COMPONENT_C, variantId: VARIANT_C, quantity: 1 },
         ],
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
@@ -1378,9 +1400,9 @@ describe("ProductsService.update — packs", () => {
       harness.service.update(PRODUCT_ID, {
         kind: "PACK",
         packComponents: [
-          { id: COMPONENT_A, variantId: VARIANT_B },
-          { id: COMPONENT_B, variantId: VARIANT_B },
-          { id: COMPONENT_C, variantId: VARIANT_C },
+          { id: COMPONENT_A, variantId: VARIANT_B, quantity: 1 },
+          { id: COMPONENT_B, variantId: VARIANT_B, quantity: 1 },
+          { id: COMPONENT_C, variantId: VARIANT_C, quantity: 1 },
         ],
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
@@ -2156,9 +2178,9 @@ describe("ProductsService.listPackComponentsFor", () => {
       // variantId}` output — `getBySlugPublic` runs this through `mapProduct`,
       // which reads `edge.component.{id,slug}` and `edge.componentVariantId`.
       packComponents: [
-        { sortOrder: 0, componentVariantId: VARIANT_A, component: { id: COMPONENT_A, slug: "creatina" } },
-        { sortOrder: 1, componentVariantId: VARIANT_B, component: { id: COMPONENT_B, slug: "omega-3" } },
-        { sortOrder: 2, componentVariantId: VARIANT_C, component: { id: COMPONENT_C, slug: "magnesio" } },
+        { sortOrder: 0, componentVariantId: VARIANT_A, quantity: 1, component: { id: COMPONENT_A, slug: "creatina" } },
+        { sortOrder: 1, componentVariantId: VARIANT_B, quantity: 1, component: { id: COMPONENT_B, slug: "omega-3" } },
+        { sortOrder: 2, componentVariantId: VARIANT_C, quantity: 1, component: { id: COMPONENT_C, slug: "magnesio" } },
       ],
       // The pack's OWN variant — never sold, but `getBySlugPublic` 404s any
       // product with no active variant at all, pack or not.
@@ -2235,11 +2257,16 @@ describe("ProductsService.listPackComponentsFor", () => {
 
     const result = await harness.service.listPackComponentsFor("pack-recuperacion");
 
-    expect(result.items.map((item) => item.slug)).toEqual([
+    expect(result.items.map((item) => item.product.slug)).toEqual([
       "creatina",
       "omega-3",
       "magnesio",
     ]);
+    // The PINNED variant travels with each component — never left for the
+    // storefront to guess via `product.variants`' own cheapest-first default.
+    expect(result.items.map((item) => item.variantId)).toEqual([VARIANT_A, VARIANT_B, VARIANT_C]);
+    expect(result.items.map((item) => item.quantity)).toEqual([1, 1, 1]);
+    expect(result.items.map((item) => item.sortOrder)).toEqual([0, 1, 2]);
   });
 
   it("returns nothing, and queries nothing, for a product with no pack components", async () => {
@@ -2275,7 +2302,7 @@ describe("ProductsService.listPackComponentsFor", () => {
 
     const result = await harness.service.listPackComponentsFor("pack-recuperacion");
 
-    expect(result.items.map((item) => item.slug)).toEqual(["creatina", "magnesio"]);
+    expect(result.items.map((item) => item.product.slug)).toEqual(["creatina", "magnesio"]);
   });
 
   it("drops a component left with no active variant at all", async () => {
@@ -2294,7 +2321,7 @@ describe("ProductsService.listPackComponentsFor", () => {
 
     const result = await harness.service.listPackComponentsFor("pack-recuperacion");
 
-    expect(result.items.map((item) => item.slug)).toEqual(["creatina", "magnesio"]);
+    expect(result.items.map((item) => item.product.slug)).toEqual(["creatina", "magnesio"]);
   });
 });
 
@@ -2904,7 +2931,7 @@ describe("ProductsService.removeCategory", () => {
     expect(update?.["deletedAt"]).toBeInstanceOf(Date);
   });
 
-  it("refuses while any product — live or already soft-deleted — still carries it", async () => {
+  it("refuses while a LIVE product still carries it", async () => {
     const harness = await buildHarness(
       {},
       { productCategory: { count: vi.fn(async () => 2) } },
@@ -2914,6 +2941,25 @@ describe("ProductsService.removeCategory", () => {
       code: "CONFLICT",
     });
     expect(harness.recorded.categoryUpdates).toEqual([]);
+  });
+
+  /**
+   * A category whose only product was soft-deleted shows "0 products" on the
+   * operator's own screen (`categories.repository.ts`'s live-only count) yet
+   * used to refuse deletion forever, with no recourse — `setCategories` also
+   * refuses to touch an archived product, so it could not even be unassigned
+   * first. The guard now counts only products still reachable/editable.
+   */
+  it("allows deletion once the only product that carried it was soft-deleted", async () => {
+    const count = vi.fn(async () => 0);
+    const harness = await buildHarness({}, { productCategory: { count } });
+
+    await harness.service.removeCategory(CATEGORY_ID);
+
+    expect(count).toHaveBeenCalledWith({
+      where: { categoryId: CATEGORY_ID, product: { deletedAt: null } },
+    });
+    expect(harness.recorded.categoryUpdateWheres).toEqual([{ id: CATEGORY_ID }]);
   });
 
   it("refuses to delete a category that does not exist, or is already deleted", async () => {

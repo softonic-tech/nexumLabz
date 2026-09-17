@@ -6,11 +6,13 @@ import {
   localeSchema,
   paginatedSchema,
   productListQuerySchema,
+  publicPackComponentSchema,
   publicProductSchema,
   slugSchema,
   type CategoryListItem,
   type Locale,
   type Paginated,
+  type PublicPackComponent,
   type PublicProduct,
 } from "@nexum/contracts";
 import type { z } from "zod";
@@ -86,6 +88,7 @@ export async function fetchProducts(
     schema: paginatedSchema(publicProductSchema),
     query: {
       ...(query.category === undefined ? {} : { category: query.category }),
+      ...(query.kind === undefined ? {} : { kind: query.kind }),
       ...(query.search === undefined ? {} : { search: query.search }),
       ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       sort: query.sort,
@@ -209,10 +212,10 @@ export async function fetchProductAddOns(
 export async function fetchProductPackComponents(
   slug: string,
   options: CatalogFetchOptions = {},
-): Promise<readonly PublicProduct[]> {
+): Promise<readonly PublicPackComponent[]> {
   const { data } = await apiRequest({
     path: `/products/${encodeURIComponent(slug)}/pack-components`,
-    schema: paginatedSchema(publicProductSchema),
+    schema: paginatedSchema(publicPackComponentSchema),
     revalidate: CATALOG_REVALIDATE_SECONDS,
     tags: [REVALIDATE_TAG_PRODUCTS],
     ...(options.signal === undefined ? {} : { signal: options.signal }),

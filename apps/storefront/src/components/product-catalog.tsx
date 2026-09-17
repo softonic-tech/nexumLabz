@@ -53,6 +53,15 @@ interface ProductCatalogProps {
    */
   category?: string;
   /**
+   * A FIXED product-kind scope, the same idea as `category` above but for a
+   * page whose identity is "every PACK", not a category tag — e.g. the
+   * bundles page, which no longer depends on packs being manually tagged
+   * `bundles` to appear. There is no pill for this (nothing here needs one:
+   * the caller's page has already committed to one kind), so it only needs
+   * to survive a "load more" — never wired into `selectCategory`.
+   */
+  kind?: "SIMPLE" | "PACK";
+  /**
    * The categories a shopper may filter by, from `GET /v1/categories`.
    *
    * Supplying them turns the pills into a server query owned by this component.
@@ -89,6 +98,7 @@ export function ProductCatalog({
   initialHasMore,
   sort,
   category: scope,
+  kind,
   categories,
   initialCategory,
   pageSize,
@@ -163,6 +173,7 @@ export function ProductCatalog({
         locale,
         cursor,
         ...categoryQuery(category),
+        ...(kind === undefined ? {} : { kind }),
         ...searchQuery(),
       });
       // Concatenated, never merged by id: the cursor guarantees the API does not

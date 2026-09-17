@@ -1,5 +1,10 @@
 import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
-import { slugSchema, type Paginated, type PublicProduct } from "@nexum/contracts";
+import {
+  slugSchema,
+  type Paginated,
+  type PublicPackComponent,
+  type PublicProduct,
+} from "@nexum/contracts";
 import { Public } from "../../common/decorators/public.decorator";
 import { THROTTLE_RULES, Throttle } from "../throttler/throttle.decorator";
 import { ThrottleGuard } from "../throttler/throttle.guard";
@@ -107,7 +112,7 @@ export class ProductsController {
   @Get(":slug/pack-components")
   async packComponentsFor(
     @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
-  ): Promise<Paginated<PublicProduct>> {
+  ): Promise<Paginated<PublicPackComponent>> {
     return this.products.listPackComponentsFor(slug);
   }
 

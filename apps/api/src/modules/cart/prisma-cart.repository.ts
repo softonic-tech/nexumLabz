@@ -8,6 +8,7 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  PackComponentSpec,
   PackLineInput,
   PackPriceSnapshot,
   SetItemQuantityInput,
@@ -115,34 +116,33 @@ export class PrismaCartRepository implements CartRepository {
   }
 
   /**
-   * Atomically upsert every component line of one pack instance, each
-   * against the OTHER partial index — `(cartId, variantId, packInstanceId)
-   * WHERE packInstanceId IS NOT NULL`. One statement per line inside one
-   * transaction, so "add pack" either writes every component or none of
-   * them.
+   * Atomically REPLACE every component line of one pack instance — delete
+   * whatever is stored for `(cartId, packInstanceId)`, then insert `lines`
+   * fresh, in one transaction. See `CartRepository.replacePackInstanceLines`'s
+   * doc comment for why this is a replace rather than an upsert: a component
+   * with quantity > 1 can legitimately need a different NUMBER of stored rows
+   * between calls, so there is no stable per-row identity to upsert against.
    */
-  async upsertPackLines(
+  async replacePackInstanceLines(
     cartId: string,
     packProductId: string,
     packInstanceId: string,
     lines: readonly PackLineInput[],
   ): Promise<void> {
-    await this.prisma.$transaction(
-      lines.map(
-        (line) => this.prisma.$executeRaw`
-          INSERT INTO "cart_item"
-            ("id", "cartId", "variantId", "quantity", "unitPriceGross", "currency", "packProductId", "packInstanceId", "updatedAt")
-          VALUES
-            (gen_random_uuid(), ${cartId}::uuid, ${line.variantId}::uuid, ${line.quantity}, ${line.unitPriceGross}, ${line.currency}, ${packProductId}::uuid, ${packInstanceId}::uuid, now())
-          ON CONFLICT ("cartId", "variantId", "packInstanceId") WHERE "packInstanceId" IS NOT NULL
-          DO UPDATE SET
-            "quantity" = EXCLUDED."quantity",
-            "unitPriceGross" = EXCLUDED."unitPriceGross",
-            "currency" = EXCLUDED."currency",
-            "updatedAt" = now()
-        `,
-      ),
-    );
+    await this.prisma.$transaction([
+      this.prisma.cartItem.deleteMany({ where: { cartId, packInstanceId } }),
+      this.prisma.cartItem.createMany({
+        data: lines.map((line) => ({
+          cartId,
+          variantId: line.variantId,
+          quantity: line.quantity,
+          unitPriceGross: line.unitPriceGross,
+          currency: line.currency,
+          packProductId,
+          packInstanceId,
+        })),
+      }),
+    ]);
   }
 
   async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
@@ -309,22 +309,23 @@ export class PrismaCartRepository implements CartRepository {
     return snapshots;
   }
 
-  async loadPackComponentVariantIds(
-    packProductId: string,
-  ): Promise<readonly string[] | null> {
+  async loadPackComponents(packProductId: string): Promise<readonly PackComponentSpec[] | null> {
     const pack = await this.prisma.product.findFirst({
       where: { id: packProductId, kind: "PACK", deletedAt: null },
       select: {
         packComponents: {
           orderBy: { sortOrder: "asc" },
-          select: { componentVariantId: true },
+          select: { componentVariantId: true, quantity: true },
         },
       },
     });
     if (pack === null) {
       return null;
     }
-    return pack.packComponents.map((component) => component.componentVariantId);
+    return pack.packComponents.map((component) => ({
+      variantId: component.componentVariantId,
+      quantity: component.quantity,
+    }));
   }
 }
 

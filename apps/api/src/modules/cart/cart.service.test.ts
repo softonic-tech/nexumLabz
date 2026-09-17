@@ -14,6 +14,7 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  PackComponentSpec,
   PackLineInput,
   PackPriceSnapshot,
   SetItemQuantityInput,
@@ -60,7 +61,7 @@ class InMemoryCartRepository implements CartRepository {
   readonly carts = new Map<string, StoredCart>();
   readonly variants = new Map<string, VariantSnapshot>();
   readonly packPrices = new Map<string, PackPriceSnapshot>();
-  readonly packComponentVariantIds = new Map<string, readonly string[]>();
+  readonly packComponents = new Map<string, readonly PackComponentSpec[]>();
 
   private toRecord(cart: StoredCart): CartRecord {
     return {
@@ -144,32 +145,24 @@ class InMemoryCartRepository implements CartRepository {
     existing.currency = input.currency;
   }
 
-  async upsertPackLines(
+  async replacePackInstanceLines(
     cartId: string,
     packProductId: string,
     packInstanceId: string,
     lines: readonly PackLineInput[],
   ): Promise<void> {
     const cart = this.require(cartId);
+    cart.items = cart.items.filter((item) => item.packInstanceId !== packInstanceId);
     for (const line of lines) {
-      const existing = cart.items.find(
-        (item) => item.variantId === line.variantId && item.packInstanceId === packInstanceId,
-      );
-      if (existing === undefined) {
-        cart.items.push({
-          id: randomUUID(),
-          variantId: line.variantId,
-          quantity: line.quantity,
-          unitPriceGross: line.unitPriceGross,
-          currency: line.currency,
-          packProductId,
-          packInstanceId,
-        });
-        continue;
-      }
-      existing.quantity = line.quantity;
-      existing.unitPriceGross = line.unitPriceGross;
-      existing.currency = line.currency;
+      cart.items.push({
+        id: randomUUID(),
+        variantId: line.variantId,
+        quantity: line.quantity,
+        unitPriceGross: line.unitPriceGross,
+        currency: line.currency,
+        packProductId,
+        packInstanceId,
+      });
     }
   }
 
@@ -191,8 +184,8 @@ class InMemoryCartRepository implements CartRepository {
     return found;
   }
 
-  async loadPackComponentVariantIds(packProductId: string): Promise<readonly string[] | null> {
-    return this.packComponentVariantIds.get(packProductId) ?? null;
+  async loadPackComponents(packProductId: string): Promise<readonly PackComponentSpec[] | null> {
+    return this.packComponents.get(packProductId) ?? null;
   }
 
   async removeItem(cartId: string, itemId: string): Promise<void> {
@@ -787,15 +780,27 @@ describe("CartService", () => {
   describe("addPack / removePack", () => {
     const PACK_ID = "33333333-3333-4333-8333-333333333333";
 
-    /** Registers a pack's three component variants plus its own flat price. */
+    /**
+     * Registers a pack's component variants plus its own flat price.
+     * `componentQuantities`, when given, must be the same length as
+     * `componentPrices` — defaults to 1 of each (the original, pre-quantity
+     * shape every existing test here assumes).
+     */
     function registerPack(
       packPriceGross: number,
       componentPrices: readonly number[] = [1000, 2000, 3000],
+      componentQuantities?: readonly number[],
     ): readonly string[] {
       const componentIds = componentPrices.map(
         (priceGross) => registerVariant({ priceGross }).variantId,
       );
-      repository.packComponentVariantIds.set(PACK_ID, componentIds);
+      repository.packComponents.set(
+        PACK_ID,
+        componentIds.map((variantId, index) => ({
+          variantId,
+          quantity: componentQuantities?.[index] ?? 1,
+        })),
+      );
       repository.packPrices.set(PACK_ID, {
         packProductId: PACK_ID,
         priceGross: toMinor(packPriceGross),
@@ -860,7 +865,7 @@ describe("CartService", () => {
 
     it("refuses when any one component is out of stock, and writes nothing", async () => {
       registerPack(5499);
-      const shortVariantId = repository.packComponentVariantIds.get(PACK_ID)?.[1];
+      const shortVariantId = repository.packComponents.get(PACK_ID)?.[1]?.variantId;
       if (shortVariantId === undefined) throw new Error("fixture");
       const shortVariant = repository.variants.get(shortVariantId);
       if (shortVariant === undefined) throw new Error("fixture");
@@ -1002,6 +1007,90 @@ describe("CartService", () => {
       // One priced at its own standalone price (1000), one at its pack share.
       const standaloneLine = linesForVariant.find((item) => item.packInstanceId === null);
       expect(standaloneLine?.unitPriceGross).toBe(1000);
+    });
+
+    describe("a component with quantity > 1", () => {
+      it("writes a total quantity of component-quantity × pack-quantity, summing exactly to its fair share", async () => {
+        // "b" claims 5 units per pack — a real "5x Reta 20mg" slot.
+        registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
+
+        const created = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+
+        const componentIds = repository.packComponents.get(PACK_ID) ?? [];
+        const bVariantId = componentIds[1]?.variantId;
+        if (bVariantId === undefined) throw new Error("fixture");
+
+        const bLines = created.cart.items.filter((item) => item.variantId === bVariantId);
+        // At most 2 lines (allocate()'s own remainder guarantee), never more.
+        expect(bLines.length).toBeLessThanOrEqual(2);
+        const totalQuantity = bLines.reduce((sum, item) => sum + item.quantity, 0);
+        expect(totalQuantity).toBe(5);
+        // Its total value across every line sums to its EXACT proportional
+        // share (worth 5x "a" and 5x "c" combined — a:b:c value ratio 1:5:3
+        // of the 5499 total).
+        const totalValue = bLines.reduce((sum, item) => sum + item.lineTotalGross, 0);
+        const allValue = created.cart.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
+        expect(allValue).toBe(5499);
+        expect(totalValue).toBe(Math.round((5499 * 5) / 9));
+      });
+
+      it("scales the split component's quantity by how many packs are added", async () => {
+        registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
+
+        const created = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 3,
+        });
+
+        const componentIds = repository.packComponents.get(PACK_ID) ?? [];
+        const bVariantId = componentIds[1]?.variantId;
+        if (bVariantId === undefined) throw new Error("fixture");
+
+        const bLines = created.cart.items.filter((item) => item.variantId === bVariantId);
+        const totalQuantity = bLines.reduce((sum, item) => sum + item.quantity, 0);
+        expect(totalQuantity).toBe(15); // 5 per pack × 3 packs
+        const allValue = created.cart.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
+        expect(allValue).toBe(5499 * 3);
+      });
+
+      it("removePack removes every split line atomically, same as any other component", async () => {
+        registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
+        const created = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+
+        const removed = await service.removePack(
+          anonymous(created.issuedToken),
+          created.cart.items[0]?.packInstanceId ?? "",
+        );
+
+        expect(removed.cart.items).toHaveLength(0);
+      });
+
+      it("adding the same pack again re-derives the split fresh rather than doubling stale lines", async () => {
+        registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
+        const first = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+        const again = await service.addPack(anonymous(first.issuedToken), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+
+        const componentIds = repository.packComponents.get(PACK_ID) ?? [];
+        const bVariantId = componentIds[1]?.variantId;
+        if (bVariantId === undefined) throw new Error("fixture");
+        const bLines = again.cart.items.filter((item) => item.variantId === bVariantId);
+        const totalQuantity = bLines.reduce((sum, item) => sum + item.quantity, 0);
+        expect(totalQuantity).toBe(10); // 5 per pack × 2 packs total
+        const allValue = again.cart.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
+        expect(allValue).toBe(5499 * 2);
+      });
     });
   });
 

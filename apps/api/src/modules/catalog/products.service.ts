@@ -19,6 +19,7 @@ import {
   type ProductListQuery,
   type ProductTranslation,
   type ProductVariant,
+  type PublicPackComponent,
   type PublicProduct,
   type TaxClass,
   type UpdateProduct,
@@ -169,6 +170,7 @@ export class ProductsService {
         // /products and from nowhere else — `getBySlugPublic` still serves it,
         // because being unlisted means "not merchandised", not "hidden".
         listed: true,
+        kind: query.kind,
         categorySlug: query.category,
         search: query.search,
         includeDeleted: false,
@@ -412,7 +414,7 @@ export class ProductsService {
    * variant of the product) lives where it has to: `CartService.addPack()`,
    * at add-to-cart time.
    */
-  async listPackComponentsFor(slug: string): Promise<Paginated<PublicProduct>> {
+  async listPackComponentsFor(slug: string): Promise<Paginated<PublicPackComponent>> {
     const host = await this.getBySlugPublic(slug);
 
     if (host.packComponents.length === 0) {
@@ -429,14 +431,22 @@ export class ProductsService {
     });
 
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const items: PublicProduct[] = [];
+    const items: PublicPackComponent[] = [];
 
     for (const ref of host.packComponents) {
       const row = byId.get(ref.id);
       if (row === undefined || !row.variants.some((variant) => variant.isActive)) {
         continue;
       }
-      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)));
+      items.push({
+        product: toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)),
+        // WHICH variant is pinned, and how many — the storefront must price
+        // and label this row from THAT variant specifically, never from
+        // `product.variants`' own cheapest-first default.
+        variantId: ref.variantId,
+        quantity: ref.quantity,
+        sortOrder: ref.sortOrder,
+      });
     }
 
     return { items, nextCursor: null, hasMore: false };
@@ -563,6 +573,7 @@ export class ProductsService {
                     componentProductId: entry.id,
                     componentVariantId: entry.variantId,
                     sortOrder: index,
+                    quantity: entry.quantity,
                   })),
                 },
               }),
@@ -1387,7 +1398,20 @@ export class ProductsService {
         throw CatalogError.notFound("Category");
       }
 
-      const assigned = await tx.productCategory.count({ where: { categoryId: id } });
+      // LIVE PRODUCTS ONLY — matching what the operator's own product count
+      // already shows them (`categories.repository.ts`'s `listVisible`).
+      // A soft-deleted product's `product_category` row survives the delete
+      // (soft delete is a plain UPDATE, not a cascade), and that product can
+      // never be reopened to unassign the category either (`setCategories`
+      // refuses an archived product) — so counting it here would make the
+      // category permanently undeletable with zero recourse, contradicting
+      // what "0 products" on the operator's own screen already promised. A
+      // DRAFT or ACTIVE product still blocks deletion: it remains editable,
+      // so the safety property (no category vanishing from under a product
+      // still in use) still holds for the cases where it can actually happen.
+      const assigned = await tx.productCategory.count({
+        where: { categoryId: id, product: { deletedAt: null } },
+      });
       if (assigned > 0) {
         throw CatalogError.conflict(
           `Category is assigned to ${assigned} product(s); remove it from every product first`,
@@ -1481,14 +1505,14 @@ export class ProductsService {
   private assertValidPackComponentInput(
     kind: ProductKind | undefined,
     existingKind: ProductKind | undefined,
-    packComponents: readonly { readonly id: string; readonly variantId: string }[] | undefined,
+    packComponents: readonly { readonly id: string; readonly variantId: string; readonly quantity: number }[] | undefined,
     ownId?: string,
   ): void {
     const resolvedKind = kind ?? existingKind ?? "SIMPLE";
 
     if (resolvedKind === "PACK") {
-      if (packComponents !== undefined && (packComponents.length < 3 || packComponents.length > 6)) {
-        throw CatalogError.validation("A pack must name 3 to 6 component products");
+      if (packComponents !== undefined && (packComponents.length < 2 || packComponents.length > 6)) {
+        throw CatalogError.validation("A pack must name 2 to 6 component products");
       }
     } else if (packComponents !== undefined && packComponents.length > 0) {
       throw CatalogError.validation("Only a PACK product may have pack components");
@@ -1516,7 +1540,7 @@ export class ProductsService {
    * generic conflict.
    */
   private async assertPackVariantsBelong(
-    packComponents: readonly { readonly id: string; readonly variantId: string }[],
+    packComponents: readonly { readonly id: string; readonly variantId: string; readonly quantity: number }[],
   ): Promise<void> {
     if (packComponents.length === 0) {
       return;
@@ -1539,7 +1563,7 @@ export class ProductsService {
   private async replacePackComponents(
     tx: Prisma.TransactionClient,
     packProductId: string,
-    packComponents: readonly { readonly id: string; readonly variantId: string }[],
+    packComponents: readonly { readonly id: string; readonly variantId: string; readonly quantity: number }[],
   ): Promise<void> {
     // Delete-then-recreate inside the transaction, so the array's position IS
     // the sort order — the exact shape `replaceAddOns` immediately below
@@ -1551,6 +1575,7 @@ export class ProductsService {
         componentProductId: entry.id,
         componentVariantId: entry.variantId,
         sortOrder: index,
+        quantity: entry.quantity,
       })),
     });
   }

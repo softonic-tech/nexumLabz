@@ -265,7 +265,10 @@ export class OrdersService {
       // `allocatePackComponents` the cart's own live preview uses (see that
       // function's doc comment for why one function has to serve both call
       // sites). Resolved once, per pack instance, before the main per-item
-      // loop below reads from it.
+      // loop below reads from it. The recipe (which variant, and its own
+      // quantity) is fetched FRESH here too, never trusted from the cart's
+      // stored rows — an admin may have edited it since the item was added,
+      // and a stale recipe would silently mis-weight the allocation.
       const packProductIds = [
         ...new Set(
           cart.items
@@ -278,13 +281,29 @@ export class OrdersService {
           ? []
           : await tx.product.findMany({
               where: { id: { in: packProductIds }, kind: "PACK", deletedAt: null },
-              include: { variants: { where: { deletedAt: null }, take: 1 } },
+              include: {
+                variants: { where: { deletedAt: null }, take: 1 },
+                packComponents: {
+                  where: { component: { deletedAt: null } },
+                  orderBy: { sortOrder: "asc" },
+                  select: { componentVariantId: true, quantity: true },
+                },
+              },
             });
       const packPriceByProductId = new Map<string, Minor>(
         packs.flatMap((pack) => {
           const variant = pack.variants[0];
           return variant === undefined ? [] : [[pack.id, toMinor(variant.priceGross)] as const];
         }),
+      );
+      const packRecipeByProductId = new Map(
+        packs.map((pack) => [
+          pack.id,
+          pack.packComponents.map((component) => ({
+            variantId: component.componentVariantId,
+            quantity: component.quantity,
+          })),
+        ]),
       );
 
       const packInstanceGroups = new Map<string, typeof cart.items>();
@@ -297,40 +316,19 @@ export class OrdersService {
         packInstanceGroups.set(item.packInstanceId, group);
       }
 
-      const packUnitPriceByItemId = new Map<string, Minor>();
-      for (const [, group] of packInstanceGroups) {
-        const packProductId = group[0]?.packProductId ?? null;
-        const packPrice = packProductId === null ? undefined : packPriceByProductId.get(packProductId);
-        if (packPrice === undefined) {
-          throw new ConflictException(
-            "A pack in this cart is no longer available and cannot be ordered.",
-          );
-        }
-        const allocated = allocatePackComponents(
-          packPrice,
-          group.map((item) => ({
-            lineId: item.id,
-            // SAME PRICE BASIS the rest of this function already uses for
-            // every line — this function never resolves volume tiers here
-            // (see the surrounding lines' own `toMinor(variant.priceGross)`),
-            // so the pack allocation ratio must not introduce a different
-            // basis for its components alone.
-            liveUnitPrice: toMinor(item.variant.priceGross),
-          })),
-        );
-        for (const share of allocated) {
-          packUnitPriceByItemId.set(share.lineId, share.unitPriceGross);
-        }
-      }
-
       // Two passes. First build every priced line (re-priced from the LIVE variant,
       // taxed by destination); then push the order-level discount down onto the
       // lines with the remainder-distributing allocator, so the per-line discounts
       // sum EXACTLY to the order discount and no cent is lost on the invoice.
       const drafts: { line: PricedLine; grossAmount: Minor }[] = [];
-      for (const item of cart.items) {
-        const { variant } = item;
 
+      const draftLine = async (
+        variant: (typeof cart.items)[number]["variant"],
+        quantity: number,
+        unitPriceGross: Minor,
+        packProductId: string | null,
+        packInstanceId: string | null,
+      ): Promise<void> => {
         if (!variant.isActive || variant.deletedAt !== null) {
           throw new ConflictException(
             `${variant.sku} is no longer available and cannot be ordered.`,
@@ -348,21 +346,6 @@ export class OrdersService {
           variant.product.translations[0];
         const [image] = variant.product.media;
 
-        // THE RE-PRICE. `item.unitPriceGross` is the snapshot taken when the line
-        // was added to the cart and is deliberately ignored here: an order must
-        // charge the live price or refuse, never the stale one.
-        //
-        // A PACK-TAGGED LINE CHARGES ITS ALLOCATED SHARE, NEVER ITS OWN
-        // `variant.priceGross` — that raw figure is what the component costs
-        // standalone, not what this pack sold it for. `packUnitPriceByItemId`
-        // is populated for every pack line above; a pack item missing from it
-        // would mean `packPriceByProductId` came back empty for its pack,
-        // which already threw before this loop runs.
-        const unitPriceGross =
-          item.packInstanceId === null
-            ? toMinor(variant.priceGross)
-            : (packUnitPriceByItemId.get(item.id) ?? toMinor(variant.priceGross));
-
         drafts.push({
           line: {
             variantId: variant.id,
@@ -372,16 +355,107 @@ export class OrdersService {
             variantName: readLocalised(variant.name, input.locale),
             sku: variant.sku,
             imageUrl: image?.url ?? null,
-            quantity: item.quantity,
+            quantity,
             unitPriceGross,
             taxRateBps: await resolveTaxBps(variant.product.taxClass),
             lineDiscount: ZERO,
             batchLotCode: null,
-            packProductId: item.packProductId,
-            packInstanceId: item.packInstanceId,
+            packProductId,
+            packInstanceId,
           },
-          grossAmount: multiply(unitPriceGross, item.quantity),
+          grossAmount: multiply(unitPriceGross, quantity),
         });
+      };
+
+      // STANDALONE LINES — one draft per cart item, exactly as before.
+      for (const item of cart.items) {
+        if (item.packInstanceId !== null) {
+          continue;
+        }
+        // THE RE-PRICE. `item.unitPriceGross` is the snapshot taken when the
+        // line was added to the cart and is deliberately ignored here: an
+        // order must charge the live price or refuse, never the stale one.
+        await draftLine(item.variant, item.quantity, toMinor(item.variant.priceGross), null, null);
+      }
+
+      // PACK LINES — regrouped by (packInstanceId, variantId) first, since a
+      // component with quantity > 1 can already be split across up to two
+      // stored cart rows (`pack-pricing.ts`) — "one stored row = one
+      // component" no longer holds. One or two order lines are drafted per
+      // component, matching however the fresh allocation splits it, never
+      // 1:1 with whatever happened to be stored.
+      for (const [, group] of packInstanceGroups) {
+        const packProductId = group[0]?.packProductId ?? null;
+        const packPrice = packProductId === null ? undefined : packPriceByProductId.get(packProductId);
+        const recipe = packProductId === null ? undefined : packRecipeByProductId.get(packProductId);
+        if (packPrice === undefined || recipe === undefined || recipe.length === 0) {
+          throw new ConflictException(
+            "A pack in this cart is no longer available and cannot be ordered.",
+          );
+        }
+
+        const referenceVariantByVariantId = new Map(group.map((item) => [item.variantId, item.variant]));
+        const storedQuantityByVariantId = new Map<string, number>();
+        for (const item of group) {
+          storedQuantityByVariantId.set(
+            item.variantId,
+            (storedQuantityByVariantId.get(item.variantId) ?? 0) + item.quantity,
+          );
+        }
+
+        // RECIPE DRIFT GUARD. If the pack's recipe changed since this cart's
+        // items were added — a component removed, or none of the stored
+        // variants match the current recipe at all — refuse rather than
+        // charge against a recipe the cart never actually agreed to. This is
+        // the same "no longer available" refusal a vanished pack already
+        // gets, extended to a pack that is still around but different.
+        let packQuantity = 0;
+        for (const component of recipe) {
+          const stored = storedQuantityByVariantId.get(component.variantId) ?? 0;
+          if (stored > 0) {
+            packQuantity = Math.floor(stored / component.quantity);
+            break;
+          }
+        }
+        if (packQuantity === 0 || !recipe.every((component) => referenceVariantByVariantId.has(component.variantId))) {
+          throw new ConflictException(
+            "A pack in this cart has changed since it was added and cannot be ordered as-is. Please remove and re-add it.",
+          );
+        }
+
+        // ALLOCATED AT THE SINGLE-PACK BASIS, packQuantity applied after —
+        // same reasoning `pack-pricing.ts`/`CartService.addPack` give.
+        const allocated = allocatePackComponents(
+          packPrice,
+          recipe.map((component) => {
+            const variant = referenceVariantByVariantId.get(component.variantId);
+            return {
+              lineId: component.variantId,
+              // SAME PRICE BASIS the rest of this function already uses for
+              // every line — this function never resolves volume tiers here
+              // (see the surrounding lines' own `toMinor(variant.priceGross)`),
+              // so the pack allocation ratio must not introduce a different
+              // basis for its components alone.
+              liveUnitPrice: variant === undefined ? toMinor(0) : toMinor(variant.priceGross),
+              quantity: component.quantity,
+            };
+          }),
+        );
+
+        const packInstanceId = group[0]?.packInstanceId ?? null;
+        for (const share of allocated) {
+          const variant = referenceVariantByVariantId.get(share.lineId);
+          if (variant === undefined) {
+            continue;
+          }
+          await draftLine(
+            variant,
+            share.quantity * packQuantity,
+            share.unitPriceGross,
+            packProductId,
+            packInstanceId,
+          );
+        }
       }
 
       const grossSubtotal = sum(drafts.map((draft) => draft.grossAmount));

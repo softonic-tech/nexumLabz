@@ -95,7 +95,7 @@ export const productInclude = {
     orderBy: { sortOrder: "asc" },
     include: { addOn: { select: { id: true, slug: true } } },
   },
-  // The 3-6 products THIS pack is made of. Same soft-deleted-target filter as
+  // The 2-6 products THIS pack is made of. Same soft-deleted-target filter as
   // addOns above, for the same reason. Empty for every SIMPLE product.
   packComponents: {
     where: { component: { deletedAt: null } },
@@ -380,6 +380,7 @@ export function mapProduct(
       // `edge.component`, and its own doc comment records why it is required
       // rather than advisory.
       variantId: edge.componentVariantId,
+      quantity: edge.quantity,
     })),
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),

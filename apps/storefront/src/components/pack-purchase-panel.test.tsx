@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
+import type { PublicProduct } from "@nexum/contracts";
 
 import { ApiError } from "@/lib/api/http";
 import { PackPurchasePanel } from "@/components/pack-purchase-panel";
@@ -13,26 +14,32 @@ import esMessages from "../../messages/es.json";
  * (never-sold) variant, and "add pack to cart" always names the PRODUCT, never
  * that variant.
  */
-const { addPackMock } = vi.hoisted(() => ({
+const { addPackMock, addMock } = vi.hoisted(() => ({
   addPackMock: vi.fn<(packProductId: string, quantity?: number) => Promise<void>>(
     async () => {},
   ),
+  addMock: vi.fn<(variantId: string, quantity?: number) => Promise<void>>(async () => {}),
 }));
 
 vi.mock("@/components/cart-provider", () => ({
-  useCart: () => ({ addPack: addPackMock }),
+  useCart: () => ({ addPack: addPackMock, add: addMock }),
   MAX_PACK_QUANTITY: 10,
 }));
 
 beforeEach(() => {
   addPackMock.mockClear();
   addPackMock.mockImplementation(async () => {});
+  addMock.mockClear();
+  addMock.mockImplementation(async () => {});
 });
 
 const PACK_PRODUCT_ID = "33333333-3333-4333-8333-333333333333";
 const PACK_VARIANT_ID = "44444444-4444-4444-8444-444444444444";
 
-function renderPanel() {
+function renderPanel(
+  productOverrides: Record<string, unknown> = {},
+  addOns: readonly PublicProduct[] = [],
+) {
   const product = buildProduct({
     id: PACK_PRODUCT_ID,
     kind: "PACK",
@@ -57,10 +64,11 @@ function renderPanel() {
         variantId: "20000000-0000-4000-8000-000000000003",
       },
     ],
+    ...productOverrides,
   });
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
-      <PackPurchasePanel locale="es" product={product} />
+      <PackPurchasePanel locale="es" product={product} addOns={addOns} />
     </NextIntlClientProvider>,
   );
 }
@@ -133,5 +141,92 @@ describe("PackPurchasePanel", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Este producto ya no está disponible.");
     expect(alert).not.toHaveTextContent("component");
+  });
+});
+
+describe("PackPurchasePanel — add-ons on a pack", () => {
+  const WATER_ID = "55555555-5555-4555-8555-555555555555";
+  const WATER_FREE_VARIANT_ID = "66666666-6666-4666-8666-666666666666";
+
+  /** Bacteriostatic water whose 3 ml is free — same fixture shape used to prove this for an ordinary product. */
+  function water(available = 6) {
+    return buildProduct({
+      id: WATER_ID,
+      slug: "agua-bacteriostatica",
+      listed: false,
+      translations: [{ locale: "es", name: "Agua bacteriostática" }],
+      variants: [
+        buildVariant({
+          id: WATER_FREE_VARIANT_ID,
+          productId: WATER_ID,
+          sku: "NX-BW-3",
+          priceGross: 0,
+          available,
+        }),
+      ],
+    });
+  }
+
+  it("renders no add-ons section at all when the pack offers none — a pack is not obligated to have any", () => {
+    renderPanel();
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("a pack is an ordinary product with its own addOns edges — offers them exactly like a SIMPLE product does", () => {
+    renderPanel(
+      {
+        addOns: [
+          { id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId: null },
+        ],
+      },
+      [water()],
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Agua bacteriostática/ })).toBeInTheDocument();
+  });
+
+  it("arrives already ticked when the pack pre-selects a default, same as ProductPurchasePanel", () => {
+    renderPanel(
+      {
+        addOns: [
+          {
+            id: WATER_ID,
+            slug: "agua-bacteriostatica",
+            sortOrder: 0,
+            defaultVariantId: WATER_FREE_VARIANT_ID,
+          },
+        ],
+      },
+      [water()],
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Agua bacteriostática/ })).toBeChecked();
+  });
+
+  it("adds the selected add-on with the SAME button, after the pack — never before it", async () => {
+    renderPanel(
+      {
+        addOns: [
+          {
+            id: WATER_ID,
+            slug: "agua-bacteriostatica",
+            sortOrder: 0,
+            defaultVariantId: WATER_FREE_VARIANT_ID,
+          },
+        ],
+      },
+      [water()],
+    );
+
+    await addToCart();
+
+    expect(addPackMock).toHaveBeenCalledWith(PACK_PRODUCT_ID, 1);
+    expect(addMock).toHaveBeenCalledWith(WATER_FREE_VARIANT_ID, 1);
+    // The pack first: a failure part-way must leave the basket holding the
+    // thing the shopper came for, not only its accessory.
+    expect(addPackMock.mock.invocationCallOrder[0]).toBeLessThan(
+      addMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
   });
 });

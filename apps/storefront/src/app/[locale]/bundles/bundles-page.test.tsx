@@ -3,14 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publicProductSchema, type PublicProduct } from "@nexum/contracts";
 
 /**
- * The bundles page reads `GET /v1/products?category=bundles` through the typed
+ * The bundles page reads `GET /v1/products?kind=PACK` through the typed
  * client.
  *
- * The behaviour worth protecting is the one that changed: category membership is
- * now a QUERY the API answers, not a `.filter()` the render performs over the
- * whole catalog. A regression to client-side filtering would still render the
- * right products in a 3-product seed and would still pass a test that only
- * checked the output — so these assert the request, not just the response.
+ * The behaviour worth protecting is the one that changed: PACK membership is
+ * a QUERY the API answers, not a `.filter()` the render performs over the
+ * whole catalog, AND it is structural (`kind`), not a category tag an
+ * operator can forget to apply. A regression to client-side filtering, or
+ * back to the old category-tag query, would still render the right products
+ * in a 3-product seed and would still pass a test that only checked the
+ * output — so these assert the request, not just the response.
  *
  * The client is mocked at the module boundary (`@/lib/api`), the same seam the
  * catalog index's suite uses.
@@ -29,18 +31,18 @@ vi.mock("@/components/product-catalog", () => ({
   ProductCatalog: ({
     initialProducts,
     showFilters,
-    category,
+    kind,
     pageSize,
   }: {
     initialProducts: ReadonlyArray<{ slug: string }>;
     showFilters?: boolean;
-    category?: string;
+    kind?: string;
     pageSize?: number;
   }) => (
     <div
       data-testid="grid"
       data-show-filters={String(showFilters)}
-      data-category={category ?? ""}
+      data-kind={kind ?? ""}
       data-page-size={pageSize === undefined ? "" : String(pageSize)}
     >
       {initialProducts.map((product) => (
@@ -123,16 +125,15 @@ describe("BundlesPage", () => {
     expect(revalidate).toBe(60);
   });
 
-  it("filters bundles with a category QUERY, not in the render", async () => {
+  it("filters bundles with a kind QUERY, not in the render", async () => {
     fetchProducts.mockResolvedValue(page([]));
 
     render(await BundlesPage({ params: Promise.resolve({ locale: "es" }) }));
 
-    // The Woo version fetched the whole catalog and filtered client-side. If
-    // `category` ever disappears from this call the page silently starts paying
+    // If `kind` ever disappears from this call the page silently starts paying
     // for the entire catalog again, and this is the only place that notices.
     expect(fetchProducts).toHaveBeenCalledWith({
-      category: "bundles",
+      kind: "PACK",
       limit: 24,
       locale: "es",
     });
@@ -144,7 +145,7 @@ describe("BundlesPage", () => {
     render(await BundlesPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(fetchProducts).toHaveBeenCalledWith({
-      category: "bundles",
+      kind: "PACK",
       limit: 24,
       locale: "en",
     });
@@ -156,7 +157,7 @@ describe("BundlesPage", () => {
     render(await BundlesPage({ params: Promise.resolve({ locale: "fr" }) }));
 
     expect(fetchProducts).toHaveBeenCalledWith({
-      category: "bundles",
+      kind: "PACK",
       limit: 24,
       locale: "es",
     });
@@ -172,7 +173,7 @@ describe("BundlesPage", () => {
     expect(screen.getByText("recovery-stack")).toBeInTheDocument();
   });
 
-  it("suppresses the grid's category filter — every product here shares one category", async () => {
+  it("suppresses the grid's category filter — every product here is a PACK", async () => {
     fetchProducts.mockResolvedValue(page([makeProduct("recovery-stack", "Pack")]));
 
     render(await BundlesPage({ params: Promise.resolve({ locale: "es" }) }));
@@ -180,15 +181,15 @@ describe("BundlesPage", () => {
     expect(screen.getByTestId("grid")).toHaveAttribute("data-show-filters", "false");
   });
 
-  it("scopes the load-more request to bundles, not to the whole catalog", async () => {
-    // Without the category prop, page two of "bundles" would page into every
-    // product in the store — the exact client-side-filtering behaviour this page
-    // was rewritten to remove.
+  it("scopes the load-more request to packs, not to the whole catalog", async () => {
+    // Without the kind prop, page two would page into every product in the
+    // store — the exact client-side-filtering behaviour this page was
+    // rewritten to remove.
     fetchProducts.mockResolvedValue(page([makeProduct("recovery-stack", "Pack")]));
 
     render(await BundlesPage({ params: Promise.resolve({ locale: "es" }) }));
 
-    expect(screen.getByTestId("grid")).toHaveAttribute("data-category", "bundles");
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-kind", "PACK");
   });
 
   it("hands down the page size it fetched with, so a re-query asks for the same window", async () => {

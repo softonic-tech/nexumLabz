@@ -216,14 +216,17 @@ export default async function ProductPage({
                 {translation.shortDescription}
               </div>
             )}
-            {/* A PACK skips variant selection entirely — there is nothing to
-                choose between, only a flat price and a fixed set of
-                components — so it renders its own, smaller purchase column
-                plus a read-only list of what it contains, rather than the
-                normal picker/tiers/add-ons column below. */}
+            {/* A PACK skips variant selection and volume tiers entirely —
+                there is nothing to choose between, only a flat price and a
+                fixed set of components — so it renders its own, smaller
+                purchase column plus a read-only list of what it contains,
+                rather than the normal picker/tiers column below. ADD-ONS
+                travel to BOTH branches, unconditionally: a pack is an
+                ordinary product with its own `addOns` edges, independent of
+                `packComponents` end to end. */}
             {product.kind === "PACK" ? (
               <>
-                <PackPurchasePanel locale={activeLocale} product={product} />
+                <PackPurchasePanel locale={activeLocale} product={product} addOns={addOns} />
                 <PackContents
                   components={packComponents}
                   locale={activeLocale}

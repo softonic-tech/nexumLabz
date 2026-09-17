@@ -110,6 +110,7 @@ function makeProduct(options: {
   en: string;
   gross?: number;
   categories?: readonly CategorySpec[];
+  kind?: "SIMPLE" | "PACK";
 }): PublicProduct {
   const productId = uuid();
   const variantId = uuid();
@@ -121,6 +122,7 @@ function makeProduct(options: {
     slug: options.slug,
     status: "ACTIVE",
     taxClass: "STANDARD",
+    kind: options.kind ?? "SIMPLE",
     translations: [
       { locale: "es", name: options.es, shortDescription: "", description: "" },
       { locale: "en", name: options.en, shortDescription: "", description: "" },
@@ -233,6 +235,7 @@ describe("HomePage", () => {
           es: "Stack Recuperación",
           en: "Recovery Stack",
           gross: 8990,
+          kind: "PACK",
           categories: [
             { slug: "bundles", es: "Packs", en: "Bundles" },
             { slug: "recuperacion", es: "Recuperación", en: "Recovery" },
@@ -249,9 +252,48 @@ describe("HomePage", () => {
     expect(screen.getByText("RECUPERA")).toBeInTheDocument();
   });
 
-  it("omits the bundles section when nothing is tagged as a bundle", async () => {
+  it("omits the bundles section when nothing is kind PACK", async () => {
     fetchProducts.mockResolvedValue(
       catalog([makeProduct({ slug: "creatine", es: "Creatina", en: "Creatine" })]),
+    );
+
+    render(await HomePage(params("es")));
+
+    expect(screen.queryByText(/89,90/)).not.toBeInTheDocument();
+  });
+
+  it("shows a pack even when nobody remembered to tag it into the bundles category", async () => {
+    // The whole point of filtering on kind rather than a merchandising tag: a
+    // pack product appears here by construction, not by an operator's
+    // separate "also tag this bundles" step.
+    fetchProducts.mockResolvedValue(
+      catalog([
+        makeProduct({
+          slug: "recovery-stack",
+          es: "Stack Recuperación",
+          en: "Recovery Stack",
+          gross: 8990,
+          kind: "PACK",
+        }),
+      ]),
+    );
+
+    render(await HomePage(params("es")));
+
+    expect(screen.getByText(/89,90/)).toBeInTheDocument();
+  });
+
+  it("does NOT show a SIMPLE product just because it carries the bundles category tag", async () => {
+    fetchProducts.mockResolvedValue(
+      catalog([
+        makeProduct({
+          slug: "creatine",
+          es: "Creatina",
+          en: "Creatine",
+          gross: 8990,
+          categories: [{ slug: "bundles", es: "Packs", en: "Bundles" }],
+        }),
+      ]),
     );
 
     render(await HomePage(params("es")));

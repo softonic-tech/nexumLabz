@@ -5,16 +5,22 @@ import { fetchProducts } from "@/lib/api";
 import { ProductCatalog } from "@/components/product-catalog";
 
 /**
- * Curated bundles.
+ * Curated bundles — every real PACK product, full stop.
  *
- * Reads `GET /v1/products?category=bundles` through the typed client.
+ * Reads `GET /v1/products?kind=PACK` through the typed client.
  *
- * FILTER IN THE QUERY, NOT IN THE RENDER. Fetching the whole catalog and calling
- * `all.filter(p => p.categories.some(...))` downloads and parses every product
- * to display a handful, and silently truncates at whatever page size happens to
- * be in effect. Category filtering is a query the API already answers, so it is
- * a query — one indexed lookup, and the page size bounds bundles rather than the
- * catalog.
+ * KIND, NOT A CATEGORY TAG. This page used to filter on the `bundles`
+ * category, which meant a pack only appeared here if an operator remembered
+ * to tag it — an admin-data step fully decoupled from what actually makes a
+ * product a pack. `kind` is structural: a product cannot be a pack without
+ * it, so this page can no longer silently miss one.
+ *
+ * FILTER IN THE QUERY, NOT IN THE RENDER. Fetching the whole catalog and
+ * calling `all.filter(p => p.kind === "PACK")` downloads and parses every
+ * product to display a handful, and silently truncates at whatever page size
+ * happens to be in effect. `kind` filtering is a query the API already
+ * answers, so it is a query — one indexed lookup, and the page size bounds
+ * bundles rather than the catalog.
  *
  * `revalidate` is a literal because Next only accepts a statically analysable
  * value in a segment config; the typed client separately tags this fetch
@@ -22,17 +28,6 @@ import { ProductCatalog } from "@/components/product-catalog";
  * revalidation call rather than waiting out the window.
  */
 export const revalidate = 60;
-
-/**
- * The category a product must be in to appear here.
- *
- * The same string the API seeds (`apps/api/src/seed/seed.ts`) and the same one
- * the old client-side filter matched, so the page's meaning is unchanged — only
- * where the filtering happens. A slug that does not exist is not an error on
- * either side: the API returns an empty page and the empty state below renders,
- * which is the correct behaviour for a store with no bundles rather than a 500.
- */
-const BUNDLE_CATEGORY_SLUG = "bundles";
 
 /**
  * One page of results. The response is cursor-paginated; `<ProductCatalog>`
@@ -73,7 +68,7 @@ export default async function BundlesPage({
   // `sort` is omitted so the API's default (`newest`) applies, matching Woo's
   // default ordering on this page.
   const page = await fetchProducts({
-    category: BUNDLE_CATEGORY_SLUG,
+    kind: "PACK",
     limit: BUNDLES_PAGE_SIZE,
     locale: activeLocale,
   });
@@ -84,10 +79,10 @@ export default async function BundlesPage({
       <p className="mt-2 max-w-2xl text-muted">{t("intro")}</p>
       <div className="mt-8">
         {page.items.length > 0 ? (
-          // Filter pills are suppressed: every product here is in one category
-          // by construction, so the control would have exactly one option. The
-          // `category` prop is passed on so a "load more" page-two request stays
-          // scoped to bundles rather than paging into the whole catalog.
+          // Filter pills are suppressed: every product here is a PACK by
+          // construction, so the control would have exactly one option. The
+          // `kind` prop is passed on so a "load more" page-two request stays
+          // scoped to packs rather than paging into the whole catalog.
           //
           // `pageSize` travels too, exactly as it does on /products. It is not
           // read while `showFilters` is false — only a re-query uses it — but a
@@ -99,7 +94,7 @@ export default async function BundlesPage({
             initialCursor={page.nextCursor}
             initialHasMore={page.hasMore}
             sort="newest"
-            category={BUNDLE_CATEGORY_SLUG}
+            kind="PACK"
             pageSize={BUNDLES_PAGE_SIZE}
             showFilters={false}
           />

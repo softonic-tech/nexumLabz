@@ -2,7 +2,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import { publicProductSchema, type ProductKind, type PublicProduct } from "@nexum/contracts";
+import {
+  publicProductSchema,
+  type ProductKind,
+  type PublicPackComponent,
+  type PublicProduct,
+} from "@nexum/contracts";
 
 import esMessages from "../../../../../messages/es.json";
 import enMessages from "../../../../../messages/en.json";
@@ -31,7 +36,7 @@ const {
   // Typed explicitly for the same reason `fetchProducts` below is: an
   // inferred `() => Promise<never[]>` would narrow every later
   // `mockResolvedValue([...])` with real fixture products to `never`.
-  fetchProductPackComponents: vi.fn(async (): Promise<PublicProduct[]> => []),
+  fetchProductPackComponents: vi.fn(async (): Promise<PublicPackComponent[]> => []),
   // Related products' list call. Defaults to an empty page so every
   // existing fixture (none of which sets `categories`) never reaches this
   // path at all — see the "related products" describe block below for the
@@ -662,11 +667,19 @@ describe("ProductPage — PACK products", () => {
     // A DIFFERENT name from the pack host's own default ("Creatina
     // Monohidrato", the page's own <h1>) — asserting on a name that collides
     // with the heading cannot tell which one actually rendered.
+    const omega3 = makeProduct({
+      slug: "omega-3",
+      name: { es: "Omega 3", en: "Omega 3" },
+    });
+    const omega3VariantId = omega3.variants[0]?.id;
+    if (omega3VariantId === undefined) throw new Error("fixture");
     fetchProductPackComponents.mockResolvedValue([
-      makeProduct({
-        slug: "omega-3",
-        name: { es: "Omega 3", en: "Omega 3" },
-      }),
+      {
+        product: omega3,
+        variantId: omega3VariantId,
+        quantity: 1,
+        sortOrder: 0,
+      },
     ]);
     fetchProductBySlug.mockResolvedValue(makePack());
 

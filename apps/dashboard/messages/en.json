@@ -664,7 +664,7 @@
     },
     "productPacks": {
       "title": "Packs",
-      "description": "Packs of 3 to 6 products, sold at a flat price. Prices shown include VAT.",
+      "description": "Packs of 2 to 6 products, sold at a flat price. Prices shown include VAT.",
       "loadErrorTitle": "We couldn't load the packs",
       "new": "New pack…",
       "filters": "Pack filters",
@@ -880,19 +880,20 @@
         "ADDON": "Add-on only"
       },
       "kindLabel": "Product type",
-      "kindHint": "A pack groups 3 to 6 products at a flat price. Its own variant is never sold: adding the pack to a cart adds the real products it contains instead.",
+      "kindHint": "A pack groups 2 to 6 products at a flat price. Its own variant is never sold: adding the pack to a cart adds the real products it contains instead.",
       "kindOptions": {
         "SIMPLE": "Regular product",
         "PACK": "Product pack"
       },
       "packComponentsTitle": "Pack components",
-      "packComponentsHint": "Choose 3 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
+      "packComponentsHint": "Choose 2 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
       "packComponentsEmpty": "No product is available to be part of a pack yet.",
       "packComponentsSearch": "Search products",
       "packComponentsSelected": "{count, plural, =0 {None selected} one {# product} other {# products}} ({min}–{max})",
       "packComponentsCountInvalid": "A pack must have between {min} and {max} products.",
       "packComponentsNoVariant": "No active variant — cannot be part of a pack.",
       "packComponentVariantLabel": "Included variant",
+      "packComponentQuantityLabel": "Quantity",
       "packComponentsTotalHint": "Components priced separately: {componentsTotal}. Pack price: {packPrice}.",
       "submitCreate": "Create Product",
       "submitSave": "Save Changes",

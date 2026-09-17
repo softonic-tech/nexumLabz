@@ -250,11 +250,7 @@ export function ProductPurchasePanel({
         disabled={status === "adding"}
       />
 
-      <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted2">
-        {t("refLabel")} {selected.sku}
-      </p>
-
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         {/* A STEPPER, NOT A BARE NUMBER FIELD. Quantity is what moves a shopper
             down the tier table, so the two controls that change it by one are
             the ones the table is arguing for. The text input stays for typing a

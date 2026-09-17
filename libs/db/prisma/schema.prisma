@@ -861,6 +861,15 @@ model ProductPackComponent {
   componentVariantId String @db.Uuid
   /// Display order of the components on the pack's own PDP.
   sortOrder Int @default(0)
+  /// How many of THIS component one pack contains — "5x Reta 20mg" as one
+  /// slot, not five identical slots. `CHECK (quantity > 0)` lives in the
+  /// migration's raw SQL (Prisma has no check-constraint syntax here, same
+  /// note as everywhere else this schema needs one). Weights the pro-rata
+  /// price allocation in `pack-pricing.ts` by `quantity × liveUnitPrice`
+  /// rather than just `liveUnitPrice`, and scales the cart/order line
+  /// quantity written for this component — see that file's doc comment for
+  /// why a component can legitimately need up to 2 lines once this is > 1.
+  quantity Int @default(1)
 
   pack      Product        @relation("PackComponents", fields: [packProductId], references: [id], onDelete: Cascade)
   component Product        @relation("PackComponentOf", fields: [componentProductId], references: [id], onDelete: Restrict)
@@ -940,12 +949,14 @@ model CartItem {
   variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   /// NOTE: "one line per variant" no longer holds unconditionally. It is now
-  /// TWO partial unique indexes, created in `<migration>_product_packs` as:
+  /// TWO partial unique indexes, created in `<migration>_product_packs` and
+  /// widened in `<migration>_pack_component_quantity` as:
   ///
   ///   CREATE UNIQUE INDEX "cart_item_standalone_key"
   ///     ON "cart_item" ("cartId", "variantId") WHERE "packInstanceId" IS NULL;
   ///   CREATE UNIQUE INDEX "cart_item_pack_key"
-  ///     ON "cart_item" ("cartId", "variantId", "packInstanceId") WHERE "packInstanceId" IS NOT NULL;
+  ///     ON "cart_item" ("cartId", "variantId", "packInstanceId", "unitPriceGross")
+  ///     WHERE "packInstanceId" IS NOT NULL;
   ///
   /// A single `@@unique([cartId, variantId, packInstanceId])` would NOT do
   /// this: Postgres treats every NULL as distinct from every other NULL in a
@@ -954,6 +965,12 @@ model CartItem {
   /// letting the SAME variant appear as its own standalone line AND,
   /// separately, inside a pack instance — correctly priced differently in
   /// each.
+  ///
+  /// `unitPriceGross` JOINED the pack key once a component could need a
+  /// quantity > 1: `pack-pricing.ts`'s two-level allocation can legitimately
+  /// split ONE component into up to two lines at two adjacent per-unit
+  /// prices (see that file), so "one row per (cart, variant, instance)" is
+  /// no longer true — "one row per (cart, variant, instance, PRICE)" is.
   @@index([cartId, variantId])
   @@index([cartId])
   @@map("cart_item")

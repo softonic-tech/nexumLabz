@@ -315,14 +315,12 @@ export class CartService {
       throw new NotFoundException("Cart not found");
     }
 
-    const componentVariantIds = await this.repository.loadPackComponentVariantIds(
-      dto.packProductId,
-    );
+    const components = await this.repository.loadPackComponents(dto.packProductId);
     // 404 for "does not exist" AND for "is not a pack" — same reasoning
     // `requirePurchasableVariant` gives for collapsing its own two cases: an
     // enumeration oracle over which products are packs is not something this
     // endpoint should hand out either.
-    if (componentVariantIds === null || componentVariantIds.length === 0) {
+    if (components === null || components.length === 0) {
       throw new NotFoundException("Pack not found");
     }
 
@@ -340,6 +338,7 @@ export class CartService {
       );
     }
 
+    const componentVariantIds = components.map((component) => component.variantId);
     const variants = await this.repository.loadVariants(componentVariantIds, locale);
     for (const variantId of componentVariantIds) {
       const variant = variants.get(variantId);
@@ -354,49 +353,78 @@ export class CartService {
     // again" scales every component line together — the same "a second add
     // increments" rule `addItem` follows for an ordinary line — rather than
     // creating a parallel, independently-priced copy of the same pack.
-    const existing = record.items.find((item) => item.packProductId === dto.packProductId);
-    const packInstanceId = existing?.packInstanceId ?? randomUUID();
-    const previousQuantity = existing?.quantity ?? 0;
-    const desiredQuantity = previousQuantity + dto.quantity;
+    //
+    // RECOVERING "HOW MANY PACKS" FROM STORED LINES is no longer a bare
+    // `.quantity` read: a component with its own `quantity` > 1 stores
+    // `component.quantity * previousPackQuantity` on its line(s) — possibly
+    // split across two rows (see `pack-pricing.ts`). Recovered from the
+    // FIRST recipe component whose variant still has a stored line, summing
+    // that variant's line(s) and dividing by the recipe's OWN quantity for
+    // it — any component gives the same answer when the recipe hasn't
+    // changed since the lines were written. `Math.floor` fails safe (under-
+    // rather than over-counts) in the rare case a pack's recipe was edited
+    // while it sat in this cart; nothing here is the final charge — checkout
+    // re-derives every price and quantity from the live recipe independently.
+    const existingLines = record.items.filter((item) => item.packProductId === dto.packProductId);
+    const packInstanceId = existingLines[0]?.packInstanceId ?? randomUUID();
+    let previousPackQuantity = 0;
+    for (const component of components) {
+      const storedQuantity = existingLines
+        .filter((line) => line.variantId === component.variantId)
+        .reduce((sum, line) => sum + line.quantity, 0);
+      if (storedQuantity > 0) {
+        previousPackQuantity = Math.floor(storedQuantity / component.quantity);
+        break;
+      }
+    }
+    const desiredPackQuantity = previousPackQuantity + dto.quantity;
 
     // NO PACK-LEVEL STOCK CHECK — the whole point of the recorded decision
     // (spec §1: strict per-component stock, not a separate pack-level count).
-    // Every component's OWN stock is checked below, against the resulting
-    // quantity, exactly as `addItem` checks an ordinary line.
-    for (const variantId of componentVariantIds) {
-      const variant = variants.get(variantId);
+    // Every component's OWN stock is checked below, against the REAL total
+    // quantity this add would need (its own recipe quantity times how many
+    // packs), exactly as `addItem` checks an ordinary line.
+    for (const component of components) {
+      const variant = variants.get(component.variantId);
       if (variant === undefined) {
         continue;
       }
-      this.assertQuantityAvailable(variant, desiredQuantity);
+      this.assertQuantityAvailable(variant, component.quantity * desiredPackQuantity);
     }
 
+    // ALLOCATED AT THE SINGLE-PACK BASIS (`component.quantity`, not
+    // `component.quantity * desiredPackQuantity`) — see `pack-pricing.ts`'s
+    // doc comment for why. `desiredPackQuantity` is applied afterwards, as a
+    // plain multiplication of each resulting sub-line's quantity.
     const allocated = allocatePackComponents(
       packPrice.priceGross,
-      componentVariantIds.map((variantId) => {
-        const variant = variants.get(variantId);
+      components.map((component) => {
+        const variant = variants.get(component.variantId);
         return {
-          lineId: variantId,
+          lineId: component.variantId,
           liveUnitPrice:
             variant === undefined
               ? toMinor(0)
-              : resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, desiredQuantity),
+              : resolveUnitPrice(
+                  toMinor(variant.priceGross),
+                  variant.priceTiers,
+                  component.quantity * desiredPackQuantity,
+                ),
+          quantity: component.quantity,
         };
       }),
     );
-    const shareByVariant = new Map(allocated.map((share) => [share.lineId, share.unitPriceGross]));
 
-    await this.repository.upsertPackLines(
+    await this.repository.replacePackInstanceLines(
       record.id,
       dto.packProductId,
       packInstanceId,
-      componentVariantIds.map((variantId) => {
-        const variant = variants.get(variantId);
-        const unitPriceGross = shareByVariant.get(variantId) ?? toMinor(0);
+      allocated.map((line) => {
+        const variant = variants.get(line.lineId);
         return {
-          variantId,
-          quantity: desiredQuantity,
-          unitPriceGross,
+          variantId: line.lineId,
+          quantity: line.quantity * desiredPackQuantity,
+          unitPriceGross: line.unitPriceGross,
           currency: variant?.currency ?? packPrice.currency,
         };
       }),
@@ -841,6 +869,19 @@ export class CartService {
     ];
     const packPrices = await this.repository.loadPackPrices(packProductIds);
 
+    // Each pack's CURRENT recipe (component variant + its own quantity),
+    // needed to regroup stored lines back into logical components below —
+    // a component with quantity > 1 can be split across up to two stored
+    // rows (`pack-pricing.ts`), so "one stored row = one component" no
+    // longer holds and re-pricing has to reconstitute the recipe first.
+    const recipesByPackProductId = new Map(
+      await Promise.all(
+        packProductIds.map(
+          async (id) => [id, await this.repository.loadPackComponents(id)] as const,
+        ),
+      ),
+    );
+
     // GROUP BY packInstanceId. Every line with a null packInstanceId is its
     // own group of one — ordinary lines are priced exactly as before, one at
     // a time; a pack's N component lines are priced TOGETHER, because the
@@ -903,12 +944,11 @@ export class CartService {
       emit(line, variants.get(line.variantId));
     }
 
-    for (const [, lines] of packGroups) {
+    for (const [packInstanceId, lines] of packGroups) {
       const packProductId = lines[0]?.packProductId ?? null;
       const packPrice = packProductId === null ? undefined : packPrices.get(packProductId);
-      const unavailable = packPrice === undefined || !packPrice.isPurchasable;
-
-      if (unavailable) {
+      const recipe = packProductId === null ? null : (recipesByPackProductId.get(packProductId) ?? null);
+      const degrade = (): void => {
         // THE WHOLE INSTANCE DEGRADES TOGETHER, at each component's own live
         // price — never a partial pack silently priced as if it were still
         // whole. Every surviving line still renders so the customer can see
@@ -919,26 +959,101 @@ export class CartService {
             message: "This pack is no longer available",
           });
         }
+      };
+
+      if (packPrice === undefined || !packPrice.isPurchasable || recipe === null || recipe.length === 0) {
+        degrade();
         continue;
       }
 
+      // MERGE STORED ROWS BACK INTO LOGICAL COMPONENTS FIRST. A component
+      // with its recipe's own quantity > 1 can be split across up to two
+      // stored rows at two adjacent prices (`pack-pricing.ts`), so "one
+      // stored row = one component" no longer holds — group by variantId,
+      // summing quantities, before re-deriving anything from the recipe.
+      const storedByVariant = new Map<string, CartItemRecord[]>();
+      for (const line of lines) {
+        const group = storedByVariant.get(line.variantId) ?? [];
+        group.push(line);
+        storedByVariant.set(line.variantId, group);
+      }
+
+      // RECOVER "HOW MANY PACKS", the same way `addPack` does: from the
+      // first recipe component whose variant still has a stored line,
+      // summing that variant's line(s) and dividing by the recipe's OWN
+      // quantity for it.
+      let packQuantity = 0;
+      for (const component of recipe) {
+        const stored = storedByVariant.get(component.variantId) ?? [];
+        const storedQuantity = stored.reduce((sum, line) => sum + line.quantity, 0);
+        if (storedQuantity > 0) {
+          packQuantity = Math.floor(storedQuantity / component.quantity);
+          break;
+        }
+      }
+      // The recipe changed too much to reconcile (every stored variant is
+      // now absent from it) — degrade exactly like an unavailable pack
+      // rather than guessing.
+      if (packQuantity === 0) {
+        degrade();
+        continue;
+      }
+
+      // ALLOCATED AT THE SINGLE-PACK BASIS, packQuantity applied after —
+      // same reasoning `addPack`/`pack-pricing.ts` give.
       const allocated = allocatePackComponents(
         packPrice.priceGross,
-        lines.map((line) => {
-          const variant = variants.get(line.variantId);
+        recipe.map((component) => {
+          const variant = variants.get(component.variantId);
           return {
-            lineId: line.id,
+            lineId: component.variantId,
             liveUnitPrice:
               variant === undefined
                 ? toMinor(0)
-                : resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, line.quantity),
+                : resolveUnitPrice(
+                    toMinor(variant.priceGross),
+                    variant.priceTiers,
+                    component.quantity * packQuantity,
+                  ),
+            quantity: component.quantity,
           };
         }),
       );
-      const shareByLine = new Map(allocated.map((share) => [share.lineId, share.unitPriceGross]));
 
-      for (const line of lines) {
-        emit(line, variants.get(line.variantId), shareByLine.get(line.id));
+      // DISTRIBUTE THE FRESH SUB-LINES ONTO emit() CALLS, reusing a stored
+      // row's id (and its own snapshot `unitPriceGross`, so `priceChanged`
+      // compares against something real) where the split still lines up
+      // one-for-one; synthesizing a stable, unique id otherwise. A
+      // synthetic line's own "snapshot" is the freshly computed price
+      // itself — it was never actually added at a different price, so
+      // there is nothing genuine to flag as changed.
+      const subLinesByVariant = new Map<string, { unitPriceGross: Minor; quantity: number }[]>();
+      for (const share of allocated) {
+        const group = subLinesByVariant.get(share.lineId) ?? [];
+        group.push({ unitPriceGross: share.unitPriceGross, quantity: share.quantity * packQuantity });
+        subLinesByVariant.set(share.lineId, group);
+      }
+
+      for (const component of recipe) {
+        const subLines = subLinesByVariant.get(component.variantId) ?? [];
+        const stored = storedByVariant.get(component.variantId) ?? [];
+
+        subLines.forEach((subLine, index) => {
+          const storedLine = stored[index];
+          const syntheticLine: CartItemRecord =
+            storedLine !== undefined
+              ? { ...storedLine, quantity: subLine.quantity }
+              : {
+                  id: `${packInstanceId}:${component.variantId}:${String(index)}`,
+                  variantId: component.variantId,
+                  quantity: subLine.quantity,
+                  unitPriceGross: subLine.unitPriceGross,
+                  currency: packPrice.currency,
+                  packProductId,
+                  packInstanceId,
+                };
+          emit(syntheticLine, variants.get(component.variantId), subLine.unitPriceGross);
+        });
       }
     }
 
