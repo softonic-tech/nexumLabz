@@ -414,6 +414,8 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .stack__codes { display: flex; gap: 6px; }
 .stack__codes span { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.08em; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted-2); }
 .stack h3 { font-size: 24px; }
+.stack__media { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--paper-2); }
+.stack__media img { object-fit: cover; }
 .stack__items { display: flex; gap: 12px; }
 .stack__vial { flex: 1; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 8px 12px; display: flex; flex-direction: column; align-items: center; gap: 12px; background: var(--paper-2); transition: border-color .15s ease; }
 .stack__vial:hover { border-color: rgba(13,15,21,0.28); }

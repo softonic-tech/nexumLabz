@@ -111,6 +111,7 @@ function makeProduct(options: {
   gross?: number;
   categories?: readonly CategorySpec[];
   kind?: "SIMPLE" | "PACK";
+  hasPhoto?: boolean;
 }): PublicProduct {
   const productId = uuid();
   const variantId = uuid();
@@ -150,7 +151,19 @@ function makeProduct(options: {
         version: 0,
       },
     ],
-    media: [],
+    media:
+      options.hasPhoto === true
+        ? [
+            {
+              id: uuid(),
+              url: "https://media.test/nexum-media/products/bundle.jpg",
+              alt: { es: "Foto del pack", en: "Bundle photo" },
+              width: 1200,
+              height: 1200,
+              sortOrder: 0,
+            },
+          ]
+        : [],
     categories: (options.categories ?? []).map((category) => ({
       id: uuid(),
       slug: category.slug,
@@ -250,6 +263,45 @@ describe("HomePage", () => {
     expect(screen.getByText(/89,90/)).toBeInTheDocument();
     // Chips are built from the NON-bundles categories, upper-cased.
     expect(screen.getByText("RECUPERA")).toBeInTheDocument();
+  });
+
+  it("shows the pack's own uploaded photo instead of the placeholder vials", async () => {
+    // This section used to never read `bundle.media` at all, so it showed the
+    // decorative placeholder even for a pack with a real photo — the client's
+    // exact report ("bundles still show a placeholder").
+    fetchProducts.mockResolvedValue(
+      catalog([
+        makeProduct({
+          slug: "recovery-stack",
+          es: "Stack Recuperación",
+          en: "Recovery Stack",
+          kind: "PACK",
+          hasPhoto: true,
+        }),
+      ]),
+    );
+
+    render(await HomePage(params("es")));
+
+    expect(screen.getByAltText("Foto del pack")).toBeInTheDocument();
+  });
+
+  it("falls back to the decorative vials when the pack has no photo uploaded", async () => {
+    fetchProducts.mockResolvedValue(
+      catalog([
+        makeProduct({
+          slug: "recovery-stack",
+          es: "Stack Recuperación",
+          en: "Recovery Stack",
+          kind: "PACK",
+        }),
+      ]),
+    );
+
+    const { container } = render(await HomePage(params("es")));
+
+    expect(screen.queryByAltText("Foto del pack")).not.toBeInTheDocument();
+    expect(container.querySelectorAll(".stack__vial")).toHaveLength(3);
   });
 
   it("omits the bundles section when nothing is kind PACK", async () => {

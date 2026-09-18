@@ -5,7 +5,14 @@ import type { CategoryListItem, PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { fetchCategories, fetchProducts } from "@/lib/api";
-import { categoryName, pickLocaleText, productName, productPrice } from "@/lib/catalog/view";
+import {
+  categoryName,
+  mediaAlt,
+  pickLocaleText,
+  primaryMedia,
+  productName,
+  productPrice,
+} from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
 import { Vial } from "@/components/home/vial";
 import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
@@ -446,6 +453,7 @@ export default async function HomePage({ params }: HomePageProps) {
               {bundles.map((bundle, bi) => {
                 const bundleName = productName(bundle, activeLocale);
                 const price = productPrice(bundle, activeLocale);
+                const image = primaryMedia(bundle);
                 // Code chips from non-bundles categories + name fallback
                 const chips = bundle.categories
                   .filter((c) => c.slug !== BUNDLES_CATEGORY_SLUG)
@@ -465,13 +473,31 @@ export default async function HomePage({ params }: HomePageProps) {
                       </span>
                     </div>
                     <h3>{bundleName}</h3>
-                    <div className="stack__items">
-                      {([0, 1, 2] as const).map((j) => (
-                        <div key={j} className="stack__vial">
-                          <Vial tone={TONES[(bi + j) % 3] ?? "clear"} />
-                        </div>
-                      ))}
-                    </div>
+                    {image ? (
+                      // A real photo the operator uploaded for this pack, same
+                      // resolution `ProductCard`/`VialRail`/`BestSellersCarousel`
+                      // already use — this section was the one place in the
+                      // storefront that never read `bundle.media` at all, so it
+                      // showed the decorative placeholder even for a pack with a
+                      // real photo.
+                      <div className="stack__media">
+                        <Image
+                          src={image.url}
+                          alt={mediaAlt(image, activeLocale, bundleName)}
+                          fill
+                          sizes="(min-width: 768px) 33vw, 90vw"
+                          className="object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="stack__items">
+                        {([0, 1, 2] as const).map((j) => (
+                          <div key={j} className="stack__vial">
+                            <Vial tone={TONES[(bi + j) % 3] ?? "clear"} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <div className="stack__foot">
                       <span className="stack__price">{price ?? "—"}</span>
                       <Link href={`/products/${bundle.slug}`} className="stack__explore">
