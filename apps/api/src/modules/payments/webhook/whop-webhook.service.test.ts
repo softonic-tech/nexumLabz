@@ -61,6 +61,25 @@ describe("amount verification", () => {
     expect(repository.order().status).toBe("PAID");
   });
 
+  it("settles when `total` arrives as a Money envelope, not a bare number — the 2026-09-16 incident", async () => {
+    // Production reality, not a hypothesis: a real delivery reported `total`
+    // as `Whop.Money` ({amount, currency, decimals, display_decimals}) where
+    // this SDK version's own types still declare a bare number for the
+    // webhook plane. Two real orders sat in AWAITING_PAYMENT because of it.
+    const outcome = await service.handleEvent(
+      envelope(
+        paymentSucceededEvent(
+          {},
+          { total: { amount: "49.99", currency: "eur", decimals: 2, display_decimals: 2 } },
+        ),
+      ),
+      nextDeliveryId(),
+    );
+
+    expect(outcome).toEqual({ status: "applied", type: "payment.succeeded" });
+    expect(repository.order().status).toBe("PAID");
+  });
+
   it("does NOT mark the order paid when the reported amount differs", async () => {
     const outcome = await service.handleEvent(envelope(paymentSucceededEvent({}, { total: 0.01 })), nextDeliveryId());
 
@@ -129,8 +148,10 @@ describe("amount verification", () => {
       reason: "AMOUNT_DIFFERS",
       // The provider's OWN figure in the provider's OWN unit, deliberately not
       // normalised: an operator reconciling this is comparing against what Whop
-      // shows them, and a converted number would hide the discrepancy.
-      reportedAmount: 0.01,
+      // shows them, and a converted number would hide the discrepancy. A
+      // string since `reportedAmountSchema` normalizes both the legacy
+      // bare-number and the newer Money-envelope shape to one.
+      reportedAmount: "0.01",
       expectedAmount: 4999,
       expectedCurrency: "EUR",
     });
@@ -261,6 +282,20 @@ describe("verifySettlement (pure)", () => {
     );
 
     expect(verdict).toEqual({ settle: false, reason: "CURRENCY_DIFFERS" });
+  });
+
+  it("a Money-envelope total that does not match still refuses — the new shape is CHECKED, not bypassed", () => {
+    const verdict = verifySettlement(
+      envelope(
+        paymentSucceededEvent(
+          {},
+          { total: { amount: "0.01", currency: "eur", decimals: 2, display_decimals: 2 } },
+        ),
+      ),
+      order,
+    );
+
+    expect(verdict).toEqual({ settle: false, reason: "AMOUNT_DIFFERS" });
   });
 });
 
@@ -656,5 +691,17 @@ describe("refund reconciliation", () => {
 
     expect(repository.order().refundedTotal).toBe(0);
     expect(repository.order().status).toBe("PAID");
+  });
+
+  it("reconciles the same way when refunded_amount arrives as a Money envelope", async () => {
+    const refund = paymentSucceededEvent(
+      { id: "evt_refund_money", type: "refund.created" },
+      { refunded_amount: { amount: "10.00", currency: "eur", decimals: 2, display_decimals: 2 } },
+    );
+
+    await service.handleEvent(envelope(refund), nextDeliveryId());
+
+    expect(repository.order().refundedTotal).toBe(1000);
+    expect(repository.order().status).toBe("PARTIALLY_REFUNDED");
   });
 });

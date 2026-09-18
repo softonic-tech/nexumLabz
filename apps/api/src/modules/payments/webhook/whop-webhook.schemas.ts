@@ -94,22 +94,68 @@ export function sanitiseRecord(value: unknown): Record<string, unknown> {
 /**
  * Money, as Whop's WEBHOOK plane reports it.
  *
- * A BARE `number` IN MAJOR UNITS, and the two halves of that sentence are both
- * traps. Whop's REST plane carries an exact decimal string in a `Money`
- * envelope; its webhook plane (`PaymentLegacy`) carries a plain JSON number.
- * And it is MAJOR units — 49.99, not 4999 — which is the opposite of our
- * integer-minor ledger.
+ * ORIGINALLY a bare `number` IN MAJOR UNITS, and the two halves of that
+ * sentence were both traps. Whop's REST plane carries an exact decimal string
+ * in a `Money` envelope; its webhook plane (`PaymentLegacy`) was documented to
+ * carry a plain JSON number. And it is MAJOR units — 49.99, not 4999 — which
+ * is the opposite of our integer-minor ledger.
  *
- * So this schema deliberately does NOT assert `.int()`, which the TagadaPay
- * equivalent did. There, the unit was undocumented and `.int()` was the unit
- * assertion; here the unit is documented and a fractional value is the NORMAL
- * case. The conversion — and the rejection of anything that cannot be converted
- * exactly — happens in `fromDecimalString`, which is where it belongs.
+ * 2026-09-16 ADDENDUM, recorded because it was a real production incident, not
+ * a theoretical one: a live delivery reported `total` and `refunded_amount` as
+ * `Whop.Money` objects (`{amount: string, currency, decimals,
+ * display_decimals}` — the shape the REST `Payment` resource uses, per
+ * `Payment.d.ts`) instead of the bare number `PaymentLegacy.d.ts` (this SDK's
+ * own pinned 1.1.2 types) still declares for the webhook `data` field. Two
+ * real orders sat in AWAITING_PAYMENT because of it — `recordUnparsable` did
+ * exactly what it is supposed to (one alert, no retry storm), but the
+ * `notifications` topic has no consumer yet, so nobody was paged.
  *
- * `.finite()` matters: `Infinity` and `NaN` do not survive JSON, but a
- * `1e400` literal parses to `Infinity`, and it must not reach the money path.
+ * This is exactly the drift **W13** in the integration contract named in
+ * advance: *"Unpinned, Whop may change `PaymentLegacy` under us."* Outbound
+ * REST calls pin `Api-Version-Date`; nothing pins the WEBHOOK plane's shape,
+ * and Whop's webhook sender moved ahead of what this SDK version's own types
+ * (and its public webhook docs page) describe. Refusing the newer shape would
+ * leave every future payment stuck exactly like these two, for a difference
+ * we can trivially absorb — so this schema now accepts EITHER shape.
+ *
+ * NORMALIZES TO A STRING, NEVER A NUMBER IN BETWEEN. `Money.amount` is already
+ * documented (contract §W8) as the correct, EXACT input to
+ * `fromDecimalString` — converting it to a JS number first and back would
+ * reintroduce exactly the float round-trip the string format exists to avoid.
+ * The legacy bare-number case becomes `String(n)`, which is what every caller
+ * already did before this schema owned the conversion.
+ *
+ * `.finite()` on the number branch matters: `Infinity` and `NaN` do not
+ * survive JSON, but a `1e400` literal parses to `Infinity`, and it must not
+ * reach the money path.
+ *
+ * IDEMPOTENT ON PURPOSE: the third union branch accepts an already-normalized
+ * string and passes it through unchanged. `verifySettlement` re-parses
+ * `event.data.total` through `settlementSchema` a second time — not to
+ * reshape it again, but to turn "maybe absent" into "definitely present" (its
+ * own doc comment: the ENFORCED presence control) — and by then `event` is
+ * already a fully-parsed `WhopEventEnvelope` whose `total` this schema has
+ * already normalized to a string once. Without this branch that second parse
+ * fails (a string matches neither the number nor the `Money` branch), which
+ * is a real regression this caught: every settlement started landing in
+ * `AMOUNT_ABSENT` instead of settling.
  */
-export const reportedAmountSchema = z.number().finite();
+const whopMoneySchema = z
+  .object({
+    /** The only field this schema reads. Exact decimal string — see above. */
+    amount: z.string().min(1),
+  })
+  // Vendor-owned shape; `currency`/`decimals`/`display_decimals` ride along
+  // unread rather than being asserted, same reasoning as `.strip()`/
+  // `.passthrough()` elsewhere in this file.
+  .passthrough();
+
+export const reportedAmountSchema = z
+  .union([z.number().finite(), whopMoneySchema, z.string().min(1)])
+  .transform((value) => {
+    if (typeof value === "string") return value;
+    return typeof value === "number" ? String(value) : value.amount;
+  });
 
 /**
  * Correlation metadata, as we set it on the checkout configuration.

@@ -143,7 +143,10 @@ export function verifySettlement(
 
   let reportedAmount: Minor;
   try {
-    reportedAmount = fromDecimalString(String(reported.data.total), order.currency);
+    // Already an exact decimal string — `reportedAmountSchema` normalizes
+    // both the legacy bare-number shape and the newer `Money` envelope to
+    // one, so there is nothing left to stringify here.
+    reportedAmount = fromDecimalString(reported.data.total, order.currency);
   } catch {
     return { settle: false, reason: "AMOUNT_ABSENT" };
   }
@@ -179,7 +182,8 @@ function correlationKeys(event: WhopEventEnvelope): readonly ProviderOrderRefere
 }
 
 /**
- * Convert a provider-reported major-unit number to our minor units, or `null`.
+ * Convert a provider-reported major-unit decimal string to our minor units, or
+ * `null`.
  *
  * NON-THROWING BY DESIGN, and the null is meaningful rather than defensive.
  * `fromDecimalString` refuses a value carrying more precision than the currency
@@ -188,13 +192,13 @@ function correlationKeys(event: WhopEventEnvelope): readonly ProviderOrderRefere
  * refund, and neither should turn an unreadable figure into a 500 on an
  * authentic delivery. They branch on the null instead.
  */
-function tryFromDecimal(value: number | null, currency: CurrencyCode | null): Minor | null {
+function tryFromDecimal(value: string | null, currency: CurrencyCode | null): Minor | null {
   if (value === null || currency === null) {
     return null;
   }
 
   try {
-    return fromDecimalString(String(value), currency);
+    return fromDecimalString(value, currency);
   } catch {
     return null;
   }
