@@ -72,9 +72,34 @@ export async function fetchShippingQuote(
  *
  * Generate this ONCE when the customer reaches the payment step and reuse it for
  * every retry of that attempt; a new key means a new order.
+ *
+ * `checkout-form.tsx` calls this directly in its render body (a lazy-ref-init,
+ * not inside an effect), so an unguarded throw here is a render-phase crash,
+ * not a swallowed rejection. `crypto.randomUUID()` has been in Safari/WebKit
+ * since 15.4 (2022), so an environment lacking it is unlikely in practice —
+ * but a restricted in-app-browser WebView is exactly the kind of environment
+ * that might strip or sandbox it, and the fallback is free.
  */
 export function newIdempotencyKey(): string {
-  return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  // `getRandomValues` is far more widely supported than `randomUUID` itself —
+  // build a v4 UUID by hand from it.
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    // `noUncheckedIndexedAccess` types these as possibly-undefined even
+    // though a fixed-length `Uint8Array` never has holes — `?? 0` documents
+    // that rather than asserting it away.
+    bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+    bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  // No `crypto` at all: this key only needs to be unique across one
+  // shopper's own retries, not unpredictable, so a `Math.random()` fallback
+  // is an acceptable last resort rather than leaving checkout unusable.
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
 }
 
 export interface StartCheckoutOptions extends CheckoutRequestOptions {

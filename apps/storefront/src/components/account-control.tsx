@@ -54,11 +54,17 @@ export interface AccountControlProps {
  */
 function csrfToken(): string | null {
   if (typeof document === "undefined") return null;
-  const match = document.cookie
-    .split(";")
-    .map((entry) => entry.trim())
-    .find((entry) => entry.startsWith(`${CSRF_COOKIE_NAME}=`));
-  return match === undefined ? null : decodeURIComponent(match.slice(CSRF_COOKIE_NAME.length + 1));
+  try {
+    const match = document.cookie
+      .split(";")
+      .map((entry) => entry.trim())
+      .find((entry) => entry.startsWith(`${CSRF_COOKIE_NAME}=`));
+    return match === undefined ? null : decodeURIComponent(match.slice(CSRF_COOKIE_NAME.length + 1));
+  } catch {
+    // A restricted in-app-browser WebView can throw a SecurityError on
+    // `document.cookie` access — reads exactly like the cookie is absent.
+    return null;
+  }
 }
 
 /** First name when there is one, otherwise the local part of the email. */

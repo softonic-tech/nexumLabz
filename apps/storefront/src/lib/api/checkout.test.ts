@@ -262,4 +262,33 @@ describe("startCheckout", () => {
   it("mints a distinct idempotency key per attempt", () => {
     expect(newIdempotencyKey()).not.toBe(newIdempotencyKey());
   });
+
+  describe("a WebView missing crypto.randomUUID", () => {
+    // `checkout-form.tsx` calls this in its render body, not inside an
+    // effect — an unguarded throw here would hit React's error boundary, so
+    // every rung of the fallback must actually work, not just exist.
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("falls back to getRandomValues and still mints a valid-shaped, distinct key", () => {
+      vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+
+      const a = newIdempotencyKey();
+      const b = newIdempotencyKey();
+
+      expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(a).not.toBe(b);
+    });
+
+    it("falls back further to a Math.random()-based key when crypto is entirely absent", () => {
+      vi.stubGlobal("crypto", undefined);
+
+      const a = newIdempotencyKey();
+      const b = newIdempotencyKey();
+
+      expect(a).not.toBe(b);
+      expect(a.length).toBeGreaterThan(0);
+    });
+  });
 });

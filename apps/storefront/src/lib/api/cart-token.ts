@@ -56,7 +56,17 @@ export const cartTokenSchema = z
 export function readStoredCartToken(): string | null {
   if (typeof document === "undefined") return null;
 
-  const match = new RegExp(`(?:^|;\\s*)${CART_TOKEN_COOKIE}=([^;]*)`).exec(document.cookie);
+  let cookieString: string;
+  try {
+    // A restricted in-app-browser WebView can throw a SecurityError on
+    // `document.cookie` access in some sandboxed configurations — no stored
+    // token reads exactly like no cart has ever existed for this browser.
+    cookieString = document.cookie;
+  } catch {
+    return null;
+  }
+
+  const match = new RegExp(`(?:^|;\\s*)${CART_TOKEN_COOKIE}=([^;]*)`).exec(cookieString);
   const raw = match?.[1];
   if (raw === undefined) return null;
 
@@ -84,13 +94,23 @@ export function storeCartToken(token: string): void {
   // `secure` only over HTTPS: setting it on a plain-http dev origin makes the
   // browser drop the cookie silently, which reads as "the cart never persists".
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; secure" : "";
-  document.cookie =
-    `${CART_TOKEN_COOKIE}=${encodeURIComponent(token)}` +
-    `; path=/; max-age=${CART_TOKEN_MAX_AGE_SECONDS}; samesite=lax${secure}`;
+  try {
+    // A write that cannot happen (restricted WebView SecurityError) degrades
+    // to "cart does not persist this visit" — one request, not a crash.
+    document.cookie =
+      `${CART_TOKEN_COOKIE}=${encodeURIComponent(token)}` +
+      `; path=/; max-age=${CART_TOKEN_MAX_AGE_SECONDS}; samesite=lax${secure}`;
+  } catch {
+    // Fail silently — see above.
+  }
 }
 
 /** Forgets the stored token — used after checkout, and on sign-in once the cart is merged. */
 export function clearStoredCartToken(): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${CART_TOKEN_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  try {
+    document.cookie = `${CART_TOKEN_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  } catch {
+    // Fail silently — see `storeCartToken`.
+  }
 }

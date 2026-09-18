@@ -668,5 +668,15 @@
     "resendBusy": "Sending…",
     "resendDone": "If that address needs confirming, we have sent a new link.",
     "resendError": "We could not send the link. Please try again."
+  },
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "body": "An unexpected error occurred while loading this page. You can try again or go back home.",
+    "retry": "Try again",
+    "home": "Go home",
+    "showDetails": "Show technical details",
+    "copyDetails": "Copy details",
+    "copied": "Copied ✓",
+    "copyFailed": "Could not copy. Select the text and copy it manually."
   }
 }

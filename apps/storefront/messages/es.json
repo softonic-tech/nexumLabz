@@ -668,5 +668,15 @@
     "resendBusy": "Enviando…",
     "resendDone": "Si esa dirección necesita confirmarse, te hemos enviado un enlace nuevo.",
     "resendError": "No hemos podido enviar el enlace. Inténtalo de nuevo."
+  },
+  "errorBoundary": {
+    "title": "Algo ha ido mal",
+    "body": "Ha ocurrido un error inesperado al cargar esta página. Puedes intentarlo de nuevo o volver al inicio.",
+    "retry": "Reintentar",
+    "home": "Volver al inicio",
+    "showDetails": "Ver detalles técnicos",
+    "copyDetails": "Copiar detalles",
+    "copied": "Copiado ✓",
+    "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente."
   }
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CART_TOKEN_COOKIE,
@@ -79,5 +79,42 @@ describe("cart token storage", () => {
     clearStoredCartToken();
 
     expect(readStoredCartToken()).toBeNull();
+  });
+
+  describe("a restricted in-app-browser WebView that throws on document.cookie", () => {
+    // Reproduces the SecurityError a sandboxed WKWebView (Instagram's in-app
+    // browser being the reported case) can raise on cookie access — this must
+    // degrade gracefully, not crash the page.
+
+    it("reading returns null instead of throwing", () => {
+      const getter = vi.spyOn(document, "cookie", "get").mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+      expect(() => readStoredCartToken()).not.toThrow();
+      expect(readStoredCartToken()).toBeNull();
+
+      getter.mockRestore();
+    });
+
+    it("storing fails silently instead of throwing", () => {
+      const setter = vi.spyOn(document, "cookie", "set").mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+      expect(() => storeCartToken(TOKEN)).not.toThrow();
+
+      setter.mockRestore();
+    });
+
+    it("clearing fails silently instead of throwing", () => {
+      const setter = vi.spyOn(document, "cookie", "set").mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+      expect(() => clearStoredCartToken()).not.toThrow();
+
+      setter.mockRestore();
+    });
   });
 });
