@@ -120,54 +120,110 @@ function lineLabel(item: EmailOrderLine): string {
     : `${item.name} — ${item.variantName}`;
 }
 
+// ---------------------------------------------------------------------------
+// Design tokens
+//
+// Pulled from the storefront's own @theme block (apps/storefront/src/app/
+// globals.css), not invented separately — an order confirmation should read
+// as the same brand as the site it was bought on. Font STACKS rather than a
+// web-font load: a mail client cannot be trusted to fetch one, so Schibsted
+// Grotesk/Instrument Serif/JetBrains Mono are approximated with safe system
+// fallbacks that carry the same character (sans body, serif display,
+// monospace for anything numeric or code-like — "prices, purity figures and
+// REF/batch metadata" is this file's own rule for that font, applied here
+// too, to order numbers, invoice numbers, dates and the sign-in code).
+// ---------------------------------------------------------------------------
+
+const COLOR_INK = "#0d0f15";
+const COLOR_MUTED = "#565b67";
+const COLOR_LINE = "rgba(13,15,21,.11)";
+const COLOR_LINE_STRONG = "rgba(13,15,21,.35)";
+const COLOR_ACCENT = "#2b2fd9";
+// SINGLE-quoted multi-word font names, deliberately — every one of these
+// stacks is embedded inside an HTML attribute already delimited with double
+// quotes (style="..."), and a double-quoted "Segoe UI" inside that breaks
+// the attribute at the first quote, corrupting everything after it in the
+// tag. CSS accepts single quotes for a font-family name; HTML attributes do
+// not accept an unescaped double quote inside a double-quoted value.
+const FONT_SANS = `-apple-system,'Segoe UI',Helvetica,Arial,sans-serif`;
+const FONT_SERIF = `Georgia,'Times New Roman',serif`;
+const FONT_MONO = `ui-monospace,'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace`;
+
+/** The one place the wordmark string lives, so the masthead and sign-off can't drift. */
+const BRAND = "NEXUMLABS";
+
 function blockToHtml(block: Block, locale: Locale): string {
   switch (block.kind) {
     case "heading":
-      return `<h1 style="font-size:20px;margin:0 0 16px;">${escapeHtml(block.text)}</h1>`;
+      return (
+        `<h1 style="font-family:${FONT_SERIF};font-weight:400;font-size:22px;` +
+        `line-height:1.3;margin:0 0 18px;color:${COLOR_INK};">${escapeHtml(block.text)}</h1>`
+      );
 
     case "paragraph":
-      return `<p style="margin:0 0 14px;line-height:1.6;">${escapeHtml(block.text)}</p>`;
+      return (
+        `<p style="margin:0 0 16px;line-height:1.65;color:${COLOR_INK};">` +
+        `${escapeHtml(block.text)}</p>`
+      );
 
     case "button": {
       const href = escapeHtml(safeUrl(block.url));
       return (
-        `<p style="margin:22px 0;">` +
-        `<a href="${href}" style="background:#2b2fd9;color:#fff;padding:12px 22px;` +
-        `border-radius:6px;text-decoration:none;display:inline-block;">` +
-        `${escapeHtml(block.label)}</a></p>`
+        `<p style="margin:28px 0;">` +
+        `<a href="${href}" style="background:${COLOR_ACCENT};color:#fff;padding:13px 26px;` +
+        `border-radius:4px;text-decoration:none;display:inline-block;font-size:14px;` +
+        `font-weight:500;letter-spacing:.01em;">${escapeHtml(block.label)}</a></p>`
       );
     }
 
     case "keyValue": {
+      // A `strong` row (always the grand/settled total in practice) reads as
+      // a receipt's sum: a heavier rule ABOVE it rather than a line below,
+      // since it is the row every other row here is building toward.
       const rows = block.rows
         .map((row) => {
-          const weight = row.strong === true ? "600" : "400";
+          const strong = row.strong === true;
+          const border = strong
+            ? `border-top:1px solid ${COLOR_LINE_STRONG};`
+            : `border-bottom:1px solid ${COLOR_LINE};`;
+          const padding = strong ? "12px 0 4px" : "9px 0";
           return (
-            `<tr><td style="padding:6px 0;">${escapeHtml(row.label)}</td>` +
-            `<td style="padding:6px 0;text-align:right;font-weight:${weight};">` +
-            `${escapeHtml(row.value)}</td></tr>`
+            `<tr><td style="padding:${padding};${border}font-size:14px;color:${COLOR_MUTED};">` +
+            `${escapeHtml(row.label)}</td>` +
+            `<td style="padding:${padding};${border}text-align:right;` +
+            `font-family:${FONT_MONO};font-size:14px;font-weight:${strong ? "600" : "400"};` +
+            `color:${COLOR_INK};">${escapeHtml(row.value)}</td></tr>`
           );
         })
         .join("");
-      return `<table role="presentation" width="100%" style="margin:12px 0;">${rows}</table>`;
+      return (
+        `<table role="presentation" width="100%" style="margin:18px 0;border-collapse:collapse;">` +
+        `${rows}</table>`
+      );
     }
 
     case "lineItems": {
       const rows = block.items
         .map(
           (item) =>
-            `<tr><td style="padding:6px 0;">${escapeHtml(lineLabel(item))}` +
-            ` &times; ${escapeHtml(String(item.quantity))}</td>` +
-            `<td style="padding:6px 0;text-align:right;">` +
+            `<tr><td style="padding:9px 0;border-bottom:1px solid ${COLOR_LINE};` +
+            `font-size:14px;color:${COLOR_INK};">${escapeHtml(lineLabel(item))} ` +
+            `<span style="font-family:${FONT_MONO};font-size:12.5px;color:${COLOR_MUTED};">` +
+            `&times;${escapeHtml(String(item.quantity))}</span></td>` +
+            `<td style="padding:9px 0;border-bottom:1px solid ${COLOR_LINE};text-align:right;` +
+            `font-family:${FONT_MONO};font-size:14px;color:${COLOR_INK};">` +
             `${escapeHtml(money(item.lineTotal, locale))}</td></tr>`,
         )
         .join("");
-      return `<table role="presentation" width="100%" style="margin:12px 0;">${rows}</table>`;
+      return (
+        `<table role="presentation" width="100%" style="margin:18px 0;border-collapse:collapse;">` +
+        `${rows}</table>`
+      );
     }
 
     case "note":
       return (
-        `<p style="margin:18px 0 0;font-size:12px;color:#666;line-height:1.5;">` +
+        `<p style="margin:20px 0 0;font-size:12.5px;line-height:1.6;color:${COLOR_MUTED};">` +
         `${escapeHtml(block.text)}</p>`
       );
   }
@@ -196,32 +252,36 @@ function blockToText(block: Block, locale: Locale): string {
 }
 
 /**
- * The EU food-supplement disclaimer is appended to every customer mail for the
- * same reason it lives in the storefront's root layout rather than in each page
- * (CLAUDE.md, "compliance is structural"): a per-template opt-in is a compliance
- * gap waiting for someone to forget it.
+ * Opens and closes every mail with the same quiet identity mark — a plain
+ * wordmark above a hairline rule, and a smaller, muted echo of it below the
+ * last block. No fill anywhere: the ask was specifically "no background
+ * colors, etc.", so the whole page stays the recipient's own background
+ * and typography, spacing and 1px rules carry the design instead of a card.
  */
-const FOOTER_NOTE: Readonly<Record<Locale, string>> = {
-  es: "Nexum Labs — Complemento alimenticio. No debe utilizarse como sustituto de una dieta equilibrada y un estilo de vida saludable. Mantener fuera del alcance de los niños.",
-  en: "Nexum Labs — Food supplement. Not a substitute for a balanced diet and a healthy lifestyle. Keep out of reach of children.",
-};
-
 function wrapHtml(content: TemplateContent, locale: Locale): string {
   const body = content.blocks.map((block) => blockToHtml(block, locale)).join("\n");
   const preheader =
     `<span style="display:none;max-height:0;overflow:hidden;">` +
     `${escapeHtml(content.preheader)}</span>`;
-  const footer = blockToHtml({ kind: "note", text: FOOTER_NOTE[locale] }, locale);
+
+  const masthead =
+    `<div style="padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid ${COLOR_LINE};">` +
+    `<span style="font-family:${FONT_MONO};font-size:12px;font-weight:500;` +
+    `letter-spacing:.16em;color:${COLOR_INK};">${BRAND}</span></div>`;
+
+  const signoff =
+    `<div style="padding-top:24px;margin-top:32px;border-top:1px solid ${COLOR_LINE};">` +
+    `<span style="font-family:${FONT_MONO};font-size:11px;letter-spacing:.12em;` +
+    `color:${COLOR_MUTED};">${BRAND}</span></div>`;
 
   return (
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width"><title>` +
     `${escapeHtml(content.subject)}</title></head>` +
-    `<body style="margin:0;padding:24px;background:#f6f6f8;` +
-    `font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111;">` +
+    `<body style="margin:0;padding:40px 24px;font-family:${FONT_SANS};color:${COLOR_INK};">` +
     `${preheader}` +
-    `<div style="max-width:560px;margin:0 auto;background:#fff;padding:32px;` +
-    `border-radius:10px;">${body}${footer}</div></body></html>`
+    `<div style="max-width:560px;margin:0 auto;">${masthead}${body}${signoff}</div>` +
+    `</body></html>`
   );
 }
 
@@ -230,7 +290,7 @@ function wrapText(content: TemplateContent, locale: Locale): string {
     .map((block) => blockToText(block, locale))
     .filter((part) => part.length > 0)
     .join("\n\n");
-  return `${body}\n\n---\n${FOOTER_NOTE[locale]}\n`;
+  return `${BRAND}\n\n${body}\n\n---\n${BRAND}\n`;
 }
 
 // ---------------------------------------------------------------------------

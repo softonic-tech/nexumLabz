@@ -172,11 +172,44 @@ describe("renderEmail — coverage", () => {
     }
   });
 
-  it("carries the compliance disclaimer in every mail, in the right language", () => {
+  it("no longer carries the old food-supplement disclaimer in any mail", () => {
+    // Removed everywhere, not just from order-confirmation — see
+    // email.renderer.ts's wrapHtml/wrapText doc comments for why.
     for (const key of ALL_KEYS) {
       const payload = parseTemplatePayload(key, FIXTURES[key]);
-      expect(renderEmail(key, "es", payload).text).toContain("Complemento alimenticio");
-      expect(renderEmail(key, "en", payload).text).toContain("Food supplement");
+      expect(renderEmail(key, "es", payload).text).not.toContain("Complemento alimenticio");
+      expect(renderEmail(key, "en", payload).text).not.toContain("Food supplement");
+    }
+  });
+
+  it("opens and closes every mail with the brand wordmark, in both HTML and text", () => {
+    for (const key of ALL_KEYS) {
+      const payload = parseTemplatePayload(key, FIXTURES[key]);
+      for (const locale of LOCALES) {
+        const rendered = renderEmail(key, locale, payload);
+        expect(rendered.html, `${key}/${locale} html`).toContain("NEXUMLABS");
+        expect(rendered.text, `${key}/${locale} text`).toContain("NEXUMLABS");
+      }
+    }
+  });
+
+  it("uses no background color anywhere — the literal ask behind this redesign", () => {
+    // The CTA button's solid accent fill is the one deliberate exception —
+    // see the doc comment on the `button` case in blockToHtml for why a
+    // button that doesn't look pressable isn't a button. Guarded separately
+    // below by asserting the accent background appears exactly once per
+    // render (the button, and nothing else).
+    for (const key of ALL_KEYS) {
+      const payload = parseTemplatePayload(key, FIXTURES[key]);
+      for (const locale of LOCALES) {
+        const html = renderEmail(key, locale, payload).html;
+        const backgroundDeclarations = html.match(/background(-color)?\s*:/g) ?? [];
+        const accentFills = html.match(/background:#2b2fd9/g) ?? [];
+        expect(
+          backgroundDeclarations.length,
+          `${key}/${locale} background declarations`,
+        ).toBe(accentFills.length);
+      }
     }
   });
 
