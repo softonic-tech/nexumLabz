@@ -382,82 +382,54 @@ async function seedShipping(): Promise<void> {
   // covering ES would make rate selection depend on `sortOrder` alone, which is
   // exactly the ambiguity `findZoneForCountry`'s ordering exists to resolve
   // rather than to rely on.
+  // 2026-09-19: the client replaced EVERY rate in BOTH zones with the same
+  // two pickup-point options, so unlike the 2026-09-15 change above (an
+  // in-place price edit plus one addition) this zeroes each zone's rate list
+  // down to just these two. The four Spain rates this replaced (Estándar,
+  // Exprés, the InPost/SEUR pickup point, Buzón) and the EU zone's Estándar
+  // rate are gone from here — a fresh database no longer seeds them — but
+  // still soft-deleted rather than hard-deleted on any database that already
+  // has them; see `seed-shipping-2026-09-19.ts`, the dedicated idempotent
+  // script that actually performs that removal against an existing database
+  // (this function's own `upsertZone` only ever adds/updates rates named in
+  // its list, it never removes one absent from it).
+  const EUROPE_PICKUP_RATES: readonly SeedRate[] = [
+    {
+      name: {
+        es: "Envío en punto de recogida DHL",
+        en: "DHL pickup-point shipping",
+      },
+      strategy: "FLAT",
+      priceGross: 1999,
+      freeOverSubtotal: null,
+      minValue: null,
+      maxValue: null,
+    },
+    {
+      name: {
+        es: "Envío en punto de recogida INPOST",
+        en: "InPost pickup-point shipping",
+      },
+      strategy: "FLAT",
+      priceGross: 899,
+      freeOverSubtotal: null,
+      minValue: null,
+      maxValue: null,
+    },
+  ];
+
   await upsertZone({
     name: "Spain (mainland)",
     countryCodes: ["ES"],
     sortOrder: 0,
-    rates: [
-      {
-        // Rate names are PER-LOCALE. This string is rendered in the method
-        // picker on the last page before payment and is then stamped onto the
-        // order, so a monolingual seed put English in front of every Spanish
-        // shopper and in every Spanish confirmation email.
-        name: { es: "Estándar (2-3 días)", en: "Standard (2-3 days)" },
-        strategy: "FLAT",
-        priceGross: 495,
-        // Free over EUR 50, gross. Applied AFTER selection, so the method is
-        // still offered at price zero rather than disappearing — "free standard
-        // shipping" is a method, not the absence of one.
-        freeOverSubtotal: 5000,
-        minValue: null,
-        maxValue: null,
-      },
-      {
-        // €19.95, changed from the original €9.95 per the client's 2026-09-15
-        // request — matched and updated in place by its stable `en` name
-        // rather than as a new row, so re-running the seed does not leave the
-        // old price sitting alongside this one under a second name.
-        name: { es: "Exprés (24 h)", en: "Express (next day)" },
-        strategy: "FLAT",
-        priceGross: 1995,
-        freeOverSubtotal: null,
-        minValue: null,
-        maxValue: null,
-      },
-      {
-        // NEW, 2026-09-15: a pickup-point option. No carrier/fulfilment-type
-        // axis exists in `shipping_rate` — see the model's own fields — so
-        // this is a FLAT rate whose NAME states the carriers, the same shape
-        // every other rate here already is; staff pick the actual InPost or
-        // SEUR point off-system when they mark the order shipped, exactly as
-        // `Shipment.carrier` already works today.
-        name: {
-          es: "Punto de recogida (InPost / SEUR)",
-          en: "Pickup point (InPost / SEUR)",
-        },
-        strategy: "FLAT",
-        priceGross: 999,
-        freeOverSubtotal: null,
-        minValue: null,
-        maxValue: null,
-      },
-      {
-        // A WEIGHT bracket, so the selector's non-FLAT path is exercised by the
-        // seed rather than only by unit tests. Half-open [0, 2000) grams.
-        name: { es: "Buzón (hasta 2 kg)", en: "Letterbox (up to 2 kg)" },
-        strategy: "WEIGHT",
-        priceGross: 295,
-        freeOverSubtotal: null,
-        minValue: 0,
-        maxValue: 2000,
-      },
-    ],
+    rates: EUROPE_PICKUP_RATES,
   });
 
   await upsertZone({
     name: "European Union",
     countryCodes: ["PT", "FR", "DE", "IT", "NL", "BE", "IE"],
     sortOrder: 1,
-    rates: [
-      {
-        name: { es: "Estándar (3-6 días)", en: "Standard (3-6 days)" },
-        strategy: "FLAT",
-        priceGross: 1195,
-        freeOverSubtotal: 9000,
-        minValue: null,
-        maxValue: null,
-      },
-    ],
+    rates: EUROPE_PICKUP_RATES,
   });
 }
 
