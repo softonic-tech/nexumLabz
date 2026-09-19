@@ -50,6 +50,29 @@ function IconSearch() {
 }
 
 /**
+ * Hamburger glyph for `menu-btn`. The button had no icon at all before — just
+ * the text label — which was fine at desktop width but left it with no way
+ * to shrink to an icon on mobile the way the cart button can (see
+ * `.menu-btn__label` below, and the mobile fit fix in globals.css).
+ */
+function IconMenu() {
+  return (
+    <svg
+      className="menu-btn__icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18M3 12h18M3 18h18" />
+    </svg>
+  );
+}
+
+/**
  * The longest search term the products endpoint accepts
  * (`search: z.string().max(120)` in `productListQuerySchema`). Enforced here
  * too so a shopper who pastes something huge sees the field simply stop
@@ -340,7 +363,13 @@ export function Header({ viewer = null }: HeaderProps) {
               }}
             >
               <IconCart />
-              <span aria-hidden="true">{tc("cart")}</span>
+              {/* Hidden from the accessibility tree either way (the Link's own
+                  `aria-label` above is the real accessible name) — `header__cart-label`
+                  additionally goes visually hidden on mobile so the icon + badge
+                  alone fit alongside a full-size logo. See globals.css. */}
+              <span className="header__cart-label" aria-hidden="true">
+                {tc("cart")}
+              </span>
               {itemCount > 0 && (
                 <span className="header__cart-badge" aria-hidden="true">
                   {itemCount}
@@ -355,7 +384,11 @@ export function Header({ viewer = null }: HeaderProps) {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
           >
-            {tc("menu")}
+            <IconMenu />
+            {/* Same treatment as the cart label above — `aria-label` on the
+                button already carries the accessible name, so this is free
+                to go visually hidden on mobile without touching a11y. */}
+            <span className="menu-btn__label">{tc("menu")}</span>
           </button>
         </div>
       </header>
