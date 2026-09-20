@@ -42,6 +42,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
   beforeEach(() => {
     notFound.mockClear();
     vi.mocked(api.visitPartnerLink).mockReset();
+    process.env.NEXT_PUBLIC_SITE_URL = "https://nexumlabs.eu";
   });
 
   it("redirects home and sets the referral cookie when a code is returned", async () => {
@@ -50,7 +51,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
     const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/");
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
     expect(res.cookies.get("nexum_ref_discount")?.value).toBe("AMIGO10");
   });
 
@@ -60,7 +61,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
     const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/");
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
     expect(res.cookies.get("nexum_ref_discount")).toBeUndefined();
   });
 
@@ -71,7 +72,22 @@ describe("GET /[locale]/[partnerSlug]", () => {
 
     // `/en/`, trailing slash included — `localePathname`'s own tested shape
     // for the root path under a non-default locale.
-    expect(res.headers.get("location")).toBe("http://localhost/en/");
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/en/");
+  });
+
+  it("NEVER builds the redirect from the request's own URL — the exact live bug this pins", async () => {
+    // In production this resolved to the container's own bind address
+    // (`https://0.0.0.0:3000/`) rather than the public domain — a request
+    // whose own URL is something else entirely must not leak into the
+    // redirect target.
+    vi.mocked(api.visitPartnerLink).mockResolvedValue({ discountCode: null });
+
+    const res = await GET(
+      new NextRequest("http://0.0.0.0:3000/ana-recovers"),
+      params("es", "ana-recovers"),
+    );
+
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
   });
 
   it("calls notFound() for an unknown or retired slug, and sets no cookie", async () => {
@@ -92,7 +108,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
 
     expect(notFound).not.toHaveBeenCalled();
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost/");
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
     expect(res.cookies.get("nexum_ref_discount")).toBeUndefined();
   });
 

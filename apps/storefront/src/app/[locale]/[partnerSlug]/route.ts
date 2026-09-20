@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { notFound } from "next/navigation";
-import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale, localePathname } from "@nexum/i18n";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { isApiError, visitPartnerLink } from "@/lib/api";
 import { referralCookieAttributes, REFERRAL_DISCOUNT_COOKIE } from "@/lib/referral/referral-cookie";
+import { absoluteUrl } from "@/lib/site";
 
 /**
  * A partner's vanity link: `nexumlabs.eu/<slug>` (or `/en/<slug>`).
@@ -28,12 +29,18 @@ import { referralCookieAttributes, REFERRAL_DISCOUNT_COOKIE } from "@/lib/referr
  * consequence of that choice.
  */
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ locale: string; partnerSlug: string }> },
 ): Promise<NextResponse> {
   const { locale: rawLocale, partnerSlug } = await params;
   const locale = isStorefrontLocale(rawLocale) ? rawLocale : DEFAULT_STOREFRONT_LOCALE;
-  const home = new URL(localePathname(locale, "/"), request.url);
+  // `absoluteUrl` (NEXT_PUBLIC_SITE_URL), NEVER `new URL(path, request.url)`.
+  // In THIS hosting setup `request.url` reflects the container's own bind
+  // address (confirmed live: it produced `https://0.0.0.0:3000/`, which no
+  // browser can navigate to) rather than the public-facing domain — the same
+  // reason `sitemap.ts` and the JSON-LD block already resolve every absolute
+  // URL through this helper instead of trusting the request.
+  const home = new URL(absoluteUrl(locale, "/"));
 
   let result: Awaited<ReturnType<typeof visitPartnerLink>>;
   try {
