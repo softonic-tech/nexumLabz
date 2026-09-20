@@ -16,6 +16,7 @@ const notFound = vi.fn(() => {
 });
 
 const getAffiliate = vi.fn<(http: unknown, id: string) => Promise<unknown>>();
+const listAffiliateLinks = vi.fn<(http: unknown, id: string) => Promise<unknown>>();
 
 vi.mock("next/navigation", () => ({ notFound: () => notFound() }));
 
@@ -27,6 +28,7 @@ vi.mock("@/lib/api/client", () => ({ createServerApiClient: async () => ({}) }))
 vi.mock("@/lib/admin/http-adapter", () => ({ createAdminHttp: () => ({}) }));
 vi.mock("@/lib/admin/api", () => ({
   getAffiliate: (http: unknown, id: string) => getAffiliate(http, id),
+  listAffiliateLinks: (http: unknown, id: string) => listAffiliateLinks(http, id),
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -35,6 +37,14 @@ vi.mock("@/i18n/navigation", () => ({
 
 vi.mock("@/components/admin/affiliate-editor", () => ({
   AffiliateEditor: () => <div data-testid="affiliate-editor" />,
+}));
+
+vi.mock("@/components/admin/partner-login-panel", () => ({
+  PartnerLoginPanel: () => <div data-testid="partner-login-panel" />,
+}));
+
+vi.mock("@/components/admin/partner-links-manager", () => ({
+  PartnerLinksManager: () => <div data-testid="partner-links-manager" />,
 }));
 
 const { default: EditAffiliatePage } = await import("./page");
@@ -67,6 +77,7 @@ function affiliateBody(overrides: Record<string, unknown> = {}) {
     discountCodes: ["SAVE10"],
     redemptionCount: 3,
     revenueMinor: 14997,
+    hasLogin: false,
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-21T10:00:00.000Z",
     deletedAt: null,
@@ -78,6 +89,8 @@ describe("EditAffiliatePage", () => {
   beforeEach(() => {
     notFound.mockClear();
     getAffiliate.mockReset();
+    listAffiliateLinks.mockReset();
+    listAffiliateLinks.mockResolvedValue([]);
   });
 
   it("calls notFound() when the API's code is NOT_FOUND", async () => {

@@ -23,7 +23,9 @@ export type AccessLevel =
   /** Any signed-in role. */
   | "authenticated"
   /** STAFF or ADMIN only. */
-  | "privileged";
+  | "privileged"
+  /** PARTNER only — see `decideAccess`'s own note on why this is an ALLOW-list. */
+  | "partner";
 
 export const SIGN_IN_PATH = "/sign-in";
 export const DASHBOARD_HOME_PATH = "/";
@@ -48,6 +50,8 @@ const PUBLIC_PREFIXES = ["/verify-email"] as const;
 
 const PRIVILEGED_PREFIXES = ["/admin"] as const;
 
+const PARTNER_PREFIXES = ["/partner"] as const;
+
 function matchesPrefix(pathname: string, prefix: string): boolean {
   // Exact match, or a genuine path segment boundary. A plain `startsWith`
   // would classify `/sign-in-help` as the sign-in page and `/administrators`
@@ -58,6 +62,9 @@ function matchesPrefix(pathname: string, prefix: string): boolean {
 export function classifyPath(pathname: string): AccessLevel {
   if (PRIVILEGED_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
     return "privileged";
+  }
+  if (PARTNER_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
+    return "partner";
   }
   if (PUBLIC_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
     return "public";
@@ -109,11 +116,25 @@ export function decideAccess({ pathname, session }: RoutePolicyInput): RouteDeci
     return { kind: "redirect", path: DASHBOARD_HOME_PATH, reason: "already-signed-in" };
   }
 
-  if (level === "privileged" && session.role === "CUSTOMER") {
-    // Redirect, not 404, because middleware cannot render one. The admin route
-    // group's layout returns notFound() for the same case, so a customer who
-    // reaches an admin URL by any other path gets a genuine 404 that does not
-    // confirm the route exists.
+  if (level === "privileged" && session.role !== "STAFF" && session.role !== "ADMIN") {
+    // An ALLOW-LIST, matching `(admin)/layout.tsx`'s own cached-role check
+    // line for line. Used to read `session.role === "CUSTOMER"` — a deny-list
+    // that would have silently let the new PARTNER role straight through this
+    // gate (the layout's own allow-list still would have caught it, but a
+    // visitor should not clear ANY gate on the way to a route they cannot
+    // use). Redirect, not 404, because middleware cannot render one; the
+    // layout's `notFound()` is what a customer who reaches an admin URL by
+    // any other path actually sees.
+    return { kind: "redirect", path: DASHBOARD_HOME_PATH, reason: "insufficient-role" };
+  }
+
+  if (level === "partner" && session.role !== "PARTNER") {
+    // An ALLOW-LIST, deliberately unlike "privileged" above: `role === "PARTNER"`
+    // is required explicitly rather than merely excluding CUSTOMER, so a role
+    // added after this one is written does NOT silently fall through to allow.
+    // The `(partner)/` layout's own server-side re-check repeats this same
+    // allow-list against the LIVE role, matching `(admin)/layout.tsx`'s own
+    // two-gate shape.
     return { kind: "redirect", path: DASHBOARD_HOME_PATH, reason: "insufficient-role" };
   }
 

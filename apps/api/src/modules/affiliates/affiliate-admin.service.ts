@@ -1,15 +1,20 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@nexum/db";
 import { z } from "zod";
 import type { Paginated } from "@nexum/contracts";
 
 import { PrismaService } from "../prisma/prisma.service";
+import { AuthService } from "../auth/auth.service";
 import {
   type AdminAffiliate,
   type CreateAffiliateDto,
   type ListAffiliatesQuery,
+  type PartnerLoginStatus,
+  type PartnerStats,
   type UpdateAffiliateDto,
 } from "./dto/affiliate-admin.dto";
+
+const UNIQUE_VIOLATION = "P2002";
 
 /**
  * AffiliateAdminService — the CRUD and stats behind the admin affiliates
@@ -49,7 +54,10 @@ import {
  */
 @Injectable()
 export class AffiliateAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auth: AuthService,
+  ) {}
 
   async create(input: CreateAffiliateDto): Promise<AdminAffiliate> {
     const row = await this.prisma.affiliate.create({
@@ -119,17 +127,54 @@ export class AffiliateAdminService {
     // Ensure it exists first, so a bad id is a clean 404 rather than a Prisma
     // "record to update not found" surfacing as a 500 — same discipline
     // `DiscountAdminService.update` follows.
-    await this.get(id);
+    const before = await this.get(id);
 
-    const row = await this.prisma.affiliate.update({
-      where: { id },
-      data: {
-        ...(input.name === undefined ? {} : { name: input.name }),
-        ...(input.country === undefined ? {} : { country: input.country }),
-        ...(input.socialHandle === undefined ? {} : { socialHandle: input.socialHandle }),
-        ...(input.email === undefined ? {} : { email: input.email }),
-      },
-    });
+    let row: AffiliateRow;
+    try {
+      row = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.affiliate.update({
+          where: { id },
+          data: {
+            ...(input.name === undefined ? {} : { name: input.name }),
+            ...(input.country === undefined ? {} : { country: input.country }),
+            ...(input.socialHandle === undefined ? {} : { socialHandle: input.socialHandle }),
+            ...(input.email === undefined ? {} : { email: input.email }),
+          },
+        });
+
+        // Keeps `activatePartnerLogin`'s own invariant true AFTER an edit, not
+        // just at activation: "the login's email is ALWAYS this affiliate's
+        // own email." Left to drift, `Customer.email` still names whatever
+        // the affiliate's email was at activation time, and a later "resend
+        // password email" (`requestPasswordReset(affiliate.email)`) looks up
+        // the NEW email — finding no customer (a silent no-op reported as
+        // success) or, worse, an unrelated stranger who happens to hold it.
+        if (
+          input.email !== undefined &&
+          updated.customerId !== null &&
+          input.email !== before.email
+        ) {
+          await tx.customer.update({
+            where: { id: updated.customerId },
+            data: { email: input.email },
+          });
+        }
+
+        return updated;
+      });
+    } catch (error: unknown) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === UNIQUE_VIOLATION
+      ) {
+        // Either affiliate.email collided with another affiliate, or the
+        // linked customer.email collided with an unrelated customer account —
+        // either way this is a real conflict an admin must resolve by hand,
+        // not a partial update that leaves the login pointed at a stale email.
+        throw new ConflictException("This email address is already in use.");
+      }
+      throw error;
+    }
 
     const [discounts, stats] = await Promise.all([
       this.discountCodesFor([id]),
@@ -143,7 +188,22 @@ export class AffiliateAdminService {
     );
   }
 
-  /** Soft delete. Idempotent: a second delete affects zero rows and 404s. */
+  /**
+   * Soft delete. Idempotent: a second delete affects zero rows and 404s.
+   *
+   * DELIBERATELY DOES NOT CASCADE to this affiliate's `AffiliateLink` or
+   * `Discount` rows — confirmed, not merely inherited by accident. A vanity
+   * link keeps tracking clicks and keeps auto-applying the affiliate's
+   * discount code after this runs; only their own partner-dashboard view and
+   * the admin list go dark. This mirrors the EXISTING, already-shipped
+   * decision for discount codes (the admin UI's own delete-confirmation copy
+   * already says "coupons still pointing at it are unchanged"); vanity links
+   * were deliberately made to match rather than introduce a second, stricter
+   * archive behaviour for one specific child resource. An admin who wants to
+   * fully cut a partner off does so explicitly — delete the links, unassign
+   * or delete the discount code — the same two-step process this already
+   * required before vanity links existed.
+   */
   async softDelete(id: string): Promise<void> {
     const result = await this.prisma.affiliate.updateMany({
       where: { id, deletedAt: null },
@@ -152,6 +212,97 @@ export class AffiliateAdminService {
     if (result.count === 0) {
       throw new NotFoundException("Affiliate not found");
     }
+  }
+
+  /**
+   * Activate a partner dashboard login, or — if one is already active —
+   * re-send the password-setup email. ONE endpoint for both actions, so the
+   * admin UI's button always does the right thing for the row's current
+   * state rather than needing two.
+   *
+   * The login's email is ALWAYS this affiliate's own `email` — there is no
+   * separate credential-issuance step, and no email is accepted from the
+   * caller. Reuses `AuthService.requestPasswordReset`, the SAME flow an
+   * ordinary customer's forgotten-password link goes through, so the partner
+   * sets their own first password through an already-secure, already-tested
+   * token path.
+   */
+  async activatePartnerLogin(id: string): Promise<PartnerLoginStatus> {
+    const affiliate = await this.prisma.affiliate.findUnique({ where: { id } });
+    if (affiliate === null) {
+      throw new NotFoundException("Affiliate not found");
+    }
+    if (affiliate.deletedAt !== null) {
+      throw new ConflictException("Cannot activate a login for a deleted affiliate.");
+    }
+
+    if (affiliate.customerId !== null) {
+      await this.auth.requestPasswordReset(affiliate.email);
+      return { active: true, email: affiliate.email };
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const customer = await tx.customer.create({
+          data: {
+            email: affiliate.email,
+            // Null, exactly like a guest-checkout shell — see `Customer.passwordHash`'s
+            // own doc comment. The partner sets it themselves via the reset link below.
+            passwordHash: null,
+            firstName: affiliate.name,
+            role: "PARTNER",
+          },
+        });
+        await tx.affiliate.update({
+          where: { id },
+          data: { customerId: customer.id },
+        });
+      });
+    } catch (error: unknown) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === UNIQUE_VIOLATION
+      ) {
+        // Either this affiliate's email already belongs to an unrelated
+        // customer (a real conflict an admin must resolve by hand — silently
+        // repurposing someone's existing account into a partner login would
+        // be a role change nobody consented to), or two concurrent
+        // activations raced. Both are the same 409 to the caller.
+        throw new ConflictException(
+          "A customer account already exists with this affiliate's email address.",
+        );
+      }
+      throw error;
+    }
+
+    await this.auth.requestPasswordReset(affiliate.email);
+    return { active: true, email: affiliate.email };
+  }
+
+  /**
+   * The PARTNER's own stats, resolved from THEIR OWN `customerId` — never
+   * from a client-supplied affiliate id. This is the entire IDOR defence for
+   * the partner dashboard: `customerId` comes from `principal.customerId`,
+   * re-read from the DB session on every request (see `Principal`'s own doc
+   * comment), so there is no id a partner could pass to read someone else's
+   * numbers.
+   */
+  async statsForPartnerByCustomerId(customerId: string): Promise<PartnerStats> {
+    const affiliate = await this.prisma.affiliate.findUnique({ where: { customerId } });
+    if (affiliate === null || affiliate.deletedAt !== null) {
+      throw new NotFoundException("No partner profile is linked to this account.");
+    }
+
+    const [discounts, stats] = await Promise.all([
+      this.discountCodesFor([affiliate.id]),
+      this.statsFor([affiliate.id]),
+    ]);
+
+    return {
+      discountCodes: discounts.get(affiliate.id) ?? [],
+      redemptionCount: (stats.get(affiliate.id) ?? { redemptionCount: 0, revenueMinor: 0 })
+        .redemptionCount,
+    };
   }
 
   /** Every LIVE coupon code currently assigned to each of the given affiliates. */
@@ -207,7 +358,12 @@ export class AffiliateAdminService {
       FROM "discount" d
       JOIN "discount_redemption" dr ON dr."discountId" = d.id
       JOIN "order" o ON o.id = dr."orderId"
-      WHERE d."affiliateId" IN (${Prisma.join([...affiliateIds])})
+      -- ::text, NOT a bare comparison: Prisma.join binds each id as a
+      -- driver-inferred text parameter, and Postgres refuses uuid = text
+      -- outright ("operator does not exist") rather than coercing it - this
+      -- was NEVER exercised against a real Postgres instance before (every
+      -- test mocks $queryRaw itself), so it 500'd on every real call.
+      WHERE d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
         AND d."deletedAt" IS NULL
         AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
       GROUP BY d."affiliateId"
@@ -242,6 +398,7 @@ export class AffiliateAdminService {
       discountCodes,
       redemptionCount: stats.redemptionCount,
       revenueMinor: stats.revenueMinor,
+      hasLogin: row.customerId !== null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       deletedAt: row.deletedAt === null ? null : row.deletedAt.toISOString(),
@@ -260,6 +417,7 @@ interface AffiliateRow {
   readonly country: string;
   readonly socialHandle: string;
   readonly email: string;
+  readonly customerId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;

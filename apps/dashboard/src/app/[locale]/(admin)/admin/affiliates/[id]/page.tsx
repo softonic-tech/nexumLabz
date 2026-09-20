@@ -3,6 +3,8 @@ import { getTranslations } from "next-intl/server";
 
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AffiliateEditor } from "@/components/admin/affiliate-editor";
+import { PartnerLoginPanel } from "@/components/admin/partner-login-panel";
+import { PartnerLinksManager } from "@/components/admin/partner-links-manager";
 import { PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
@@ -10,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { MetricTile } from "@/components/ui/metric-tile";
 import { Notice } from "@/components/ui/notice";
 import { Link } from "@/i18n/navigation";
-import { getAffiliate } from "@/lib/admin/api";
+import { getAffiliate, listAffiliateLinks } from "@/lib/admin/api";
 import { formatDate } from "@/lib/admin/discount-display";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -57,6 +59,17 @@ export default async function EditAffiliatePage({
   }
 
   const archived = affiliate.deletedAt !== null;
+
+  // A links-fetch failure degrades to an empty list with a notice rather than
+  // taking down the whole page — this is a secondary panel, not the resource
+  // the route is named after.
+  let links: Awaited<ReturnType<typeof listAffiliateLinks>> = [];
+  let linksLoadFailed = false;
+  try {
+    links = await listAffiliateLinks(http, id);
+  } catch {
+    linksLoadFailed = true;
+  }
 
   return (
     <PageTemplate
@@ -114,6 +127,19 @@ export default async function EditAffiliatePage({
 
         <Card>
           <AffiliateEditor affiliate={affiliate} />
+        </Card>
+
+        <Card>
+          <PartnerLoginPanel
+            affiliateId={affiliate.id}
+            hasLogin={affiliate.hasLogin}
+            email={affiliate.email}
+          />
+        </Card>
+
+        <Card>
+          {linksLoadFailed && <Notice tone="danger">{t("partnerLinks.loadFailed")}</Notice>}
+          <PartnerLinksManager affiliateId={affiliate.id} initial={links} />
         </Card>
       </div>
     </PageTemplate>

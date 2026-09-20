@@ -195,6 +195,7 @@ export const STATUS_TONE: StatusVocabulary = {
     CUSTOMER: "neutral",
     STAFF: "progress",
     ADMIN: "progress",
+    PARTNER: "neutral",
   },
   discount: {
     ACTIVE: "success",

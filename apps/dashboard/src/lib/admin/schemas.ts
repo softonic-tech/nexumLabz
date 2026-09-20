@@ -510,6 +510,7 @@ export const adminAffiliateSchema = z
     discountCodes: z.array(z.string()),
     redemptionCount: z.number().int().min(0),
     revenueMinor: z.number().int().min(0),
+    hasLogin: z.boolean(),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     deletedAt: isoDateTimeSchema.nullable(),
@@ -517,6 +518,48 @@ export const adminAffiliateSchema = z
   .strict();
 
 export type AdminAffiliate = z.infer<typeof adminAffiliateSchema>;
+
+/** Mirrors the API's `PartnerLoginStatus` — the response from activating (or re-notifying) a partner login. */
+export const partnerLoginStatusSchema = z
+  .object({
+    active: z.boolean(),
+    email: z.string().email(),
+  })
+  .strict();
+
+export type PartnerLoginStatus = z.infer<typeof partnerLoginStatusSchema>;
+
+/**
+ * Mirrors the API's `AdminAffiliateLink`. `clickCount` is a live count, never
+ * a stored figure — see `AffiliateLinksService`'s own doc comment.
+ */
+export const adminAffiliateLinkSchema = z
+  .object({
+    id: idSchema,
+    affiliateId: idSchema,
+    slug: z.string().min(2).max(80),
+    clickCount: z.number().int().min(0),
+    createdAt: isoDateTimeSchema,
+    deletedAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+
+export type AdminAffiliateLink = z.infer<typeof adminAffiliateLinkSchema>;
+
+/** Mirrors the API's `createAffiliateLinkSchema`. */
+export const createAffiliateLinkRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  })
+  .strict();
+
+export type CreateAffiliateLinkRequest = z.infer<typeof createAffiliateLinkRequestSchema>;
 
 export const paginatedAffiliatesSchema = paginatedSchema(adminAffiliateSchema);
 export type PaginatedAffiliates = z.infer<typeof paginatedAffiliatesSchema>;

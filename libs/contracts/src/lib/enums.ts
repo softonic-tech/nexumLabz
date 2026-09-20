@@ -8,8 +8,16 @@ import { z } from "zod";
  * schema drift between the DB and the wire cannot land silently.
  */
 
-/** Authorisation role. Re-read from the DB session row on every request — never trusted from a token (spec §8). */
-export const roleSchema = z.enum(["CUSTOMER", "STAFF", "ADMIN"]);
+/**
+ * Authorisation role. Re-read from the DB session row on every request — never
+ * trusted from a token (spec §8).
+ *
+ * PARTNER is a referral partner signed into their own restricted view — see
+ * `Affiliate.customerId` in the Prisma schema. It is deliberately excluded from
+ * `ROLES_REQUIRING_TWO_FACTOR` and `ELEVATED_ROLES` in the API's auth module: a
+ * read-one-number account, not a privileged one.
+ */
+export const roleSchema = z.enum(["CUSTOMER", "STAFF", "ADMIN", "PARTNER"]);
 export type Role = z.infer<typeof roleSchema>;
 
 export const addressTypeSchema = z.enum(["SHIPPING", "BILLING"]);

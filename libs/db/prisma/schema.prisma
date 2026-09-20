@@ -38,6 +38,11 @@ enum Role {
   CUSTOMER
   STAFF
   ADMIN
+  /// A referral partner signed into their OWN restricted view — see
+  /// `Affiliate.customerId`. Deliberately excluded from `ROLES_REQUIRING_TWO_FACTOR`
+  /// and `ELEVATED_ROLES` in the API's auth module: this is a read-one-number
+  /// account, not a privileged one.
+  PARTNER
 }
 
 enum AddressType {
@@ -225,6 +230,8 @@ model Customer {
   authTokens    AuthToken[]
   emailOtp      EmailOtp?
   returns       ReturnRequest[]
+  /// Set only for role PARTNER — see `Affiliate.customerId`.
+  affiliate     Affiliate?
 
   @@index([createdAt])
   @@index([anonymisedAt])
@@ -1036,13 +1043,15 @@ model Discount {
 /// A referral partner — §5 and §14 of
 /// `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`.
 ///
-/// DELIBERATELY NOT A LOGIN OR A CUSTOMER. Both spec items are explicit that
-/// this is an admin-only concept: the public surface is a one-time
-/// application form (`POST /affiliates/apply`), and everything an affiliate
-/// themselves would want to see (their own stats) is read by staff on their
-/// behalf, not by the affiliate signing in. Adding self-service accounts
-/// later is a genuinely different feature — a login, a session, a scoped
-/// read API — not an extension of this row.
+/// LOGIN IS OPT-IN, PER ROW. This model started admin-only — staff read an
+/// affiliate's own stats on their behalf, never the affiliate signing in —
+/// and that doc comment said adding self-service accounts later would need
+/// "a login, a session, a scoped read API." `customerId` is exactly that,
+/// added 2026-09-20: an admin action links a `Customer` (role PARTNER) to
+/// this row, and everything else about the affiliate — application intake,
+/// discount assignment, staff-side stats — is unchanged. Most affiliates
+/// still have no login at all; `customerId` stays null until an admin
+/// explicitly activates one.
 ///
 /// REVENUE AND REDEMPTION COUNT ARE NOT STORED HERE. They are computed at
 /// read time by joining this row's `Discount`s to `DiscountRedemption` and
@@ -1050,6 +1059,7 @@ model Discount {
 /// order statuses count and why. A denormalized counter (the way
 /// `Discount.timesRedeemed` works) was rejected here because "revenue" needs
 /// a JOIN to `Order.grandTotal` that a single-row increment cannot express.
+/// `AffiliateLinkClick` below follows the identical reasoning for click counts.
 model Affiliate {
   id String @id @default(uuid()) @db.Uuid
 
@@ -1069,14 +1079,67 @@ model Affiliate {
 
   email String @db.VarChar(320)
 
+  /// Null until an admin activates a partner login. `@unique` so one
+  /// `Customer` can never be linked to two affiliate rows — that would let a
+  /// single login read two affiliates' worth of stats, defeating the whole
+  /// point of scoping the read to `principal.customerId`.
+  customerId String? @unique @db.Uuid
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   discounts Discount[]
+  links     AffiliateLink[]
 
   @@index([deletedAt])
   @@map("affiliate")
+}
+
+/// A vanity URL (`nexumlabs.eu/<slug>`) that redirects to the storefront,
+/// records a click, and hands the visitor the affiliate's live discount code
+/// to auto-apply — see `AffiliateLinkClick` and the storefront's
+/// `[partnerSlug]/route.ts`.
+///
+/// `slug` IS THE PATH SEGMENT, validated server-side (on create) against
+/// every existing top-level storefront route so a partner link can never
+/// shadow `/products`, `/cart`, etc. Next's router would not actually let a
+/// dynamic catch-all win over a static route either way, but refusing the
+/// collision at creation time is what stops an admin from shipping a link
+/// that silently never works.
+model AffiliateLink {
+  id          String @id @default(uuid()) @db.Uuid
+  affiliateId String @db.Uuid
+
+  slug String @db.VarChar(80)
+
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  affiliate Affiliate            @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  clicks    AffiliateLinkClick[]
+
+  @@unique([slug])
+  @@index([affiliateId])
+  @@map("affiliate_link")
+}
+
+/// One recorded visit to an `AffiliateLink`. APPEND-ONLY, same convention as
+/// `audit_log`/`inventory_ledger`/`price_history` elsewhere in this schema —
+/// the click COUNT is a `count()` over this table at read time, never a
+/// denormalized counter on `AffiliateLink`, for the identical reason
+/// `Affiliate`'s own doc comment gives for computing revenue at read time
+/// rather than storing it.
+model AffiliateLinkClick {
+  id        String   @id @default(uuid()) @db.Uuid
+  linkId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  link AffiliateLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId])
+  @@map("affiliate_link_click")
 }
 
 model DiscountRedemption {

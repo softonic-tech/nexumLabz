@@ -12,6 +12,7 @@ import {
   type OfferEverywhere,
   type OfferEverywhereResult,
   type ProductKind,
+  type Role,
   type SiteSettings,
   type TranslateRequest,
   type TranslateResponse,
@@ -38,6 +39,7 @@ import {
 import { parseSanitizedLocales } from "./catalog-headers";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
+  adminAffiliateLinkSchema,
   adminAffiliateSchema,
   adminDiscountSchema,
   paginatedAffiliatesSchema,
@@ -45,6 +47,7 @@ import {
   paginatedDiscountsSchema,
   paginatedOrdersSchema,
   paginatedProductsSchema,
+  partnerLoginStatusSchema,
   dailyRevenuePointSchema,
   emailDeliverySummarySchema,
   lowStockVariantSchema,
@@ -55,9 +58,12 @@ import {
   topProductSchema,
   type AddVariantRequest,
   type AdjustInventoryRequest,
+  type AdminAffiliateLink,
+  type CreateAffiliateLinkRequest,
   type CreateAffiliateRequest,
   type CreateDiscountRequest,
   type CreateRefundRequest,
+  type PartnerLoginStatus,
   type SetInventoryPolicyRequest,
   type TransitionOrderRequest,
   type UpdateAffiliateRequest,
@@ -544,7 +550,7 @@ export async function requestRefund(
 
 export interface AdminCustomerListParams {
   readonly email?: string;
-  readonly role?: "CUSTOMER" | "STAFF" | "ADMIN";
+  readonly role?: Role;
   readonly anonymised?: "true" | "false";
   readonly cursor?: string;
   readonly limit?: number;
@@ -843,6 +849,63 @@ export async function deleteAffiliate(http: AdminHttp, id: string): Promise<void
   const response = await http.request({
     method: "DELETE",
     path: `/admin/affiliates/${id}`,
+  });
+  parseOrThrow(z.unknown(), response);
+}
+
+/**
+ * Activate this affiliate's partner dashboard login, or resend the
+ * password-setup email if one is already active — ONE endpoint for both, see
+ * `AffiliateAdminService.activatePartnerLogin`'s own doc comment.
+ */
+export async function activatePartnerLogin(
+  http: AdminHttp,
+  affiliateId: string,
+): Promise<PartnerLoginStatus> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/affiliates/${affiliateId}/activate-login`,
+  });
+  return parseOrThrow(partnerLoginStatusSchema, response);
+}
+
+// ---------------------------------------------------------------------------
+// Partner (vanity) links
+// ---------------------------------------------------------------------------
+
+export async function listAffiliateLinks(
+  http: AdminHttp,
+  affiliateId: string,
+): Promise<readonly AdminAffiliateLink[]> {
+  const response = await http.request({
+    method: "GET",
+    path: `/admin/affiliates/${affiliateId}/links`,
+  });
+  return parseOrThrow(z.array(adminAffiliateLinkSchema), response);
+}
+
+export async function createAffiliateLink(
+  http: AdminHttp,
+  affiliateId: string,
+  body: CreateAffiliateLinkRequest,
+): Promise<AdminAffiliateLink> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/affiliates/${affiliateId}/links`,
+    body,
+  });
+  return parseOrThrow(adminAffiliateLinkSchema, response);
+}
+
+/** Soft delete. Returns 204 with no body, same convention as `deleteAffiliate`. */
+export async function deleteAffiliateLink(
+  http: AdminHttp,
+  affiliateId: string,
+  linkId: string,
+): Promise<void> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/affiliates/${affiliateId}/links/${linkId}`,
   });
   parseOrThrow(z.unknown(), response);
 }

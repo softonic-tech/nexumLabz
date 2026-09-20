@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,6 +18,7 @@ import {
   addPackToCart,
   applyDiscountCode,
   clearStoredCartToken,
+  discountCodeSchema,
   fetchCart,
   readStoredCartToken,
   removeCartItem,
@@ -24,6 +26,7 @@ import {
   removePack,
   updateCartItemQuantity,
 } from "@/lib/api";
+import { clearReferralDiscountCookie, readReferralDiscountCode } from "@/lib/referral/referral-cookie";
 
 /**
  * The cart, held once for the whole app.
@@ -143,6 +146,52 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /**
+   * Quiet, best-effort auto-apply of a vanity-link referral code.
+   *
+   * `[partnerSlug]/route.ts` sets `nexum_ref_discount` on a click; this is
+   * the OTHER half of that promise — applying it the first time this browser
+   * has a cart with no code on it. NOT the same path as `applyDiscount`
+   * above: a failure here (expired, since-deleted code) is swallowed rather
+   * than surfaced, because the visit was already counted and this is a
+   * bonus, not a promise made twice. `attempted` is a same-mount guard
+   * against a double-fire race; the cookie itself is what actually stops a
+   * SECOND attempt across page loads — see `clearReferralDiscountCookie`'s
+   * own doc comment for why it is cleared after this ONE attempt regardless
+   * of outcome.
+   */
+  const referralAttempted = useRef(false);
+
+  useEffect(() => {
+    if (cart === null || cart.discountCode !== null || referralAttempted.current) {
+      return;
+    }
+
+    const referralCode = readReferralDiscountCode();
+    if (referralCode === null) {
+      return;
+    }
+
+    referralAttempted.current = true;
+
+    const parsed = discountCodeSchema.safeParse(referralCode);
+    if (!parsed.success) {
+      clearReferralDiscountCookie();
+      return;
+    }
+
+    applyDiscountCode(parsed.data, { locale })
+      .then(({ cart: next }) => {
+        setCart(next);
+      })
+      .catch(() => {
+        // Silent — see this effect's own doc comment.
+      })
+      .finally(() => {
+        clearReferralDiscountCookie();
+      });
+  }, [cart, locale]);
 
   const add = useCallback(
     async (variantId: string, quantity = 1) => {

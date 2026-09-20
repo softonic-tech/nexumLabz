@@ -28,6 +28,7 @@ import {
 import {
   addVariantRequestSchema,
   adjustInventoryRequestSchema,
+  createAffiliateLinkRequestSchema,
   createAffiliateRequestSchema,
   createDiscountRequestSchema,
   createRefundRequestSchema,
@@ -36,9 +37,12 @@ import {
   updateAffiliateRequestSchema,
   updateDiscountRequestSchema,
   updateVariantRequestSchema,
+  type AdminAffiliateLink,
+  type CreateAffiliateLinkRequest,
   type CreateAffiliateRequest,
   type CreateDiscountRequest,
   type CreateRefundRequest,
+  type PartnerLoginStatus,
   type UpdateAffiliateRequest,
   type UpdateDiscountRequest,
 } from "./schemas";
@@ -627,6 +631,47 @@ export async function deleteAffiliateAction(id: string): Promise<ActionResult<nu
     await api.deleteAffiliate(http, id);
     revalidatePath("/admin/affiliates");
     revalidatePath(`/admin/affiliates/${id}`);
+    return null;
+  });
+}
+
+/**
+ * Activate this affiliate's partner dashboard login, or resend the
+ * password-setup email if one is already active. Revalidates the detail page
+ * so `hasLogin` reflects the new state on the next render.
+ */
+export async function activatePartnerLoginAction(
+  affiliateId: string,
+): Promise<ActionResult<PartnerLoginStatus>> {
+  return run(async () => {
+    const http = await adminHttp();
+    const status = await api.activatePartnerLogin(http, affiliateId);
+    revalidatePath(`/admin/affiliates/${affiliateId}`);
+    return status;
+  });
+}
+
+export async function createAffiliateLinkAction(
+  affiliateId: string,
+  input: CreateAffiliateLinkRequest,
+): Promise<ActionResult<AdminAffiliateLink>> {
+  return run(async () => {
+    const body = createAffiliateLinkRequestSchema.parse(input);
+    const http = await adminHttp();
+    const link = await api.createAffiliateLink(http, affiliateId, body);
+    revalidatePath(`/admin/affiliates/${affiliateId}`);
+    return link;
+  });
+}
+
+export async function deleteAffiliateLinkAction(
+  affiliateId: string,
+  linkId: string,
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    const http = await adminHttp();
+    await api.deleteAffiliateLink(http, affiliateId, linkId);
+    revalidatePath(`/admin/affiliates/${affiliateId}`);
     return null;
   });
 }

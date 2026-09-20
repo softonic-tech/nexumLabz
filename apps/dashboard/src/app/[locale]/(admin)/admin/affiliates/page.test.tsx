@@ -50,6 +50,7 @@ function affiliate(overrides: Partial<AdminAffiliate> = {}): AdminAffiliate {
     discountCodes: ["SAVE10"],
     redemptionCount: 3,
     revenueMinor: 14997,
+    hasLogin: false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,

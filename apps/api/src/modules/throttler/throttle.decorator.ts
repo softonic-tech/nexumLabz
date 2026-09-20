@@ -74,6 +74,26 @@ export const THROTTLE_RULES = {
    * budget.
    */
   affiliateApply: { name: "affiliate-apply", limit: 5, windowMs: 15 * MINUTE_MS },
+
+  /**
+   * A vanity-link visit (`nexumlabs.eu/<partner-slug>`). DELIBERATELY AS
+   * GENEROUS AS `catalogRead`, not as tight as `contact`/`affiliateApply` —
+   * this route sends no email and moves no money, so the only cost of a
+   * burst is a few extra rows in `affiliate_link_click`.
+   *
+   * It is also, structurally, the ONE bucket here whose key does not mean
+   * "one visitor": the caller is the storefront's OWN `[partnerSlug]` route
+   * handler (a Next 15 constraint — only a route handler can set the
+   * resulting cookie), so every visitor's click is proxied through that
+   * server and lands on ONE client IP as far as this API is concerned. A
+   * tight limit here would throttle the whole site's vanity-link traffic
+   * off one popular link, not one abuser — the same shape of problem
+   * `lib/api/contact.ts`'s own comment describes for why `/v1/contact` is
+   * never proxied. This route IS proxied, for a reason contact's isn't
+   * (the cookie constraint, not a token), so the fix here is a limit sized
+   * for "the whole site", not for "don't proxy it".
+   */
+  partnerLinkVisit: { name: "partner-link-visit", limit: 300, windowMs: MINUTE_MS },
 } as const satisfies Readonly<Record<string, ThrottleRule>>;
 
 export type ThrottleBucket = keyof typeof THROTTLE_RULES;

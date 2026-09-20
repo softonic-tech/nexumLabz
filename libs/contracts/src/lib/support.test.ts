@@ -7,6 +7,7 @@ import {
   affiliateApplicationResponseSchema,
   contactRequestSchema,
   contactResponseSchema,
+  partnerLinkVisitResponseSchema,
   revalidateRequestSchema,
   siteSettingsSchema,
 } from "./support";
@@ -119,6 +120,26 @@ describe("affiliateApplicationResponseSchema", () => {
     expect(affiliateApplicationResponseSchema.safeParse({ received: false }).success).toBe(
       false,
     );
+  });
+});
+
+describe("partnerLinkVisitResponseSchema", () => {
+  it("accepts a live discount code", () => {
+    expect(partnerLinkVisitResponseSchema.parse({ discountCode: "AMIGO10" })).toEqual({
+      discountCode: "AMIGO10",
+    });
+  });
+
+  it("accepts null — a click with nothing live to auto-apply is still a valid outcome", () => {
+    expect(partnerLinkVisitResponseSchema.parse({ discountCode: null })).toEqual({
+      discountCode: null,
+    });
+  });
+
+  it("is strict — an unknown key is rejected, not silently dropped", () => {
+    expect(
+      partnerLinkVisitResponseSchema.safeParse({ discountCode: "AMIGO10", extra: 1 }).success,
+    ).toBe(false);
   });
 });
 

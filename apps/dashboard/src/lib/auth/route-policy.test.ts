@@ -26,6 +26,7 @@ describe("classifyPath", () => {
     ["/admin", "privileged"],
     ["/admin/products", "privileged"],
     ["/admin/orders/NX-2026-000001", "privileged"],
+    ["/partner", "partner"],
     ["/", "authenticated"],
     ["/orders", "authenticated"],
     ["/profile", "authenticated"],
@@ -38,6 +39,7 @@ describe("classifyPath", () => {
     // and `/administrators` being read as `/admin` is the dangerous direction.
     expect(classifyPath("/sign-in-help")).toBe("authenticated");
     expect(classifyPath("/administrators")).toBe("authenticated");
+    expect(classifyPath("/partnerships")).toBe("authenticated");
   });
 
   it("defaults an unknown path to authenticated", () => {
@@ -102,6 +104,43 @@ describe("decideAccess", () => {
       kind: "redirect",
       path: SIGN_IN_PATH,
       reason: "unauthenticated",
+    });
+  });
+
+  it.each(["CUSTOMER", "STAFF", "ADMIN"] as const)(
+    "redirects %s away from the partner route — an ALLOW-list, not a deny-list",
+    (role) => {
+      // Unlike "privileged" above (which only excludes CUSTOMER), this must
+      // reject every role except PARTNER by name — including STAFF and ADMIN,
+      // which the privileged check would let through were it reused here.
+      expect(decideAccess({ pathname: "/partner", session: session(role) })).toEqual({
+        kind: "redirect",
+        path: DASHBOARD_HOME_PATH,
+        reason: "insufficient-role",
+      });
+    },
+  );
+
+  it("allows PARTNER into the partner route", () => {
+    expect(decideAccess({ pathname: "/partner", session: session("PARTNER") })).toEqual({
+      kind: "allow",
+    });
+  });
+
+  it("sends an anonymous visitor to sign-in for the partner route, not to home", () => {
+    expect(decideAccess({ pathname: "/partner", session: null })).toEqual({
+      kind: "redirect",
+      path: SIGN_IN_PATH,
+      reason: "unauthenticated",
+    });
+  });
+
+  it("redirects PARTNER away from every admin route", () => {
+    // The exact case the privileged deny-list would silently miss.
+    expect(decideAccess({ pathname: "/admin/products", session: session("PARTNER") })).toEqual({
+      kind: "redirect",
+      path: DASHBOARD_HOME_PATH,
+      reason: "insufficient-role",
     });
   });
 });

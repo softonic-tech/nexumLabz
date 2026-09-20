@@ -92,6 +92,23 @@ export const affiliateApplicationResponseSchema = z
 export type AffiliateApplicationResponse = z.infer<typeof affiliateApplicationResponseSchema>;
 
 /**
+ * A vanity-link visit's outcome — `POST /partner-links/:slug/visit`.
+ *
+ * `discountCode` is `null` when the click was recorded but the affiliate has
+ * no LIVE coupon right now (none assigned, or every one expired/exhausted) —
+ * the visit still counts; there is simply nothing to hand the storefront to
+ * auto-apply. See `AffiliateLinksService.resolveVisit`'s own doc comment for
+ * exactly what "live" means here.
+ */
+export const partnerLinkVisitResponseSchema = z
+  .object({
+    discountCode: z.string().nullable(),
+  })
+  .strict();
+
+export type PartnerLinkVisitResponse = z.infer<typeof partnerLinkVisitResponseSchema>;
+
+/**
  * Storefront ISR cache tags to invalidate.
  *
  * The API is the CALLER of the storefront's `/api/revalidate`, not the receiver,

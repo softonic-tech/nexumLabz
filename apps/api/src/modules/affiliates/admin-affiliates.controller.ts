@@ -23,6 +23,7 @@ import {
   type AdminAffiliate,
   type CreateAffiliateDto,
   type ListAffiliatesQuery,
+  type PartnerLoginStatus,
   type UpdateAffiliateDto,
 } from "./dto/affiliate-admin.dto";
 
@@ -83,5 +84,18 @@ export class AdminAffiliatesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param("id", new ZodValidationPipe(idSchema)) id: string): Promise<void> {
     await this.affiliates.softDelete(id);
+  }
+
+  /**
+   * Activate this affiliate's partner dashboard login, or resend the
+   * password-setup email if one is already active — see
+   * `AffiliateAdminService.activatePartnerLogin`'s own doc comment for why
+   * this is one idempotent-in-effect endpoint rather than two.
+   */
+  @Post(":id/activate-login")
+  async activateLogin(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+  ): Promise<PartnerLoginStatus> {
+    return this.affiliates.activatePartnerLogin(id);
   }
 }

@@ -71,11 +71,14 @@ vi.mock("./http-adapter", () => ({
 }));
 
 const {
+  activatePartnerLoginAction,
   addVariantAction,
   createAffiliateAction,
+  createAffiliateLinkAction,
   createCategoryAction,
   createProductAction,
   deleteAffiliateAction,
+  deleteAffiliateLinkAction,
   deleteCategoryAction,
   deleteProductAction,
   reorderCategoriesAction,
@@ -497,6 +500,7 @@ function affiliateBody(overrides: Record<string, unknown> = {}) {
     discountCodes: [],
     redemptionCount: 0,
     revenueMinor: 0,
+    hasLogin: false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -568,6 +572,96 @@ describe("deleteAffiliateAction", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("FORBIDDEN");
+  });
+});
+
+describe("activatePartnerLoginAction", () => {
+  it("POSTs the activate-login route and reports the status back", async () => {
+    respond = () => ({ status: 201, body: { active: true, email: "ana@example.com" } });
+
+    const result = await activatePartnerLoginAction(AFFILIATE_ID);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({ active: true, email: "ana@example.com" });
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/activate-login`);
+  });
+
+  it("surfaces a conflict rather than pretending the login activated", async () => {
+    respond = () => envelope("CONFLICT", "EMAIL_TAKEN", 409);
+
+    const result = await activatePartnerLoginAction(AFFILIATE_ID);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("CONFLICT");
+  });
+});
+
+const LINK_ID = "77777777-7777-4777-8777-777777777777";
+
+describe("createAffiliateLinkAction", () => {
+  it("POSTs the affiliate-scoped links route and reports the link back", async () => {
+    respond = () => ({
+      status: 201,
+      body: {
+        id: LINK_ID,
+        affiliateId: AFFILIATE_ID,
+        slug: "ana-recovers",
+        clickCount: 0,
+        createdAt: ISO,
+        deletedAt: null,
+      },
+    });
+
+    const result = await createAffiliateLinkAction(AFFILIATE_ID, { slug: "ana-recovers" });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.slug).toBe("ana-recovers");
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/links`);
+    expect(calls[0]?.body).toEqual({ slug: "ana-recovers" });
+  });
+
+  it("rejects a malformed slug before ever making a request", async () => {
+    const result = await createAffiliateLinkAction(AFFILIATE_ID, { slug: "Not A Slug!" });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("surfaces a conflict for a reserved or duplicate slug", async () => {
+    respond = () => envelope("CONFLICT", "RESERVED_SLUG", 409);
+
+    const result = await createAffiliateLinkAction(AFFILIATE_ID, { slug: "checkout" });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("CONFLICT");
+  });
+});
+
+describe("deleteAffiliateLinkAction", () => {
+  it("DELETEs the affiliate-scoped link route", async () => {
+    respond = () => ({ status: 204, body: null });
+
+    const result = await deleteAffiliateLinkAction(AFFILIATE_ID, LINK_ID);
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/links/${LINK_ID}`);
+  });
+
+  it("surfaces a not-found rather than pretending the delete happened", async () => {
+    respond = () => envelope("NOT_FOUND", "LINK_NOT_FOUND", 404);
+
+    const result = await deleteAffiliateLinkAction(AFFILIATE_ID, LINK_ID);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("NOT_FOUND");
   });
 });
 

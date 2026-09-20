@@ -6,6 +6,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { LOGGER } from "../observability/logger.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ThrottlerModule } from "../throttler/throttler.module";
+import { AuthModule } from "../auth/auth.module";
 import {
   AlwaysAllowCaptchaVerifier,
   CAPTCHA_VERIFIER,
@@ -16,11 +17,21 @@ import { CLOCK, systemClock } from "../auth/ports/clock.port";
 import { AffiliateApplicationController } from "./affiliate-application.controller";
 import { AffiliateApplicationService } from "./affiliate-application.service";
 import { AdminAffiliatesController } from "./admin-affiliates.controller";
+import { AdminAffiliateLinksController } from "./admin-affiliate-links.controller";
+import { PartnerController } from "./partner.controller";
+import { PartnerLinksController } from "./partner-links.controller";
 import { AffiliateAdminService } from "./affiliate-admin.service";
+import { AffiliateLinksService } from "./affiliate-links.service";
 
 /**
- * AffiliatesModule — the public application form (§5) and the admin
- * affiliates screen (§14), together.
+ * AffiliatesModule — the public application form (§5), the admin affiliates
+ * screen (§14), partner dashboard logins, and vanity links, together.
+ *
+ * IMPORTS `AuthModule` FOR ITS SERVICE, not just borrowed pieces of it —
+ * unlike the captcha verifier below, partner-login activation genuinely
+ * needs `AuthService.requestPasswordReset`, the same flow an ordinary
+ * customer's forgotten-password link goes through. `AuthModule` exports
+ * `AuthService` for exactly this kind of cross-module reuse.
  *
  * BINDS ITS OWN CAPTCHA VERIFIER, exactly like `ContactModule` — see that
  * module's own doc comment for why: one small provider borrowed from a
@@ -30,11 +41,18 @@ import { AffiliateAdminService } from "./affiliate-admin.service";
  * codebase and one failure policy.
  */
 @Module({
-  imports: [PrismaModule, ThrottlerModule],
-  controllers: [AffiliateApplicationController, AdminAffiliatesController],
+  imports: [PrismaModule, ThrottlerModule, AuthModule],
+  controllers: [
+    AffiliateApplicationController,
+    AdminAffiliatesController,
+    AdminAffiliateLinksController,
+    PartnerController,
+    PartnerLinksController,
+  ],
   providers: [
     AffiliateApplicationService,
     AffiliateAdminService,
+    AffiliateLinksService,
     { provide: CLOCK, useValue: systemClock },
     {
       provide: CAPTCHA_VERIFIER,

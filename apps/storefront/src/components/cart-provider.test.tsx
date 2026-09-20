@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { toMinor } from "@nexum/money";
 import type { Cart } from "@nexum/contracts";
 import { CartProvider, useCart } from "@/components/cart-provider";
@@ -25,9 +26,19 @@ vi.mock("@/lib/api", () => ({
   removePack: vi.fn(),
   applyDiscountCode: vi.fn(),
   removeDiscountCode: vi.fn(),
+  // Real schema, not a mock — it is pure validation and the auto-apply tests
+  // below rely on its actual bounds (trims, rejects empty) rather than a
+  // second, hand-typed copy that could drift from `lib/api/cart.ts`'s own.
+  discountCodeSchema: z.string().trim().min(1).max(64),
+}));
+
+vi.mock("@/lib/referral/referral-cookie", () => ({
+  readReferralDiscountCode: vi.fn((): string | null => null),
+  clearReferralDiscountCookie: vi.fn(),
 }));
 
 import * as api from "@/lib/api";
+import * as referralCookie from "@/lib/referral/referral-cookie";
 
 const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
 const VARIANT_ID = "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
@@ -60,6 +71,7 @@ const result = (cart: Cart) => ({ cart, issuedToken: null });
 
 function CartProbe() {
   const {
+    cart,
     itemCount,
     add,
     update,
@@ -75,6 +87,7 @@ function CartProbe() {
   return (
     <div>
       <span data-testid="count">{itemCount}</span>
+      <span data-testid="discount">{cart?.discountCode ?? ""}</span>
       <span data-testid="error">{error ?? ""}</span>
       <button onClick={() => void add(VARIANT_ID, 2).catch(capture)}>add</button>
       <button onClick={() => void update(ITEM_ID, 3)}>update</button>
@@ -106,6 +119,8 @@ describe("CartProvider", () => {
     vi.mocked(api.removeCartItem).mockReset();
     vi.mocked(api.applyDiscountCode).mockReset();
     vi.mocked(api.removeDiscountCode).mockReset();
+    vi.mocked(referralCookie.readReferralDiscountCode).mockReset().mockReturnValue(null);
+    vi.mocked(referralCookie.clearReferralDiscountCookie).mockReset();
   });
 
   it("starts at zero and does not read the cart when no token is stored", () => {
@@ -281,6 +296,72 @@ describe("CartProvider", () => {
     renderProvider("en");
 
     await waitFor(() => expect(api.fetchCart).toHaveBeenCalledWith({ locale: "en" }));
+  });
+
+  describe("referral auto-apply", () => {
+    it("silently applies the referral code once the cart has loaded with none on it", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, null)));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("REF10");
+      vi.mocked(api.applyDiscountCode).mockResolvedValue(result(cartWith(2, "REF10")));
+
+      renderProvider();
+
+      await waitFor(() => expect(screen.getByTestId("discount")).toHaveTextContent("REF10"));
+      expect(api.applyDiscountCode).toHaveBeenCalledWith("REF10", { locale: "es" });
+      expect(referralCookie.clearReferralDiscountCookie).toHaveBeenCalled();
+    });
+
+    it("never fires when there is no referral cookie", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, null)));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue(null);
+
+      renderProvider();
+
+      await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
+      expect(api.applyDiscountCode).not.toHaveBeenCalled();
+    });
+
+    it("never overrides a code already on the cart — customer-entered or otherwise", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, "OWNCODE")));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("REF10");
+
+      renderProvider();
+
+      await waitFor(() => expect(screen.getByTestId("discount")).toHaveTextContent("OWNCODE"));
+      expect(api.applyDiscountCode).not.toHaveBeenCalled();
+    });
+
+    it("clears the cookie on a failed apply too, and never surfaces the failure", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, null)));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("EXPIRED10");
+      vi.mocked(api.applyDiscountCode).mockRejectedValue(new Error("EXPIRED"));
+
+      renderProvider();
+
+      await waitFor(() => expect(referralCookie.clearReferralDiscountCookie).toHaveBeenCalled());
+      expect(screen.getByTestId("error")).toHaveTextContent("");
+      expect(screen.getByTestId("discount")).toHaveTextContent("");
+    });
+
+    it("attempts at most once, even as the cart keeps changing", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, null)));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("REF10");
+      vi.mocked(api.applyDiscountCode).mockResolvedValue(result(cartWith(2, "REF10")));
+      vi.mocked(api.updateCartItemQuantity).mockResolvedValue(result(cartWith(3, "REF10")));
+
+      renderProvider();
+      await waitFor(() => expect(screen.getByTestId("discount")).toHaveTextContent("REF10"));
+
+      await userEvent.click(screen.getByRole("button", { name: "update" }));
+      await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("3"));
+
+      expect(api.applyDiscountCode).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("useCart throws outside the provider", () => {

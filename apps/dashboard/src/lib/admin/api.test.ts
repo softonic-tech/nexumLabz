@@ -3,13 +3,16 @@ import { toMinor } from "@nexum/money";
 import { describe, expect, it } from "vitest";
 import { AdminApiError, type AdminHttp, type AdminHttpRequest, type AdminHttpResponse } from "./http";
 import {
+  activatePartnerLogin,
   addVariant,
   adjustInventory,
   createAffiliate,
+  createAffiliateLink,
   createCategory,
   createDiscount,
   createProduct,
   deleteAffiliate,
+  deleteAffiliateLink,
   deleteCategory,
   deleteDiscount,
   deleteProduct,
@@ -17,6 +20,7 @@ import {
   getDiscount,
   getOrder,
   getSiteSettings,
+  listAffiliateLinks,
   listAffiliates,
   listCategories,
   listDiscounts,
@@ -35,6 +39,7 @@ import {
 } from "./api";
 import {
   addVariantRequestSchema,
+  createAffiliateLinkRequestSchema,
   createAffiliateRequestSchema,
   createDiscountRequestSchema,
   updateAffiliateRequestSchema,
@@ -945,6 +950,7 @@ function buildAffiliate(overrides: Record<string, unknown> = {}) {
     discountCodes: ["SAVE10"],
     redemptionCount: 3,
     revenueMinor: 14997,
+    hasLogin: false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -1082,6 +1088,122 @@ describe("deleteAffiliate", () => {
 
     await expect(deleteAffiliate(http, AFFILIATE_ID)).rejects.toMatchObject({
       code: "FORBIDDEN",
+    });
+  });
+});
+
+describe("activatePartnerLogin", () => {
+  it("POSTs to the affiliate's activate-login route and parses the status", async () => {
+    const { http, calls } = fakeHttp(ok({ active: true, email: "ana@example.com" }));
+
+    const status = await activatePartnerLogin(http, AFFILIATE_ID);
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/activate-login`);
+    expect(status).toEqual({ active: true, email: "ana@example.com" });
+  });
+
+  it("surfaces a CONFLICT rather than treating it as success", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "Email already in use",
+          requestId: "req-31",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(activatePartnerLogin(http, AFFILIATE_ID)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+  });
+});
+
+const LINK_ID = "77777777-7777-4777-8777-777777777777";
+
+function buildLink(overrides: Record<string, unknown> = {}) {
+  return {
+    id: LINK_ID,
+    affiliateId: AFFILIATE_ID,
+    slug: "ana-recovers",
+    clickCount: 5,
+    createdAt: ISO,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+describe("listAffiliateLinks", () => {
+  it("GETs the affiliate's links and parses the click counts", async () => {
+    const { http, calls } = fakeHttp(ok([buildLink()]));
+
+    const links = await listAffiliateLinks(http, AFFILIATE_ID);
+
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/links`);
+    expect(links).toHaveLength(1);
+    expect(links[0]?.clickCount).toBe(5);
+  });
+});
+
+describe("createAffiliateLink", () => {
+  it("POSTs the mirrored slug body", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 201, body: buildLink() }));
+
+    const body = createAffiliateLinkRequestSchema.parse({ slug: "ana-recovers" });
+    await createAffiliateLink(http, AFFILIATE_ID, body);
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/links`);
+    expect(calls[0]?.body).toEqual({ slug: "ana-recovers" });
+  });
+
+  it("surfaces a CONFLICT for a reserved or duplicate slug", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "reserved",
+          requestId: "req-32",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(
+      createAffiliateLink(http, AFFILIATE_ID, { slug: "checkout" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("deleteAffiliateLink", () => {
+  it("DELETEs the affiliate-scoped link route and accepts a 204 with no body", async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 204, body: null }));
+
+    await expect(deleteAffiliateLink(http, AFFILIATE_ID, LINK_ID)).resolves.toBeUndefined();
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe(`/admin/affiliates/${AFFILIATE_ID}/links/${LINK_ID}`);
+  });
+
+  it("still surfaces a 404 rather than silently reporting success", async () => {
+    const { http } = fakeHttp(() => ({
+      status: 404,
+      body: {
+        error: {
+          code: "NOT_FOUND",
+          message: "Affiliate link not found",
+          requestId: "req-33",
+          timestamp: ISO,
+        },
+      },
+    }));
+
+    await expect(deleteAffiliateLink(http, AFFILIATE_ID, LINK_ID)).rejects.toMatchObject({
+      code: "NOT_FOUND",
     });
   });
 });

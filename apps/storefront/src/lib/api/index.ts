@@ -61,6 +61,8 @@ export {
   type AffiliateApplicationSubmission,
 } from "./affiliate";
 
+export { visitPartnerLink } from "./partner-links";
+
 export {
   addCartItem,
   addPackToCart,
