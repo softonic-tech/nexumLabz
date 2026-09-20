@@ -55,14 +55,23 @@ export function PartnerLinksManager({ affiliateId, initial }: PartnerLinksManage
     }
   }
 
+  // NEVER a relative fallback (`/${slug}`) here. This component renders on
+  // the DASHBOARD's own origin, and a relative href resolves against THAT
+  // origin — an admin who copies a link built that way hands a partner a
+  // URL that silently 404s on app.nexumlabs.eu instead of working on
+  // nexumlabs.eu. Missing config must look obviously broken, not plausible.
+  const hasStoreUrl = publicEnv.storeUrl !== "";
+
   function urlFor(slugValue: string): string {
-    return publicEnv.storeUrl === "" ? `/${slugValue}` : `${publicEnv.storeUrl}/${slugValue}`;
+    return `${publicEnv.storeUrl}/${slugValue}`;
   }
 
   return (
     <div className="grid gap-4 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-[var(--card-p)]">
       <h2 className="m-0 text-[13px] font-semibold text-[var(--label)]">{t("title")}</h2>
       <p className="m-0 text-[12px] text-[var(--label-secondary)]">{t("description")}</p>
+
+      {!hasStoreUrl && <Notice tone="danger">{t("storeUrlMissing")}</Notice>}
 
       <form onSubmit={(event) => void handleCreate(event)} className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <TextField
@@ -93,14 +102,20 @@ export function PartnerLinksManager({ affiliateId, initial }: PartnerLinksManage
               className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped)] p-2"
             >
               <div className="min-w-0">
-                <a
-                  href={urlFor(row.slug)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="truncate font-mono text-[12px] text-[var(--accent)] hover:underline"
-                >
-                  {urlFor(row.slug)}
-                </a>
+                {hasStoreUrl ? (
+                  <a
+                    href={urlFor(row.slug)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate font-mono text-[12px] text-[var(--accent)] hover:underline"
+                  >
+                    {urlFor(row.slug)}
+                  </a>
+                ) : (
+                  <span className="truncate font-mono text-[12px] text-[var(--label)]">
+                    /{row.slug}
+                  </span>
+                )}
                 <p className="m-0 text-[11px] text-[var(--label-secondary)]">
                   {t("clickCount", { count: row.clickCount })}
                 </p>
