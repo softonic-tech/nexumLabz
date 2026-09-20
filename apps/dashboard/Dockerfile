@@ -52,11 +52,20 @@ COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
 
 # Only the build args the dashboard actually reads. NEXT_PUBLIC_* values are
 # inlined into the client bundle at build time, so anything declared here and
-# left unread ships a stale constant into the image rather than failing.
+# left unread ships a stale constant into the image rather than failing —
+# and, the OTHER direction, anything the dashboard reads that is NOT declared
+# as an ARG here is silently dropped: Dokploy passes every configured env var
+# as a --build-arg regardless of whether this Dockerfile asked for it, and
+# Docker discards a build-arg with no matching ARG line with no warning at
+# all. That is exactly how NEXT_PUBLIC_SITE_URL shipped as `undefined` into a
+# live image after being set correctly in Dokploy's own env config — this
+# file simply never declared it.
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY
+ARG NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
