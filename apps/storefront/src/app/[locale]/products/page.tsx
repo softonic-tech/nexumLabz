@@ -165,7 +165,12 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
       <h1 className="text-3xl font-semibold text-ink">{t("heading")}</h1>
       <p className="mt-2 max-w-2xl text-muted">{t("intro")}</p>
       <div className="mt-8">
+        {/* Keyed on the query: the header search is a soft navigation to this
+            same route, and ProductCatalog seeds its state from these props once.
+            Without a new key the server-filtered page arrived and the grid kept
+            showing the previous (full) catalog. */}
         <ProductCatalog
+          key={`${search ?? ""}|${selected ?? ""}`}
           initialProducts={page.items}
           initialCursor={page.nextCursor}
           initialHasMore={page.hasMore}

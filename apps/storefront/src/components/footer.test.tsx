@@ -36,6 +36,13 @@ describe("Footer", () => {
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
   });
 
+  it("links to the Instagram profile in a new tab", () => {
+    renderFooter();
+    const link = screen.getByRole("link", { name: "Instagram" });
+    expect(link).toHaveAttribute("href", "https://www.instagram.com/nexumlabs.eu/");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
   it("links to the Telegram community", () => {
     renderFooter();
     const links = screen.getAllByRole("link", { name: "Comunidad de Telegram" });

@@ -23,42 +23,53 @@ vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(async () => (key: string) => key),
 }));
 
-vi.mock("@/components/product-catalog", () => ({
-  ProductCatalog: ({
-    initialProducts,
-    initialCursor,
-    initialHasMore,
-    sort,
-    categories,
-    initialCategory,
-    pageSize,
-    initialSearch,
-  }: {
-    initialProducts: ReadonlyArray<{ slug: string }>;
-    initialCursor: string | null;
-    initialHasMore: boolean;
-    sort: string;
-    categories?: ReadonlyArray<{ slug: string }>;
-    initialCategory?: string;
-    pageSize?: number;
-    initialSearch?: string;
-  }) => (
-    <div
-      data-testid="grid"
-      data-cursor={initialCursor ?? ""}
-      data-has-more={String(initialHasMore)}
-      data-sort={sort}
-      data-categories={(categories ?? []).map((entry) => entry.slug).join(",")}
-      data-initial-category={initialCategory ?? ""}
-      data-page-size={pageSize === undefined ? "" : String(pageSize)}
-      data-initial-search={initialSearch ?? ""}
-    >
-      {initialProducts.map((product) => (
-        <span key={product.slug}>{product.slug}</span>
-      ))}
-    </div>
-  ),
-}));
+vi.mock("@/components/product-catalog", async () => {
+  const { useState } = await import("react");
+  return {
+    /**
+     * Seeds its product list into state ONCE, exactly as the real component
+     * does — so a soft navigation that re-renders the page with new props only
+     * shows the new products if the page remounts the catalog.
+     */
+    ProductCatalog: ({
+      initialProducts,
+      initialCursor,
+      initialHasMore,
+      sort,
+      categories,
+      initialCategory,
+      pageSize,
+      initialSearch,
+    }: {
+      initialProducts: ReadonlyArray<{ slug: string }>;
+      initialCursor: string | null;
+      initialHasMore: boolean;
+      sort: string;
+      categories?: ReadonlyArray<{ slug: string }>;
+      initialCategory?: string;
+      pageSize?: number;
+      initialSearch?: string;
+    }) => {
+      const [products] = useState(initialProducts);
+      return (
+        <div
+          data-testid="grid"
+          data-cursor={initialCursor ?? ""}
+          data-has-more={String(initialHasMore)}
+          data-sort={sort}
+          data-categories={(categories ?? []).map((entry) => entry.slug).join(",")}
+          data-initial-category={initialCategory ?? ""}
+          data-page-size={pageSize === undefined ? "" : String(pageSize)}
+          data-initial-search={initialSearch ?? ""}
+        >
+          {products.map((product) => (
+            <span key={product.slug}>{product.slug}</span>
+          ))}
+        </div>
+      );
+    },
+  };
+});
 
 import ProductsPage, { generateMetadata, revalidate } from "./page";
 
@@ -312,6 +323,20 @@ describe("ProductsPage", () => {
       search: "bpc-157",
     });
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "bpc-157");
+  });
+
+  it("shows the NEW results when a search re-renders the page in place", async () => {
+    // The header search is a soft navigation to this same route: React reuses
+    // the page tree, so the catalog must be remounted for the new results.
+    fetchProducts.mockResolvedValueOnce(page([makeProduct("bpc-157", "BPC-157")]));
+    const view = render(await ProductsPage(props("es")));
+    expect(screen.getByText("bpc-157")).toBeInTheDocument();
+
+    fetchProducts.mockResolvedValueOnce(page([makeProduct("reta", "RETA")]));
+    view.rerender(await ProductsPage(props("es", { q: "reta" })));
+
+    expect(screen.getByText("reta")).toBeInTheDocument();
+    expect(screen.queryByText("bpc-157")).not.toBeInTheDocument();
   });
 
   it("trims a search term before sending it", async () => {

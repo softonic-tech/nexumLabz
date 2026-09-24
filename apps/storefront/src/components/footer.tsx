@@ -10,6 +10,8 @@ import { categoryName } from "@/lib/catalog/view";
 const BUNDLES_CATEGORY_SLUG = "bundles";
 
 const TELEGRAM_URL = "https://t.me/nexumlabsgroup";
+const INSTAGRAM_URL = "https://www.instagram.com/nexumlabs.eu/";
+const TIKTOK_URL = "https://tiktok.com/@nexumlabs";
 
 const PAYMENT_METHODS = ["Visa", "Mastercard", "Apple Pay", "Bancontact", "iDEAL", "Klarna"];
 
@@ -31,6 +33,16 @@ function IconTikTok() {
         d="M16.5 3c.4 2.2 1.8 3.7 4 3.9v2.7c-1.4.1-2.7-.3-4-1.1v6.2a5.6 5.6 0 1 1-4.8-5.5v2.8a2.8 2.8 0 1 0 2 2.7V3h2.8Z"
         fill="currentColor"
       />
+    </svg>
+  );
+}
+
+function IconInstagram() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.3" cy="6.7" r="0.9" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -91,7 +103,10 @@ export function Footer({ categories = [] }: FooterProps) {
               <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" aria-label={tf("telegramHeading")}>
                 <IconTelegram />
               </a>
-              <a href="https://tiktok.com/@nexumlabs" target="_blank" rel="noreferrer" aria-label="TikTok">
+              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Instagram">
+                <IconInstagram />
+              </a>
+              <a href={TIKTOK_URL} target="_blank" rel="noreferrer" aria-label="TikTok">
                 <IconTikTok />
               </a>
               <Link href="/contact" aria-label={tf("contact")}>

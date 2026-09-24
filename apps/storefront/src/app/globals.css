@@ -82,7 +82,15 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-a { color: inherit; text-decoration: none; }
+/* IN @layer base ON PURPOSE. Tailwind v4 puts utilities in `@layer utilities`,
+   and UNLAYERED css beats any layered rule regardless of specificity — so an
+   unlayered `a { color: inherit }` silently overrode `text-white` and
+   `text-accent` on every <Link>: the blue "Ver catálogo" and "Finalizar compra"
+   buttons rendered ink-black text on the accent fill. The dashboard hit the
+   same trap first (apps/dashboard/src/app/globals.css). */
+@layer base {
+  a { color: inherit; text-decoration: none; }
+}
 button { font: inherit; cursor: pointer; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
@@ -782,6 +790,9 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   .stacks { grid-template-columns: 1fr; }
   .stats__grid { grid-template-columns: 1fr; }
   .faq__grid { grid-template-columns: 1fr; }
+  /* In one column the aside's sticky range is the whole grid, so it pinned
+     under the header and slid over the questions while scrolling. */
+  .faq__aside { position: static; }
   .sec-head { flex-direction: column; align-items: flex-start; }
   .carousel__nav { display: none; }
   .footer__top { grid-template-columns: 1fr 1fr; }
