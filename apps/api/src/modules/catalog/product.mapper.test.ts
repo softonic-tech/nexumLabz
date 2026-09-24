@@ -100,7 +100,8 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     sortOrder: 0,
     kind: "SIMPLE",
     form: "LYOPHILIZED",
-    purityLabel: null,
+    coaObjectKey: null,
+    showCoa: false,
     addOns: [],
     packComponents: [],
     createdAt: CREATED,
@@ -562,56 +563,86 @@ describe("derivePackAvailability — a pack's stock is its components' stock", (
   });
 });
 
-describe("mapProduct — spec fields (form, purityLabel)", () => {
-  it("maps form and purityLabel onto both the admin and the public shape", () => {
-    const row = productFixture({ form: "SOLUTION", purityLabel: "≥99% HPLC" });
+describe("mapProduct — spec field (form)", () => {
+  it("maps form onto both the admin and the public shape", () => {
+    const row = productFixture({ form: "SOLUTION" });
 
     const admin = mapProduct(row, { activeVariantsOnly: false });
     const pub = toPublicProduct(mapProduct(row, { activeVariantsOnly: true }));
 
     expect(admin.form).toBe("SOLUTION");
-    expect(admin.purityLabel).toBe("≥99% HPLC");
     expect(publicProductSchema.parse(pub).form).toBe("SOLUTION");
-    expect(pub.purityLabel).toBe("≥99% HPLC");
+    expect(pub).not.toHaveProperty("purityLabel");
   });
 });
 
-describe("toPublicProduct — the COA never reaches the public shape as a signed URL", () => {
+describe("the product-level certificate of analysis", () => {
+  const signer = (key: string) => `https://s3.example.com/signed/${key}?X-Amz-Signature=abc`;
+  const KEY = `coa/products/${PRODUCT_ID}/2026-09-24-abc.pdf`;
+
+  it("gives the ADMIN shape the switch and a freshly signed URL for the current file", () => {
+    const admin = mapProduct(
+      productFixture({ coaObjectKey: KEY, showCoa: false }),
+      { activeVariantsOnly: false },
+      signer,
+    );
+
+    expect(admin.showCoa).toBe(false);
+    expect(admin.coaUrl).toBe(signer(KEY));
+  });
+
+  it("gives the ADMIN shape coaUrl: null when no file is uploaded", () => {
+    const admin = mapProduct(productFixture(), { activeVariantsOnly: false }, signer);
+
+    expect(admin.coaUrl).toBeNull();
+  });
+
+  it.each([
+    { showCoa: true, coaObjectKey: KEY, hasCoa: true },
+    { showCoa: false, coaObjectKey: KEY, hasCoa: false },
+    { showCoa: true, coaObjectKey: null, hasCoa: false },
+    { showCoa: false, coaObjectKey: null, hasCoa: false },
+  ])(
+    "public hasCoa is $hasCoa for showCoa=$showCoa, key=$coaObjectKey",
+    ({ showCoa, coaObjectKey, hasCoa }) => {
+      const pub = toPublicProduct(
+        mapProduct(productFixture({ showCoa, coaObjectKey }), { activeVariantsOnly: true }, signer),
+      );
+
+      expect(pub.hasCoa).toBe(hasCoa);
+    },
+  );
+
+  it("never puts the key, the signed URL or the switch in the PUBLIC shape", () => {
+    const pub = toPublicProduct(
+      mapProduct(
+        productFixture({ showCoa: true, coaObjectKey: KEY }),
+        { activeVariantsOnly: true },
+        signer,
+      ),
+    );
+
+    expect(pub).not.toHaveProperty("coaUrl");
+    expect(pub).not.toHaveProperty("showCoa");
+    const json = JSON.stringify(pub);
+    expect(json).not.toContain("X-Amz-Signature");
+    expect(json).not.toContain(KEY);
+    expect(publicProductSchema.safeParse(pub).success).toBe(true);
+  });
+});
+
+describe("toPublicProduct — a batch's certificate never reaches the public shape", () => {
   const signer = (key: string) => `https://s3.example.com/signed/${key}?X-Amz-Signature=abc`;
 
-  it("replaces coaUrl with hasCoa: true when the batch has a certificate", () => {
+  it("strips the batch's signed coaUrl and carries no per-variant hasCoa", () => {
     const pub = toPublicProduct(mapProduct(productFixture(), { activeVariantsOnly: true }, signer));
     const batch = pub.variants[0]?.batch;
 
-    expect(batch?.hasCoa).toBe(true);
+    expect(batch?.lotCode).toBe("LOT-2026-03");
     expect(batch === null || batch === undefined ? {} : batch).not.toHaveProperty("coaUrl");
+    expect(batch === null || batch === undefined ? {} : batch).not.toHaveProperty("hasCoa");
     expect(JSON.stringify(pub)).not.toContain("X-Amz-Signature");
     expect(publicProductSchema.safeParse(pub).success).toBe(true);
-  });
-
-  it("reports hasCoa: false when the batch has no certificate yet", () => {
-    const row = productFixture({
-      variants: [
-        variantFixture({
-          batches: [
-            {
-              id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-              variantId: VARIANT_ID,
-              lotCode: "LOT-2026-03",
-              purityPercent: new Prisma.Decimal("99.42"),
-              testedAt: CREATED,
-              testMethod: "HPLC",
-              coaObjectKey: null,
-              expiresAt: null,
-              createdAt: CREATED,
-            },
-          ],
-        }),
-      ],
-    });
-    const pub = toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, signer));
-
-    expect(pub.variants[0]?.batch?.hasCoa).toBe(false);
   });
 
   it("keeps a variant with no batch at null", () => {

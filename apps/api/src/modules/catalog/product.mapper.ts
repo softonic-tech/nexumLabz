@@ -207,6 +207,10 @@ function mapInventory(variant: HydratedVariant): InventoryItem {
 type CoaUrlSigner = (objectKey: string) => string | null;
 const NO_COA_SIGNER: CoaUrlSigner = () => null;
 
+function signOptional(objectKey: string | null, sign: CoaUrlSigner): string | null {
+  return objectKey === null ? null : sign(objectKey);
+}
+
 function mapBatch(variant: HydratedVariant, signCoaUrl: CoaUrlSigner): Batch | null {
   const [batch] = variant.batches;
   if (batch === undefined) {
@@ -330,8 +334,17 @@ export function toPublicProduct(
   product: Product,
   packAvailability: PackAvailability | null = null,
 ): PublicProduct {
+  // The admin's switch and the signed URL are taken OUT of the spread, so
+  // neither can reach the JSON; what remains of them is one derived boolean.
+  const { showCoa, coaUrl, ...shared } = product;
   return {
-    ...product,
+    ...shared,
+    // Offered exactly when a file is uploaded AND the admin switched it on.
+    // `coaUrl` is non-null exactly when the row has an object key and the
+    // caller passed a signer — every public read in `ProductsService` does
+    // (`toPublic`). Never the key, never the URL: the storefront links to the
+    // stable `GET /v1/products/:slug/coa` redirect, which signs at click time.
+    hasCoa: showCoa && coaUrl !== null,
     variants: product.variants.map((variant) => ({
       ...variant,
       batch: toPublicBatch(variant.batch),
@@ -354,10 +367,10 @@ export function toPublicProduct(
 }
 
 /**
- * The shopper-safe batch: everything but the signed `coaUrl`, which becomes a
- * bare `hasCoa`. A one-hour signed URL embedded in an ISR-cached page is a
- * dead link waiting to happen; the storefront links to the stable
- * `GET /v1/products/:slug/coa` route instead, which signs at click time.
+ * The shopper-safe batch: everything but the signed `coaUrl`. A one-hour
+ * signed URL embedded in an ISR-cached page is a dead link waiting to happen,
+ * and the certificate the shop offers is the PRODUCT's anyway (see `hasCoa`
+ * above) — a lot's own certificate is admin data.
  *
  * Built field by field rather than by spreading and deleting, so the signed
  * URL is absent from the JSON as well as from the type.
@@ -373,10 +386,6 @@ function toPublicBatch(batch: Batch | null): PublicBatch | null {
     testedAt: batch.testedAt,
     testMethod: batch.testMethod,
     expiresAt: batch.expiresAt,
-    // Derived from the signed URL, which is non-null exactly when the row has
-    // an object key AND the caller passed a signer — every public read in
-    // `ProductsService` does (`toPublic`).
-    hasCoa: batch.coaUrl !== null,
   };
 }
 
@@ -493,7 +502,13 @@ export function mapProduct(
       quantity: edge.quantity,
     })),
     form: product.form,
-    purityLabel: product.purityLabel,
+    showCoa: product.showCoa ?? false,
+    // Signed fresh on every read, like a batch's `coaUrl`, so the dashboard
+    // always links to the CURRENT file. `toPublicProduct` strips it.
+    // `?? null` rather than `=== null`: a hydrated row built by hand (the
+    // service tests' fixtures predate the column) must read as "no file",
+    // never be handed to the signer as `undefined`.
+    coaUrl: signOptional(product.coaObjectKey ?? null, signCoaUrl),
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

@@ -312,20 +312,18 @@
       "purity": "Purity",
       "form": "Form",
       "dispatchLabel": "Dispatch",
-      "purityValue": "≥{value}% {method}",
-      "purityPending": "Pending batch",
-      "lot": "Batch {lot}",
+      "purityValue": "≥99% HPLC",
       "forms": {
         "LYOPHILIZED": "Lyophilized",
         "SOLUTION": "Solution",
         "CAPSULE": "Capsules",
         "OTHER": "Other"
       },
-      "dispatch": "Next business day",
+      "dispatch": "Same day",
       "checklist": {
         "thirdPartyTested": "Third-party tested",
         "coaOnFile": "Certificate of analysis on file",
-        "dispatch": "Dispatch: {dispatch}",
+        "sameDayDispatch": "Same-day dispatch",
         "freeShipping": "Free shipping on orders from {amount}"
       },
       "coaLink": "View certificate of analysis"

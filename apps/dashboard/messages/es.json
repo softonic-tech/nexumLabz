@@ -895,8 +895,10 @@
         "CAPSULE": "Cápsulas",
         "OTHER": "Otro"
       },
-      "purityLabelLabel": "Pureza declarada (opcional)",
-      "purityLabelHint": "Por ejemplo «≥99% HPLC». Solo se muestra cuando la variante no tiene lote registrado; la pureza medida del lote siempre tiene prioridad.",
+      "coaTitle": "Certificado de análisis",
+      "coaHint": "Un PDF por producto. La tienda muestra el botón «Ver certificado de análisis» solo si hay un PDF subido y el interruptor está activado.",
+      "showCoaLabel": "Mostrar certificado de análisis",
+      "coaAfterSave": "Podrás subir el certificado cuando guardes el producto.",
       "packComponentsTitle": "Productos del pack",
       "packComponentsHint": "Elige de 2 a 6 productos y fija la variante exacta de cada uno. El precio de este pack se escribe arriba, en el precio de la variante.",
       "packComponentsEmpty": "Todavía no hay ningún producto disponible para formar parte de un pack.",
@@ -1559,7 +1561,7 @@
     },
     "batchCoa": {
       "title": "Certificado de análisis — {variant}",
-      "hint": "Algunas variantes lo tienen, otras no. Cada lote lleva su propio certificado, en PDF.",
+      "hint": "Registro interno del lote, en PDF. La tienda no lo muestra: el certificado público es el del producto.",
       "add": "Añadir certificado a la variante {variant}",
       "view": "Ver el certificado de la variante {variant}",
       "lotCodeLabel": "Código de lote",
@@ -1577,6 +1579,26 @@
       "sizeHint": "PDF, hasta {maxMb} MB.",
       "uploading": "Subiendo el certificado…",
       "uploadSuccess": "Certificado subido correctamente.",
+      "uploadError": {
+        "tooLarge": "El archivo supera el tamaño máximo permitido.",
+        "notAPdf": "Solo se admiten archivos PDF.",
+        "signFailed": "No hemos podido preparar la subida. Inténtalo de nuevo.",
+        "uploadFailed": "No hemos podido subir el archivo. Inténtalo de nuevo.",
+        "attachFailed": "El archivo se subió, pero no hemos podido registrarlo. Inténtalo de nuevo."
+      }
+    },
+    "productCoa": {
+      "none": "Todavía no hay ningún certificado subido.",
+      "viewCurrent": "Ver el certificado actual",
+      "uploadLabel": "Subir certificado (PDF)",
+      "replaceLabel": "Sustituir el certificado (PDF)",
+      "sizeHint": "PDF, hasta {maxMb} MB.",
+      "uploading": "Subiendo el certificado…",
+      "uploadSuccess": "Certificado subido correctamente.",
+      "remove": "Eliminar el certificado",
+      "removing": "Eliminando…",
+      "removed": "Certificado eliminado.",
+      "removeFailed": "No hemos podido eliminar el certificado. Inténtalo de nuevo.",
       "uploadError": {
         "tooLarge": "El archivo supera el tamaño máximo permitido.",
         "notAPdf": "Solo se admiten archivos PDF.",

@@ -130,8 +130,6 @@ interface BatchSpec {
   readonly lotCode: string;
   readonly purityPercent: number;
   readonly testMethod: string;
-  /** False (the default) means the COA has not been published yet. */
-  readonly hasCoa?: boolean;
 }
 
 interface VariantSpec {
@@ -163,6 +161,8 @@ function makeProduct(options: {
     sortOrder: number;
     variantId: string;
   }[];
+  /** The product offers its certificate (uploaded AND shown). False by default. */
+  hasCoa?: boolean;
 }): PublicProduct {
   const productId = uuid();
   const slug = options.slug ?? "creatine-monohydrate";
@@ -220,7 +220,6 @@ function makeProduct(options: {
                 purityPercent: variant.batch.purityPercent,
                 testedAt: ISO,
                 testMethod: variant.batch.testMethod,
-                hasCoa: variant.batch.hasCoa ?? false,
                 expiresAt: null,
               },
         image:
@@ -255,6 +254,7 @@ function makeProduct(options: {
     restrictedCountries: [],
     kind: options.kind ?? "SIMPLE",
     packComponents: options.packComponents ?? [],
+    hasCoa: options.hasCoa ?? false,
     createdAt: ISO,
     updatedAt: ISO,
     deletedAt: null,
@@ -506,13 +506,13 @@ describe("ProductPage", () => {
 });
 
 describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
-  it("renders the spec block for a standard product, with no lot line when there is no batch", async () => {
+  it("renders the spec block for a standard product, with no certificate button by default", async () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     renderPage(await ProductPage(params("es")), "es");
 
     expect(screen.getByTestId("product-specs")).toBeInTheDocument();
-    expect(screen.queryByText("SPEC-LOT-1", { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
     expect(screen.queryByRole("link", { name: esMessages.product.specs.coaLink })).not.toBeInTheDocument();
   });
 
@@ -524,14 +524,14 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
     expect(screen.getAllByTestId("product-specs")).toHaveLength(1);
   });
 
-  it("shows the lot once a variant carries a batch", async () => {
+  it("keeps the fixed purity and shows no lot line when a variant carries a batch", async () => {
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
         variants: [
           {
             gross: 3450,
             available: 5,
-            batch: { lotCode: "SPEC-LOT-1", purityPercent: 99.4, testMethod: "HPLC" },
+            batch: { lotCode: "SPEC-LOT-1", purityPercent: 98.4, testMethod: "LC-MS" },
           },
         ],
       }),
@@ -539,30 +539,22 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99,4% HPLC");
-    expect(screen.getByText("Lote SPEC-LOT-1")).toBeInTheDocument();
+    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
+    expect(screen.queryByText("SPEC-LOT-1", { exact: false })).not.toBeInTheDocument();
   });
 
-  it("always states the dispatch claim, from the one sitewide key", async () => {
+  it("states same-day dispatch, from the one sitewide key", async () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent(esMessages.product.specs.dispatch);
+    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent("El mismo día");
   });
 
-  it("links the COA through the API's stable redirect, never a signed URL", async () => {
-    const product = makeProduct({
-      slug: "creatine-monohydrate",
-      variants: [
-        {
-          gross: 3450,
-          available: 5,
-          batch: { lotCode: "SPEC-LOT-2", purityPercent: 99.4, testMethod: "HPLC", hasCoa: true },
-        },
-      ],
-    });
-    fetchProductBySlug.mockResolvedValue(product);
+  it("links the product's certificate through the API's stable redirect, never a signed URL", async () => {
+    fetchProductBySlug.mockResolvedValue(
+      makeProduct({ slug: "creatine-monohydrate", hasCoa: true }),
+    );
 
     renderPage(await ProductPage(params("es")), "es");
 
@@ -570,21 +562,11 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
       screen.getByRole("link", { name: esMessages.product.specs.coaLink }).getAttribute("href") ?? "",
     );
     expect(href.pathname).toBe("/v1/products/creatine-monohydrate/coa");
-    expect(href.searchParams.get("variantId")).toBe(product.variants[0]?.id);
+    expect(href.search).toBe("");
   });
 
-  it("hides the COA link while the certificate has not been published yet", async () => {
-    fetchProductBySlug.mockResolvedValue(
-      makeProduct({
-        variants: [
-          {
-            gross: 3450,
-            available: 5,
-            batch: { lotCode: "SPEC-LOT-3", purityPercent: 99.4, testMethod: "HPLC" },
-          },
-        ],
-      }),
-    );
+  it("hides the certificate button while the product does not offer one", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({ hasCoa: false }));
 
     renderPage(await ProductPage(params("es")), "es");
 

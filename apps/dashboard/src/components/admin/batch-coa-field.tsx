@@ -20,11 +20,13 @@ import {
 /**
  * The lot (batch) and certificate-of-analysis control for ONE variant.
  *
- * THE BACKEND ALREADY EXISTED, FULLY, BEFORE THIS FILE DID. `Batch.coaObjectKey`,
- * the presigned S3 upload lifecycle, and the storefront's "Ver certificado de
- * análisis" link were all shipped and tested — this component is the one
- * missing piece: nothing in the dashboard ever called the three admin routes
- * that create a lot, mint an upload URL, and attach the result.
+ * ADMIN RECORD ONLY. A lot and its certificate are the operator's record; the
+ * storefront no longer reads them. The shop's purity claim is fixed sitewide
+ * and the certificate it offers is the PRODUCT's (`ProductCoaField`, with its
+ * own "show" switch) — so nothing uploaded here reaches a shopper.
+ *
+ * It calls the three admin routes that create a lot, mint an upload URL, and
+ * attach the result.
  *
  * TWO STEPS IN ONE DIALOG, NOT TWO CONTROLS. A variant has no batch until an
  * operator records one (lot code, purity, test method, tested date) — there is

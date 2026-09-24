@@ -4,59 +4,17 @@ import { useTranslations } from "next-intl";
 import type { Locale } from "@nexum/contracts";
 import { formatMoney } from "@nexum/money";
 
-import { useSelectedVariant } from "@/components/selected-variant";
 import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 
 /**
- * The client LEAVES of `ProductSpecs`. Everything a shopper reads is computed
- * on the server and handed in as a plain `variantId → string` map; these only
- * pick the entry for the variant currently selected. That keeps the copy and
- * the number formatting on the server, and keeps the one piece of state —
- * which variant is on screen — in the one place it already lives
- * (`SelectedVariantProvider`).
+ * The one client LEAF of `ProductSpecs`: the free-shipping line, whose
+ * threshold is fetched in the browser so it cannot turn the ISR page dynamic.
+ *
+ * The per-variant leaves that used to live here (purity, lot and certificate
+ * link for the SELECTED variant) are gone: the purity claim is now fixed
+ * sitewide and the certificate belongs to the product, so nothing in the
+ * spec block depends on which variant is on screen.
  */
-
-interface SelectedVariantTextProps {
-  /** Pre-formatted text per variant id. */
-  readonly values: Readonly<Record<string, string>>;
-  /** Shown when the selected variant has no entry. Null renders nothing. */
-  readonly fallback: string | null;
-}
-
-export function SelectedVariantText({ values, fallback }: SelectedVariantTextProps) {
-  const { selected } = useSelectedVariant();
-  const value = selected === undefined ? undefined : values[selected.id];
-  return <>{value ?? fallback}</>;
-}
-
-interface SelectedVariantCoaLinkProps {
-  /** The stable COA route per variant id — present only for variants that HAVE one. */
-  readonly hrefs: Readonly<Record<string, string>>;
-  readonly label: string;
-}
-
-/**
- * "Ver certificado de análisis" for the SELECTED variant. A certificate
- * belongs to a lot, and a lot to one variant, so showing the first variant's
- * PDF on every size was a wrong document, not a shortcut. Hidden when the
- * selected variant has none.
- */
-export function SelectedVariantCoaLink({ hrefs, label }: SelectedVariantCoaLinkProps) {
-  const { selected } = useSelectedVariant();
-  const href = selected === undefined ? undefined : hrefs[selected.id];
-  if (href === undefined) return null;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="mt-4 inline-flex items-center gap-2 border border-line px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-accent transition-colors hover:border-accent"
-    >
-      <span aria-hidden="true">↗</span>
-      {label}
-    </a>
-  );
-}
 
 interface FreeShippingSpecLineProps {
   readonly locale: Locale;

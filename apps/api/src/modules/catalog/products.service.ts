@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
 import type { ServerEnv } from "@nexum/config";
@@ -29,7 +30,12 @@ import { sanitizeRichText } from "@nexum/rich-text";
 import { PrismaService } from "../prisma/prisma.service";
 import { SERVER_CONFIG } from "../config/config.module";
 import { CLOCK, type Clock } from "../auth/ports/clock.port";
-import { presignGetUrl } from "../media/s3-presigner";
+import { presignGetUrl, presignPutUrl } from "../media/s3-presigner";
+import type {
+  AttachCoa,
+  CoaUploadUrlResponse,
+  CreateCoaUploadUrl,
+} from "../batches/batches.dto";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS, type CatalogTopic } from "./catalog.events";
 import {
@@ -106,13 +112,13 @@ interface SanitizedTranslations {
  * change (spec §9). See catalog.events.ts for why that is not merely tidier.
  */
 /**
- * How long a signed COA read URL on an ADMIN read is good for.
+ * How long a signed COA read URL on an ADMIN read is good for — the product's
+ * own `coaUrl` and a batch's. An hour suits an admin form left open.
  *
- * The PUBLIC product shape no longer carries a signed URL at all — only
- * `hasCoa` (see `toPublicBatch`) — because a URL baked into ISR-cached HTML
- * went dead when it expired. Shoppers reach the PDF through
- * `GET /v1/products/:slug/coa`, signed at click time with
- * `COA_REDIRECT_TTL_SECONDS`. An hour here suits an admin form left open.
+ * The PUBLIC product shape never carries a signed URL — only `hasCoa` —
+ * because a URL baked into ISR-cached HTML went dead when it expired. Shoppers
+ * reach the PDF through `GET /v1/products/:slug/coa`, signed at click time
+ * with `COA_REDIRECT_TTL_SECONDS`.
  */
 const COA_URL_TTL_SECONDS = 3600;
 
@@ -122,6 +128,21 @@ const COA_URL_TTL_SECONDS = 3600;
  * page — which is the whole point of that route.
  */
 const COA_REDIRECT_TTL_SECONDS = 300;
+
+/**
+ * The TTL of a product certificate UPLOAD url. Mirrors `BatchesService` and
+ * `MediaService`: long enough for a slow connection, short enough that a
+ * captured URL is worthless soon after.
+ */
+const COA_UPLOAD_URL_TTL_SECONDS = 600;
+
+/**
+ * What may follow `coa/products/{productId}/` in a key `attachCoa` accepts:
+ * exactly the shape `buildProductCoaKey` issues — one path segment, no
+ * separators, no dots but the extension's. A bare prefix check would accept
+ * `coa/products/{mine}/../{theirs}/x.pdf`.
+ */
+const PRODUCT_COA_KEY_TAIL = /^[0-9A-Za-z-]+\.pdf$/;
 
 const S3_REGION = "us-east-1";
 
@@ -506,49 +527,39 @@ export class ProductsService {
   }
 
   /**
-   * A FRESH signed URL for the certificate of analysis of `variantId`'s newest
-   * batch — the target of the stable `GET /v1/products/:slug/coa` redirect.
+   * A FRESH signed URL for the product's certificate of analysis — the target
+   * of the stable `GET /v1/products/:slug/coa` redirect.
    *
    * WHY A REDIRECT AND NOT A URL IN THE PAGE. The product page is ISR-cached,
-   * and a one-hour signed URL embedded in it becomes a dead link for anyone
-   * who arrives after the signature expires. Signing at click time makes the
-   * link in the page permanent and the signature always fresh.
+   * and a signed URL embedded in it becomes a dead link for anyone who
+   * arrives after the signature expires. Signing at click time makes the link
+   * in the page permanent and the signature always fresh.
    *
    * THE SAME AUDIENCE RULES AS THE PRODUCT PAGE: ACTIVE, non-deleted
-   * products, current or historic slug; an active, non-deleted variant OF
-   * THAT PRODUCT; and the NEWEST batch by `testedAt` — exactly the batch
-   * `productInclude` puts on the page. A newer lot without a certificate
-   * yields a 404 rather than falling back to an older lot's PDF, because the
-   * page says `hasCoa: false` for it and the two must agree.
+   * products, current or historic slug. And the SAME RULE AS `hasCoa`: a file
+   * must be uploaded AND the admin's `showCoa` switch on. An uploaded but
+   * hidden certificate 404s exactly like a missing one — "hidden" must not be
+   * defeated by someone who guesses the URL, and the answer must not reveal
+   * that a hidden file exists.
    */
-  async coaUrlFor(slug: string, variantId: string): Promise<string> {
+  async coaUrlFor(slug: string): Promise<string> {
+    const select = { id: true, coaObjectKey: true, showCoa: true } as const;
     const product =
       (await this.prisma.product.findFirst({
         where: { slug, deletedAt: null, status: "ACTIVE" },
-        select: { id: true },
-      })) ?? (await this.resolveHistoricProductId(slug));
+        select,
+      })) ?? (await this.resolveHistoricCoaRow(slug));
 
-    if (product === null) {
-      throw CatalogError.notFound("Product");
-    }
-
-    const batch = await this.prisma.batch.findFirst({
-      where: {
-        variantId,
-        variant: { productId: product.id, deletedAt: null, isActive: true },
-      },
-      orderBy: { testedAt: "desc" },
-      select: { coaObjectKey: true },
-    });
-
-    if (batch === null || batch.coaObjectKey === null) {
+    if (product === null || !product.showCoa || product.coaObjectKey === null) {
       throw CatalogError.notFound("Certificate of analysis");
     }
 
-    return this.signCoaUrl(batch.coaObjectKey, COA_REDIRECT_TTL_SECONDS);
+    return this.signCoaUrl(product.coaObjectKey, COA_REDIRECT_TTL_SECONDS);
   }
 
-  private async resolveHistoricProductId(slug: string): Promise<{ id: string } | null> {
+  private async resolveHistoricCoaRow(
+    slug: string,
+  ): Promise<{ id: string; coaObjectKey: string | null; showCoa: boolean } | null> {
     const historic = await this.prisma.productSlugHistory.findUnique({
       where: { slug },
       select: { productId: true },
@@ -558,8 +569,104 @@ export class ProductsService {
     }
     return this.prisma.product.findFirst({
       where: { id: historic.productId, deletedAt: null, status: "ACTIVE" },
+      select: { id: true, coaObjectKey: true, showCoa: true },
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // The product's certificate of analysis (admin)
+  // -------------------------------------------------------------------------
+  //
+  // ONE CERTIFICATE PER PRODUCT, uploaded with the same two-step presign →
+  // PUT → confirm pattern `BatchesService` uses for a lot's certificate, into
+  // the same PRIVATE bucket (`S3_BUCKET_COA`): PDF only, ≤ 10 MB (the shared
+  // `createCoaUploadUrlSchema`), and the bytes never transit the API. Keyed
+  // `coa/products/{productId}/…`, a prefix no batch key can share (a batch key
+  // is `coa/{batchId}/…`). Whether the shop OFFERS it is the separate
+  // `showCoa` switch, saved with the product through `update()`.
+  //
+  // A replaced or removed file's object is left in the bucket, as media and
+  // batch certificates are: private, unreferenced and harmless, and deleting
+  // it inline would couple a catalog write to object storage being up.
+
+  async createCoaUploadUrl(
+    productId: string,
+    input: CreateCoaUploadUrl,
+  ): Promise<CoaUploadUrlResponse> {
+    await this.assertProductExists(productId);
+
+    // Already bounded at 10 MB by `createCoaUploadUrlSchema`; the signed PUT
+    // does not carry a length, so there is nothing more to do with it here.
+    void input.sizeBytes;
+
+    const now = this.clock.now();
+    const objectKey = buildProductCoaKey(productId, now);
+    const uploadUrl = presignPutUrl({
+      endpoint: this.config.S3_ENDPOINT,
+      bucket: this.config.S3_BUCKET_COA,
+      objectKey,
+      region: S3_REGION,
+      accessKeyId: this.config.S3_ACCESS_KEY_ID,
+      secretAccessKey: this.config.S3_SECRET_ACCESS_KEY,
+      expiresInSeconds: COA_UPLOAD_URL_TTL_SECONDS,
+      now,
+    });
+
+    return { uploadUrl, objectKey, expiresInSeconds: COA_UPLOAD_URL_TTL_SECONDS };
+  }
+
+  /**
+   * Record the key an upload succeeded to — first upload and replacement
+   * alike. REFUSES a key this product was not issued: otherwise an admin
+   * session could point one product's certificate at another's (or at a
+   * batch's) object.
+   */
+  async attachCoa(productId: string, input: AttachCoa): Promise<Product> {
+    const prefix = `coa/products/${productId}/`;
+    if (
+      !input.objectKey.startsWith(prefix) ||
+      !PRODUCT_COA_KEY_TAIL.test(input.objectKey.slice(prefix.length))
+    ) {
+      throw CatalogError.validation(
+        "This object key was not issued for this product — request a fresh upload URL",
+      );
+    }
+    await this.assertProductExists(productId);
+
+    await this.runWrite(async (tx) => {
+      await tx.product.update({
+        where: { id: productId },
+        data: { coaObjectKey: input.objectKey },
+      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productCoaAttached);
+    }, "Product");
+
+    return this.getByIdAdmin(productId);
+  }
+
+  /** Forget the product's certificate. The page's button goes with it. */
+  async removeCoa(productId: string): Promise<Product> {
+    await this.assertProductExists(productId);
+
+    await this.runWrite(async (tx) => {
+      await tx.product.update({
+        where: { id: productId },
+        data: { coaObjectKey: null },
+      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productCoaRemoved);
+    }, "Product");
+
+    return this.getByIdAdmin(productId);
+  }
+
+  private async assertProductExists(productId: string): Promise<void> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
       select: { id: true },
     });
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
   }
 
   private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {
@@ -646,7 +753,9 @@ export class ProductsService {
           kind: input.kind ?? "SIMPLE",
           // Same "explicit, never omitted" reasoning as `kind` above.
           form: input.form ?? "LYOPHILIZED",
-          purityLabel: input.purityLabel ?? null,
+          // Hidden unless the admin says otherwise: an upload alone must never
+          // put a certificate in front of a shopper.
+          showCoa: input.showCoa ?? false,
           translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
@@ -806,9 +915,9 @@ export class ProductsService {
             : { stackDiscountEnabled: input.stackDiscountEnabled }),
           ...(input.kind === undefined ? {} : { kind: input.kind }),
           ...(input.form === undefined ? {} : { form: input.form }),
-          // `null` is a real value here (clear the fallback claim), so only
-          // ABSENT means "leave it alone".
-          ...(input.purityLabel === undefined ? {} : { purityLabel: input.purityLabel }),
+          // Flipping it changes whether the page offers the certificate; the
+          // `productUpdated` purge below covers it like any other field.
+          ...(input.showCoa === undefined ? {} : { showCoa: input.showCoa }),
         },
       });
 
@@ -2238,3 +2347,15 @@ function jsonOrDbNull(
 
 /** Re-exported for the tax resolver's consumers; keeps TaxClass off every import site. */
 export type { TaxClass };
+
+/**
+ * The object key a product certificate upload writes to: the product id, a
+ * timestamp and 8 random bytes. Unguessable — but unguessable is not
+ * authorised; the bucket has no anonymous read, and the signature is what it
+ * checks. The client never chooses it (`attachCoa` refuses any other shape).
+ */
+function buildProductCoaKey(productId: string, now: Date): string {
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const suffix = randomBytes(8).toString("hex");
+  return `coa/products/${productId}/${stamp}-${suffix}.pdf`;
+}

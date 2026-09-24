@@ -119,7 +119,8 @@ function buildProduct(): Product {
     kind: "SIMPLE",
     packComponents: [],
     form: "LYOPHILIZED",
-    purityLabel: null,
+    showCoa: false,
+    coaUrl: null,
     restrictedCountries: [],
     listed: true,
     offerOnNewProducts: false,
@@ -168,7 +169,7 @@ function validValues() {
     currency: EUR,
     kind: "SIMPLE" as "SIMPLE" | "PACK",
     form: "LYOPHILIZED" as "LYOPHILIZED" | "SOLUTION" | "CAPSULE" | "OTHER",
-    purityLabel: "",
+    showCoa: false,
     // Annotated structurally, same reasoning as `addOns` immediately below.
     packComponents: [] as readonly { id: string; variantId: string; quantity: number }[],
     // Annotated structurally rather than via an import, exactly as
@@ -797,49 +798,42 @@ describe("<ProductForm /> — stack discount", () => {
   });
 });
 
-describe("spec fields — form and purity label", () => {
-  it("buildPayload submits the form and a trimmed purity label", () => {
-    const result = buildPayload(
-      { ...validValues(), form: "CAPSULE", purityLabel: "  ≥99% HPLC " },
-      messages,
-    );
+describe("spec fields — form and the certificate switch", () => {
+  it("buildPayload submits the form and the showCoa switch, and never a purity label", () => {
+    const result = buildPayload({ ...validValues(), form: "CAPSULE", showCoa: true }, messages);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.form).toBe("CAPSULE");
-    expect(result.value.purityLabel).toBe("≥99% HPLC");
+    expect(result.value.showCoa).toBe(true);
+    expect(result.value).not.toHaveProperty("purityLabel");
   });
 
-  it("buildPayload sends an EMPTY purity label as null, which clears it", () => {
-    const result = buildPayload({ ...validValues(), purityLabel: "   " }, messages);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.purityLabel).toBeNull();
-  });
-
-  it("buildPayload refuses a purity label longer than the column", () => {
-    const result = buildPayload({ ...validValues(), purityLabel: "x".repeat(41) }, messages);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.errors["purityLabel"]).toBeDefined();
-  });
-
-  it("toFormValues seeds both from an existing product, and blank defaults for a new one", () => {
-    const seeded = toFormValues(
-      { ...buildProduct(), form: "SOLUTION", purityLabel: "≥98% HPLC" },
-      EUR,
-    );
+  it("toFormValues seeds both from an existing product, and safe defaults for a new one", () => {
+    const seeded = toFormValues({ ...buildProduct(), form: "SOLUTION", showCoa: true }, EUR);
     expect(seeded.form).toBe("SOLUTION");
-    expect(seeded.purityLabel).toBe("≥98% HPLC");
+    expect(seeded.showCoa).toBe(true);
 
     const fresh = toFormValues(undefined, EUR);
     expect(fresh.form).toBe("LYOPHILIZED");
-    expect(fresh.purityLabel).toBe("");
+    // Hidden until someone decides otherwise.
+    expect(fresh.showCoa).toBe(false);
   });
 
-  it("persists the chosen form and the typed purity label through the form", async () => {
+  it("no longer offers a purity field — purity is a fixed sitewide claim", () => {
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={vi.fn(async () => {})}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    expect(screen.queryByRole("textbox", { name: /pureza/i })).not.toBeInTheDocument();
+  });
+
+  it("saves the chosen form and the 'show certificate' switch WITH the product", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<
       (value: unknown, images: unknown, offer?: unknown, changes?: unknown) => Promise<void>
@@ -858,13 +852,46 @@ describe("spec fields — form and purity label", () => {
       screen.getByRole("combobox", { name: form.formLabel }),
       form.formOptions.SOLUTION,
     );
-    await user.type(screen.getByRole("textbox", { name: form.purityLabelLabel }), "≥99% HPLC");
+    const toggle = screen.getByRole("checkbox", { name: form.showCoaLabel });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    // Nothing is sent on flip: the switch is a form field like any other.
+    expect(onSubmit).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: form.submitSave }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    const value = onSubmit.mock.calls[0]?.[0] as { form: string; purityLabel: string | null };
+    const value = onSubmit.mock.calls[0]?.[0] as { form: string; showCoa: boolean };
     expect(value.form).toBe("SOLUTION");
-    expect(value.purityLabel).toBe("≥99% HPLC");
+    expect(value.showCoa).toBe(true);
+  });
+
+  it("renders the certificate upload control only when the caller supplies one", () => {
+    const { unmount } = renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={vi.fn(async () => {})}
+        submitLabel={form.submitSave}
+      />,
+    );
+    expect(screen.queryByTestId("product-coa-field")).not.toBeInTheDocument();
+    unmount();
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={vi.fn(async () => {})}
+        submitLabel={form.submitSave}
+        coaUploads={{
+          productId: buildProduct().id,
+          onRequestUpload: vi.fn(),
+          onAttach: vi.fn(),
+          onRemove: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByTestId("product-coa-field")).toBeInTheDocument();
   });
 });
 

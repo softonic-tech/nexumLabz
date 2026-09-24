@@ -895,8 +895,10 @@
         "CAPSULE": "Capsules",
         "OTHER": "Other"
       },
-      "purityLabelLabel": "Declared purity (optional)",
-      "purityLabelHint": "For example \"≥99% HPLC\". Shown only when the variant has no batch on record; a batch's measured purity always takes precedence.",
+      "coaTitle": "Certificate of analysis",
+      "coaHint": "One PDF per product. The shop shows the \"View certificate of analysis\" button only when a PDF is uploaded and this switch is on.",
+      "showCoaLabel": "Show certificate of analysis",
+      "coaAfterSave": "You can upload the certificate once the product is saved.",
       "packComponentsTitle": "Pack components",
       "packComponentsHint": "Choose 2 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
       "packComponentsEmpty": "No product is available to be part of a pack yet.",
@@ -1559,7 +1561,7 @@
     },
     "batchCoa": {
       "title": "Certificate of analysis — {variant}",
-      "hint": "Some variants have one, some don't. Each lot carries its own certificate, as a PDF.",
+      "hint": "Internal lot record, as a PDF. The shop does not show it: the public certificate is the product's.",
       "add": "Add a certificate to variant {variant}",
       "view": "View the certificate for variant {variant}",
       "lotCodeLabel": "Lot code",
@@ -1583,6 +1585,26 @@
         "signFailed": "We couldn't prepare the upload. Please try again.",
         "uploadFailed": "We couldn't upload the file. Please try again.",
         "attachFailed": "The file uploaded, but we couldn't record it. Please try again."
+      }
+    },
+    "productCoa": {
+      "none": "No certificate has been uploaded yet.",
+      "viewCurrent": "View the current certificate",
+      "uploadLabel": "Upload certificate (PDF)",
+      "replaceLabel": "Replace the certificate (PDF)",
+      "sizeHint": "PDF, up to {maxMb} MB.",
+      "uploading": "Uploading the certificate…",
+      "uploadSuccess": "Certificate uploaded.",
+      "remove": "Remove the certificate",
+      "removing": "Removing…",
+      "removed": "Certificate removed.",
+      "removeFailed": "We could not remove the certificate. Try again.",
+      "uploadError": {
+        "tooLarge": "The file is larger than the maximum allowed size.",
+        "notAPdf": "Only PDF files are accepted.",
+        "signFailed": "We could not prepare the upload. Try again.",
+        "uploadFailed": "We could not upload the file. Try again.",
+        "attachFailed": "The file was uploaded, but we could not record it. Try again."
       }
     }
   },

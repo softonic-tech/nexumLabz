@@ -1198,6 +1198,53 @@ export async function attachCoa(
   return parseOrThrow(batchSchema, response);
 }
 
+/**
+ * The PRODUCT's certificate of analysis — one PDF per product, same presign →
+ * PUT → confirm lifecycle and the same private bucket as a lot's certificate
+ * above, keyed per product. The upload URL response is the same shape, so it
+ * is parsed with the same local schema. Attach and remove answer with the
+ * whole product, whose `coaUrl` is freshly signed for the admin.
+ */
+export async function createProductCoaUploadUrl(
+  http: AdminHttp,
+  productId: string,
+  input: { sizeBytes: number },
+): Promise<z.infer<typeof coaUploadUrlSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/products/${productId}/coa/upload-url`,
+    body: input,
+  });
+
+  return parseOrThrow(coaUploadUrlSchema, response);
+}
+
+export async function attachProductCoa(
+  http: AdminHttp,
+  productId: string,
+  input: { objectKey: string },
+): Promise<z.infer<typeof productSchema>> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/products/${productId}/coa`,
+    body: input,
+  });
+
+  return parseOrThrow(productSchema, response);
+}
+
+export async function removeProductCoa(
+  http: AdminHttp,
+  productId: string,
+): Promise<z.infer<typeof productSchema>> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/products/${productId}/coa`,
+  });
+
+  return parseOrThrow(productSchema, response);
+}
+
 // ---------------------------------------------------------------------------
 // Blog — spec 2026-09-24 §8. Every response parsed against @nexum/contracts.
 // ---------------------------------------------------------------------------

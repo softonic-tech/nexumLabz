@@ -6,11 +6,12 @@ non-historical files in `docs/superpowers/**`.
 **Progress: ✅ Implemented 2026-09-24 (commits ed0030f..560ef73), NOT yet deployed.**
 Decisions applied with the recommended defaults (D3a after discount, D3b all rates, D5
 unaccent, D8a cover only, D8b PEPTIDES/RESEARCH_GUIDES/NEWS, D8c es-only allowed). **D9 is
-still open** — dispatch copy stays "siguiente día hábil" (`product.specs.dispatch`). Item 2
-is fixed against its leading hypothesis but was never reproduced; item 6 is still waiting
-on the client's copied details.
+resolved: SAME-DAY dispatch** (client decision, 2026-09-24), together with a fixed purity
+claim and a product-level certificate with a visibility switch — see §9 "Client decisions".
+Item 2 is fixed against its leading hypothesis but was never reproduced; item 6 is still
+waiting on the client's copied details.
 
-**Deploy order:** `migrate deploy` (unaccent, product form, blog) → API → storefront
+**Deploy order:** `migrate deploy` (unaccent, product form + certificate, blog) → API → storefront
 immediately after (public batch shape changed; the storefront build prerenders `/blog`
 against the API) → run `api:seed-shipping-2026-09-24` to switch on free shipping.
 The dashboard ships in the same window: the error envelope gained an optional
@@ -445,6 +446,57 @@ Do not ship a same-day claim without confirmation — it is a consumer-law promi
 route 302s to a signed URL for the requested variant and 404s when none; product form
 persists `form`.
 
+### Client decisions (2026-09-24) — SUPERSEDE the per-variant design above
+
+The design above shipped first (commit `6985760`) and was then reshaped by three client
+decisions. Where this subsection and the text above disagree, this subsection wins.
+
+1. **D9 resolved — DESPACHO is SAME DAY.** `product.specs.dispatch` is "El mismo día" /
+   "Same day"; the checklist line is its own key, `product.specs.checklist.sameDayDispatch`
+   ("Envío el mismo día" / "Same-day dispatch"), no longer "Despacho: {dispatch}".
+   **Still contradicting it, deliberately NOT changed here** (shipping/legal/marketing copy,
+   the client's to align): `legal.shipping.sections.0.text` ("se despachan en un plazo de
+   24-48 horas"), `faq.items.3.answer` ("se despachan en 24-48 horas"), and the home page's
+   `home.trust.2.stat`, `home.stats.3.num`, `home.why.3.body`, `home.steps.2.body`,
+   `home.ctaChips.0` and `meta.description` ("24-48 h"), in both locales. No other
+   product-page string says "siguiente día hábil".
+2. **PUREZA is FIXED at "≥99% HPLC" on every product** (`product.specs.purityValue`, same in
+   both locales). The per-variant batch purity, the lot line and the product-level
+   `purityLabel` fallback are gone — `purityLabel` removed end to end (schema, contracts,
+   DTOs, mapper, dashboard form, messages, tests). "Probado por terceros" is unconditional.
+   The `20260924140000` migration was **edited in place and renamed**
+   (`…_product_form_and_purity_label` → `…_product_form_and_coa`) rather than followed by a
+   drop migration, because it had not been applied to any persistent database — the local
+   dev database was checked with `prisma migrate status` and listed it as pending.
+3. **ONE CERTIFICATE PER PRODUCT, with a visibility switch.** New columns
+   `Product.coaObjectKey` (nullable) and `Product.showCoa` (default `false`), in the same
+   migration as `form`. The admin uploads the PDF on an existing product
+   (`POST /v1/admin/products/:id/coa/upload-url` → PUT → `POST /v1/admin/products/:id/coa`,
+   `DELETE /v1/admin/products/:id/coa` to remove; STAFF/ADMIN; the batches module's
+   schemas — `application/pdf` only, ≤ 10 MB, server-chosen key `coa/products/{productId}/…`
+   — and its private bucket). "Mostrar certificado de análisis" is a checkbox saved with
+   the product (a `Switch` would commit on flip, which the Save-button form does not do).
+   Every upload/replace/remove enqueues a storefront product revalidation; toggling purges
+   as an ordinary product update. The public payload exposes only
+   `hasCoa = showCoa && coaObjectKey != null` at PRODUCT level — never the key or a signed
+   URL — and the admin payload carries `showCoa` plus a freshly signed `coaUrl`. The
+   storefront shows the "Ver certificado de análisis" button (with a document icon) and the
+   "Certificado de análisis archivado" checklist line iff `product.hasCoa`. The redirect is
+   now `GET /v1/products/:slug/coa` (no `variantId`; a stale page's `?variantId=` is ignored,
+   not refused) → 302 to a 5-minute signed URL, `Cache-Control: no-store`, 404 when the
+   certificate is missing **or hidden**. The per-variant public `batch.hasCoa` and the
+   selected-variant plumbing that fed purity/lot/COA are removed; the free-shipping line
+   still reads the API threshold client-side.
+
+   The admin **batches module is unchanged** (lot records and their own COA upload stay as
+   admin data) but no longer drives the storefront; its comments say so. The public batch
+   still carries the lot record, minus any COA field.
+
+**Deploy note (adds to the one at the top):** the public product shape changed again
+(`hasCoa` moved from the batch to the product; `purityLabel` gone), so API and storefront
+still ship together, and the dashboard must ship with them (it parses the admin product
+with the new `showCoa`/`coaUrl` fields and drops `purityLabel`).
+
 ---
 
 ## 10. FAQ heading overlaps the questions on mobile
@@ -540,6 +592,6 @@ unavailable; add-on failure after pack success shows the specific message.
 | D8a | Images inside blog post bodies in v1? | Cover image only in v1 |
 | D8b | Fixed blog categories or free text? | Fixed list — client to supply names |
 | D8c | Spanish-only posts allowed? | Yes; `/en` shows only translated posts |
-| D9 | Same-day dispatch or next business day? Cut-off time? | Needs a true answer before shipping the copy |
+| D9 | Same-day dispatch or next business day? Cut-off time? | **Resolved 2026-09-24: same day** (no cut-off given) — see §9 "Client decisions" |
 | — | Item 2: which browser/device; does it also happen after `/contact`? | — |
 | — | Item 6: send the "Copiar detalles" text | — |

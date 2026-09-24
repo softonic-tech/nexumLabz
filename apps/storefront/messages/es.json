@@ -312,20 +312,18 @@
       "purity": "Pureza",
       "form": "Forma",
       "dispatchLabel": "Despacho",
-      "purityValue": "≥{value}% {method}",
-      "purityPending": "Pendiente de lote",
-      "lot": "Lote {lot}",
+      "purityValue": "≥99% HPLC",
       "forms": {
         "LYOPHILIZED": "Liofilizado",
         "SOLUTION": "Solución",
         "CAPSULE": "Cápsulas",
         "OTHER": "Otro"
       },
-      "dispatch": "Siguiente día hábil",
+      "dispatch": "El mismo día",
       "checklist": {
         "thirdPartyTested": "Probado por terceros",
         "coaOnFile": "Certificado de análisis archivado",
-        "dispatch": "Despacho: {dispatch}",
+        "sameDayDispatch": "Envío el mismo día",
         "freeShipping": "Envío gratis en pedidos desde {amount}"
       },
       "coaLink": "Ver certificado de análisis"

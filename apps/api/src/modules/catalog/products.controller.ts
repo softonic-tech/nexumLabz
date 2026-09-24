@@ -25,7 +25,6 @@ import {
   type PublicAddOnListQuery,
   type PublicProductListQuery,
 } from "./dto/catalog.dto";
-import { productCoaQuerySchema, type ProductCoaQuery } from "./dto/coa.dto";
 
 /**
  * The public catalog. Read-only, unauthenticated.
@@ -127,18 +126,24 @@ export class ProductsController {
   }
 
   /**
-   * The certificate of analysis for ONE variant's current batch, as a 302 to
-   * a signed URL minted at click time.
+   * The PRODUCT's certificate of analysis, as a 302 to a signed URL minted at
+   * click time.
    *
    * THE STABLE LINK THE PRODUCT PAGE EMBEDS. The page is ISR-cached; a signed
    * URL baked into it went dead when its signature expired. This URL never
    * expires, and what it redirects to is always fresh. `no-store`, because
    * the redirect TARGET does expire and no cache may replay it.
    *
+   * NO QUERY PARAMETERS, AND NONE PARSED. The previous build linked per
+   * variant (`?variantId=`); a page cached from before the switch still
+   * carries that link, and it must land on the product's certificate rather
+   * than on a 400. Ignoring the query costs nothing: it selects nothing.
+   *
    * ALSO DECLARED BEFORE `@Get(":slug")`, for the same routing reason
-   * `:slug/add-ons` states. 404 when the product, the variant or the COA is
-   * missing — the storefront only renders the link when `hasCoa` is true, so
-   * a 404 here means the page was stale, not that the link was wrong.
+   * `:slug/add-ons` states. 404 when the product or its certificate is
+   * missing, AND when the admin has not switched it on — the storefront only
+   * renders the link when `hasCoa` is true, so a 404 here means the page was
+   * stale, not that the link was wrong.
    */
   @Public()
   @UseGuards(ThrottleGuard)
@@ -148,9 +153,8 @@ export class ProductsController {
   @Redirect(undefined, HttpStatus.FOUND)
   async coa(
     @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
-    @Query(new ZodValidationPipe(productCoaQuerySchema)) query: ProductCoaQuery,
   ): Promise<{ url: string; statusCode: number }> {
-    const url = await this.products.coaUrlFor(slug, query.variantId);
+    const url = await this.products.coaUrlFor(slug);
     return { url, statusCode: HttpStatus.FOUND };
   }
 

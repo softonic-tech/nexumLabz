@@ -1,23 +1,24 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Money } from "@nexum/contracts";
 
 import esMessages from "../../messages/es.json";
 import enMessages from "../../messages/en.json";
-import { buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
-import { SelectedVariantProvider, useSelectedVariant } from "@/components/selected-variant";
+import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
 
 /**
  * The product spec block: PUREZA · FORMA · DESPACHO, the checklist, and the
- * optional certificate link.
+ * optional certificate button.
  *
- * WHAT IS AT STAKE. Every figure here is a claim to a consumer. Purity must be
- * the DISPLAYED variant's own measured figure (falling back to the product's
- * declared label only when no batch exists), the form label must be a
- * translated one, and the certificate link must never embed an expiring
- * signed URL — it points at the API's stable redirect for the SELECTED variant.
+ * WHAT IS AT STAKE. Every line here is a claim to a consumer, and each one is
+ * now a decision the client made explicitly (spec 2026-09-24 §9):
+ *  - PUREZA is FIXED at "≥99% HPLC" on every product — never a per-lot figure,
+ *    so a lot record on the variant must not change it;
+ *  - DESPACHO is SAME DAY (decision D9), in the cell and the checklist;
+ *  - the certificate is the PRODUCT's, shown only when the admin uploaded one
+ *    AND switched it on (`hasCoa`), and its link never embeds an expiring
+ *    signed URL.
  */
 
 const { thresholdRef } = vi.hoisted(() => ({
@@ -30,33 +31,15 @@ vi.mock("@/lib/cart/use-free-shipping-threshold", () => ({
 
 import { ProductSpecs } from "./product-specs";
 
-const VARIANT_A = fixtureId(1);
-const VARIANT_B = fixtureId(5);
+const LOCALES = [
+  { locale: "es", messages: esMessages },
+  { locale: "en", messages: enMessages },
+] as const;
 
-/** Clicks the provider's selection without dragging the real purchase panel in. */
-function Picker() {
-  const { variants, select } = useSelectedVariant();
-  return (
-    <div>
-      {variants.map((variant) => (
-        <button key={variant.id} type="button" onClick={() => select(variant.id)}>
-          {`pick-${variant.id}`}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function renderSpecs(
-  product: ReturnType<typeof buildProduct>,
-  locale: "es" | "en" = "es",
-) {
+function renderSpecs(product: ReturnType<typeof buildProduct>, locale: "es" | "en" = "es") {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === "es" ? esMessages : enMessages}>
-      <SelectedVariantProvider variants={product.variants}>
-        <Picker />
-        <ProductSpecs product={product} locale={locale} />
-      </SelectedVariantProvider>
+      <ProductSpecs product={product} locale={locale} />
     </NextIntlClientProvider>,
   );
 }
@@ -65,78 +48,58 @@ beforeEach(() => {
   thresholdRef.current = null;
 });
 
-describe("ProductSpecs — the three cells", () => {
-  it("shows the displayed variant's batch purity and method, in es", async () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({
-          batch: { lotCode: "LOT-7", purityPercent: 99.42, testMethod: "HPLC" },
-        }),
-      ],
-      purityLabel: "≥98% HPLC",
-    });
+describe.each(LOCALES)("ProductSpecs — the three cells ($locale)", ({ locale, messages }) => {
+  it("states the FIXED purity claim, ≥99% HPLC", () => {
+    renderSpecs(buildProduct({}), locale);
 
-    renderSpecs(product, "es");
-
-    // The batch figure WINS over the product-level fallback.
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99,42% HPLC");
-    expect(screen.getByText("Pureza")).toBeInTheDocument();
-    expect(screen.getByText("LOT-7", { exact: false })).toBeInTheDocument();
-  });
-
-  it("formats the purity figure for en", async () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({ batch: { lotCode: "LOT-7", purityPercent: 99.42, testMethod: "HPLC" } }),
-      ],
-    });
-
-    renderSpecs(product, "en");
-
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99.42% HPLC");
-    expect(screen.getByText("Purity")).toBeInTheDocument();
-  });
-
-  it("falls back to the product-level purity label when no batch exists", async () => {
-    const product = buildProduct({ purityLabel: "≥99% HPLC" });
-
-    renderSpecs(product, "es");
-
+    expect(screen.getByText(messages.product.specs.purity)).toBeInTheDocument();
     expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
   });
 
-  it("omits the purity cell entirely when there is neither a batch nor a fallback", async () => {
-    renderSpecs(buildProduct({}), "es");
-
-    expect(screen.queryByTestId("spec-purity")).not.toBeInTheDocument();
-    expect(screen.queryByText("Pureza")).not.toBeInTheDocument();
-    // The other two cells still render.
-    expect(screen.getByText("Forma")).toBeInTheDocument();
-    expect(screen.getByText("Despacho")).toBeInTheDocument();
-  });
-
-  it("follows the SELECTED variant, not the first one with a batch", async () => {
+  it("keeps the fixed claim even when a variant carries a lot with another figure", () => {
     const product = buildProduct({
       variants: [
-        buildVariant({
-          id: VARIANT_A,
-          batch: { lotCode: "LOT-A", purityPercent: 99.1, testMethod: "HPLC" },
-        }),
-        buildVariant({
-          id: VARIANT_B,
-          sku: "NX-B",
-          batch: { lotCode: "LOT-B", purityPercent: 98.5, testMethod: "LC-MS" },
-        }),
+        buildVariant({ batch: { lotCode: "LOT-7", purityPercent: 98.5, testMethod: "LC-MS" } }),
       ],
     });
 
-    renderSpecs(product, "en");
-    await userEvent.click(screen.getByRole("button", { name: `pick-${VARIANT_B}` }));
+    renderSpecs(product, locale);
 
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥98.5% LC-MS");
+    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
+    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("98");
+    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("LC-MS");
+    // No lot line any more: it substantiated a per-lot claim that is gone.
+    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("LOT-7");
   });
 
-  it("renders the translated form label in both locales", async () => {
+  it("states same-day dispatch in the cell AND the checklist", () => {
+    renderSpecs(buildProduct({}), locale);
+
+    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent(messages.product.specs.dispatch);
+    expect(screen.getByTestId("spec-checklist")).toHaveTextContent(
+      messages.product.specs.checklist.sameDayDispatch,
+    );
+  });
+});
+
+describe("ProductSpecs — the copy the client asked for", () => {
+  it("reads 'El mismo día' / 'Envío el mismo día' in es", () => {
+    renderSpecs(buildProduct({}), "es");
+
+    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent("El mismo día");
+    expect(screen.getByTestId("spec-checklist")).toHaveTextContent("Envío el mismo día");
+    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("hábil");
+  });
+
+  it("reads 'Same day' / 'Same-day dispatch' in en", () => {
+    renderSpecs(buildProduct({}), "en");
+
+    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent("Same day");
+    expect(screen.getByTestId("spec-checklist")).toHaveTextContent("Same-day dispatch");
+    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("business day");
+  });
+
+  it("renders the translated form label in both locales", () => {
     const product = buildProduct({ form: "SOLUTION" });
 
     const { unmount } = renderSpecs(product, "es");
@@ -147,54 +110,38 @@ describe("ProductSpecs — the three cells", () => {
     expect(screen.getByTestId("spec-form")).toHaveTextContent("Solution");
   });
 
-  it("defaults to lyophilized, the contract default", async () => {
+  it("defaults the form to lyophilized, the contract default", () => {
     renderSpecs(buildProduct({}), "es");
 
     expect(screen.getByTestId("spec-form")).toHaveTextContent("Liofilizado");
   });
+});
 
-  it("states the dispatch claim from ONE message key, not a same-day promise", async () => {
-    renderSpecs(buildProduct({}), "es");
+describe.each(LOCALES)("ProductSpecs — the checklist ($locale)", ({ locale, messages }) => {
+  it("always claims third-party testing, and a certificate on file only with hasCoa", () => {
+    renderSpecs(buildProduct({}), locale);
 
-    const dispatch = esMessages.product.specs.dispatch;
-    expect(screen.getByTestId("spec-dispatch")).toHaveTextContent(dispatch);
-    expect(dispatch.toLowerCase()).not.toContain("mismo día");
-    // The checklist line reuses the same key rather than restating it.
-    expect(screen.getByTestId("spec-checklist")).toHaveTextContent(dispatch);
+    const list = screen.getByTestId("spec-checklist");
+    expect(list).toHaveTextContent(messages.product.specs.checklist.thirdPartyTested);
+    expect(list).not.toHaveTextContent(messages.product.specs.checklist.coaOnFile);
+  });
+
+  it("claims the certificate on file once the product offers one", () => {
+    renderSpecs(buildProduct({ hasCoa: true }), locale);
+
+    expect(screen.getByTestId("spec-checklist")).toHaveTextContent(
+      messages.product.specs.checklist.coaOnFile,
+    );
+  });
+
+  it("shows the free-shipping line only with a threshold from the API", () => {
+    renderSpecs(buildProduct({}), locale);
+    expect(screen.queryByTestId("spec-free-shipping")).not.toBeInTheDocument();
   });
 });
 
-describe("ProductSpecs — the checklist", () => {
-  it("claims third-party testing and a certificate on file only when substantiated", async () => {
-    renderSpecs(buildProduct({}), "es");
-
-    const list = screen.getByTestId("spec-checklist");
-    expect(list).not.toHaveTextContent(esMessages.product.specs.checklist.thirdPartyTested);
-    expect(list).not.toHaveTextContent(esMessages.product.specs.checklist.coaOnFile);
-  });
-
-  it("claims both once a batch with a certificate is on record", async () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({
-          batch: { lotCode: "LOT-7", purityPercent: 99.4, testMethod: "HPLC", hasCoa: true },
-        }),
-      ],
-    });
-
-    renderSpecs(product, "es");
-
-    const list = screen.getByTestId("spec-checklist");
-    expect(list).toHaveTextContent(esMessages.product.specs.checklist.thirdPartyTested);
-    expect(list).toHaveTextContent(esMessages.product.specs.checklist.coaOnFile);
-  });
-
-  it("shows the free-shipping line only with a threshold from the API, never a hard-coded one", async () => {
-    renderSpecs(buildProduct({}), "es");
-    expect(screen.queryByTestId("spec-free-shipping")).not.toBeInTheDocument();
-  });
-
-  it("formats the API's threshold into the free-shipping line", async () => {
+describe("ProductSpecs — free shipping", () => {
+  it("formats the API's threshold into the line", () => {
     thresholdRef.current = { amount: 12000 as Money["amount"], currency: "EUR" };
 
     renderSpecs(buildProduct({}), "es");
@@ -203,64 +150,24 @@ describe("ProductSpecs — the checklist", () => {
   });
 });
 
-describe("ProductSpecs — certificate of analysis link", () => {
-  it("links to the API's STABLE redirect for the selected variant — never a signed URL", async () => {
-    const product = buildProduct({
-      slug: "bpc-157",
-      variants: [
-        buildVariant({
-          id: VARIANT_A,
-          batch: { lotCode: "LOT-A", purityPercent: 99.1, testMethod: "HPLC", hasCoa: true },
-        }),
-      ],
-    });
+describe.each(LOCALES)("ProductSpecs — certificate button ($locale)", ({ locale, messages }) => {
+  it("links to the API's STABLE product-level redirect — never a signed URL", () => {
+    renderSpecs(buildProduct({ slug: "bpc-157", hasCoa: true }), locale);
 
-    renderSpecs(product, "es");
-
-    const link = screen.getByRole("link", { name: esMessages.product.specs.coaLink });
+    const link = screen.getByRole("link", { name: messages.product.specs.coaLink });
     const href = new URL(link.getAttribute("href") ?? "");
     expect(href.pathname).toBe("/v1/products/bpc-157/coa");
-    expect(href.searchParams.get("variantId")).toBe(VARIANT_A);
-    expect(href.searchParams.has("X-Amz-Signature")).toBe(false);
+    expect(href.search).toBe("");
+    expect(link).toHaveAttribute("target", "_blank");
+    // The small document icon beside the label, decorative only.
+    expect(link.querySelector("svg[aria-hidden='true']")).not.toBeNull();
   });
 
-  it("is hidden when the batch has no certificate", async () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({ batch: { lotCode: "LOT-A", purityPercent: 99.1, testMethod: "HPLC" } }),
-      ],
-    });
-
-    renderSpecs(product, "es");
+  it("is absent when the product offers no certificate (missing or hidden)", () => {
+    renderSpecs(buildProduct({ hasCoa: false }), locale);
 
     expect(
-      screen.queryByRole("link", { name: esMessages.product.specs.coaLink }),
+      screen.queryByRole("link", { name: messages.product.specs.coaLink }),
     ).not.toBeInTheDocument();
-  });
-
-  it("follows the selection: hidden for a variant without a certificate, shown for one with", async () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({
-          id: VARIANT_A,
-          batch: { lotCode: "LOT-A", purityPercent: 99.1, testMethod: "HPLC", hasCoa: false },
-        }),
-        buildVariant({
-          id: VARIANT_B,
-          sku: "NX-B",
-          batch: { lotCode: "LOT-B", purityPercent: 99.3, testMethod: "HPLC", hasCoa: true },
-        }),
-      ],
-    });
-
-    renderSpecs(product, "es");
-    await userEvent.click(screen.getByRole("button", { name: `pick-${VARIANT_A}` }));
-    expect(
-      screen.queryByRole("link", { name: esMessages.product.specs.coaLink }),
-    ).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: `pick-${VARIANT_B}` }));
-    const link = screen.getByRole("link", { name: esMessages.product.specs.coaLink });
-    expect(new URL(link.getAttribute("href") ?? "").searchParams.get("variantId")).toBe(VARIANT_B);
   });
 });

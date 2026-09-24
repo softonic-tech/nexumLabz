@@ -41,18 +41,38 @@ export async function uploadBatchCoa(
   deps: CoaUploadDeps,
   input: { batchId: string; file: File },
 ): Promise<CoaUploadOutcome> {
-  if (input.file.size > MAX_COA_BYTES) {
+  return uploadCoaPdf(
+    {
+      requestUpload: (sizeBytes) => deps.requestUpload({ batchId: input.batchId, sizeBytes }),
+      attach: (objectKey) => deps.attach(input.batchId, { objectKey }),
+    },
+    input.file,
+  );
+}
+
+/**
+ * The target-agnostic core, shared by a lot's certificate (above) and the
+ * PRODUCT's certificate (`ProductCoaField`). The caller binds the target id
+ * into both closures, so the one ordering rule — bytes stored BEFORE the key
+ * is recorded — lives in exactly one function.
+ */
+export interface CoaPdfUploadDeps {
+  readonly requestUpload: (
+    sizeBytes: number,
+  ) => Promise<ActionResult<{ uploadUrl: string; objectKey: string }>>;
+  readonly attach: (objectKey: string) => Promise<ActionResult<unknown>>;
+}
+
+export async function uploadCoaPdf(deps: CoaPdfUploadDeps, file: File): Promise<CoaUploadOutcome> {
+  if (file.size > MAX_COA_BYTES) {
     return { ok: false, reason: "tooLarge" };
   }
 
-  if (input.file.type !== ACCEPTED_COA_TYPE) {
+  if (file.type !== ACCEPTED_COA_TYPE) {
     return { ok: false, reason: "notAPdf" };
   }
 
-  const signed = await deps.requestUpload({
-    batchId: input.batchId,
-    sizeBytes: input.file.size,
-  });
+  const signed = await deps.requestUpload(file.size);
   if (!signed.ok) {
     return { ok: false, reason: "signFailed" };
   }
@@ -62,15 +82,15 @@ export async function uploadBatchCoa(
   const stored = await fetch(signed.data.uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": ACCEPTED_COA_TYPE },
-    body: input.file,
+    body: file,
   });
   if (!stored.ok) {
     return { ok: false, reason: "uploadFailed" };
   }
 
-  // ONLY after the bytes are in storage. The reverse order records a batch
-  // that believes it has a certificate it does not.
-  const attached = await deps.attach(input.batchId, { objectKey: signed.data.objectKey });
+  // ONLY after the bytes are in storage. The reverse order records a
+  // certificate the bucket does not hold.
+  const attached = await deps.attach(signed.data.objectKey);
 
   return attached.ok ? { ok: true } : { ok: false, reason: "attachFailed" };
 }

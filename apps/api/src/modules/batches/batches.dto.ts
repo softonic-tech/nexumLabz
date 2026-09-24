@@ -6,8 +6,14 @@ import { idSchema, isoDateTimeSchema } from "@nexum/contracts";
  *
  * Declared locally rather than in @nexum/contracts, same reasoning as
  * `media.dto.ts`: these describe an ADMIN write with no storefront consumer.
- * The public catalog only ever reads `batchSchema`, which contracts already
- * owns and which this module never redefines.
+ * The public catalog reads `publicBatchSchema` (the lot record minus any COA
+ * URL), which contracts already owns and which this module never redefines.
+ *
+ * THE COA UPLOAD SCHEMAS ARE SHARED. `createCoaUploadUrlSchema`,
+ * `attachCoaSchema` and `CoaUploadUrlResponse` are also the request/response
+ * shapes of the PRODUCT certificate routes on `AdminProductsController`
+ * (`POST /v1/admin/products/:id/coa/...`), so a lot's PDF and a product's PDF
+ * cannot drift apart on content type or size ceiling.
  */
 
 /**
@@ -56,7 +62,8 @@ export type CreateCoaUploadUrl = z.infer<typeof createCoaUploadUrlSchema>;
  * NO `publicUrl`, unlike media's response — `S3_BUCKET_COA` carries no
  * anonymous-download policy, so there is no bare path worth returning; the
  * object is read back through a signed URL minted per request — `coaUrl` on
- * an ADMIN catalog read, or the public `GET /v1/products/:slug/coa` redirect.
+ * an ADMIN catalog read. A lot's certificate is admin data: the public
+ * `GET /v1/products/:slug/coa` redirect serves the PRODUCT's certificate.
  */
 export const coaUploadUrlResponseSchema = z
   .object({

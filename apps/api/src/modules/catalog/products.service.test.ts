@@ -2987,54 +2987,47 @@ describe("ProductsService.removeCategory", () => {
 });
 
 describe("ProductsService.coaUrlFor — the stable COA redirect's target", () => {
-  const BATCH_KEY = "coa/22222222-2222-4222-8222-222222222222/2026-07-20-abc.pdf";
+  const PRODUCT_KEY = `coa/products/${PRODUCT_ID}/2026-07-20-abc.pdf`;
+
+  type CoaRow = { id: string; coaObjectKey: string | null; showCoa: boolean };
 
   async function harnessWith(opts: {
-    product?: { id: string } | null;
+    product?: CoaRow | null;
     historic?: { productId: string } | null;
-    batch?: { coaObjectKey: string | null } | null;
+    historicProduct?: CoaRow | null;
   }) {
-    const batchFindFirst = vi.fn<
-      (args: Record<string, unknown>) => Promise<{ coaObjectKey: string | null } | null>
-    >(async () => (opts.batch === undefined ? { coaObjectKey: BATCH_KEY } : opts.batch));
+    const shown: CoaRow = { id: PRODUCT_ID, coaObjectKey: PRODUCT_KEY, showCoa: true };
     const productFindFirst = vi.fn(async (args: { where: { slug?: string; id?: string } }) => {
-      if (args.where.id !== undefined) return { id: args.where.id };
-      return opts.product === undefined ? { id: PRODUCT_ID } : opts.product;
+      if (args.where.id !== undefined) {
+        return opts.historicProduct === undefined ? shown : opts.historicProduct;
+      }
+      return opts.product === undefined ? shown : opts.product;
     });
     const harness = await buildHarness({
       product: { findFirst: productFindFirst },
       productSlugHistory: {
         findUnique: vi.fn(async () => opts.historic ?? null),
       },
-      batch: { findFirst: batchFindFirst },
     });
-    return { ...harness, batchFindFirst, productFindFirst };
+    return { ...harness, productFindFirst };
   }
 
-  it("signs a FRESH url for the requested variant's newest batch", async () => {
-    const { service, batchFindFirst } = await harnessWith({});
+  it("signs a FRESH, short-lived url for the product's certificate", async () => {
+    const { service } = await harnessWith({});
 
-    const url = await service.coaUrlFor("creatina", VARIANT_ID);
+    const url = new URL(await service.coaUrlFor("creatina"));
 
-    expect(url).toContain(BATCH_KEY);
-    expect(url).toContain("nexum-coa");
-    expect(url).toContain("X-Amz-Signature");
-    // THE REQUESTED variant, scoped to THIS product, newest lot first — the
-    // same batch the product page shows.
-    const [args] = batchFindFirst.mock.calls[0] ?? [];
-    expect(args).toMatchObject({
-      where: {
-        variantId: VARIANT_ID,
-        variant: { productId: PRODUCT_ID, deletedAt: null, isActive: true },
-      },
-      orderBy: { testedAt: "desc" },
-    });
+    expect(url.pathname).toContain(PRODUCT_KEY);
+    expect(url.pathname).toContain("nexum-coa");
+    expect(url.searchParams.has("X-Amz-Signature")).toBe(true);
+    // Signed at click time and followed immediately — never an hour-long URL.
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
   });
 
   it("only resolves ACTIVE, non-deleted products", async () => {
     const { service, productFindFirst } = await harnessWith({});
 
-    await service.coaUrlFor("creatina", VARIANT_ID);
+    await service.coaUrlFor("creatina");
 
     const [args] = productFindFirst.mock.calls[0] ?? [];
     expect(args).toMatchObject({
@@ -3045,44 +3038,132 @@ describe("ProductsService.coaUrlFor — the stable COA redirect's target", () =>
   it("follows a historic slug, like the product page does", async () => {
     const { service } = await harnessWith({ product: null, historic: { productId: PRODUCT_ID } });
 
-    await expect(service.coaUrlFor("creatina-vieja", VARIANT_ID)).resolves.toContain(BATCH_KEY);
+    await expect(service.coaUrlFor("creatina-vieja")).resolves.toContain(PRODUCT_KEY);
   });
 
   it("404s an unknown product", async () => {
     const { service } = await harnessWith({ product: null });
 
-    await expect(service.coaUrlFor("nope", VARIANT_ID)).rejects.toThrow(CatalogError);
+    await expect(service.coaUrlFor("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("404s when the variant has no batch (or is not this product's)", async () => {
-    const { service } = await harnessWith({ batch: null });
+  it("404s when no certificate has been uploaded", async () => {
+    const { service } = await harnessWith({
+      product: { id: PRODUCT_ID, coaObjectKey: null, showCoa: true },
+    });
 
-    await expect(service.coaUrlFor("creatina", VARIANT_ID)).rejects.toThrow(CatalogError);
+    await expect(service.coaUrlFor("creatina")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("404s when the newest batch has no certificate uploaded", async () => {
-    const { service } = await harnessWith({ batch: { coaObjectKey: null } });
+  it("404s an uploaded certificate the admin has NOT switched on — hidden means hidden", async () => {
+    const { service } = await harnessWith({
+      product: { id: PRODUCT_ID, coaObjectKey: PRODUCT_KEY, showCoa: false },
+    });
 
-    await expect(service.coaUrlFor("creatina", VARIANT_ID)).rejects.toThrow(CatalogError);
+    await expect(service.coaUrlFor("creatina")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 
-describe("ProductsService — spec fields (form, purityLabel) persist", () => {
-  it("create writes form and purityLabel onto the product row", async () => {
+describe("ProductsService — the product-level certificate upload", () => {
+  const PREFIX = `coa/products/${PRODUCT_ID}/`;
+
+  async function harnessFor(found: boolean) {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => (found ? { id: PRODUCT_ID } : null)),
+        findUnique: vi.fn(async () => addOnHydratedProduct()),
+      },
+    });
+    return harness;
+  }
+
+  it("mints a signed PUT url under THIS product's own prefix, in the private COA bucket", async () => {
+    const { service } = await harnessFor(true);
+
+    const issued = await service.createCoaUploadUrl(PRODUCT_ID, { sizeBytes: 1024 });
+
+    expect(issued.objectKey.startsWith(PREFIX)).toBe(true);
+    expect(issued.objectKey.endsWith(".pdf")).toBe(true);
+    expect(issued.uploadUrl).toContain("nexum-coa");
+    expect(issued.uploadUrl).toContain("X-Amz-Signature");
+    expect(issued.expiresInSeconds).toBe(600);
+  });
+
+  it("refuses to mint an upload url for a product that does not exist", async () => {
+    const { service } = await harnessFor(false);
+
+    await expect(service.createCoaUploadUrl(PRODUCT_ID, { sizeBytes: 1024 })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
+  });
+
+  it("records an uploaded key and purges the storefront in the same transaction", async () => {
+    const { service, recorded } = await harnessFor(true);
+
+    await service.attachCoa(PRODUCT_ID, { objectKey: `${PREFIX}2026-07-20-abc.pdf` });
+
+    expect(recorded.productUpdateWheres).toEqual([{ id: PRODUCT_ID }]);
+    expect(recorded.productUpdates).toEqual([{ coaObjectKey: `${PREFIX}2026-07-20-abc.pdf` }]);
+    expect(recorded.outbox.map((message) => message.topic)).toEqual([REVALIDATION_TOPIC]);
+    expect(recorded.outbox[0]?.payload["reason"]).toBe(CATALOG_TOPICS.productCoaAttached);
+  });
+
+  it("refuses a key issued for ANOTHER product (or a batch), and writes nothing", async () => {
+    const { service, recorded } = await harnessFor(true);
+
+    for (const objectKey of [
+      `coa/products/${FOREIGN_VARIANT_ID}/x.pdf`,
+      `coa/${PRODUCT_ID}/x.pdf`,
+      `${PREFIX}../${FOREIGN_VARIANT_ID}/x.pdf`,
+    ]) {
+      await expect(service.attachCoa(PRODUCT_ID, { objectKey })).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+    }
+    expect(recorded.productUpdates).toEqual([]);
+    expect(recorded.outbox).toEqual([]);
+  });
+
+  it("404s an attach to a product that does not exist", async () => {
+    const { service, recorded } = await harnessFor(false);
+
+    await expect(
+      service.attachCoa(PRODUCT_ID, { objectKey: `${PREFIX}x.pdf` }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(recorded.outbox).toEqual([]);
+  });
+
+  it("removes the certificate and purges the storefront", async () => {
+    const { service, recorded } = await harnessFor(true);
+
+    await service.removeCoa(PRODUCT_ID);
+
+    expect(recorded.productUpdates).toEqual([{ coaObjectKey: null }]);
+    expect(recorded.outbox.map((message) => message.topic)).toEqual([REVALIDATION_TOPIC]);
+    expect(recorded.outbox[0]?.payload["reason"]).toBe(CATALOG_TOPICS.productCoaRemoved);
+  });
+
+  it("404s a remove on a product that does not exist", async () => {
+    const { service } = await harnessFor(false);
+
+    await expect(service.removeCoa(PRODUCT_ID)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("ProductsService — spec field (form) and the showCoa switch persist", () => {
+  it("create writes form and showCoa onto the product row", async () => {
     const harness = await buildHarness({
       product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
     });
 
-    await harness.service.create(
-      createInput({ form: "CAPSULE", purityLabel: "≥99% HPLC" }),
-      ACTOR_ID,
-    );
+    await harness.service.create(createInput({ form: "CAPSULE", showCoa: true }), ACTOR_ID);
 
     expect(harness.recorded.productCreates[0]?.["form"]).toBe("CAPSULE");
-    expect(harness.recorded.productCreates[0]?.["purityLabel"]).toBe("≥99% HPLC");
+    expect(harness.recorded.productCreates[0]?.["showCoa"]).toBe(true);
+    expect(harness.recorded.productCreates[0]).not.toHaveProperty("purityLabel");
   });
 
-  it("create leaves form to the column default when omitted", async () => {
+  it("create defaults form to LYOPHILIZED and the certificate to hidden", async () => {
     const harness = await buildHarness({
       product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
     });
@@ -3090,18 +3171,21 @@ describe("ProductsService — spec fields (form, purityLabel) persist", () => {
     await harness.service.create(createInput(), ACTOR_ID);
 
     expect(harness.recorded.productCreates[0]?.["form"]).toBe("LYOPHILIZED");
-    expect(harness.recorded.productCreates[0]?.["purityLabel"]).toBeNull();
+    expect(harness.recorded.productCreates[0]?.["showCoa"]).toBe(false);
   });
 
-  it("update writes form and clears purityLabel with an explicit null", async () => {
+  it("update writes form and the toggle — and the toggle purges the storefront", async () => {
     const harness = await buildHarness({
       product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
     });
 
-    await harness.service.update(PRODUCT_ID, { form: "SOLUTION", purityLabel: null });
+    await harness.service.update(PRODUCT_ID, { form: "SOLUTION", showCoa: true });
 
     expect(harness.recorded.productUpdates[0]?.["form"]).toBe("SOLUTION");
-    expect(harness.recorded.productUpdates[0]).toHaveProperty("purityLabel", null);
+    expect(harness.recorded.productUpdates[0]).toHaveProperty("showCoa", true);
+    expect(
+      harness.recorded.outbox.filter((message) => message.topic === REVALIDATION_TOPIC),
+    ).not.toHaveLength(0);
   });
 
   it("update leaves both alone when omitted", async () => {
@@ -3112,6 +3196,6 @@ describe("ProductsService — spec fields (form, purityLabel) persist", () => {
     await harness.service.update(PRODUCT_ID, { listed: false });
 
     expect(harness.recorded.productUpdates[0]).not.toHaveProperty("form");
-    expect(harness.recorded.productUpdates[0]).not.toHaveProperty("purityLabel");
+    expect(harness.recorded.productUpdates[0]).not.toHaveProperty("showCoa");
   });
 });

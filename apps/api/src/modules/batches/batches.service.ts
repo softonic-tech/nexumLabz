@@ -147,10 +147,13 @@ export class BatchesService {
 
   /**
    * Purge the storefront's product pages, in the SAME transaction as the
-   * write — the pattern `ProductsService.enqueueRevalidation` documents. The
-   * page shows the newest batch's purity and whether it has a certificate, and
-   * it is ISR-cached; without this a new lot or COA appeared only when the
-   * revalidation window happened to lapse.
+   * write — the pattern `ProductsService.enqueueRevalidation` documents.
+   *
+   * PRECAUTIONARY NOW. The page used to show the newest batch's purity and
+   * certificate; it no longer reads batches at all (purity is a fixed claim,
+   * the certificate is the product's). The purge is kept because the public
+   * payload still carries the lot record, and a stale cache is the one thing
+   * it costs nothing to rule out.
    *
    * Only the PRODUCTS tag: a batch changes no category.
    */

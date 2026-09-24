@@ -15,18 +15,22 @@ import { API_GLOBAL_PREFIX } from "../../api/src/common/api-paths";
 import { AllExceptionsFilter } from "../../api/src/common/filters/all-exceptions.filter";
 import { WHOP_GATEWAY } from "../../api/src/modules/payments/whop/whop.gateway";
 import { FakeWhopGateway } from "../../api/src/modules/payments/testing/fake-whop.gateway";
+import { CATALOG_TOPICS } from "../../api/src/modules/catalog/catalog.events";
+import { ProductsService } from "../../api/src/modules/catalog/products.service";
+import { REVALIDATION_TOPIC } from "../../api/src/modules/revalidation/revalidation.types";
 import { isDockerAvailable, startTestDatabase, type TestDatabase } from "./harness";
 
 /**
- * THE STABLE COA LINK, AGAINST REAL POSTGRES (spec 2026-09-24 §9).
+ * THE STABLE CERTIFICATE LINK, AGAINST REAL POSTGRES (spec 2026-09-24 §9).
  *
- * The product page is ISR-cached, so it links to
- * `GET /v1/products/:slug/coa?variantId=` instead of embedding a signed URL
- * that expires. What only the real stack proves: the redirect picks the
- * REQUESTED variant's NEWEST batch (not the first variant with one), a newer
- * lot without a certificate is a 404 rather than an older lot's PDF, the
- * public product payload carries `hasCoa` and no signed URL, and product form
- * + purity label reach the public shape from the new columns.
+ * One certificate per PRODUCT, with the admin's visibility switch. The product
+ * page is ISR-cached, so it links to `GET /v1/products/:slug/coa` instead of
+ * embedding a signed URL that expires. What only the real stack proves: the
+ * new columns (`coaObjectKey`, `showCoa`, `form`) exist and are read, the
+ * redirect 404s a certificate that is missing OR hidden, a lot's own
+ * certificate never drives the storefront, the public payload carries only
+ * `hasCoa` (no key, no signed URL, no `purityLabel`), and the service's
+ * attach/remove really write the column and enqueue the storefront purge.
  */
 
 const TEST_ENV: NodeJS.ProcessEnv = {
@@ -52,19 +56,17 @@ const TEST_ENV: NodeJS.ProcessEnv = {
   REVALIDATE_SIGNING_SECRET: "b".repeat(32),
 };
 
-describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA redirect", () => {
+describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable certificate redirect", () => {
   let db: TestDatabase;
   let app: NestExpressApplication;
   let savedEnv: NodeJS.ProcessEnv;
 
-  /** Variant with a certificate on its newest lot. */
-  let withCoaId = "";
-  /** Variant whose NEWEST lot has no certificate, though an older one did. */
-  let newerLotWithoutCoaId = "";
-  /** Variant with no batch at all. */
-  let noBatchId = "";
-  /** A variant of a DIFFERENT product, with a certificate. */
-  let foreignVariantId = "";
+  /** The id of the product with no certificate uploaded yet — attached to below. */
+  let pendingId = "";
+  let lotVariantId = "";
+
+  const SHOWN_KEY = "coa/products/shown/2026-09-24T10-00-00-000Z-aaaa.pdf";
+  const HIDDEN_KEY = "coa/products/hidden/2026-09-24T10-00-00-000Z-bbbb.pdf";
 
   beforeAll(async () => {
     savedEnv = process.env;
@@ -84,8 +86,11 @@ describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA
     );
     await app.init();
 
-    async function product(slug: string, extra: { form?: "SOLUTION"; purityLabel?: string } = {}) {
-      return db.prisma.product.create({
+    async function product(
+      slug: string,
+      extra: { form?: "SOLUTION"; coaObjectKey?: string; showCoa?: boolean } = {},
+    ) {
+      const created = await db.prisma.product.create({
         data: {
           slug,
           status: "ACTIVE",
@@ -95,15 +100,11 @@ describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA
           },
         },
       });
-    }
-
-    async function variant(productId: string, sku: string) {
-      const created = await db.prisma.productVariant.create({
+      const variant = await db.prisma.productVariant.create({
         data: {
-          productId,
-          sku,
-          // `@@unique([productId, options])`: each size is its own option set.
-          options: { size: sku },
+          productId: created.id,
+          sku: `NX-${slug.toUpperCase()}`,
+          options: {},
           currency: "EUR",
           taxRateBps: 2100,
           priceNet: 1000,
@@ -111,18 +112,21 @@ describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA
           priceGross: 1210,
         },
       });
-      await db.prisma.inventoryItem.create({ data: { variantId: created.id, onHand: 5, reserved: 0 } });
-      return created.id;
+      await db.prisma.inventoryItem.create({ data: { variantId: variant.id, onHand: 5, reserved: 0 } });
+      return { productId: created.id, variantId: variant.id };
     }
 
-    const bpc = await product("bpc-157", { form: "SOLUTION", purityLabel: "≥99% HPLC" });
-    withCoaId = await variant(bpc.id, "NX-BPC-5");
-    newerLotWithoutCoaId = await variant(bpc.id, "NX-BPC-10");
-    noBatchId = await variant(bpc.id, "NX-BPC-20");
-
+    const shown = await product("bpc-157", {
+      form: "SOLUTION",
+      coaObjectKey: SHOWN_KEY,
+      showCoa: true,
+    });
+    lotVariantId = shown.variantId;
+    // A lot WITH ITS OWN certificate: admin data, which must neither leak into
+    // the public payload nor be what the redirect serves.
     await db.prisma.batch.create({
       data: {
-        variantId: withCoaId,
+        variantId: shown.variantId,
         lotCode: "LOT-A1",
         purityPercent: 99.42,
         testedAt: new Date("2026-08-01T00:00:00.000Z"),
@@ -130,39 +134,9 @@ describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA
         coaObjectKey: "coa/lot-a1/report.pdf",
       },
     });
-    await db.prisma.batch.create({
-      data: {
-        variantId: newerLotWithoutCoaId,
-        lotCode: "LOT-B1",
-        purityPercent: 99.1,
-        testedAt: new Date("2026-07-01T00:00:00.000Z"),
-        testMethod: "HPLC",
-        coaObjectKey: "coa/lot-b1-old/report.pdf",
-      },
-    });
-    await db.prisma.batch.create({
-      data: {
-        variantId: newerLotWithoutCoaId,
-        lotCode: "LOT-B2",
-        purityPercent: 99.3,
-        testedAt: new Date("2026-09-01T00:00:00.000Z"),
-        testMethod: "HPLC",
-        coaObjectKey: null,
-      },
-    });
 
-    const other = await product("tb-500");
-    foreignVariantId = await variant(other.id, "NX-TB-5");
-    await db.prisma.batch.create({
-      data: {
-        variantId: foreignVariantId,
-        lotCode: "LOT-T1",
-        purityPercent: 98.9,
-        testedAt: new Date("2026-08-01T00:00:00.000Z"),
-        testMethod: "HPLC",
-        coaObjectKey: "coa/lot-t1/report.pdf",
-      },
-    });
+    await product("tb-500", { coaObjectKey: HIDDEN_KEY, showCoa: false });
+    pendingId = (await product("ghk-cu", { showCoa: true })).productId;
   }, 180_000);
 
   afterAll(async () => {
@@ -172,54 +146,96 @@ describe.skipIf(!isDockerAvailable())("GET /v1/products/:slug/coa — stable COA
     resetServerConfigCache();
   });
 
-  function coa(slug: string, variantId: string) {
-    return request(app.getHttpServer())
-      .get(`/v1/products/${slug}/coa`)
-      .query({ variantId })
-      .redirects(0);
+  function coa(slug: string) {
+    return request(app.getHttpServer()).get(`/v1/products/${slug}/coa`).redirects(0);
   }
 
-  it("302s to a freshly signed URL for the requested variant's certificate", async () => {
-    const response = await coa("bpc-157", withCoaId);
+  it("302s to a freshly signed, short-lived URL for the PRODUCT's certificate", async () => {
+    const response = await coa("bpc-157");
 
     expect(response.status).toBe(302);
     expect(response.headers["cache-control"]).toBe("no-store");
     const location = new URL(String(response.headers["location"]));
-    expect(location.pathname).toBe("/nexum-coa/coa/lot-a1/report.pdf");
+    // The product's file — never the lot's `coa/lot-a1/report.pdf`.
+    expect(location.pathname).toBe(`/nexum-coa/${SHOWN_KEY}`);
     expect(location.searchParams.get("X-Amz-Signature")).not.toBeNull();
     expect(location.searchParams.get("X-Amz-Expires")).toBe("300");
   });
 
-  it("404s when the variant's NEWEST lot has no certificate — never an older lot's PDF", async () => {
-    expect((await coa("bpc-157", newerLotWithoutCoaId)).status).toBe(404);
+  it("still serves a stale page's old ?variantId= link", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/v1/products/bpc-157/coa")
+      .query({ variantId: lotVariantId })
+      .redirects(0);
+
+    expect(response.status).toBe(302);
   });
 
-  it("404s a variant with no batch at all", async () => {
-    expect((await coa("bpc-157", noBatchId)).status).toBe(404);
+  it("404s an uploaded certificate the admin has NOT switched on", async () => {
+    const response = await coa("tb-500");
+
+    expect(response.status).toBe(404);
+    expect(response.headers["location"]).toBeUndefined();
   });
 
-  it("404s a variant that belongs to a DIFFERENT product", async () => {
-    expect((await coa("bpc-157", foreignVariantId)).status).toBe(404);
+  it("404s a product with the switch on but no file uploaded", async () => {
+    expect((await coa("ghk-cu")).status).toBe(404);
   });
 
-  it("404s an unknown product and 400s a malformed variant id", async () => {
-    expect((await coa("no-such-product", withCoaId)).status).toBe(404);
-    expect((await coa("bpc-157", "not-a-uuid")).status).toBe(400);
+  it("404s an unknown product and 400s a malformed slug", async () => {
+    expect((await coa("no-such-product")).status).toBe(404);
+    expect((await coa("NOT_A_SLUG")).status).toBe(400);
   });
 
-  it("the public product carries hasCoa, form and purityLabel — and no signed URL", async () => {
-    const response = await request(app.getHttpServer()).get("/v1/products/bpc-157");
+  it("the public product carries hasCoa and form — no key, no signed URL, no purityLabel", async () => {
+    const shown = await request(app.getHttpServer()).get("/v1/products/bpc-157");
+    const hidden = await request(app.getHttpServer()).get("/v1/products/tb-500");
 
-    expect(response.status).toBe(200);
-    expect(JSON.stringify(response.body)).not.toContain("X-Amz-Signature");
-    const product = publicProductSchema.parse(response.body);
+    expect(shown.status).toBe(200);
+    const json = JSON.stringify(shown.body);
+    expect(json).not.toContain("X-Amz-Signature");
+    expect(json).not.toContain(SHOWN_KEY);
+    expect(json).not.toContain("coa/lot-a1");
+    const product = publicProductSchema.parse(shown.body);
     expect(product.form).toBe("SOLUTION");
-    expect(product.purityLabel).toBe("≥99% HPLC");
+    expect(product.hasCoa).toBe(true);
+    expect(shown.body).not.toHaveProperty("purityLabel");
+    expect(shown.body).not.toHaveProperty("showCoa");
+    expect(product.variants[0]?.batch?.lotCode).toBe("LOT-A1");
+    expect(product.variants[0]?.batch).not.toHaveProperty("hasCoa");
 
-    const byId = new Map(product.variants.map((entry) => [entry.id, entry.batch]));
-    expect(byId.get(withCoaId)?.hasCoa).toBe(true);
-    expect(byId.get(newerLotWithoutCoaId)?.lotCode).toBe("LOT-B2");
-    expect(byId.get(newerLotWithoutCoaId)?.hasCoa).toBe(false);
-    expect(byId.get(noBatchId)).toBeNull();
+    expect(publicProductSchema.parse(hidden.body).hasCoa).toBe(false);
+  });
+
+  it("attach and remove write the real column, flip the redirect, and enqueue the storefront purge", async () => {
+    const products = app.get(ProductsService);
+    const key = `coa/products/${pendingId}/2026-09-24T10-00-00-000Z-cccc.pdf`;
+
+    const attached = await products.attachCoa(pendingId, { objectKey: key });
+    expect(attached.coaUrl).toContain(key);
+    expect((await coa("ghk-cu")).status).toBe(302);
+
+    const removed = await products.removeCoa(pendingId);
+    expect(removed.coaUrl).toBeNull();
+    expect((await coa("ghk-cu")).status).toBe(404);
+
+    const purges = await db.prisma.outboxMessage.findMany({
+      where: { topic: REVALIDATION_TOPIC },
+      select: { payload: true },
+    });
+    const reasons = purges.map((row) =>
+      typeof row.payload === "object" && row.payload !== null && !Array.isArray(row.payload)
+        ? row.payload["reason"]
+        : undefined,
+    );
+    expect(reasons).toEqual(
+      expect.arrayContaining([CATALOG_TOPICS.productCoaAttached, CATALOG_TOPICS.productCoaRemoved]),
+    );
+  });
+
+  it("refuses to attach a key issued for another product", async () => {
+    await expect(
+      app.get(ProductsService).attachCoa(pendingId, { objectKey: HIDDEN_KEY }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
 });

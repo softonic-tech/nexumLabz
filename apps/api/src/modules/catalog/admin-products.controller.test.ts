@@ -157,6 +157,11 @@ describe("AdminProductsController authorisation", () => {
     expect(ADMIN_ROUTES).toContain("create");
     expect(ADMIN_ROUTES).toContain("remove");
     expect(ADMIN_ROUTES).toContain("adjustInventory");
+    // The product certificate's upload, confirm and remove: an open write
+    // capability into the private bucket if any of them escaped the guard.
+    expect(ADMIN_ROUTES).toEqual(
+      expect.arrayContaining(["createCoaUploadUrl", "attachCoa", "removeCoa"]),
+    );
   });
 
   it.each(ADMIN_ROUTES)("denies CUSTOMER on %s with 403", (handlerName) => {
@@ -209,7 +214,7 @@ describe("ProductsController exposure", () => {
 
   it("discovers the public routes it claims to be testing", () => {
     expect(publicRoutes).toEqual(
-      expect.arrayContaining(["list", "listAddOns", "detail"]),
+      expect.arrayContaining(["list", "listAddOns", "detail", "coa"]),
     );
   });
 
@@ -292,7 +297,8 @@ function productFixture(): ProductWriteResult["product"] {
     kind: "SIMPLE",
     packComponents: [],
     form: "LYOPHILIZED",
-    purityLabel: null,
+    showCoa: false,
+    coaUrl: null,
     createdAt: "2026-03-01T00:00:00.000Z",
     updatedAt: "2026-03-01T00:00:00.000Z",
     deletedAt: null,

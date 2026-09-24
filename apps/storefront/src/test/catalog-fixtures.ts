@@ -70,14 +70,14 @@ export interface VariantOverrides {
    */
   readonly priceTiers?: readonly { minQuantity: number; unitPriceGross: number }[];
   /**
-   * The variant's newest batch, in the PUBLIC shape (`hasCoa`, never a signed
-   * URL). Null (the default) means no lot is on record.
+   * The variant's newest batch, in the PUBLIC shape (never a signed URL, no
+   * certificate flag — the certificate is the product's). Null (the default)
+   * means no lot is on record.
    */
   readonly batch?: {
     readonly lotCode: string;
     readonly purityPercent: number;
     readonly testMethod: string;
-    readonly hasCoa?: boolean;
   } | null;
 }
 
@@ -121,7 +121,6 @@ export function buildVariant(overrides: VariantOverrides = {}): unknown {
             testedAt: "2026-07-01T00:00:00.000Z",
             testMethod: overrides.batch.testMethod,
             expiresAt: null,
-            hasCoa: overrides.batch.hasCoa ?? false,
           },
     image: overrides.image ?? null,
     priceTiers: overrides.priceTiers ?? [],
@@ -227,8 +226,11 @@ export interface ProductOverrides {
   }>;
   /** The FORMA cell. Defaulted by the contract to LYOPHILIZED. */
   readonly form?: ProductForm;
-  /** Product-level purity fallback. Defaulted by the contract to null. */
-  readonly purityLabel?: string | null;
+  /**
+   * Does the product offer its certificate of analysis (uploaded AND switched
+   * on by the admin)? Defaulted by the contract to false.
+   */
+  readonly hasCoa?: boolean;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -259,7 +261,7 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     kind: overrides.kind ?? "SIMPLE",
     packComponents: overrides.packComponents ?? [],
     ...(overrides.form === undefined ? {} : { form: overrides.form }),
-    ...(overrides.purityLabel === undefined ? {} : { purityLabel: overrides.purityLabel }),
+    ...(overrides.hasCoa === undefined ? {} : { hasCoa: overrides.hasCoa }),
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

@@ -18,8 +18,15 @@ import { BatchesService } from "./batches.service";
  * comment for why that split does not apply here: there is no pre-existing
  * catalog route this module would otherwise duplicate.
  *
+ * ADMIN DATA ONLY, NOW. The storefront used to show a variant's newest lot
+ * (purity, lot code, its certificate); the client then fixed the purity claim
+ * sitewide ("≥99% HPLC") and moved the shop's certificate to the PRODUCT
+ * (`Product.coaObjectKey` + `showCoa`, uploaded through
+ * `AdminProductsController`). Lots and their certificates stay here as the
+ * operator's record, and nothing on the storefront reads them.
+ *
  * `CatalogModule` does not import this module and does not need to: reading a
- * signed `coaUrl` back out on a public or admin catalog read is
+ * signed `coaUrl` back out on an admin catalog read is
  * `ProductsService`'s own `signCoaUrl`, built from the same `presignGetUrl`
  * this module's uploads use `presignPutUrl` from — one shared, pure signing
  * primitive, two independent callers, no cross-module dependency between them.

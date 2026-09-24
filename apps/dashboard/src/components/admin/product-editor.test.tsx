@@ -124,7 +124,8 @@ function buildProduct(): Product {
     kind: "SIMPLE",
     packComponents: [],
     form: "LYOPHILIZED",
-    purityLabel: null,
+    showCoa: false,
+    coaUrl: null,
     restrictedCountries: [],
     listed: true,
     // Required in the inferred type because `productSchema` DEFAULTS them for

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { uploadBatchCoa } from "./upload-batch-coa";
+import { uploadBatchCoa, uploadCoaPdf } from "./upload-batch-coa";
 
 /**
  * The two-step COA upload — presign, then PUT straight to storage. Mirrors
@@ -96,5 +96,41 @@ describe("uploadBatchCoa", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 200 })));
     const d = deps(vi.fn().mockResolvedValue({ ok: false, code: "CONFLICT", reason: null, message: "x" }));
     expect(await uploadBatchCoa(d, input)).toEqual({ ok: false, reason: "attachFailed" });
+  });
+});
+
+describe("uploadCoaPdf — the same dance for the PRODUCT's certificate", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function productDeps() {
+    return {
+      requestUpload: vi.fn().mockResolvedValue({
+        ok: true,
+        data: { uploadUrl: "https://storage.test/put", objectKey: "coa/products/p1/k.pdf" },
+      }),
+      attach: vi.fn().mockResolvedValue({ ok: true, data: { id: "p1" } }),
+    };
+  }
+
+  it("presigns for the file's size, PUTs, then attaches the minted key", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 200 })));
+    const d = productDeps();
+
+    expect(await uploadCoaPdf(d, file(2048))).toEqual({ ok: true });
+    expect(d.requestUpload).toHaveBeenCalledWith(2048);
+    expect(d.attach).toHaveBeenCalledWith("coa/products/p1/k.pdf");
+    const put = vi.mocked(globalThis.fetch).mock.invocationCallOrder[0] ?? 0;
+    expect(put).toBeLessThan(d.attach.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("applies the same PDF-only and 10 MB checks before asking for a URL", async () => {
+    const d = productDeps();
+
+    expect(await uploadCoaPdf(d, file(512, "image/png"))).toEqual({ ok: false, reason: "notAPdf" });
+    expect(await uploadCoaPdf(d, file(11 * 1024 * 1024))).toEqual({
+      ok: false,
+      reason: "tooLarge",
+    });
+    expect(d.requestUpload).not.toHaveBeenCalled();
   });
 });

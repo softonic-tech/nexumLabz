@@ -21,13 +21,16 @@ import {
   addProductMediaAction,
   addVariantAction,
   attachCoaAction,
+  attachProductCoaAction,
   createBatchAction,
   createCoaUploadUrlAction,
   createMediaUploadUrlAction,
   createProductAction,
+  createProductCoaUploadUrlAction,
   deleteProductAction,
   offerProductEverywhereAction,
   publishProductAction,
+  removeProductCoaAction,
   removeProductMediaAction,
   setVariantInventoryPolicyAction,
   unpublishProductAction,
@@ -668,6 +671,15 @@ export function ProductEditor({
                 onRequestUpload: (input) =>
                   createCoaUploadUrlAction(input.batchId, { sizeBytes: input.sizeBytes }),
                 onAttach: (batchId, input) => attachCoaAction(product.id, batchId, input),
+              },
+              // The PRODUCT's certificate: absent while creating for the same
+              // reason — its object key is derived from the product id.
+              coaUploads: {
+                productId: product.id,
+                onRequestUpload: (productId, input) =>
+                  createProductCoaUploadUrlAction(productId, input),
+                onAttach: (productId, input) => attachProductCoaAction(productId, input),
+                onRemove: (productId) => removeProductCoaAction(productId),
               },
             })}
       />

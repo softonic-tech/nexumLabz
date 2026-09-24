@@ -44,6 +44,7 @@ import {
 } from "./product-preview-dialog";
 import { VariantImageField, type VariantImageSupport } from "./variant-image";
 import { BatchCoaField, type BatchCoaUploads } from "./batch-coa-field";
+import { ProductCoaField, type ProductCoaUploads } from "./product-coa-field";
 
 /**
  * Create/edit form for a product and its variants — the largest form in the app.
@@ -240,11 +241,13 @@ export interface ProductFormValues {
    */
   readonly form: ProductFormKind;
   /**
-   * Product-level purity claim ("≥99% HPLC"), AS TYPED. The shop shows it
-   * only when the displayed variant has no batch of its own — a batch's
-   * measured figure always wins. Empty is sent as `null`, which clears it.
+   * "Mostrar certificado de análisis": whether the shop offers the product's
+   * certificate. Saved WITH the product, like every other field here — the
+   * PDF itself is uploaded separately (`ProductCoaField`), and the shop shows
+   * the button only when a file exists AND this is on. There is no purity
+   * field any more: the shop's purity claim is fixed at "≥99% HPLC".
    */
-  readonly purityLabel: string;
+  readonly showCoa: boolean;
   /**
    * The 2–6 products a PACK is made of, each with its pinned variant. Always
    * `[]` for a SIMPLE product — `buildPayload` never sends it unless
@@ -482,6 +485,15 @@ export interface ProductFormProps {
    */
   readonly batchUploads?: BatchCoaUploads;
   /**
+   * The PRODUCT's certificate upload control, in the certificate panel.
+   *
+   * ABSENT MEANS NO CONTROL, same convention as `batchUploads`: the object key
+   * is derived from the product id, so only an EXISTING product can take a
+   * file, and the caller supplies this only then. The "show" checkbox beside
+   * it is a form value and renders either way.
+   */
+  readonly coaUploads?: ProductCoaUploads;
+  /**
    * Product-level images the caller has STAGED but not uploaded, for the eye
    * preview. Only ever set while creating — an existing product's pictures are
    * read from `product.media`, which this form already receives.
@@ -632,6 +644,7 @@ export function ProductForm({
   mediaSlot,
   variantImages,
   batchUploads,
+  coaUploads,
   previewImages,
   addOnCandidates,
   packComponentCandidates,
@@ -1913,10 +1926,10 @@ export function ProductForm({
                 onChange={(kind) => setValues((current) => ({ ...current, kind }))}
               />
 
-              {/* THE SHOP'S SPEC TABLE. Product facts, not per-variant ones:
-                  a lot's measured purity lives on its batch (the COA field in
-                  the variants table); this label is only the fallback the shop
-                  shows for a variant with no batch yet. */}
+              {/* THE SHOP'S SPEC TABLE. A product fact, not a per-variant
+                  one. The other two cells are sitewide copy: purity is fixed
+                  at "≥99% HPLC" and dispatch is same-day, so neither has a
+                  field here. */}
               <PopupButton
                 label={t("formLabel")}
                 name="form"
@@ -1928,15 +1941,32 @@ export function ProductForm({
                 }))}
                 onChange={(option) => setValues((current) => ({ ...current, form: option }))}
               />
-              <TextField
-                label={t("purityLabelLabel")}
-                name="purityLabel"
-                value={values.purityLabel}
-                hint={t("purityLabelHint")}
-                mono
-                onChange={(value) => setValues((current) => ({ ...current, purityLabel: value }))}
-                {...optionalError(errors["purityLabel"])}
+            </div>
+          </Panel>
+
+          {/* THE PRODUCT'S CERTIFICATE. The checkbox is a form value saved
+              with the product — a `Switch` would commit on flip, which is not
+              what this Save-button form does. The upload control writes the
+              file immediately and exists only for a saved product. */}
+          <Panel title={t("coaTitle")} description={t("coaHint")} disabled={submitting}>
+            <div className="grid gap-3">
+              <Checkbox
+                label={t("showCoaLabel")}
+                name="show-coa"
+                checked={values.showCoa}
+                onChange={(checked) => setValues((current) => ({ ...current, showCoa: checked }))}
               />
+              {coaUploads !== undefined ? (
+                <ProductCoaField
+                  uploads={coaUploads}
+                  coaUrl={product?.coaUrl ?? null}
+                  disabled={submitting}
+                />
+              ) : product === undefined ? (
+                <p className="m-0 text-[11px] leading-4 text-[var(--label-secondary)]">
+                  {t("coaAfterSave")}
+                </p>
+              ) : null}
             </div>
           </Panel>
 
@@ -2555,9 +2585,7 @@ export function buildPayload(
     stackDiscountEnabled: values.stackDiscountEnabled,
     kind: values.kind,
     form: values.form,
-    // Empty means "no fallback claim": sent as null so a cleared field
-    // actually clears the column, rather than being refused as too short.
-    purityLabel: values.purityLabel.trim().length === 0 ? null : values.purityLabel.trim(),
+    showCoa: values.showCoa,
     // OMITTED ENTIRELY for a SIMPLE product, not sent as `[]`: the schema's
     // own `.min(3)` rejects an explicit empty array just as it would reject
     // one or two entries, so `undefined` — "not touching this" — is the only
@@ -2904,7 +2932,8 @@ export function toFormValues(
       currency,
       kind: initialKind ?? "SIMPLE",
       form: "LYOPHILIZED",
-      purityLabel: "",
+      // Hidden until someone decides otherwise, matching the column default.
+      showCoa: false,
       packComponents: [],
       addOns: [],
       categoryIds: [],
@@ -2934,7 +2963,7 @@ export function toFormValues(
     // only ever meaningful before the first save.
     kind: product.kind,
     form: product.form,
-    purityLabel: product.purityLabel ?? "",
+    showCoa: product.showCoa,
     // Already ordered by the edge's `sortOrder`, same as `addOns` below.
     packComponents: product.packComponents.map((ref) => ({
       id: ref.id,

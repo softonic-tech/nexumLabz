@@ -520,7 +520,7 @@ describe("computeStackDiscountTiers", () => {
   });
 });
 
-describe("product spec fields (form, purityLabel)", () => {
+describe("product spec fields (form) and the product-level certificate", () => {
   const BATCH = {
     id: "33333333-3333-4333-8333-333333333333",
     lotCode: "LOT-1",
@@ -530,66 +530,101 @@ describe("product spec fields (form, purityLabel)", () => {
     expiresAt: null,
   };
 
-  it("defaults form to LYOPHILIZED and purityLabel to null when an older API omits them", () => {
+  const ADMIN_VARIANT = {
+    ...VARIANT,
+    inventory: { ...VARIANT.inventory, onHand: 210, reserved: 0, lowStockThreshold: 5 },
+  };
+
+  it("defaults form to LYOPHILIZED and hasCoa to false when an older API omits them", () => {
     const parsed = publicProductSchema.parse(PRODUCT);
     expect(parsed.form).toBe("LYOPHILIZED");
-    expect(parsed.purityLabel).toBeNull();
+    expect(parsed.hasCoa).toBe(false);
   });
 
-  it("carries a declared form and purity label through", () => {
-    const parsed = publicProductSchema.parse({
-      ...PRODUCT,
-      form: "CAPSULE",
-      purityLabel: "≥99% HPLC",
-    });
+  it("carries a declared form and hasCoa through", () => {
+    const parsed = publicProductSchema.parse({ ...PRODUCT, form: "CAPSULE", hasCoa: true });
     expect(parsed.form).toBe("CAPSULE");
-    expect(parsed.purityLabel).toBe("≥99% HPLC");
+    expect(parsed.hasCoa).toBe(true);
   });
 
   it("rejects a form outside the closed set", () => {
     expect(publicProductSchema.safeParse({ ...PRODUCT, form: "POWDER" }).success).toBe(false);
   });
 
-  it("the PUBLIC batch carries hasCoa and never a signed URL", () => {
-    const parsed = publicProductSchema.parse({
-      ...PRODUCT,
-      variants: [{ ...VARIANT, batch: { ...BATCH, hasCoa: true } }],
-    });
-    expect(parsed.variants[0]?.batch?.hasCoa).toBe(true);
-    expect(
-      publicProductSchema.safeParse({
-        ...PRODUCT,
-        variants: [
-          { ...VARIANT, batch: { ...BATCH, hasCoa: true, coaUrl: "https://s3.example/x.pdf" } },
-        ],
-      }).success,
-    ).toBe(false);
-  });
-
-  it("the ADMIN batch still carries the signed coaUrl", () => {
-    const parsed = productSchema.parse({
-      ...PRODUCT,
-      variants: [
-        {
-          ...VARIANT,
-          inventory: { ...VARIANT.inventory, onHand: 210, reserved: 0, lowStockThreshold: 5 },
-          batch: { ...BATCH, coaUrl: "https://s3.example/x.pdf" },
-        },
-      ],
-    });
-    expect(parsed.variants[0]?.batch?.coaUrl).toBe("https://s3.example/x.pdf");
-  });
-
-  it("the create DTO accepts form and a trimmed purity label, and refuses an empty one", () => {
+  it("purityLabel no longer exists — purity is a fixed sitewide claim", () => {
+    expect(publicProductSchema.safeParse({ ...PRODUCT, purityLabel: "≥99% HPLC" }).success).toBe(
+      false,
+    );
     const base = {
       slug: "x",
       translations: PRODUCT.translations,
       variants: [{ sku: "X-1", priceGross: 100, currency: "EUR" }],
     };
-    const parsed = createProductSchema.parse({ ...base, form: "SOLUTION", purityLabel: "  ≥98% HPLC " });
+    expect(createProductSchema.safeParse({ ...base, purityLabel: "≥99% HPLC" }).success).toBe(
+      false,
+    );
+  });
+
+  it("the PUBLIC product never carries the certificate's signed URL or the admin toggle", () => {
+    expect(
+      publicProductSchema.safeParse({ ...PRODUCT, coaUrl: "https://s3.example/x.pdf" }).success,
+    ).toBe(false);
+    expect(publicProductSchema.safeParse({ ...PRODUCT, showCoa: true }).success).toBe(false);
+  });
+
+  it("the PUBLIC batch carries neither a signed URL nor a per-variant hasCoa", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, batch: BATCH }],
+    });
+    expect(parsed.variants[0]?.batch?.lotCode).toBe("LOT-1");
+    expect(
+      publicProductSchema.safeParse({
+        ...PRODUCT,
+        variants: [{ ...VARIANT, batch: { ...BATCH, coaUrl: "https://s3.example/x.pdf" } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      publicProductSchema.safeParse({
+        ...PRODUCT,
+        variants: [{ ...VARIANT, batch: { ...BATCH, hasCoa: true } }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("the ADMIN product carries showCoa and the signed coaUrl, defaulting both", () => {
+    const bare = productSchema.parse({ ...PRODUCT, variants: [ADMIN_VARIANT] });
+    expect(bare.showCoa).toBe(false);
+    expect(bare.coaUrl).toBeNull();
+
+    const parsed = productSchema.parse({
+      ...PRODUCT,
+      showCoa: true,
+      coaUrl: "https://s3.example/product-coa.pdf",
+      variants: [ADMIN_VARIANT],
+    });
+    expect(parsed.showCoa).toBe(true);
+    expect(parsed.coaUrl).toBe("https://s3.example/product-coa.pdf");
+  });
+
+  it("the ADMIN batch still carries its own signed coaUrl", () => {
+    const parsed = productSchema.parse({
+      ...PRODUCT,
+      variants: [{ ...ADMIN_VARIANT, batch: { ...BATCH, coaUrl: "https://s3.example/x.pdf" } }],
+    });
+    expect(parsed.variants[0]?.batch?.coaUrl).toBe("https://s3.example/x.pdf");
+  });
+
+  it("the create DTO accepts form and the showCoa toggle, both optional", () => {
+    const base = {
+      slug: "x",
+      translations: PRODUCT.translations,
+      variants: [{ sku: "X-1", priceGross: 100, currency: "EUR" }],
+    };
+    const parsed = createProductSchema.parse({ ...base, form: "SOLUTION", showCoa: true });
     expect(parsed.form).toBe("SOLUTION");
-    expect(parsed.purityLabel).toBe("≥98% HPLC");
-    expect(createProductSchema.safeParse({ ...base, purityLabel: "   " }).success).toBe(false);
-    expect(createProductSchema.parse({ ...base, purityLabel: null }).purityLabel).toBeNull();
+    expect(parsed.showCoa).toBe(true);
+    expect(createProductSchema.parse(base).showCoa).toBeUndefined();
+    expect(createProductSchema.safeParse({ ...base, showCoa: "yes" }).success).toBe(false);
   });
 });

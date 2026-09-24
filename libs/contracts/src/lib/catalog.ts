@@ -526,11 +526,25 @@ export const productSchema = z
      */
     form: productFormSchema.default("LYOPHILIZED"),
     /**
-     * Product-level purity claim (e.g. "≥99% HPLC"), shown ONLY when the
-     * displayed variant has no batch. A batch's measured figure always wins.
+     * The admin's "show the certificate of analysis" switch. A product has ONE
+     * certificate (uploaded per product, not per lot), and the admin decides
+     * whether the shop offers it — some certificates are uploaded before they
+     * are ready to publish. DEFAULTED for the same rollout reason as `listed`
+     * above; the column default is the same value.
+     *
+     * ADMIN ONLY: `publicProductSchema` omits it and exposes the derived
+     * `hasCoa` instead.
+     */
+    showCoa: z.boolean().default(false),
+    /**
+     * The product's certificate of analysis, as a signed URL minted fresh on
+     * every ADMIN read so the dashboard can link to the current file. Null
+     * when none is uploaded. It is a signed URL into a PRIVATE bucket, so the
+     * public projection omits it: shoppers go through the stable
+     * `GET /v1/products/:slug/coa` redirect, which signs at click time.
      * DEFAULTED for the same rollout reason as `listed` above.
      */
-    purityLabel: z.string().max(40).nullable().default(null),
+    coaUrl: z.string().url().nullable().default(null),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -577,19 +591,15 @@ export type PublicInventory = z.infer<typeof publicInventorySchema>;
  *
  * `coaUrl` is a one-hour signed URL, and the product page is ISR-cached — so
  * embedding it in a page served a dead link to anyone who arrived after the
- * signature expired. The public shape carries only `hasCoa`; the storefront
- * links to the stable `GET /v1/products/:slug/coa?variantId=` route, which
- * signs a FRESH URL at click time and 302s to it.
+ * signature expired. It is omitted outright.
  *
- * `hasCoa` is DEFAULTED so a new storefront still parses an older API that
- * does not send it (the button simply stays hidden until the API catches up).
+ * NO `hasCoa` HERE EITHER. The certificate the shop offers is the PRODUCT's
+ * (`publicProductSchema.hasCoa`), uploaded per product with a visibility
+ * switch; a batch's own certificate is admin data and no longer drives the
+ * storefront. `.strict()`, so a stray per-lot flag fails loudly rather than
+ * being read by a component that should not.
  */
-export const publicBatchSchema = batchSchema
-  .omit({ coaUrl: true })
-  .extend({
-    hasCoa: z.boolean().default(false),
-  })
-  .strict();
+export const publicBatchSchema = batchSchema.omit({ coaUrl: true }).strict();
 
 export type PublicBatch = z.infer<typeof publicBatchSchema>;
 
@@ -606,13 +616,26 @@ export type PublicProductVariant = z.infer<typeof publicProductVariantSchema>;
 /**
  * THE shape served by `GET /v1/products` and `GET /v1/products/:slug`.
  *
- * Identical to `productSchema` except for the narrowed inventory. It is a
- * separate declaration rather than a `.omit()` chain at the call site so that
+ * Identical to `productSchema` except for the narrowed inventory and batch,
+ * and the certificate: the admin's `showCoa` switch and signed `coaUrl` are
+ * replaced by the derived `hasCoa`. It is a separate declaration rather than a `.omit()` chain at the call site so that
  * "what does the public see?" is answerable by reading one schema.
  */
 export const publicProductSchema = productSchema
+  .omit({ showCoa: true, coaUrl: true })
   .extend({
     variants: z.array(publicProductVariantSchema).min(1),
+    /**
+     * Does the shop offer this product's certificate of analysis? TRUE exactly
+     * when the admin has uploaded one AND switched "show" on. Never the object
+     * key and never a signed URL: the page is ISR-cached and a signed URL
+     * expires, so the storefront links to the stable
+     * `GET /v1/products/:slug/coa` redirect, which signs at click time.
+     *
+     * DEFAULTED so a new storefront still parses an older API that does not
+     * send it — the button simply stays hidden until the API catches up.
+     */
+    hasCoa: z.boolean().default(false),
   })
   .strict();
 
@@ -821,11 +844,13 @@ export const createProductSchema = z
      */
     form: productFormSchema.optional(),
     /**
-     * Fallback purity claim, shown only when a variant has no batch. Null
-     * clears it. Trimmed, and an empty string is refused rather than stored —
-     * the admin form sends null for an empty field.
+     * Whether the shop offers the product's certificate of analysis. Saved
+     * with the product; the FILE itself is uploaded separately
+     * (`POST /v1/admin/products/:id/coa/...`), because a product has no id to
+     * key it under until it is created. `.optional()`, not `.default(false)`,
+     * for the exact reason `offerOnNewProducts` above gives.
      */
-    purityLabel: z.string().trim().min(1).max(40).nullable().optional(),
+    showCoa: z.boolean().optional(),
     /**
      * The 2-6 products this pack is made of, each with its pinned variant.
      * Required (and 2-6 long) only when `kind === "PACK"` — that cross-field

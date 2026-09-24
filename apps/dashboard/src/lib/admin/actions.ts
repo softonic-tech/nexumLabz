@@ -827,6 +827,51 @@ export async function attachCoaAction(
   return result;
 }
 
+/**
+ * The PRODUCT's certificate: presign, confirm, remove. Same split and the
+ * same reasoning as the batch pair above. The storefront purge is the API's
+ * job (each write enqueues it in the same transaction); this only refreshes
+ * the dashboard's own product page so the "view" link is re-signed.
+ */
+export async function createProductCoaUploadUrlAction(
+  productId: string,
+  input: { sizeBytes: number },
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createProductCoaUploadUrl>>>> {
+  return run(async () => {
+    const http = await adminHttp();
+    return api.createProductCoaUploadUrl(http, productId, input);
+  });
+}
+
+export async function attachProductCoaAction(
+  productId: string,
+  input: { objectKey: string },
+): Promise<ActionResult<Awaited<ReturnType<typeof api.attachProductCoa>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.attachProductCoa(http, productId, input);
+  });
+
+  if (result.ok) {
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
+export async function removeProductCoaAction(
+  productId: string,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.removeProductCoa>>>> {
+  const result = await run(async () => {
+    const http = await adminHttp();
+    return api.removeProductCoa(http, productId);
+  });
+
+  if (result.ok) {
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Catalogue display order
 // ---------------------------------------------------------------------------

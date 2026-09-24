@@ -208,9 +208,10 @@ describe("BatchesService.attachCoa", () => {
 
 describe("BatchesService — storefront revalidation", () => {
   /**
-   * The product page shows the batch's purity and whether a COA exists. It is
-   * ISR-cached, so without a purge a new lot or certificate appears only when
-   * the revalidation window happens to lapse.
+   * The public payload still carries the lot record, and the page is
+   * ISR-cached. The page no longer DISPLAYS batch data (purity is a fixed
+   * claim, the certificate is the product's), so these purges are
+   * precautionary — pinned so dropping them is a decision, not an accident.
    */
   it("enqueues a storefront purge when a batch is recorded", async () => {
     const { service, outbox } = serviceWith();

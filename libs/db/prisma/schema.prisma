@@ -512,10 +512,18 @@ model Product {
   /// LYOPHILIZED, which is what almost the whole catalogue is.
   form ProductForm @default(LYOPHILIZED)
 
-  /// Product-level purity claim (e.g. "≥99% HPLC"), shown ONLY when the
-  /// displayed variant has no batch on record. A batch's own measured figure
-  /// always wins over this — this is the fallback, never an override.
-  purityLabel String? @db.VarChar(40)
+  /// The product's ONE certificate of analysis: an object key in the PRIVATE
+  /// COA bucket (`coa/products/{productId}/...`), never a URL. Null when none
+  /// is uploaded. Shoppers reach it only through the stable
+  /// `GET /v1/products/:slug/coa` redirect, which signs at click time, and
+  /// only while `showCoa` is on. Lot records (`Batch`) keep their own
+  /// certificates as admin data; they no longer drive the storefront.
+  coaObjectKey String? @db.VarChar(512)
+
+  /// The admin's "Mostrar certificado de análisis" switch. Off by default:
+  /// some certificates are uploaded before they are ready to publish, so an
+  /// upload alone never puts a document in front of a shopper.
+  showCoa Boolean @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

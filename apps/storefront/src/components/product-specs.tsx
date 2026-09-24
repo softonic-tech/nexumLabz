@@ -2,81 +2,44 @@ import { useTranslations } from "next-intl";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
 import { productCoaHref } from "@/lib/api/coa";
-import {
-  FreeShippingSpecLine,
-  SelectedVariantCoaLink,
-  SelectedVariantText,
-} from "@/components/product-specs-selection";
+import { FreeShippingSpecLine } from "@/components/product-specs-selection";
 
 interface ProductSpecsProps {
   readonly product: PublicProduct;
   readonly locale: Locale;
 }
 
-/** Purity is a measurement, not money: a plain locale-aware number, two decimals at most. */
-function formatPurity(value: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-IE", {
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 /**
  * The product spec block: a three-cell table (PUREZA · FORMA · DESPACHO), a
- * checklist, the lot line and the optional certificate link. Used by BOTH the
- * standard and the pack page, below the purchase column.
+ * checklist and the optional certificate button. Used by BOTH the standard
+ * and the pack page, below the purchase column.
  *
  * A SYNCHRONOUS SERVER COMPONENT (next-intl's `useTranslations` works in one,
  * as in `Footer`), not an async one: it is rendered as a child of the page's
  * JSX, and an async component nested there cannot be rendered by the page's
- * own test suite, which awaits only the page. It renders every string here — copy, number formatting,
- * the COA route — and hands the per-variant parts to tiny client leaves as
- * `variantId → string` maps. The displayed variant is client state
- * (`SelectedVariantProvider`), so only the PICK happens in the browser.
+ * own test suite, which awaits only the page. The one client leaf is the
+ * free-shipping line, whose threshold is fetched in the browser.
  *
- * EVERY CLAIM IS SUBSTANTIATED BY DATA ON THIS PAGE, as the reassurance row
- * this replaced insisted:
- *  - PUREZA is the displayed variant's newest batch (`≥{purity}% {method}`),
- *    falling back to the product's declared `purityLabel` only when that
- *    variant has no batch; with neither anywhere, the cell is omitted rather
- *    than filled with a boast.
+ * EVERY CLAIM IS ONE THE CLIENT DECIDED (spec 2026-09-24 §9):
+ *  - PUREZA is FIXED sitewide at "≥99% HPLC" (`product.specs.purityValue`),
+ *    the same on every product and every variant. It no longer reads a lot
+ *    record, so there is no per-variant state here and no lot line.
  *  - FORMA is the product's closed `form` enum, always a translated label.
- *  - DESPACHO is sitewide copy from ONE message key (`product.specs.dispatch`),
- *    which the checklist line reuses — so the day the business confirms a
- *    same-day cut-off, it is a one-line change (decision D9: do not claim
- *    same-day until then; it is a consumer-law promise).
- *  - "Probado por terceros" appears only when some variant has a batch on
- *    record, and "certificado archivado" only when one has a certificate.
+ *  - DESPACHO is SAME DAY (decision D9), from `product.specs.dispatch`; the
+ *    checklist states it as its own sentence (`checklist.sameDayDispatch`).
+ *  - "Probado por terceros" is unconditional. "Certificado de análisis
+ *    archivado" and the button appear only when `product.hasCoa` — the admin
+ *    uploaded the product's certificate AND switched it on.
  *  - Free shipping is read from the API, never hard-coded.
  *
- * THE COA LINK NEVER EMBEDS A SIGNED URL. It points at the API's stable
- * `GET /v1/products/:slug/coa?variantId=` redirect (see `productCoaHref`),
+ * THE CERTIFICATE LINK NEVER EMBEDS A SIGNED URL. It points at the API's
+ * stable `GET /v1/products/:slug/coa` redirect (see `productCoaHref`),
  * because this page is ISR-cached and a signed URL expires.
  */
 export function ProductSpecs({ product, locale }: ProductSpecsProps) {
   const t = useTranslations("product");
 
-  const purityByVariant: Record<string, string> = {};
-  const lotByVariant: Record<string, string> = {};
-  const coaHrefByVariant: Record<string, string> = {};
-  for (const variant of product.variants) {
-    const batch = variant.batch;
-    if (batch === null) continue;
-    purityByVariant[variant.id] = t("specs.purityValue", {
-      value: formatPurity(batch.purityPercent, locale),
-      method: batch.testMethod,
-    });
-    lotByVariant[variant.id] = t("specs.lot", { lot: batch.lotCode });
-    if (batch.hasCoa) {
-      const href = productCoaHref(product.slug, variant.id);
-      if (href !== null) coaHrefByVariant[variant.id] = href;
-    }
-  }
-
-  const anyBatch = Object.keys(purityByVariant).length > 0;
-  const anyCoa = product.variants.some((variant) => variant.batch?.hasCoa === true);
-  const purityFallback = product.purityLabel;
-  const showPurity = anyBatch || purityFallback !== null;
-  const dispatch = t("specs.dispatch");
+  const coaHref = product.hasCoa ? productCoaHref(product.slug) : null;
 
   const cellClass = "min-w-0 px-3 py-3 sm:px-4";
   const labelClass = "font-mono text-[10px] uppercase tracking-[0.14em] text-muted2";
@@ -84,22 +47,13 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
 
   return (
     <section aria-label={t("specs.heading")} className="mt-8" data-testid="product-specs">
-      <dl
-        className={`grid divide-x divide-line border border-line bg-base ${
-          showPurity ? "grid-cols-3" : "grid-cols-2"
-        }`}
-      >
-        {showPurity && (
-          <div className={cellClass}>
-            <dt className={labelClass}>{t("specs.purity")}</dt>
-            <dd data-testid="spec-purity" className={valueClass}>
-              <SelectedVariantText
-                values={purityByVariant}
-                fallback={purityFallback ?? t("specs.purityPending")}
-              />
-            </dd>
-          </div>
-        )}
+      <dl className="grid grid-cols-3 divide-x divide-line border border-line bg-base">
+        <div className={cellClass}>
+          <dt className={labelClass}>{t("specs.purity")}</dt>
+          <dd data-testid="spec-purity" className={valueClass}>
+            {t("specs.purityValue")}
+          </dd>
+        </div>
         <div className={cellClass}>
           <dt className={labelClass}>{t("specs.form")}</dt>
           <dd data-testid="spec-form" className={valueClass}>
@@ -109,44 +63,62 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
         <div className={cellClass}>
           <dt className={labelClass}>{t("specs.dispatchLabel")}</dt>
           <dd data-testid="spec-dispatch" className={valueClass}>
-            {dispatch}
+            {t("specs.dispatch")}
           </dd>
         </div>
       </dl>
 
-      {anyBatch && (
-        <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted2">
-          <SelectedVariantText values={lotByVariant} fallback={null} />
-        </p>
-      )}
-
       <ul data-testid="spec-checklist" className="mt-4 space-y-1.5 text-xs text-muted">
-        {anyBatch && (
-          <li className="flex gap-2">
-            <span aria-hidden="true" className="text-accent">
-              ✓
-            </span>
-            {t("specs.checklist.thirdPartyTested")}
-          </li>
-        )}
-        {anyCoa && (
-          <li className="flex gap-2">
-            <span aria-hidden="true" className="text-accent">
-              ✓
-            </span>
-            {t("specs.checklist.coaOnFile")}
-          </li>
-        )}
-        <li className="flex gap-2">
-          <span aria-hidden="true" className="text-accent">
-            ✓
-          </span>
-          {t("specs.checklist.dispatch", { dispatch })}
-        </li>
+        <CheckLine>{t("specs.checklist.thirdPartyTested")}</CheckLine>
+        {product.hasCoa && <CheckLine>{t("specs.checklist.coaOnFile")}</CheckLine>}
+        <CheckLine>{t("specs.checklist.sameDayDispatch")}</CheckLine>
         <FreeShippingSpecLine locale={locale} />
       </ul>
 
-      <SelectedVariantCoaLink hrefs={coaHrefByVariant} label={t("specs.coaLink")} />
+      {coaHref !== null && (
+        <a
+          href={coaHref}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-flex items-center gap-2 border border-line px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-accent transition-colors hover:border-accent"
+        >
+          <DocumentIcon />
+          {t("specs.coaLink")}
+        </a>
+      )}
     </section>
+  );
+}
+
+function CheckLine({ children }: { readonly children: string }) {
+  return (
+    <li className="flex gap-2">
+      <span aria-hidden="true" className="text-accent">
+        ✓
+      </span>
+      {children}
+    </li>
+  );
+}
+
+/** A small page-with-lines glyph, decorative: the link's text names it. */
+function DocumentIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M9 13h6M9 17h6" />
+    </svg>
   );
 }
