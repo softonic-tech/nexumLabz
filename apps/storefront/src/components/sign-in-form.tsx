@@ -419,12 +419,10 @@ export function SignInForm() {
       )}
 
       {/* MOUNTED ONCE, FOR THE LIFE OF THE FORM, AND NOT INSIDE A STAGE.
-          Turnstile renders implicitly: Cloudflare's script scans for
-          `.cf-turnstile` WHEN IT LOADS, and `TurnstileWidget` appends that script
-          from its own effect — so the element is in the DOM before the scan on
-          first mount, and a widget mounted per stage would come back after the
-          script's early return with nothing to render it. The token would then
-          be silently absent for every customer who navigated between stages. */}
+          `TurnstileWidget` renders explicitly and removes its widget on
+          unmount, so a widget mounted per stage WOULD come back — but as a
+          fresh, unsolved challenge each time, discarding the token the
+          customer just earned and making them solve again between stages. */}
       <TurnstileWidget />
 
       <button

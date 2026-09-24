@@ -35,7 +35,7 @@ export function AffiliateApplicationForm() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setState("sending");
-    // Turnstile renders implicitly and injects a hidden
+    // The Turnstile widget injects a hidden
     // `cf-turnstile-response` input into this form; read it here. Absent (no
     // site key configured) → the server skips verification.
     const token = new FormData(e.currentTarget).get("cf-turnstile-response");
