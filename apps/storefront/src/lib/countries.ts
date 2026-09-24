@@ -1,5 +1,7 @@
 import type { Locale } from "@nexum/contracts";
 
+import { COUNTRY_NAMES, COUNTRY_ORDER } from "./countries.data";
+
 /**
  * The destinations the checkout country selector offers.
  *
@@ -50,32 +52,48 @@ export const DESTINATION_COUNTRIES: readonly string[] = [
   "GB",
 ];
 
+/** One row of a country `<select>`: the ISO code and its label in one locale. */
+export interface CountryOption {
+  readonly code: string;
+  readonly name: string;
+}
+
+const NAMES_BY_CODE: ReadonlyMap<string, (typeof COUNTRY_NAMES)[number]> = new Map(
+  COUNTRY_NAMES.map((row) => [row.code, row]),
+);
+
+/**
+ * The offered `codes`, labelled and ordered for `locale` from the STATIC table in
+ * `./countries.data.ts`.
+ *
+ * NEVER `Intl.DisplayNames` / `localeCompare` HERE. Both read the runtime's ICU
+ * data, and every list this module builds is rendered twice — prerendered in
+ * Node, then hydrated in the browser. Safari / iOS ship different CLDR data, so
+ * a label or sort position could differ and React would discard the server HTML
+ * (on /affiliate that left header navigation dead — spec 2026-09-24 §2). The
+ * table is the same bytes on both sides. It was generated from
+ * `Intl.DisplayNames` once, so the names are still the platform's translations;
+ * they are just no longer computed per render.
+ */
+function optionsFor(codes: readonly string[], locale: Locale): readonly CountryOption[] {
+  const wanted = new Set(codes);
+  return COUNTRY_ORDER[locale]
+    .filter((code) => wanted.has(code))
+    .map((code) => ({ code, name: NAMES_BY_CODE.get(code)?.[locale] ?? code }));
+}
+
 /**
  * Country names in the active locale, sorted the way that locale sorts.
  *
- * `Intl.DisplayNames`, NOT a hand-maintained `{ ES: "España", … }` table in
- * `messages/*.json`. Thirty-two countries times two languages is sixty-four
- * strings that would have to be translated, reviewed and kept in step with every
- * new shipping zone; the platform ships an authoritative, already-translated
- * copy of exactly that data. This is not a violation of "never hardcode
- * user-visible text" — nothing is hardcoded, the runtime supplies the copy for
- * whatever locale it is asked for.
- *
- * `localeCompare` with the same locale matters as much as the names: an
- * alphabetical sort of Spanish names under English collation puts "España" in
- * the wrong place, and a shopper scanning for their country gives up.
+ * From the generated table, NOT a hand-maintained `{ ES: "España", … }` block
+ * in `messages/*.json`: the names were produced once from `Intl.DisplayNames`,
+ * so nobody translates or reviews them by hand, and the per-locale order was
+ * produced with `localeCompare` in that locale — an alphabetical sort of
+ * Spanish names under English collation puts "España" in the wrong place, and a
+ * shopper scanning for their country gives up.
  */
-export function countryOptions(
-  locale: Locale,
-): readonly { readonly code: string; readonly name: string }[] {
-  const names = new Intl.DisplayNames([locale], { type: "region" });
-
-  return DESTINATION_COUNTRIES.map((code) => ({
-    code,
-    // `of` returns undefined for a code the runtime does not know; the code
-    // itself is a worse label than a name but a far better one than "undefined".
-    name: names.of(code) ?? code,
-  })).sort((a, b) => a.name.localeCompare(b.name, locale));
+export function countryOptions(locale: Locale): readonly CountryOption[] {
+  return optionsFor(DESTINATION_COUNTRIES, locale);
 }
 
 /**
@@ -93,9 +111,8 @@ export function countryOptions(
  * "numberingSystem" | "timeZone" | "unit"` per ECMA-402; `"region"` is not a
  * valid key and throws `RangeError: Invalid key`. There is no runtime API
  * that enumerates countries — every country picker in existence embeds a
- * list like this one for exactly that reason. Only the NAMES come from the
- * runtime (`Intl.DisplayNames`, below) — the codes are the one thing that
- * has to be a table.
+ * list like this one for exactly that reason. The names and the per-locale
+ * order live in `./countries.data.ts`, generated once from these codes.
  */
 export const ALL_COUNTRY_CODES: readonly string[] = [
   "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX", "AZ",
@@ -130,13 +147,7 @@ export const ALL_COUNTRY_CODES: readonly string[] = [
   "ZA", "ZM", "ZW",
 ];
 
-export function worldCountryOptions(
-  locale: Locale,
-): readonly { readonly code: string; readonly name: string }[] {
-  const names = new Intl.DisplayNames([locale], { type: "region" });
-
-  return ALL_COUNTRY_CODES.map((code) => ({
-    code,
-    name: names.of(code) ?? code,
-  })).sort((a, b) => a.name.localeCompare(b.name, locale));
+/** Every country, named and ordered for `locale` — see `optionsFor` above. */
+export function worldCountryOptions(locale: Locale): readonly CountryOption[] {
+  return optionsFor(ALL_COUNTRY_CODES, locale);
 }

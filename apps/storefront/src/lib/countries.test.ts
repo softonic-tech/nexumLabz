@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { countryCodeSchema } from "@nexum/contracts";
 
-import { DESTINATION_COUNTRIES, countryOptions, worldCountryOptions } from "@/lib/countries";
+import {
+  ALL_COUNTRY_CODES,
+  DESTINATION_COUNTRIES,
+  countryOptions,
+  worldCountryOptions,
+} from "@/lib/countries";
+import { COUNTRY_NAMES, COUNTRY_ORDER } from "@/lib/countries.data";
 
 /**
  * The checkout country selector.
@@ -13,10 +19,12 @@ import { DESTINATION_COUNTRIES, countryOptions, worldCountryOptions } from "@/li
  * (`UK` for `GB`, a lowercase code) is rejected at the last step of the funnel
  * by a customer who has already typed their address.
  *
- * The NAMES must come from `Intl.DisplayNames` and be sorted with the same
- * locale's collation. Both halves matter: an alphabetical sort of Spanish names
- * under English rules puts "España" in the wrong place, and a shopper scanning
- * for their country in a list of thirty-two gives up rather than scrolling back.
+ * The NAMES and ORDER must be identical on the server and in the browser. They
+ * come from the static table in `countries.data.ts` (generated once from
+ * `Intl.DisplayNames` + `localeCompare`), never from the runtime's ICU data at
+ * render: Node's prerender and Safari's hydration disagreed, React threw the
+ * server HTML away, and header navigation died after /affiliate (spec
+ * 2026-09-24 §2). Order still matters: "España" belongs under E in Spanish.
  */
 
 describe("DESTINATION_COUNTRIES", () => {
@@ -59,15 +67,17 @@ describe("countryOptions", () => {
     );
   });
 
-  it("sorts with the ACTIVE locale's collation, not with code-point order", () => {
-    // "España" sorts under E in Spanish; a naive sort of the English names would
-    // put "Spain" between "Slovenia" and "Sweden" instead.
+  it("sorts by the ACTIVE locale's names, not by code", () => {
+    // "España" sorts under E in Spanish; in English "Spain" sits between
+    // "Slovenia" and "Sweden".
     const spanish = countryOptions("es").map((entry) => entry.name);
-    const expected = [...spanish].sort((a, b) => a.localeCompare(b, "es"));
-    expect(spanish).toEqual(expected);
+    expect(spanish.slice(0, 3)).toEqual(["Alemania", "Austria", "Bélgica"]);
+    expect(spanish.indexOf("España")).toBe(spanish.indexOf("Eslovenia") + 1);
 
     const english = countryOptions("en").map((entry) => entry.name);
-    expect(english).toEqual([...english].sort((a, b) => a.localeCompare(b, "en")));
+    expect(english.slice(0, 3)).toEqual(["Austria", "Belgium", "Bulgaria"]);
+    expect(english.indexOf("Spain")).toBe(english.indexOf("Slovenia") + 1);
+    expect(english.indexOf("Sweden")).toBe(english.indexOf("Spain") + 1);
   });
 
   it("never labels an option `undefined`", () => {
@@ -104,9 +114,31 @@ describe("worldCountryOptions", () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it("sorts with the ACTIVE locale's collation, not with code-point order", () => {
-    const spanish = worldCountryOptions("es").map((entry) => entry.name);
-    expect(spanish).toEqual([...spanish].sort((a, b) => a.localeCompare(b, "es")));
+  it("sorts by the ACTIVE locale's names, not by code", () => {
+    const spanish = worldCountryOptions("es");
+    expect(spanish.slice(0, 3)).toEqual([
+      { code: "AF", name: "Afganistán" },
+      { code: "AL", name: "Albania" },
+      { code: "DE", name: "Alemania" },
+    ]);
+    expect(spanish.at(-1)).toEqual({ code: "ZW", name: "Zimbabue" });
+
+    const english = worldCountryOptions("en");
+    expect(english.slice(0, 3)).toEqual([
+      { code: "AF", name: "Afghanistan" },
+      // Å collates with A, not after Z — code-point order would get this wrong.
+      { code: "AX", name: "Åland Islands" },
+      { code: "AL", name: "Albania" },
+    ]);
+    expect(english.at(-1)).toEqual({ code: "ZW", name: "Zimbabwe" });
+  });
+
+  it("offers every code in ALL_COUNTRY_CODES, once, in both locales", () => {
+    for (const locale of ["es", "en"] as const) {
+      expect(worldCountryOptions(locale).map((entry) => entry.code).sort()).toEqual(
+        [...ALL_COUNTRY_CODES].sort(),
+      );
+    }
   });
 
   it("never labels an option `undefined`", () => {
@@ -114,5 +146,59 @@ describe("worldCountryOptions", () => {
       expect(option.name.length).toBeGreaterThan(0);
       expect(option.name).not.toBe("undefined");
     }
+  });
+});
+
+describe("the static country table", () => {
+  it("names exactly the codes offered, and orders each locale over all of them", () => {
+    // Adding a code to ALL_COUNTRY_CODES without a row and an order position
+    // would silently label it with its bare code; fail here instead.
+    const offered = [...ALL_COUNTRY_CODES].sort();
+    expect(COUNTRY_NAMES.map((row) => row.code).sort()).toEqual(offered);
+    expect([...COUNTRY_ORDER.es].sort()).toEqual(offered);
+    expect([...COUNTRY_ORDER.en].sort()).toEqual(offered);
+  });
+
+  it("covers every checkout destination", () => {
+    const named = new Set(COUNTRY_NAMES.map((row) => row.code));
+    expect(DESTINATION_COUNTRIES.filter((code) => !named.has(code))).toEqual([]);
+  });
+});
+
+describe("determinism across runtimes (spec 2026-09-24 §2)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("does not consult the runtime's Intl data at all", () => {
+    // Capture the real output first, then make every ICU-backed path throw.
+    // A browser whose CLDR differs from Node's must get the SAME list the
+    // prerender produced, which is only guaranteed if Intl is never asked.
+    const world = { es: worldCountryOptions("es"), en: worldCountryOptions("en") };
+    const checkout = { es: countryOptions("es"), en: countryOptions("en") };
+
+    const RealIntl = Intl;
+    vi.stubGlobal("Intl", {
+      ...RealIntl,
+      DisplayNames: class {
+        constructor() {
+          throw new Error("Intl.DisplayNames must not be called at render");
+        }
+      },
+      Collator: class {
+        constructor() {
+          throw new Error("Intl.Collator must not be called at render");
+        }
+      },
+    });
+    vi.spyOn(String.prototype, "localeCompare").mockImplementation(() => {
+      throw new Error("localeCompare must not be called at render");
+    });
+
+    expect(worldCountryOptions("es")).toEqual(world.es);
+    expect(worldCountryOptions("en")).toEqual(world.en);
+    expect(countryOptions("es")).toEqual(checkout.es);
+    expect(countryOptions("en")).toEqual(checkout.en);
   });
 });
