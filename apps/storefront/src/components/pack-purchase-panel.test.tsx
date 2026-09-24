@@ -2,11 +2,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { PublicProduct } from "@nexum/contracts";
+import type { PublicPackComponent, PublicProduct } from "@nexum/contracts";
 
 import { ApiError } from "@/lib/api/http";
 import { PackPurchasePanel } from "@/components/pack-purchase-panel";
 import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
+import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 
 /**
@@ -39,6 +40,8 @@ const PACK_VARIANT_ID = "44444444-4444-4444-8444-444444444444";
 function renderPanel(
   productOverrides: Record<string, unknown> = {},
   addOns: readonly PublicProduct[] = [],
+  components: readonly PublicPackComponent[] = [],
+  locale: "es" | "en" = "es",
 ) {
   const product = buildProduct({
     id: PACK_PRODUCT_ID,
@@ -67,8 +70,8 @@ function renderPanel(
     ...productOverrides,
   });
   return render(
-    <NextIntlClientProvider locale="es" messages={esMessages}>
-      <PackPurchasePanel locale="es" product={product} addOns={addOns} />
+    <NextIntlClientProvider locale={locale} messages={locale === "es" ? esMessages : enMessages}>
+      <PackPurchasePanel locale={locale} product={product} addOns={addOns} components={components} />
     </NextIntlClientProvider>,
   );
 }
@@ -190,6 +193,78 @@ describe("PackPurchasePanel — availability", () => {
       }),
     );
     renderPanel();
+
+    await addToCart();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Este producto se ha agotado. Vuelve a intentarlo más tarde.",
+    );
+  });
+});
+
+describe("PackPurchasePanel — naming the short component", () => {
+  const RETA_PRODUCT_ID = "70000000-0000-4000-8000-000000000001";
+  const RETA_VARIANT_ID = "70000000-0000-4000-8000-000000000002";
+
+  function reta(): PublicPackComponent {
+    return {
+      product: buildProduct({
+        id: RETA_PRODUCT_ID,
+        slug: "reta",
+        translations: [
+          { locale: "es", name: "RETA (GLP-3)" },
+          { locale: "en", name: "RETA (GLP-3) EN" },
+        ],
+        variants: [buildVariant({ id: RETA_VARIANT_ID, productId: RETA_PRODUCT_ID })],
+      }),
+      variantId: RETA_VARIANT_ID,
+      quantity: 5,
+      sortOrder: 0,
+    };
+  }
+
+  function shortOf(variantId: string, availableQuantity: number): ApiError {
+    return new ApiError(409, {
+      code: "OUT_OF_STOCK",
+      // English, written for a log — the panel must never show it.
+      message: "RETA: only 3 units are available",
+      requestId: "req-9",
+      shortage: { variantId, availableQuantity },
+    });
+  }
+
+  it("names the component and how many are left, in the shopper's language", async () => {
+    addPackMock.mockRejectedValueOnce(shortOf(RETA_VARIANT_ID, 3));
+    renderPanel({}, [], [reta()]);
+
+    await addToCart();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("RETA (GLP-3): solo quedan 3 unidades");
+    expect(alert).not.toHaveTextContent("only 3 units");
+  });
+
+  it("resolves the component name for the active locale", async () => {
+    addPackMock.mockRejectedValueOnce(shortOf(RETA_VARIANT_ID, 1));
+    renderPanel({}, [], [reta()], "en");
+
+    await addToCart();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("RETA (GLP-3) EN: only 1 unit left");
+  });
+
+  it("says the component is sold out when none are left", async () => {
+    addPackMock.mockRejectedValueOnce(shortOf(RETA_VARIANT_ID, 0));
+    renderPanel({}, [], [reta()]);
+
+    await addToCart();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("RETA (GLP-3): agotado");
+  });
+
+  it("falls back to the generic sold-out sentence for a variant it cannot name", async () => {
+    addPackMock.mockRejectedValueOnce(shortOf("79999999-0000-4000-8000-000000000009", 3));
+    renderPanel({}, [], [reta()]);
 
     await addToCart();
 

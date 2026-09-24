@@ -129,6 +129,25 @@ export const fieldErrorSchema = z
 export type FieldError = z.infer<typeof fieldErrorSchema>;
 
 /**
+ * WHICH variant a stock refusal ran short on, and how many units of it are
+ * still available to THIS request (stock less the rest of the caller's cart).
+ *
+ * Exists so a pack refusal can name its short component — "RETA (GLP-3): only
+ * 3 left" — instead of a generic sold-out sentence about a pack the shopper
+ * can see is on sale. Carries an id and a count, never a name or prose: the
+ * client resolves the name from data it already holds, in its own locale, and
+ * renders its own translated sentence. It is never rendered as sent.
+ */
+export const stockShortageSchema = z
+  .object({
+    variantId: idSchema,
+    availableQuantity: z.number().int().min(0),
+  })
+  .strict();
+
+export type StockShortage = z.infer<typeof stockShortageSchema>;
+
+/**
  * THE error envelope. Every error response in the platform is exactly this
  * shape — the global exception filter in apps/api guarantees it, including for
  * exceptions thrown by framework code that knows nothing about this type.
@@ -166,6 +185,12 @@ export const errorEnvelopeSchema = z
          * would render).
          */
         reason: z.string().max(64).optional(),
+        /**
+         * Present on an OUT_OF_STOCK refusal that can say which variant ran
+         * short (see `stockShortageSchema`). Optional for the same additive
+         * reason as `reason`.
+         */
+        shortage: stockShortageSchema.optional(),
         requestId: z.string(),
         timestamp: isoDateTimeSchema,
       })

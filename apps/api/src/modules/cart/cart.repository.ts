@@ -141,6 +141,26 @@ export interface PackLineInput {
   readonly currency: string;
 }
 
+/** One pack instance to (re)write in full, as `replacePackInstanceLines` does. */
+export interface PackInstanceInput {
+  readonly packProductId: string;
+  readonly packInstanceId: string;
+  readonly lines: readonly PackLineInput[];
+}
+
+/**
+ * Everything merge-on-login writes, applied as ONE unit — see
+ * `CartRepository.mergeCarts`.
+ */
+export interface MergeCartsInput {
+  readonly targetCartId: string;
+  readonly guestCartId: string;
+  /** Standalone upserts into the target, as `setItemQuantity` (`cartId` is the target). */
+  readonly standaloneLines: readonly Omit<SetItemQuantityInput, "cartId">[];
+  /** Pack instances of the TARGET to replace wholesale (new or existing ids). */
+  readonly packInstances: readonly PackInstanceInput[];
+}
+
 /** One component of a pack's recipe: which variant is pinned, and how many. */
 export interface PackComponentSpec {
   readonly variantId: string;
@@ -226,6 +246,17 @@ export interface CartRepository {
     expectedItemIds: readonly string[],
     lines: readonly PackLineInput[],
   ): Promise<boolean>;
+
+  /**
+   * Merge-on-login's whole write, in ONE transaction: upsert each standalone
+   * line into the target, replace each listed target pack instance, and delete
+   * the guest cart (its items cascade, its token dies with it).
+   *
+   * One transaction because a half-applied merge is the worst outcome on
+   * offer: a crash between "copied the lines" and "deleted the guest cart"
+   * leaves a live guest token whose replay adds everything a second time.
+   */
+  mergeCarts(input: MergeCartsInput): Promise<void>;
 
   /** Removes every line sharing this `packInstanceId`, atomically. */
   removePackInstance(cartId: string, packInstanceId: string): Promise<void>;

@@ -15,6 +15,7 @@ import { createLogger } from "@nexum/observability";
 import { AllExceptionsFilter } from "../../api/src/common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "../../api/src/common/middleware/raw-body";
 import { CART_TOKEN_HEADER } from "../../api/src/modules/cart/cart.constants";
+import { AccessTokenService } from "../../api/src/modules/auth/crypto/access-token.service";
 import { WHOP_GATEWAY } from "../../api/src/modules/payments/whop/whop.gateway";
 import { FakeWhopGateway } from "../../api/src/modules/payments/testing/fake-whop.gateway";
 import { isDockerAvailable, startTestDatabase, type TestDatabase } from "./harness";
@@ -220,6 +221,120 @@ describe.skipIf(!isDockerAvailable())("Cart packs — stored rows, codes and ava
 
     expect(response.status).toBe(409);
     expect(errorEnvelopeSchema.parse(response.body).error.code).toBe("OUT_OF_STOCK");
+  });
+
+  it("a pack refused over the SAME variant already standalone in the cart names it, with what is left", async () => {
+    // b: 13 in stock. 9 standalone + one pack needing 5 = 14.
+    const first = await http().post("/v1/cart/items").send({ variantId: B_VARIANT_ID, quantity: 9 });
+    expect(first.status).toBe(200);
+    const token = first.headers[CART_TOKEN_HEADER];
+    if (typeof token !== "string") throw new Error("no cart token issued");
+
+    const response = await http()
+      .post("/v1/cart/packs")
+      .set(CART_TOKEN_HEADER, token)
+      .send({ packProductId: PACK_ID, quantity: 1 });
+
+    expect(response.status).toBe(409);
+    const envelope = errorEnvelopeSchema.parse(response.body);
+    expect(envelope.error.code).toBe("OUT_OF_STOCK");
+    expect(envelope.error.shortage).toEqual({ variantId: B_VARIANT_ID, availableQuantity: 4 });
+    expect(await db.prisma.cartItem.count({ where: { packInstanceId: { not: null } } })).toBe(0);
+  });
+
+  it("a cart read flags a variant over-committed across a standalone line and a pack", async () => {
+    const token = await addPack();
+    const standalone = await http()
+      .post("/v1/cart/items")
+      .set(CART_TOKEN_HEADER, token)
+      .send({ variantId: B_VARIANT_ID, quantity: 5 });
+    expect(standalone.status).toBe(200);
+
+    // Each line (5, 5) still fits in 8; together (10) they do not.
+    await db.prisma.inventoryItem.update({ where: { variantId: B_VARIANT_ID }, data: { onHand: 8 } });
+    const cart = cartSchema.parse((await http().get("/v1/cart").set(CART_TOKEN_HEADER, token)).body);
+
+    const bLines = cart.items.filter((item) => item.variantId === B_VARIANT_ID);
+    expect(bLines.length).toBeGreaterThanOrEqual(2);
+    for (const line of bLines) {
+      expect(cart.problems).toContainEqual(
+        expect.objectContaining({ itemId: line.id, code: "INSUFFICIENT_STOCK", availableQuantity: 8 }),
+      );
+    }
+  });
+
+  describe("merge-on-login", () => {
+    async function customerToken(): Promise<string> {
+      const customer = await db.prisma.customer.create({ data: { email: "pack-buyer@example.com" } });
+      const session = await db.prisma.session.create({
+        data: { customerId: customer.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+      });
+      return app.get(AccessTokenService).issue({
+        customerId: customer.id,
+        sessionId: session.id,
+        role: "CUSTOMER",
+      }).token;
+    }
+
+    it("carries a guest pack over AS A PACK at the pack price, in one transaction", async () => {
+      const bearer = await customerToken();
+      // The customer's own cart already exists, so this is a real merge, not
+      // the claim-the-guest-cart fast path.
+      const own = await http()
+        .post("/v1/cart/items")
+        .set("authorization", `Bearer ${bearer}`)
+        .send({ variantId: A_VARIANT_ID, quantity: 1 });
+      expect(own.status).toBe(200);
+      expect(cartSchema.parse(own.body).customerId).not.toBeNull();
+
+      const guestToken = await addPack();
+
+      const response = await http()
+        .post("/v1/cart/merge")
+        .set("authorization", `Bearer ${bearer}`)
+        .send({ cartToken: guestToken });
+      expect(response.status).toBe(200);
+      const cart = cartSchema.parse(response.body);
+
+      const packLines = cart.items.filter((item) => item.packProductId === PACK_ID);
+      expect(new Set(packLines.map((item) => item.variantId))).toEqual(new Set([A_VARIANT_ID, B_VARIANT_ID]));
+      expect(new Set(packLines.map((item) => item.packInstanceId)).size).toBe(1);
+      expect(packLines.reduce((sum, item) => sum + item.lineTotalGross, 0)).toBe(6000);
+      // The customer's standalone a stays standalone at its own price.
+      const standaloneA = cart.items.filter((item) => item.variantId === A_VARIANT_ID && item.packInstanceId === null);
+      expect(standaloneA).toHaveLength(1);
+      expect(standaloneA[0]?.quantity).toBe(1);
+      expect(cart.totals.grandTotal).toBe(6000 + 1000);
+      expect(cart.problems).toEqual([]);
+
+      // The guest cart is gone, and every presented id is a stored row.
+      expect(await db.prisma.cart.count()).toBe(1);
+      const stored = await db.prisma.cartItem.findMany();
+      expect(new Set(cart.items.map((item) => item.id))).toEqual(new Set(stored.map((row) => row.id)));
+    });
+
+    it("sums a guest pack into the customer's own instance of the same pack", async () => {
+      const bearer = await customerToken();
+      const own = await http()
+        .post("/v1/cart/packs")
+        .set("authorization", `Bearer ${bearer}`)
+        .send({ packProductId: PACK_ID, quantity: 1 });
+      expect(own.status).toBe(200);
+      const ownInstance = cartSchema.parse(own.body).items[0]?.packInstanceId;
+
+      const guestToken = await addPack();
+      const response = await http()
+        .post("/v1/cart/merge")
+        .set("authorization", `Bearer ${bearer}`)
+        .send({ cartToken: guestToken });
+      expect(response.status).toBe(200);
+      const cart = cartSchema.parse(response.body);
+
+      expect(new Set(cart.items.map((item) => item.packInstanceId))).toEqual(new Set([ownInstance]));
+      expect(cart.items.filter((item) => item.variantId === B_VARIANT_ID).reduce((sum, item) => sum + item.quantity, 0)).toBe(10);
+      expect(cart.totals.grandTotal).toBe(12000);
+      expect(await db.prisma.cart.count()).toBe(1);
+    });
   });
 
   it("publishes the pack's stock as min over components of floor(available / quantity)", async () => {

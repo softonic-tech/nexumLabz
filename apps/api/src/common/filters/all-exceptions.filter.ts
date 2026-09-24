@@ -10,9 +10,11 @@ import { ZodError } from "zod";
 import {
   ERROR_STATUS,
   errorCodeSchema,
+  stockShortageSchema,
   type ErrorCode,
   type ErrorEnvelope,
   type FieldError,
+  type StockShortage,
 } from "@nexum/contracts";
 import { RecordNotFoundError } from "@nexum/db";
 import { type Logger, getRequestId } from "@nexum/observability";
@@ -47,7 +49,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const { code, status, message, fields, reason } = this.classify(exception);
+    const { code, status, message, fields, reason, shortage } = this.classify(exception);
 
     // 5xx is our bug and gets the full exception object (so the stack is
     // captured); 4xx is the caller's problem and logs at warn without noise.
@@ -69,6 +71,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message,
         ...(fields ? { fields } : {}),
         ...(reason === undefined ? {} : { reason }),
+        ...(shortage === undefined ? {} : { shortage }),
         requestId: getRequestId(),
         timestamp: new Date().toISOString(),
       },
@@ -84,6 +87,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     fields?: FieldError[];
     /** Domain sub-code, when the thrower attached one. See reasonFromPayload. */
     reason?: string;
+    /** Which variant a stock refusal ran short on. See shortageFromPayload. */
+    shortage?: StockShortage;
   } {
     // --- zod ---------------------------------------------------------------
     // Field paths and validation messages are safe to return: they describe the
@@ -116,6 +121,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const payload: unknown = exception.getResponse();
       const reason = this.reasonFromPayload(payload);
+      const shortage = this.shortageFromPayload(payload);
       return {
         // The exception's OWN code wins over the status-derived one.
         //
@@ -134,6 +140,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message: this.messageFromHttpPayload(payload, exception.message),
         ...this.fieldsFromHttpPayload(payload),
         ...(reason === null ? {} : { reason }),
+        ...(shortage === null ? {} : { shortage }),
       };
     }
 
@@ -201,6 +208,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return null;
     }
     return payload.reason.length <= MAX_REASON_LENGTH ? payload.reason : null;
+  }
+
+  /**
+   * Read a structured stock shortage (`CartService.assertQuantityAvailable`),
+   * PARSED against `stockShortageSchema` for the same reason `reason` is
+   * narrowed: every envelope this filter emits must parse on the client, and a
+   * malformed shortage would take the code and requestId down with it.
+   * Dropped, not repaired, when it does not parse.
+   */
+  private shortageFromPayload(payload: unknown): StockShortage | null {
+    if (typeof payload !== "object" || payload === null || !("shortage" in payload)) {
+      return null;
+    }
+    const parsed = stockShortageSchema.safeParse(payload.shortage);
+    return parsed.success ? parsed.data : null;
   }
 
   private codeForStatus(status: number): ErrorCode {

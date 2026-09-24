@@ -14,6 +14,7 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  MergeCartsInput,
   PackComponentSpec,
   PackLineInput,
   PackPriceSnapshot,
@@ -192,6 +193,26 @@ class InMemoryCartRepository implements CartRepository {
     this.repackWrites += 1;
     await this.replacePackInstanceLines(cartId, packProductId, packInstanceId, lines);
     return true;
+  }
+
+  /** How many times the merge path wrote — one call is one transaction. */
+  mergeWrites = 0;
+
+  async mergeCarts(input: MergeCartsInput): Promise<void> {
+    this.mergeWrites += 1;
+    this.require(input.guestCartId);
+    for (const line of input.standaloneLines) {
+      await this.setItemQuantity({ ...line, cartId: input.targetCartId });
+    }
+    for (const instance of input.packInstances) {
+      await this.replacePackInstanceLines(
+        input.targetCartId,
+        instance.packProductId,
+        instance.packInstanceId,
+        instance.lines,
+      );
+    }
+    this.carts.delete(input.guestCartId);
   }
 
   async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
@@ -1291,6 +1312,280 @@ describe("CartService", () => {
         expect(totalQuantity).toBe(10); // 5 per pack × 2 packs total
         const allValue = again.cart.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
         expect(allValue).toBe(5499 * 2);
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Packs across the WHOLE cart — demand per variant, shortage detail, and
+    // merge-on-login (spec 2026-09-24 §11 follow-up).
+    // -----------------------------------------------------------------------
+
+    /** Sets one pack component's stock/name/recipe quantity in place. */
+    function tuneComponent(
+      index: number,
+      changes: { availableQuantity?: number; name?: string; recipeQuantity?: number },
+    ): string {
+      const recipe = repository.packComponents.get(PACK_ID) ?? [];
+      const variantId = recipe[index]?.variantId;
+      if (variantId === undefined) throw new Error("fixture");
+      const snapshot = repository.variants.get(variantId);
+      if (snapshot === undefined) throw new Error("fixture");
+      repository.variants.set(variantId, {
+        ...snapshot,
+        ...(changes.availableQuantity === undefined ? {} : { availableQuantity: changes.availableQuantity }),
+        ...(changes.name === undefined ? {} : { name: changes.name }),
+      });
+      if (changes.recipeQuantity !== undefined) {
+        const quantity = changes.recipeQuantity;
+        repository.packComponents.set(
+          PACK_ID,
+          recipe.map((component) => (component.variantId === variantId ? { ...component, quantity } : component)),
+        );
+      }
+      return variantId;
+    }
+
+    /** The structured shortage a Nest exception carries in its payload, if any. */
+    function responseShortage(error: unknown): unknown {
+      if (!(error instanceof ConflictException)) return undefined;
+      const payload: unknown = error.getResponse();
+      return typeof payload === "object" && payload !== null && "shortage" in payload
+        ? payload.shortage
+        : undefined;
+    }
+
+    describe("stock is checked against the TOTAL demand per variant across the cart", () => {
+      it("refuses a pack needing 5 of a variant when 3 are already a standalone line and 6 exist", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 6, name: "RETA", recipeQuantity: 5 });
+
+        const standalone = await service.addItem(anonymous(), { variantId: retaId, quantity: 3 });
+        const failure = await service
+          .addPack(anonymous(standalone.issuedToken), { packProductId: PACK_ID, quantity: 1 })
+          .catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(ConflictException);
+        expect(responseCode(failure)).toBe("OUT_OF_STOCK");
+        const cart = await service.getOrCreateCart(anonymous(standalone.issuedToken));
+        expect(cart.cart.items).toHaveLength(1);
+      });
+
+      it("refuses a standalone add that, with the same variant inside a pack, exceeds stock", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 6, recipeQuantity: 5 });
+
+        const withPack = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+        await expect(
+          service.addItem(anonymous(withPack.issuedToken), { variantId: retaId, quantity: 2 }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        // One more still fits: 5 in the pack + 1 standalone = 6.
+        const fits = await service.addItem(anonymous(withPack.issuedToken), { variantId: retaId, quantity: 1 });
+        expect(fits.cart.problems).toEqual([]);
+      });
+
+      it("refuses raising a standalone line past what a pack in the same cart leaves", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 6, recipeQuantity: 5 });
+        const withPack = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+        const withLine = await service.addItem(anonymous(withPack.issuedToken), { variantId: retaId, quantity: 1 });
+        const line = withLine.cart.items.find((item) => item.variantId === retaId && item.packInstanceId === null);
+        if (line === undefined) throw new Error("fixture");
+
+        await expect(
+          service.updateItemQuantity(anonymous(withPack.issuedToken), line.id, { quantity: 2 }),
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+
+      it("adding the same pack again counts its own previous lines ONCE, not twice", async () => {
+        registerPack(5499);
+        tuneComponent(1, { availableQuantity: 10, recipeQuantity: 5 });
+        const first = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+        const again = await service.addPack(anonymous(first.issuedToken), { packProductId: PACK_ID, quantity: 1 });
+        expect(again.cart.problems).toEqual([]);
+      });
+
+      it("a cart read flags every line of an over-committed variant and excludes it from the totals", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 8, recipeQuantity: 5 });
+        const withPack = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+        await service.addItem(anonymous(withPack.issuedToken), { variantId: retaId, quantity: 3 });
+
+        // Each line alone (5, 3) still fits in 6; together (8) they do not.
+        tuneComponent(1, { availableQuantity: 6 });
+        const refetched = await service.getOrCreateCart(anonymous(withPack.issuedToken));
+
+        const retaLines = refetched.cart.items.filter((item) => item.variantId === retaId);
+        expect(retaLines.length).toBeGreaterThanOrEqual(2);
+        for (const line of retaLines) {
+          const problem = refetched.cart.problems.find(
+            (entry) => entry.itemId === line.id && entry.code === "INSUFFICIENT_STOCK",
+          );
+          expect(problem?.availableQuantity).toBe(6);
+        }
+      });
+    });
+
+    describe("a component shortage names the component in a structured detail", () => {
+      it("carries the short variant's id and how many are left", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 3, name: "RETA", recipeQuantity: 5 });
+
+        const failure = await service
+          .addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 })
+          .catch((error: unknown) => error);
+
+        expect(responseShortage(failure)).toEqual({ variantId: retaId, availableQuantity: 3 });
+      });
+
+      it("reports what is left AFTER the rest of the cart, not the raw stock", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 6, recipeQuantity: 5 });
+        const standalone = await service.addItem(anonymous(), { variantId: retaId, quantity: 3 });
+
+        const failure = await service
+          .addPack(anonymous(standalone.issuedToken), { packProductId: PACK_ID, quantity: 1 })
+          .catch((error: unknown) => error);
+
+        expect(responseShortage(failure)).toEqual({ variantId: retaId, availableQuantity: 3 });
+      });
+
+      it("an out-of-stock component reports zero left", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 0 });
+
+        const failure = await service
+          .addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 })
+          .catch((error: unknown) => error);
+
+        expect(responseShortage(failure)).toEqual({ variantId: retaId, availableQuantity: 0 });
+      });
+    });
+
+    describe("merge-on-login keeps a guest pack a PACK", () => {
+      /** A customer cart that already exists, so merge is not the claim fast path. */
+      async function customerCartWith(variantId: string, quantity: number): Promise<void> {
+        await service.addItem(signedIn(CUSTOMER_A), { variantId, quantity });
+      }
+
+      it("carries a guest pack over as pack lines at the pack price", async () => {
+        registerPack(5499, [1000, 2000, 3000]);
+        const unrelated = registerVariant({ priceGross: 700 });
+        await customerCartWith(unrelated.variantId, 1);
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        const packLines = merged.cart.items.filter((item) => item.packProductId === PACK_ID);
+        expect(packLines).toHaveLength(3);
+        expect(new Set(packLines.map((item) => item.packInstanceId)).size).toBe(1);
+        expect(packLines.every((item) => item.packInstanceId !== null)).toBe(true);
+        expect(packLines.reduce((sum, item) => sum + item.lineTotalGross, 0)).toBe(5499);
+        expect(merged.cart.totals.grandTotal).toBe(5499 + 700);
+        expect(merged.cart.problems).toEqual([]);
+        expect(repository.mergeWrites).toBe(1);
+        expect(repository.carts.has(guest.cart.id)).toBe(false);
+      });
+
+      it("never folds a guest pack line into a standalone line of the same variant", async () => {
+        const componentIds = registerPack(5499, [1000, 2000, 3000]);
+        const sharedId = componentIds[0];
+        if (sharedId === undefined) throw new Error("fixture");
+        await customerCartWith(sharedId, 1);
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        const standalone = merged.cart.items.filter(
+          (item) => item.variantId === sharedId && item.packInstanceId === null,
+        );
+        expect(standalone).toHaveLength(1);
+        expect(standalone[0]?.quantity).toBe(1);
+        expect(standalone[0]?.unitPriceGross).toBe(1000);
+        expect(merged.cart.totals.grandTotal).toBe(5499 + 1000);
+      });
+
+      it("SUMS into the customer's own instance of the same pack, re-priced at the pack price", async () => {
+        registerPack(5499, [1000, 2000, 3000]);
+        const own = await service.addPack(signedIn(CUSTOMER_A), { packProductId: PACK_ID, quantity: 1 });
+        const ownInstance = own.cart.items[0]?.packInstanceId;
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 2 });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        expect(merged.cart.items).toHaveLength(3);
+        expect(merged.cart.items.every((item) => item.quantity === 3)).toBe(true);
+        expect(new Set(merged.cart.items.map((item) => item.packInstanceId))).toEqual(new Set([ownInstance]));
+        expect(merged.cart.totals.grandTotal).toBe(5499 * 3);
+      });
+
+      it("caps the summed pack count so no component line exceeds the per-line maximum", async () => {
+        registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
+        for (const component of repository.packComponents.get(PACK_ID) ?? []) {
+          const snapshot = repository.variants.get(component.variantId);
+          if (snapshot !== undefined) {
+            repository.variants.set(component.variantId, { ...snapshot, allowBackorder: true });
+          }
+        }
+        await service.addPack(signedIn(CUSTOMER_A), { packProductId: PACK_ID, quantity: 10 });
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 10 });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        // 20 packs would put 100 of b on one line; floor(99 / 5) = 19 packs.
+        const bVariantId = repository.packComponents.get(PACK_ID)?.[1]?.variantId;
+        const bTotal = merged.cart.items
+          .filter((item) => item.variantId === bVariantId)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        expect(bTotal).toBe(95);
+        expect(merged.cart.totals.grandTotal).toBe(5499 * 19);
+        expect(merged.cart.problems.some((problem) => problem.code === "QUANTITY_EXCEEDS_MAX")).toBe(false);
+      });
+
+      it("drops a guest pack that is no longer purchasable, like a withdrawn line", async () => {
+        registerPack(5499, [1000, 2000, 3000]);
+        const unrelated = registerVariant({ priceGross: 700 });
+        await customerCartWith(unrelated.variantId, 1);
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+        repository.packPrices.set(PACK_ID, {
+          packProductId: PACK_ID,
+          priceGross: toMinor(5499),
+          currency: "EUR",
+          isPurchasable: false,
+        });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        expect(merged.cart.items.map((item) => item.variantId)).toEqual([unrelated.variantId]);
+        expect(repository.carts.has(guest.cart.id)).toBe(false);
+      });
+
+      it("does not refuse the login over stock: an over-committed merge is flagged on read", async () => {
+        registerPack(5499);
+        const retaId = tuneComponent(1, { availableQuantity: 6, recipeQuantity: 5 });
+        await customerCartWith(retaId, 3);
+        const guest = await service.addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 });
+
+        const merged = await service.mergeGuestCart(signedIn(CUSTOMER_A), {
+          cartToken: guest.issuedToken ?? "",
+        });
+
+        const packLines = merged.cart.items.filter((item) => item.packProductId === PACK_ID);
+        expect(new Set(packLines.map((item) => item.variantId)).size).toBe(3);
+        expect(
+          merged.cart.problems.some(
+            (problem) => problem.code === "INSUFFICIENT_STOCK" && problem.availableQuantity === 6,
+          ),
+        ).toBe(true);
       });
     });
   });

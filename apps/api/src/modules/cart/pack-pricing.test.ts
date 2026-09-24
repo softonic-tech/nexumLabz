@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { toMinor } from "@nexum/money";
 
-import { allocatePackComponents, type AllocatedPackComponentLine } from "./pack-pricing";
+import {
+  allocatePackComponents,
+  maxPacksPerLine,
+  recoverPackQuantity,
+  type AllocatedPackComponentLine,
+} from "./pack-pricing";
 
 /** Total value across every returned sub-line — what the pack is actually charged. */
 function totalValue(shares: readonly AllocatedPackComponentLine[]): number {
@@ -160,5 +165,37 @@ describe("allocatePackComponents", () => {
       expect(quantityByLineId(shares).get("only")).toBe(3);
       expect(totalValue(shares)).toBe(2501);
     });
+  });
+});
+
+describe("recoverPackQuantity", () => {
+  const recipe = [
+    { variantId: "a", quantity: 1 },
+    { variantId: "b", quantity: 5 },
+  ];
+
+  it("reads how many packs an instance holds from its first stored component, split rows summed", () => {
+    expect(
+      recoverPackQuantity(recipe, [
+        { variantId: "a", quantity: 3 },
+        { variantId: "b", quantity: 9 },
+        { variantId: "b", quantity: 6 },
+      ]),
+    ).toBe(3);
+  });
+
+  it("falls through to the next component when the first has no stored line", () => {
+    expect(recoverPackQuantity(recipe, [{ variantId: "b", quantity: 10 }])).toBe(2);
+  });
+
+  it("is zero when no stored line belongs to the recipe", () => {
+    expect(recoverPackQuantity(recipe, [{ variantId: "z", quantity: 4 }])).toBe(0);
+  });
+});
+
+describe("maxPacksPerLine", () => {
+  it("is the most packs whose every component line stays within the per-line maximum", () => {
+    expect(maxPacksPerLine([{ quantity: 1 }, { quantity: 5 }], 99)).toBe(19);
+    expect(maxPacksPerLine([{ quantity: 1 }], 99)).toBe(99);
   });
 });

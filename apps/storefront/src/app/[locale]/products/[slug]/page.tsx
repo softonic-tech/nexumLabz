@@ -221,7 +221,12 @@ export default async function ProductPage({
                 `packComponents` end to end. */}
             {product.kind === "PACK" ? (
               <>
-                <PackPurchasePanel locale={activeLocale} product={product} addOns={addOns} />
+                <PackPurchasePanel
+                  locale={activeLocale}
+                  product={product}
+                  addOns={addOns}
+                  components={packComponents}
+                />
                 <PackContents
                   components={packComponents}
                   locale={activeLocale}

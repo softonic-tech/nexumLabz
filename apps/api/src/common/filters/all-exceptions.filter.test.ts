@@ -168,6 +168,40 @@ describe("AllExceptionsFilter", () => {
     expect(discountFailureReasonSchema.safeParse(parsed.error.reason).success).toBe(true);
   });
 
+  /**
+   * A stock refusal can name the variant that ran short and what is left, so a
+   * pack add can tell the shopper WHICH component is the problem. Parsed
+   * against `stockShortageSchema`, never passed through blind.
+   */
+  it("carries a well-formed stock shortage from the exception payload", () => {
+    const shortage = { variantId: "20000000-0000-4000-8000-000000000002", availableQuantity: 3 };
+    const parsed = errorEnvelopeSchema.parse(
+      run(
+        new HttpException(
+          { code: "OUT_OF_STOCK", message: "RETA: only 3 units are available", shortage },
+          HttpStatus.CONFLICT,
+        ),
+      ).body,
+    );
+
+    expect(parsed.error.code).toBe("OUT_OF_STOCK");
+    expect(parsed.error.shortage).toEqual(shortage);
+  });
+
+  it("drops a malformed shortage and keeps the rest of the envelope", () => {
+    const parsed = errorEnvelopeSchema.parse(
+      run(
+        new HttpException(
+          { code: "OUT_OF_STOCK", message: "nope", shortage: { variantId: "not-a-uuid", availableQuantity: 3 } },
+          HttpStatus.CONFLICT,
+        ),
+      ).body,
+    );
+
+    expect(parsed.error).not.toHaveProperty("shortage");
+    expect(parsed.error.code).toBe("OUT_OF_STOCK");
+  });
+
   it("omits reason entirely when the payload carries none", () => {
     const parsed = errorEnvelopeSchema.parse(
       run(new HttpException({ code: "CONFLICT", message: "nope" }, HttpStatus.CONFLICT))

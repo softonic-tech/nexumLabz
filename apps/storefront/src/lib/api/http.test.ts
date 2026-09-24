@@ -214,6 +214,33 @@ describe("apiRequest", () => {
     ).toBe(true);
   });
 
+  it("carries a structured stock shortage, parsed through the contract", async () => {
+    const shortage = { variantId: "20000000-0000-4000-8000-000000000002", availableQuantity: 3 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            error: {
+              code: "OUT_OF_STOCK",
+              message: "RETA: only 3 units are available",
+              shortage,
+              requestId: "req-44",
+              timestamp: "2026-07-20T10:00:00.000Z",
+            },
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiRequest({ path: "/cart/packs", schema: okSchema }).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toMatchObject({ code: "OUT_OF_STOCK", shortage });
+  });
+
   it("still raises a typed error when the body is NOT an envelope", async () => {
     // A CDN's HTML 502 or a connection that died mid-JSON. `code: null` is
     // itself information: this failure did not come from our exception filter.
@@ -233,6 +260,7 @@ describe("apiRequest", () => {
       requestId: null,
       fields: [],
       reason: null,
+      shortage: null,
     });
     expect(String(error)).toContain("502");
   });

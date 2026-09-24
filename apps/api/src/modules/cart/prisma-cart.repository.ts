@@ -8,6 +8,7 @@ import type {
   CartRecord,
   CartRepository,
   CreateCartInput,
+  MergeCartsInput,
   PackComponentSpec,
   PackLineInput,
   PackPriceSnapshot,
@@ -195,6 +196,54 @@ export class PrismaCartRepository implements CartRepository {
       }
       throw error;
     }
+  }
+
+  /**
+   * See `CartRepository.mergeCarts`. The standalone upsert is the SAME
+   * partial-index `ON CONFLICT` statement `setItemQuantity` runs, and each pack
+   * instance is the same delete + insert `replacePackInstanceLines` runs — both
+   * against the transaction client, so the guest cart is deleted only if every
+   * write before it landed.
+   *
+   * `cart_item_pack_key` is (cartId, variantId, packInstanceId, unitPriceGross):
+   * a replaced instance is deleted before it is re-inserted, and a new one has
+   * a fresh UUID, so no insert here can collide with a row this statement did
+   * not first remove.
+   */
+  async mergeCarts(input: MergeCartsInput): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      for (const line of input.standaloneLines) {
+        await tx.$executeRaw`
+          INSERT INTO "cart_item"
+            ("id", "cartId", "variantId", "quantity", "unitPriceGross", "currency", "updatedAt")
+          VALUES
+            (gen_random_uuid(), ${input.targetCartId}::uuid, ${line.variantId}::uuid, ${line.quantity}, ${line.unitPriceGross}, ${line.currency}, now())
+          ON CONFLICT ("cartId", "variantId") WHERE "packInstanceId" IS NULL
+          DO UPDATE SET
+            "quantity" = EXCLUDED."quantity",
+            "unitPriceGross" = EXCLUDED."unitPriceGross",
+            "currency" = EXCLUDED."currency",
+            "updatedAt" = now()
+        `;
+      }
+      for (const instance of input.packInstances) {
+        await tx.cartItem.deleteMany({
+          where: { cartId: input.targetCartId, packInstanceId: instance.packInstanceId },
+        });
+        await tx.cartItem.createMany({
+          data: instance.lines.map((line) => ({
+            cartId: input.targetCartId,
+            variantId: line.variantId,
+            quantity: line.quantity,
+            unitPriceGross: line.unitPriceGross,
+            currency: line.currency,
+            packProductId: instance.packProductId,
+            packInstanceId: instance.packInstanceId,
+          })),
+        });
+      }
+      await tx.cart.delete({ where: { id: input.guestCartId } });
+    });
   }
 
   async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {

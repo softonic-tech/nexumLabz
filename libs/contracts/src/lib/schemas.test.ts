@@ -3,6 +3,7 @@ import {
   ERROR_STATUS,
   errorCodeSchema,
   errorEnvelopeSchema,
+  stockShortageSchema,
   emailSchema,
   paginatedSchema,
   paginationQuerySchema,
@@ -105,6 +106,34 @@ describe("error envelope", () => {
           timestamp: "2026-07-20T10:00:00.000Z",
         },
       }).success,
+    ).toBe(false);
+  });
+
+  /**
+   * `shortage` names WHICH variant ran short and how many are left, so a pack
+   * refusal can say "RETA: only 3 left" in the client's own language instead
+   * of a generic sold-out sentence. Optional and strict, like `reason`.
+   */
+  it("carries an optional, strictly-shaped stock shortage", () => {
+    const base = {
+      code: "OUT_OF_STOCK",
+      message: "RETA: only 3 units are available",
+      requestId: "r",
+      timestamp: "2026-07-20T10:00:00.000Z",
+    };
+    const shortage = { variantId: "20000000-0000-4000-8000-000000000002", availableQuantity: 3 };
+
+    const parsed = errorEnvelopeSchema.safeParse({ error: { ...base, shortage } });
+    expect(parsed.success && parsed.data.error.shortage).toEqual(shortage);
+    expect(stockShortageSchema.safeParse(shortage).success).toBe(true);
+
+    expect(errorEnvelopeSchema.safeParse({ error: base }).success).toBe(true);
+    expect(
+      errorEnvelopeSchema.safeParse({ error: { ...base, shortage: { ...shortage, name: "RETA" } } }).success,
+    ).toBe(false);
+    expect(
+      errorEnvelopeSchema.safeParse({ error: { ...base, shortage: { ...shortage, availableQuantity: -1 } } })
+        .success,
     ).toBe(false);
   });
 

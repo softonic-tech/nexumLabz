@@ -3,6 +3,7 @@ import {
   type ErrorCode,
   type ErrorEnvelope,
   type FieldError,
+  type StockShortage,
 } from "@nexum/contracts";
 import type { z } from "zod";
 
@@ -39,6 +40,8 @@ export interface ApiErrorDetail {
    * that may HOLD undefined, not one that may be absent.
    */
   readonly reason?: string | undefined;
+  /** Which variant a stock refusal ran short on. `| undefined` as above. */
+  readonly shortage?: StockShortage | undefined;
 }
 
 /**
@@ -131,6 +134,15 @@ export class ApiError extends Error {
    * to gain members without a client deploy.
    */
   readonly reason: string | null;
+  /**
+   * Which variant an OUT_OF_STOCK refusal ran short on and how many are left,
+   * or `null` when the API did not say. Already PARSED — the envelope is read
+   * through `errorEnvelopeSchema`, whose `shortage` is `stockShortageSchema` —
+   * so a caller may use it as data: resolve the name from its own catalog, in
+   * its own locale, and render its own translated sentence. The `message`
+   * beside it stays unrenderable.
+   */
+  readonly shortage: StockShortage | null;
 
   constructor(status: number, envelope: ApiErrorDetail | null) {
     super(
@@ -144,6 +156,7 @@ export class ApiError extends Error {
     this.requestId = envelope?.requestId ?? null;
     this.fields = envelope?.fields ?? [];
     this.reason = envelope?.reason ?? null;
+    this.shortage = envelope?.shortage ?? null;
   }
 
   /** True for the one status that means "this resource does not exist", not "it broke". */

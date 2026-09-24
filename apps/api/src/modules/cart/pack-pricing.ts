@@ -88,3 +88,51 @@ export function allocatePackComponents(
 
   return result;
 }
+
+/**
+ * HOW MANY PACKS one stored instance holds, recovered from its rows.
+ *
+ * A component with its own recipe `quantity` > 1 stores
+ * `component.quantity * packQuantity` units, possibly split across two rows
+ * (see `allocatePackComponents`). So this reads the FIRST recipe component
+ * that still has a stored line, sums that variant's row(s) and divides by the
+ * recipe's own quantity for it — any component gives the same answer while
+ * the recipe is unchanged. `Math.floor` fails safe (under- rather than
+ * over-counts) when the recipe was edited under a live cart; nothing here is
+ * the final charge, because checkout re-derives everything from the live
+ * recipe independently.
+ *
+ * ONE implementation for `addPack`, the read path and merge-on-login: three
+ * hand-rolled copies of this loop is how they start disagreeing about a pack.
+ *
+ * Zero means no stored line belongs to the recipe any more.
+ */
+export function recoverPackQuantity(
+  recipe: readonly { readonly variantId: string; readonly quantity: number }[],
+  storedLines: readonly { readonly variantId: string; readonly quantity: number }[],
+): number {
+  for (const component of recipe) {
+    const storedQuantity = storedLines
+      .filter((line) => line.variantId === component.variantId)
+      .reduce((sum, line) => sum + line.quantity, 0);
+    if (storedQuantity > 0) {
+      return Math.floor(storedQuantity / component.quantity);
+    }
+  }
+  return 0;
+}
+
+/**
+ * The most packs one instance may hold with every component's line total
+ * within `maxLineQuantity` — the same per-line ceiling `addPack` enforces on
+ * `component.quantity * packQuantity`.
+ */
+export function maxPacksPerLine(
+  recipe: readonly { readonly quantity: number }[],
+  maxLineQuantity: number,
+): number {
+  return recipe.reduce(
+    (max, component) => Math.min(max, Math.floor(maxLineQuantity / component.quantity)),
+    maxLineQuantity,
+  );
+}

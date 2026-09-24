@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Locale, PublicProduct } from "@nexum/contracts";
+import type { Locale, PublicPackComponent, PublicProduct } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 
 import { MAX_PACK_QUANTITY, useCart } from "@/components/cart-provider";
@@ -11,6 +11,7 @@ import {
   ProductAddOnsField,
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
+import { isApiError } from "@/lib/api";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, productName } from "@/lib/catalog/view";
 
@@ -45,11 +46,28 @@ interface PackPurchasePanelProps {
   readonly product: PublicProduct;
   /** The add-ons THIS pack's page offers — empty for the overwhelming majority of packs. */
   readonly addOns?: readonly PublicProduct[];
+  /**
+   * The pack's resolved components (the same list `PackContents` renders).
+   * Used ONLY to name a component the API reports short, in this page's
+   * locale; empty degrades that message to the generic sold-out sentence.
+   */
+  readonly components?: readonly PublicPackComponent[];
+}
+
+/** A component the API reported short, named from this page's own data. */
+interface ShortComponent {
+  readonly name: string;
+  readonly count: number;
 }
 
 type Status = "idle" | "adding" | "added" | "error";
 
-export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchasePanelProps) {
+export function PackPurchasePanel({
+  locale,
+  product,
+  addOns = [],
+  components = [],
+}: PackPurchasePanelProps) {
   const t = useTranslations("product");
   const { addPack, add } = useCart();
 
@@ -65,6 +83,9 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
   // Set only when the PACK was added and an add-on after it failed — a
   // different sentence, because the basket now holds the pack.
   const [failedAddOnName, setFailedAddOnName] = useState<string | null>(null);
+  // Set only when the API named the component that ran short AND this page
+  // can name it too — otherwise the generic `errorKey` sentence stands.
+  const [shortComponent, setShortComponent] = useState<ShortComponent | null>(null);
 
   const variant = product.variants.at(0);
   if (variant === undefined) return null;
@@ -82,6 +103,7 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
     setStatus("adding");
     setErrorKey(null);
     setFailedAddOnName(null);
+    setShortComponent(null);
     try {
       // SEQUENTIAL, AND THE PACK FIRST — same reasoning
       // `ProductPurchasePanel.handleAdd` gives for its own identical order: a
@@ -91,6 +113,7 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
     } catch (error: unknown) {
       setStatus("error");
       setErrorKey(addToCartMessageKey(error));
+      setShortComponent(shortComponentOf(error, components, locale));
       return;
     }
 
@@ -187,11 +210,40 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
 
       {status === "error" && errorKey !== null && (
         <p role="alert" className="mt-2 text-sm text-red-600">
-          {failedAddOnName === null ? t(errorKey) : t(errorKey, { name: failedAddOnName })}
+          {shortComponent !== null
+            ? t("pack.componentShort", { name: shortComponent.name, count: shortComponent.count })
+            : failedAddOnName === null
+              ? t(errorKey)
+              : t(errorKey, { name: failedAddOnName })}
         </p>
       )}
     </div>
   );
+}
+
+/**
+ * WHICH component ran short, named for this shopper.
+ *
+ * Reads the API's STRUCTURED `shortage` (an id and a count, already parsed
+ * through the contract) — never its English `message`. The name comes from
+ * this page's own resolved components via `productName`, so it follows the
+ * page's locale and fallback chain. A variant this page cannot find (the
+ * components failed to load, or the recipe changed under it) yields `null`,
+ * and the generic sold-out sentence is shown instead of a guess.
+ */
+function shortComponentOf(
+  error: unknown,
+  components: readonly PublicPackComponent[],
+  locale: Locale,
+): ShortComponent | null {
+  if (!isApiError(error) || error.code !== "OUT_OF_STOCK" || error.shortage === null) {
+    return null;
+  }
+  const { variantId, availableQuantity } = error.shortage;
+  const component = components.find((entry) => entry.variantId === variantId);
+  return component === undefined
+    ? null
+    : { name: productName(component.product, locale), count: availableQuantity };
 }
 
 /** Clamped to the API's per-pack ceiling AND its floor: posting 0 is a 400. */

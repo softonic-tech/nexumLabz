@@ -32,11 +32,16 @@ import {
   type CartItemRecord,
   type CartRecord,
   type CartRepository,
+  type PackComponentSpec,
+  type PackInstanceInput,
   type PackLineInput,
+  type PackPriceSnapshot,
+  type SetItemQuantityInput,
   type VariantSnapshot,
 } from "./cart.repository";
+import { demandByVariant } from "./cart-demand";
 import { qualifyingSubtotal } from "../shipping/free-shipping";
-import { allocatePackComponents } from "./pack-pricing";
+import { allocatePackComponents, maxPacksPerLine, recoverPackQuantity } from "./pack-pricing";
 
 /**
  * The result of any cart operation.
@@ -217,7 +222,15 @@ export class CartService {
     // not against the delta — otherwise ten adds of one unit each would each
     // pass a "1 <= available" check and collectively oversell.
     const desiredQuantity = (existingLine?.quantity ?? 0) + dto.quantity;
-    this.assertQuantityAvailable(variant, desiredQuantity);
+    // ...and against the WHOLE cart's demand for this variant: the same
+    // variant inside a pack draws on the same stock.
+    this.assertQuantityAvailable(
+      variant,
+      desiredQuantity,
+      this.demandAfter(record, (item) => item === existingLine, [
+        { variantId: dto.variantId, quantity: desiredQuantity },
+      ]),
+    );
 
     await this.repository.setItemQuantity({
       cartId: record.id,
@@ -257,7 +270,13 @@ export class CartService {
     } else {
       const variant = await this.requirePurchasableVariant(line.variantId);
       this.assertSameCurrency(record, variant);
-      this.assertQuantityAvailable(variant, dto.quantity);
+      this.assertQuantityAvailable(
+        variant,
+        dto.quantity,
+        this.demandAfter(record, (item) => item.id === line.id, [
+          { variantId: line.variantId, quantity: dto.quantity },
+        ]),
+      );
 
       await this.repository.setItemQuantity({
         cartId: record.id,
@@ -357,82 +376,48 @@ export class CartService {
     // REUSING AN EXISTING INSTANCE, NOT MINTING A SECOND ONE. "Add this pack
     // again" scales every component line together — the same "a second add
     // increments" rule `addItem` follows for an ordinary line — rather than
-    // creating a parallel, independently-priced copy of the same pack.
-    //
-    // RECOVERING "HOW MANY PACKS" FROM STORED LINES is no longer a bare
-    // `.quantity` read: a component with its own `quantity` > 1 stores
-    // `component.quantity * previousPackQuantity` on its line(s) — possibly
-    // split across two rows (see `pack-pricing.ts`). Recovered from the
-    // FIRST recipe component whose variant still has a stored line, summing
-    // that variant's line(s) and dividing by the recipe's OWN quantity for
-    // it — any component gives the same answer when the recipe hasn't
-    // changed since the lines were written. `Math.floor` fails safe (under-
-    // rather than over-counts) in the rare case a pack's recipe was edited
-    // while it sat in this cart; nothing here is the final charge — checkout
-    // re-derives every price and quantity from the live recipe independently.
-    const existingLines = record.items.filter((item) => item.packProductId === dto.packProductId);
-    const packInstanceId = existingLines[0]?.packInstanceId ?? randomUUID();
-    let previousPackQuantity = 0;
-    for (const component of components) {
-      const storedQuantity = existingLines
-        .filter((line) => line.variantId === component.variantId)
-        .reduce((sum, line) => sum + line.quantity, 0);
-      if (storedQuantity > 0) {
-        previousPackQuantity = Math.floor(storedQuantity / component.quantity);
-        break;
-      }
-    }
+    // creating a parallel, independently-priced copy of the same pack. How
+    // many packs it already holds is recovered from its stored rows by
+    // `recoverPackQuantity` (see there for why that is not a bare read).
+    const packInstanceId =
+      record.items.find((item) => item.packProductId === dto.packProductId)?.packInstanceId ??
+      randomUUID();
+    const previousPackQuantity = recoverPackQuantity(
+      components,
+      record.items.filter((item) => item.packInstanceId === packInstanceId),
+    );
     const desiredPackQuantity = previousPackQuantity + dto.quantity;
+
+    const lines = this.pricePackLines(packPrice, components, variants, desiredPackQuantity);
 
     // NO PACK-LEVEL STOCK CHECK — the whole point of the recorded decision
     // (spec §1: strict per-component stock, not a separate pack-level count).
-    // Every component's OWN stock is checked below, against the REAL total
-    // quantity this add would need (its own recipe quantity times how many
-    // packs), exactly as `addItem` checks an ordinary line.
+    // Every component's OWN stock is checked, against the WHOLE cart's demand
+    // for its variant once this instance holds `desiredPackQuantity` packs:
+    // the same variant standalone, or inside another pack, draws on the same
+    // units. The instance's own previous rows are the ones being replaced, so
+    // they are swapped out, not counted twice.
+    const demand = demandByVariant([
+      ...record.items.filter((item) => item.packInstanceId !== packInstanceId),
+      ...lines,
+    ]);
     for (const component of components) {
       const variant = variants.get(component.variantId);
       if (variant === undefined) {
         continue;
       }
-      this.assertQuantityAvailable(variant, component.quantity * desiredPackQuantity);
+      this.assertQuantityAvailable(
+        variant,
+        component.quantity * desiredPackQuantity,
+        demand.get(component.variantId) ?? 0,
+      );
     }
-
-    // ALLOCATED AT THE SINGLE-PACK BASIS (`component.quantity`, not
-    // `component.quantity * desiredPackQuantity`) — see `pack-pricing.ts`'s
-    // doc comment for why. `desiredPackQuantity` is applied afterwards, as a
-    // plain multiplication of each resulting sub-line's quantity.
-    const allocated = allocatePackComponents(
-      packPrice.priceGross,
-      components.map((component) => {
-        const variant = variants.get(component.variantId);
-        return {
-          lineId: component.variantId,
-          liveUnitPrice:
-            variant === undefined
-              ? toMinor(0)
-              : resolveUnitPrice(
-                  toMinor(variant.priceGross),
-                  variant.priceTiers,
-                  component.quantity * desiredPackQuantity,
-                ),
-          quantity: component.quantity,
-        };
-      }),
-    );
 
     await this.repository.replacePackInstanceLines(
       record.id,
       dto.packProductId,
       packInstanceId,
-      allocated.map((line) => {
-        const variant = variants.get(line.lineId);
-        return {
-          variantId: line.lineId,
-          quantity: line.quantity * desiredPackQuantity,
-          unitPriceGross: line.unitPriceGross,
-          currency: variant?.currency ?? packPrice.currency,
-        };
-      }),
+      lines,
     );
 
     await this.touch(record.id);
@@ -557,31 +542,61 @@ export class CartService {
       return { cart: await this.presentById(guest.id), issuedToken: null };
     }
 
-    const variants = await this.repository.loadVariants(
-      guest.items.map((item) => item.variantId),
+    // PACKS SURVIVE AS PACKS. A guest pack's component lines are regrouped
+    // by instance and re-added the way `addPack` would: the live recipe, the
+    // live pack price split across it, summed into the customer's own
+    // instance of the same pack when there is one. Folding them into ordinary
+    // lines — what this did before — charged every component at its full
+    // standalone price and silently dropped the pack discount at login.
+    const packProductIds = [
+      ...new Set(
+        [...guest.items, ...target.items]
+          .map((item) => item.packProductId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const packPrices = await this.repository.loadPackPrices(packProductIds);
+    const recipes = new Map(
+      await Promise.all(
+        packProductIds.map(
+          async (id) => [id, await this.repository.loadPackComponents(id)] as const,
+        ),
+      ),
     );
 
+    const variants = await this.repository.loadVariants([
+      ...guest.items.map((item) => item.variantId),
+      ...[...recipes.values()].flatMap((recipe) => (recipe ?? []).map((component) => component.variantId)),
+    ]);
+
+    const standaloneLines: Omit<SetItemQuantityInput, "cartId">[] = [];
     for (const guestItem of guest.items) {
+      if (guestItem.packInstanceId !== null) {
+        continue;
+      }
       const variant = variants.get(guestItem.variantId);
 
       // A line whose product has since been withdrawn is dropped rather than
       // carried over: merging it would create a cart that can never check out.
-      if (variant === undefined || !variant.isPurchasable) {
+      // A pack's own variant as an ordinary line never passed a component
+      // stock check (see `assertNotPackVariant`), so it is not carried either.
+      if (variant === undefined || !variant.isPurchasable || variant.isPackVariant) {
         continue;
       }
       if (variant.currency !== target.currency) {
         continue;
       }
 
+      // STANDALONE ONLY. The same variant may also sit inside one of the
+      // customer's packs, and that line is not the one this sums into.
       const existing = target.items.find(
-        (item) => item.variantId === guestItem.variantId,
+        (item) => item.variantId === guestItem.variantId && item.packInstanceId === null,
       );
 
       const summed = (existing?.quantity ?? 0) + guestItem.quantity;
       const merged = Math.min(summed, MAX_LINE_QUANTITY);
 
-      await this.repository.setItemQuantity({
-        cartId: target.id,
+      standaloneLines.push({
         variantId: guestItem.variantId,
         quantity: merged,
         unitPriceGross: resolveUnitPrice(
@@ -593,9 +608,97 @@ export class CartService {
       });
     }
 
-    // The guest cart is destroyed, not left claimed. Its token dies with it,
-    // which is the point: a token captured before login must not survive it.
-    await this.repository.deleteCart(guest.id);
+    // One entry per pack PRODUCT in the result — the customer's own instance
+    // when they have one (addPack's reuse rule), otherwise a fresh id. Keyed
+    // by product so two guest instances of one pack also collapse into one.
+    const packsByProduct = new Map<string, { packInstanceId: string; quantity: number }>();
+    const guestPackGroups = new Map<string, CartItemRecord[]>();
+    for (const item of guest.items) {
+      if (item.packInstanceId === null) {
+        continue;
+      }
+      const group = guestPackGroups.get(item.packInstanceId) ?? [];
+      group.push(item);
+      guestPackGroups.set(item.packInstanceId, group);
+    }
+
+    for (const lines of guestPackGroups.values()) {
+      const packProductId = lines[0]?.packProductId ?? null;
+      if (packProductId === null) {
+        continue;
+      }
+      const packPrice = packPrices.get(packProductId);
+      const recipe = recipes.get(packProductId) ?? null;
+      // Dropped, like a withdrawn ordinary line: a pack that can no longer be
+      // bought, whose recipe is gone, in another currency, or with a component
+      // that is no longer sold would be a cart that can never check out.
+      if (
+        packPrice === undefined ||
+        !packPrice.isPurchasable ||
+        packPrice.currency !== target.currency ||
+        recipe === null ||
+        recipe.length === 0 ||
+        recipe.some((component) => {
+          const variant = variants.get(component.variantId);
+          return variant === undefined || !variant.isPurchasable || variant.currency !== target.currency;
+        })
+      ) {
+        continue;
+      }
+      const guestPacks = recoverPackQuantity(recipe, lines);
+      if (guestPacks === 0) {
+        continue;
+      }
+
+      let entry = packsByProduct.get(packProductId);
+      if (entry === undefined) {
+        const ownInstanceId =
+          target.items.find((item) => item.packProductId === packProductId)?.packInstanceId ?? null;
+        entry = {
+          packInstanceId: ownInstanceId ?? randomUUID(),
+          quantity:
+            ownInstanceId === null
+              ? 0
+              : recoverPackQuantity(
+                  recipe,
+                  target.items.filter((item) => item.packInstanceId === ownInstanceId),
+                ),
+        };
+        packsByProduct.set(packProductId, entry);
+      }
+      // Quantity-SUM, capped — the ordinary-line policy above, with the cap
+      // being the one `addPack` enforces: no component line past
+      // MAX_LINE_QUANTITY. (`addPackToCartSchema`'s 10 caps ONE request, not
+      // the instance — `addPack` itself accumulates past it.) Stock is not
+      // enforced, for the reason the method comment gives; the read path
+      // flags an over-committed variant against the whole cart's demand.
+      entry.quantity = Math.min(entry.quantity + guestPacks, maxPacksPerLine(recipe, MAX_LINE_QUANTITY));
+    }
+
+    const packInstances: PackInstanceInput[] = [];
+    for (const [packProductId, entry] of packsByProduct) {
+      const packPrice = packPrices.get(packProductId);
+      const recipe = recipes.get(packProductId) ?? null;
+      if (packPrice === undefined || recipe === null || entry.quantity === 0) {
+        continue;
+      }
+      packInstances.push({
+        packProductId,
+        packInstanceId: entry.packInstanceId,
+        lines: this.pricePackLines(packPrice, recipe, variants, entry.quantity),
+      });
+    }
+
+    // ONE TRANSACTION: every line lands and the guest cart is destroyed, or
+    // nothing happens. The guest cart is destroyed, not left claimed: its
+    // token dies with it, which is the point — a token captured before login
+    // must not survive it.
+    await this.repository.mergeCarts({
+      targetCartId: target.id,
+      guestCartId: guest.id,
+      standaloneLines,
+      packInstances,
+    });
     await this.touch(target.id);
 
     return { cart: await this.presentById(target.id), issuedToken: null };
@@ -831,7 +934,72 @@ export class CartService {
   }
 
   /**
+   * The cart's total demand for `variantId` once a write lands: every current
+   * row except the ones `replaced` matches, plus the rows the write would
+   * store. The summation itself is `demandByVariant`'s — this only builds the
+   * prospective cart.
+   */
+  private demandAfter(
+    record: CartRecord,
+    replaced: (item: CartItemRecord) => boolean,
+    written: readonly { readonly variantId: string; readonly quantity: number }[],
+  ): number {
+    const variantId = written[0]?.variantId;
+    if (variantId === undefined) {
+      return 0;
+    }
+    return (
+      demandByVariant([...record.items.filter((item) => !replaced(item)), ...written]).get(variantId) ??
+      0
+    );
+  }
+
+  /**
+   * One pack instance's rows at `packQuantity` packs: the pack's live flat
+   * price split across the live recipe (`pack-pricing.ts`), ALLOCATED AT THE
+   * SINGLE-PACK BASIS (`component.quantity`) and scaled by `packQuantity`
+   * afterwards — see `allocatePackComponents` for why. Shared by `addPack`,
+   * the read path and merge-on-login, so all three store the same split.
+   */
+  private pricePackLines(
+    packPrice: PackPriceSnapshot,
+    recipe: readonly PackComponentSpec[],
+    variants: ReadonlyMap<string, VariantSnapshot>,
+    packQuantity: number,
+  ): PackLineInput[] {
+    const allocated = allocatePackComponents(
+      packPrice.priceGross,
+      recipe.map((component) => {
+        const variant = variants.get(component.variantId);
+        return {
+          lineId: component.variantId,
+          liveUnitPrice:
+            variant === undefined
+              ? toMinor(0)
+              : resolveUnitPrice(
+                  toMinor(variant.priceGross),
+                  variant.priceTiers,
+                  component.quantity * packQuantity,
+                ),
+          quantity: component.quantity,
+        };
+      }),
+    );
+    return allocated.map((share) => ({
+      variantId: share.lineId,
+      quantity: share.quantity * packQuantity,
+      unitPriceGross: share.unitPriceGross,
+      currency: variants.get(share.lineId)?.currency ?? packPrice.currency,
+    }));
+  }
+
+  /**
    * Reject a quantity the warehouse cannot satisfy.
+   *
+   * `lineQuantity` is the line being written (the per-line maximum applies to
+   * it); `cartDemand` is the WHOLE cart's demand for this variant once the
+   * write lands (`demandByVariant`), which is what stock is measured against —
+   * the same variant standalone and inside a pack draws on the same units.
    *
    * This is a courtesy check that gives a clear error at add-time; it is NOT the
    * oversell defence. That is the conditional decrement at fulfilment
@@ -841,36 +1009,39 @@ export class CartService {
    */
   private assertQuantityAvailable(
     variant: VariantSnapshot,
-    desiredQuantity: number,
+    lineQuantity: number,
+    cartDemand: number,
   ): void {
-    if (desiredQuantity > MAX_LINE_QUANTITY) {
+    if (lineQuantity > MAX_LINE_QUANTITY) {
       throw new ConflictException(
         `A single line may not exceed ${MAX_LINE_QUANTITY} units`,
       );
     }
 
-    if (variant.allowBackorder) {
+    if (variant.allowBackorder || cartDemand <= variant.availableQuantity) {
       return;
     }
 
-    // CODED OUT_OF_STOCK, both cases. Un-coded, the exception filter derives
-    // CONFLICT from the status and the storefront says "no longer available"
-    // about a product that is merely short. The component's NAME is in the
-    // message so a pack shortage is legible in a log; clients never render
-    // this string — they branch on `code`.
-    if (variant.availableQuantity <= 0) {
-      throw new ConflictException({
-        code: "OUT_OF_STOCK",
-        message: `${variant.name}: out of stock`,
-      });
-    }
+    // What this line could still have: stock less everything ELSE in the
+    // cart. That, not the raw stock figure, is the number a customer can act
+    // on — "only 6 left" is wrong when 3 of them are already in their basket.
+    const left = Math.max(0, variant.availableQuantity - (cartDemand - lineQuantity));
 
-    if (desiredQuantity > variant.availableQuantity) {
-      throw new ConflictException({
-        code: "OUT_OF_STOCK",
-        message: `${variant.name}: only ${variant.availableQuantity} units are available`,
-      });
-    }
+    // CODED OUT_OF_STOCK, with a STRUCTURED `shortage` naming the variant and
+    // what is left. Un-coded, the exception filter derives CONFLICT from the
+    // status and the storefront says "no longer available" about a product
+    // that is merely short. The component's NAME is in the message so a pack
+    // shortage is legible in a log; clients never render this string — they
+    // branch on `code` and read `shortage` (parsed against
+    // `stockShortageSchema`) to name the component in their own language.
+    throw new ConflictException({
+      code: "OUT_OF_STOCK",
+      message:
+        left === 0
+          ? `${variant.name}: out of stock`
+          : `${variant.name}: only ${left} units are available`,
+      shortage: { variantId: variant.variantId, availableQuantity: left },
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -935,6 +1106,11 @@ export class CartService {
       packGroups.set(item.packInstanceId, group);
     }
 
+    // Stock is one number per variant, so every line of a variant is judged
+    // against the WHOLE cart's demand for it — standalone, inside any pack,
+    // and across a split pack component's two rows.
+    const demand = demandByVariant(record.items);
+
     const items: CartItem[] = [];
     const problems: CartProblem[] = [];
     const totalsLines: TotalsLine[] = [];
@@ -964,7 +1140,14 @@ export class CartService {
         return;
       }
 
-      const evaluated = this.evaluateLine(record, line, variant, overridePrice, forcedProblem);
+      const evaluated = this.evaluateLine(
+        record,
+        line,
+        variant,
+        demand.get(line.variantId) ?? line.quantity,
+        overridePrice,
+        forcedProblem,
+      );
       items.push(evaluated.item);
       problems.push(...evaluated.problems);
       totalsLines.push(evaluated.totalsLine);
@@ -1009,31 +1192,10 @@ export class CartService {
         continue;
       }
 
-      // MERGE STORED ROWS BACK INTO LOGICAL COMPONENTS FIRST. A component
-      // with its recipe's own quantity > 1 can be split across up to two
-      // stored rows at two adjacent prices (`pack-pricing.ts`), so "one
-      // stored row = one component" no longer holds — group by variantId,
-      // summing quantities, before re-deriving anything from the recipe.
-      const storedByVariant = new Map<string, CartItemRecord[]>();
-      for (const line of lines) {
-        const group = storedByVariant.get(line.variantId) ?? [];
-        group.push(line);
-        storedByVariant.set(line.variantId, group);
-      }
-
-      // RECOVER "HOW MANY PACKS", the same way `addPack` does: from the
-      // first recipe component whose variant still has a stored line,
-      // summing that variant's line(s) and dividing by the recipe's OWN
-      // quantity for it.
-      let packQuantity = 0;
-      for (const component of recipe) {
-        const stored = storedByVariant.get(component.variantId) ?? [];
-        const storedQuantity = stored.reduce((sum, line) => sum + line.quantity, 0);
-        if (storedQuantity > 0) {
-          packQuantity = Math.floor(storedQuantity / component.quantity);
-          break;
-        }
-      }
+      // RECOVER "HOW MANY PACKS", the same way `addPack` does — a component
+      // with recipe quantity > 1 can be split across two stored rows, which
+      // `recoverPackQuantity` sums before dividing.
+      const packQuantity = recoverPackQuantity(recipe, lines);
       // The recipe changed too much to reconcile (every stored variant is
       // now absent from it) — degrade exactly like an unavailable pack
       // rather than guessing.
@@ -1042,32 +1204,12 @@ export class CartService {
         continue;
       }
 
-      // ALLOCATED AT THE SINGLE-PACK BASIS, packQuantity applied after —
-      // same reasoning `addPack`/`pack-pricing.ts` give.
-      const allocated = allocatePackComponents(
-        packPrice.priceGross,
-        recipe.map((component) => {
-          const variant = variants.get(component.variantId);
-          return {
-            lineId: component.variantId,
-            liveUnitPrice:
-              variant === undefined
-                ? toMinor(0)
-                : resolveUnitPrice(
-                    toMinor(variant.priceGross),
-                    variant.priceTiers,
-                    component.quantity * packQuantity,
-                  ),
-            quantity: component.quantity,
-          };
-        }),
-      );
-
+      const freshLines = this.pricePackLines(packPrice, recipe, variants, packQuantity);
       const subLinesByVariant = new Map<string, FreshPackSubLine[]>();
-      for (const share of allocated) {
-        const group = subLinesByVariant.get(share.lineId) ?? [];
-        group.push({ unitPriceGross: share.unitPriceGross, quantity: share.quantity * packQuantity });
-        subLinesByVariant.set(share.lineId, group);
+      for (const fresh of freshLines) {
+        const group = subLinesByVariant.get(fresh.variantId) ?? [];
+        group.push({ unitPriceGross: fresh.unitPriceGross, quantity: fresh.quantity });
+        subLinesByVariant.set(fresh.variantId, group);
       }
 
       // EVERY PRESENTED LINE IS A STORED ROW. Where the live split still lines
@@ -1091,12 +1233,7 @@ export class CartService {
             packProductId,
             packInstanceId,
             expectedItemIds: lines.map((line) => line.id),
-            lines: allocated.map((share) => ({
-              variantId: share.lineId,
-              quantity: share.quantity * packQuantity,
-              unitPriceGross: share.unitPriceGross,
-              currency: variants.get(share.lineId)?.currency ?? packPrice.currency,
-            })),
+            lines: freshLines,
           });
         } else {
           // Still disagreeing straight after a re-split was stored: never
@@ -1175,6 +1312,11 @@ export class CartService {
    * The snapshot price on the row is used for exactly one thing — detecting that
    * the price moved — and never for arithmetic.
    *
+   * `cartDemand` is the WHOLE cart's demand for this line's variant
+   * (`demandByVariant`), and is what stock is judged against: two lines that
+   * each fit on their own can together over-commit the variant, and then
+   * every line of it is flagged.
+   *
    * `overridePrice` is how a pack-component line reuses every one of the
    * checks below (purchasability, currency, stock, max quantity) unchanged —
    * only WHICH price counts as "live" differs, never how a line is validated.
@@ -1187,6 +1329,7 @@ export class CartService {
     cart: CartRecord,
     line: CartItemRecord,
     variant: VariantSnapshot,
+    cartDemand: number,
     overridePrice?: Minor,
     forcedProblem?: { readonly code: CartProblem["code"]; readonly message: string },
   ): { item: CartItem; problems: CartProblem[]; totalsLine: TotalsLine } {
@@ -1246,7 +1389,7 @@ export class CartService {
           availableQuantity: 0,
         });
         countsTowardTotals = false;
-      } else if (line.quantity > available) {
+      } else if (cartDemand > available) {
         problems.push({
           itemId: line.id,
           code: "INSUFFICIENT_STOCK",
