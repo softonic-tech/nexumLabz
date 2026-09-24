@@ -123,6 +123,8 @@ function buildProduct(): Product {
     addOns: [],
     kind: "SIMPLE",
     packComponents: [],
+    form: "LYOPHILIZED",
+    purityLabel: null,
     restrictedCountries: [],
     listed: true,
     // Required in the inferred type because `productSchema` DEFAULTS them for

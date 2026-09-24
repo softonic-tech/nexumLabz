@@ -243,6 +243,7 @@
     "loading": "Loading…",
     "loadError": "Could not load more products.",
     "empty": "No products available right now.",
+    "resultsForQuery": "Results for “{query}”",
     "noResultsForQuery": "No results for \"{query}\".",
     "notFoundTitle": "Product not found"
   },
@@ -303,18 +304,28 @@
       "lineTotal": "Total",
       "addOnFailed": "The pack was added to your cart, but “{name}” could not be added. Check your cart."
     },
-    "trust": {
-      "purity": "{value} % purity",
-      "batchTested": "Batch-tested"
-    },
-    "spec": {
+    "specs": {
+      "heading": "Specifications",
       "purity": "Purity",
-      "method": "Test method",
-      "lot": "Batch",
+      "form": "Form",
+      "dispatchLabel": "Dispatch",
+      "purityValue": "≥{value}% {method}",
+      "purityPending": "Pending batch",
+      "lot": "Batch {lot}",
+      "forms": {
+        "LYOPHILIZED": "Lyophilized",
+        "SOLUTION": "Solution",
+        "CAPSULE": "Capsules",
+        "OTHER": "Other"
+      },
+      "dispatch": "Next business day",
+      "checklist": {
+        "thirdPartyTested": "Third-party tested",
+        "coaOnFile": "Certificate of analysis on file",
+        "dispatch": "Dispatch: {dispatch}",
+        "freeShipping": "Free shipping on orders from {amount}"
+      },
       "coaLink": "View certificate of analysis"
-    },
-    "shipping": {
-      "nextBusinessDay": "Ships the next business day."
     },
     "relatedHeading": "Related products",
     "decrease": "Remove one unit",
@@ -364,6 +375,10 @@
       "quantityExceedsMax": "{name}: you have exceeded the maximum quantity per order.",
       "countryRestricted": "{name}: we cannot ship it to the destination country.",
       "unknownItem": "An item in your cart"
+    },
+    "freeShipping": {
+      "remaining": "You are {amount} away from free shipping",
+      "qualified": "Free shipping"
     }
   },
   "checkout": {
@@ -438,6 +453,7 @@
       "summaryHeading": "Order summary",
       "subtotal": "Subtotal",
       "shipping": "Shipping",
+      "shippingPending": "Choose a method",
       "discount": "Discount",
       "total": "Total",
       "taxNote": "VAT included in the total.",

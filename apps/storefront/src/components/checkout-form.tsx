@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { ErrorCode, Locale, ShippingOptionDto } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
-import { formatMoney, type Minor } from "@nexum/money";
+import { add, formatMoney, subtract, type Minor } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
 import { pickLocaleText } from "@/lib/catalog/view";
@@ -178,6 +178,30 @@ export function CheckoutForm() {
   // this function, which is what stops a major-unit float being formatted as if
   // it were minor units.
   const money = (amount: Minor): string => formatMoney(amount, cart.totals.currency, locale);
+
+  // THE SUMMARY SHOWS WHAT WILL BE CHARGED. The cart knows no destination, so
+  // its `shippingTotal` is always zero; the price of delivery is the SELECTED
+  // quoted option's. The total is therefore the cart's grand total with its
+  // (zero) cart-stage shipping swapped for that price — the same sum the API
+  // recomputes and sends to the payment page. Until a method is picked the row
+  // says so rather than showing a misleading "0,00 €".
+  const selectedOption =
+    quote.kind === "options"
+      ? (quote.options.find((option) => option.rateId === shippingMethodId) ?? null)
+      : null;
+  const shippingLabel =
+    selectedOption === null
+      ? t("shippingPending")
+      : selectedOption.isFree
+        ? t("shippingFree")
+        : money(selectedOption.priceGross);
+  const displayedTotal =
+    selectedOption === null
+      ? cart.totals.grandTotal
+      : add(
+          subtract(cart.totals.grandTotal, cart.totals.shippingTotal),
+          selectedOption.priceGross,
+        );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -473,11 +497,13 @@ export function CheckoutForm() {
               }
             />
           )}
-          <Row label={t("shipping")} value={money(cart.totals.shippingTotal)} />
+          <Row label={t("shipping")} value={shippingLabel} testId="summary-shipping" />
         </dl>
         <div className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
           <span className="text-sm text-muted">{t("total")}</span>
-          <span className="font-mono text-2xl text-ink">{money(cart.totals.grandTotal)}</span>
+          <span data-testid="summary-total" className="font-mono text-2xl text-ink">
+            {money(displayedTotal)}
+          </span>
         </div>
         {/* Informational only. `taxTotal` is the VAT ALREADY INSIDE
             `grandTotal` — EU prices are shown VAT-inclusive — so it must never
@@ -545,11 +571,19 @@ function Field({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+interface RowProps {
+  readonly label: string;
+  readonly value: string;
+  readonly testId?: string;
+}
+
+function Row({ label, value, testId }: RowProps) {
   return (
     <div className="flex justify-between">
       <dt className="text-muted">{label}</dt>
-      <dd className="font-mono text-ink">{value}</dd>
+      <dd data-testid={testId} className="font-mono text-ink">
+        {value}
+      </dd>
     </div>
   );
 }

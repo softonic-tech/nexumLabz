@@ -21,6 +21,7 @@ import { ProductGrid } from "@/components/product-grid";
 import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
+import { ProductSpecs } from "@/components/product-specs";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 
 /** How many related products to show below the description. */
@@ -135,12 +136,6 @@ export default async function ProductPage({
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
   const category = product.categories.at(0);
-  // The first batch the product carries. Variants are batched individually, so
-  // this is "this product is batch-tested, here is its record", not a claim
-  // about the specific vial that ships — which is what the certificate on the
-  // order is for.
-  const batch = product.variants.find((variant) => variant.batch !== null)?.batch ?? null;
-  const purity = batch?.purityPercent ?? null;
 
   // AFTER the product, not alongside it, for two reasons: `notFound()` above
   // means a bad slug never spends this request at all, and excluding the page's
@@ -245,54 +240,13 @@ export default async function ProductPage({
               />
             )}
 
-            {/* THE REASSURANCE ROW, and every claim on it is substantiated by
-                data on this page. Purity is the batch's own figure, so a product
-                with no batch shows no purity rather than a rounded boast; the
-                batch-testing claim is the one the catalogue already makes in
-                `products.intro`. Nothing here is a marketing line invented to
-                fill the row. */}
-            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-6 text-xs text-muted">
-              {purity !== null && (
-                <li className="font-mono">{t("trust.purity", { value: purity })}</li>
-              )}
-              <li>{t("trust.batchTested")}</li>
-            </ul>
-
-            {/* THE BATCH RECORD, laid out as label/value pairs rather than the
-                three-column table a competitor's reference shows — this product
-                only carries THREE real fields (purity, test method, lot code),
-                and a table with empty cells for a fourth ("form") that no part
-                of the catalog data model tracks would be inventing a claim
-                rather than stating one. */}
-            {batch !== null && (
-              <dl className="mt-4 grid grid-cols-3 gap-x-4 gap-y-1 border-t border-line pt-4 text-xs">
-                <dt className="text-muted2">{t("spec.purity")}</dt>
-                <dd className="col-span-2 font-mono text-ink">
-                  {t("trust.purity", { value: batch.purityPercent })}
-                </dd>
-                <dt className="text-muted2">{t("spec.method")}</dt>
-                <dd className="col-span-2 font-mono text-ink">{batch.testMethod}</dd>
-                <dt className="text-muted2">{t("spec.lot")}</dt>
-                <dd className="col-span-2 font-mono text-ink">{batch.lotCode}</dd>
-              </dl>
-            )}
-
-            <p className="mt-4 text-xs text-muted">{t("shipping.nextBusinessDay")}</p>
-
-            {/* Lit up automatically once a batch actually carries a signed COA
-                URL — nothing here needs to change when that ships; the
-                contract already models `coaUrl` as nullable per batch, which
-                is exactly "optional, admin's choice, per product". */}
-            {batch !== null && batch.coaUrl !== null && (
-              <a
-                href={batch.coaUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-              >
-                {t("spec.coaLink")}
-              </a>
-            )}
+            {/* THE SPEC BLOCK — PUREZA · FORMA · DESPACHO, the checklist, the
+                lot line and the optional certificate link. ONE component for
+                both branches above, so a pack page and a standard page cannot
+                drift apart. Inside the provider on purpose: purity, lot and
+                the COA link follow the SELECTED variant, not the first one
+                that happens to carry a batch. */}
+            <ProductSpecs product={product} locale={activeLocale} />
 
             <p className="mt-6 text-xs text-muted2">{t("usageNote")}</p>
           </div>

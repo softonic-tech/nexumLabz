@@ -30,6 +30,8 @@ vi.mock("@/lib/api", () => ({
   removeCartItem: vi.fn(),
   applyDiscountCode: vi.fn(),
   removeDiscountCode: vi.fn(),
+  // The drawer asks for the free-shipping threshold once it is opened.
+  fetchFreeShippingThreshold: vi.fn(async () => null),
 }));
 
 import * as api from "@/lib/api";

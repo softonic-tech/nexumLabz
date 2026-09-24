@@ -298,6 +298,57 @@ describe("CheckoutService.startCheckout", () => {
     expect(quote?.weightGrams).toBe(600);
   });
 
+  it("measures the free-shipping basis AFTER the discount, not on the raw line totals (D3a)", async () => {
+    // €260.00 of lines, a €20.00 coupon: a €240.00 order. Summing
+    // lineTotalGross (the old basis) would give 26 000 and buy free shipping
+    // over a €250 threshold that the quote endpoint correctly refused.
+    const items = [cartItem(VARIANT_A, 1)].map((item) => ({
+      ...item,
+      unitPriceGross: toMinor(26_000),
+      lineTotalGross: toMinor(26_000),
+    }));
+    harness = buildHarness(
+      buildCart({
+        items,
+        totals: {
+          currency: "EUR",
+          subtotal: toMinor(26_000),
+          discountTotal: toMinor(2_000),
+          shippingTotal: toMinor(0),
+          taxTotal: toMinor(0),
+          grandTotal: toMinor(24_000),
+        },
+        discountCode: "SAVE20",
+      }),
+    );
+
+    await harness.service.startCheckout(ACTOR, request());
+
+    expect(harness.shipping.calls[0]?.subtotalGross).toBe(toMinor(24_000));
+  });
+
+  it("measures the basis over COUNTED lines only — the cart's subtotal, not every line", async () => {
+    // A PRICE_CHANGED line is non-blocking, so checkout proceeds; the cart's
+    // own totals are the authority on which lines count. Here the totals say
+    // 4 999 while the lines sum to 14 997 — the basis must follow the totals.
+    harness = buildHarness(
+      buildCart({
+        totals: {
+          currency: "EUR",
+          subtotal: toMinor(4_999),
+          discountTotal: toMinor(0),
+          shippingTotal: toMinor(0),
+          taxTotal: toMinor(0),
+          grandTotal: toMinor(4_999),
+        },
+      }),
+    );
+
+    await harness.service.startCheckout(ACTOR, request());
+
+    expect(harness.shipping.calls[0]?.subtotalGross).toBe(toMinor(4_999));
+  });
+
   it("refuses an empty cart before holding any stock", async () => {
     harness = buildHarness(buildCart({ items: [], itemCount: 0 }));
 

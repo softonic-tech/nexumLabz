@@ -2,6 +2,7 @@ import {
   publicProductSchema,
   type Category,
   type MediaAsset,
+  type ProductForm,
   type ProductKind,
   type PublicProduct,
   type PublicProductVariant,
@@ -68,6 +69,16 @@ export interface VariantOverrides {
    * on a figure the cart charges.
    */
   readonly priceTiers?: readonly { minQuantity: number; unitPriceGross: number }[];
+  /**
+   * The variant's newest batch, in the PUBLIC shape (`hasCoa`, never a signed
+   * URL). Null (the default) means no lot is on record.
+   */
+  readonly batch?: {
+    readonly lotCode: string;
+    readonly purityPercent: number;
+    readonly testMethod: string;
+    readonly hasCoa?: boolean;
+  } | null;
 }
 
 /**
@@ -100,7 +111,18 @@ export function buildVariant(overrides: VariantOverrides = {}): unknown {
       available: overrides.available ?? 6,
       allowBackorder: overrides.allowBackorder ?? false,
     },
-    batch: null,
+    batch:
+      overrides.batch === undefined || overrides.batch === null
+        ? null
+        : {
+            id: fixtureId(4),
+            lotCode: overrides.batch.lotCode,
+            purityPercent: overrides.batch.purityPercent,
+            testedAt: "2026-07-01T00:00:00.000Z",
+            testMethod: overrides.batch.testMethod,
+            expiresAt: null,
+            hasCoa: overrides.batch.hasCoa ?? false,
+          },
     image: overrides.image ?? null,
     priceTiers: overrides.priceTiers ?? [],
     isActive: overrides.isActive ?? true,
@@ -203,6 +225,10 @@ export interface ProductOverrides {
     sortOrder: number;
     variantId: string;
   }>;
+  /** The FORMA cell. Defaulted by the contract to LYOPHILIZED. */
+  readonly form?: ProductForm;
+  /** Product-level purity fallback. Defaulted by the contract to null. */
+  readonly purityLabel?: string | null;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -232,6 +258,8 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     stackDiscountEnabled: overrides.stackDiscountEnabled ?? false,
     kind: overrides.kind ?? "SIMPLE",
     packComponents: overrides.packComponents ?? [],
+    ...(overrides.form === undefined ? {} : { form: overrides.form }),
+    ...(overrides.purityLabel === undefined ? {} : { purityLabel: overrides.purityLabel }),
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

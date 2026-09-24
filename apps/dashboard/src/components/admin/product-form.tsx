@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   computeStackDiscountTiers,
   createProductSchema,
+  productFormSchema,
   STACK_DISCOUNT_BEST_PRICE_QUANTITY,
   type Category,
   type CreateProduct,
@@ -233,6 +234,17 @@ export interface ProductFormValues {
    * can offer them on its own page exactly like a SIMPLE product can.
    */
   readonly kind: "SIMPLE" | "PACK";
+  /**
+   * The FORMA cell of the storefront's spec table — a closed enum, so the
+   * shop always shows a translated label rather than an operator's string.
+   */
+  readonly form: ProductFormKind;
+  /**
+   * Product-level purity claim ("≥99% HPLC"), AS TYPED. The shop shows it
+   * only when the displayed variant has no batch of its own — a batch's
+   * measured figure always wins. Empty is sent as `null`, which clears it.
+   */
+  readonly purityLabel: string;
   /**
    * The 2–6 products a PACK is made of, each with its pinned variant. Always
    * `[]` for a SIMPLE product — `buildPayload` never sends it unless
@@ -607,6 +619,14 @@ type ListingMode = (typeof LISTING_MODES)[number];
  * flag they toggle.
  */
 const PRODUCT_KINDS = ["SIMPLE", "PACK"] as const;
+
+/**
+ * The physical form a product ships in, as the shop's FORMA cell shows it.
+ * Mirrors `productFormSchema`; derived from it so a new member is a compile
+ * error in the option labels rather than a silently missing option.
+ */
+const PRODUCT_FORMS = productFormSchema.options;
+type ProductFormKind = (typeof PRODUCT_FORMS)[number];
 
 
 export function ProductForm({
@@ -1893,6 +1913,31 @@ export function ProductForm({
                 }))}
                 onChange={(kind) => setValues((current) => ({ ...current, kind }))}
               />
+
+              {/* THE SHOP'S SPEC TABLE. Product facts, not per-variant ones:
+                  a lot's measured purity lives on its batch (the COA field in
+                  the variants table); this label is only the fallback the shop
+                  shows for a variant with no batch yet. */}
+              <PopupButton
+                label={t("formLabel")}
+                name="form"
+                value={values.form}
+                hint={t("formHint")}
+                options={PRODUCT_FORMS.map((option) => ({
+                  value: option,
+                  label: t(`formOptions.${option}`),
+                }))}
+                onChange={(option) => setValues((current) => ({ ...current, form: option }))}
+              />
+              <TextField
+                label={t("purityLabelLabel")}
+                name="purityLabel"
+                value={values.purityLabel}
+                hint={t("purityLabelHint")}
+                mono
+                onChange={(value) => setValues((current) => ({ ...current, purityLabel: value }))}
+                {...optionalError(errors["purityLabel"])}
+              />
             </div>
           </Panel>
 
@@ -2510,6 +2555,10 @@ export function buildPayload(
     newProductDefaultVariantId: values.newProductDefaultVariantId,
     stackDiscountEnabled: values.stackDiscountEnabled,
     kind: values.kind,
+    form: values.form,
+    // Empty means "no fallback claim": sent as null so a cleared field
+    // actually clears the column, rather than being refused as too short.
+    purityLabel: values.purityLabel.trim().length === 0 ? null : values.purityLabel.trim(),
     // OMITTED ENTIRELY for a SIMPLE product, not sent as `[]`: the schema's
     // own `.min(3)` rejects an explicit empty array just as it would reject
     // one or two entries, so `undefined` — "not touching this" — is the only
@@ -2855,6 +2904,8 @@ export function toFormValues(
       listed: true,
       currency,
       kind: initialKind ?? "SIMPLE",
+      form: "LYOPHILIZED",
+      purityLabel: "",
       packComponents: [],
       addOns: [],
       categoryIds: [],
@@ -2883,6 +2934,8 @@ export function toFormValues(
     // An EXISTING row's own kind always wins over `initialKind` — that hint is
     // only ever meaningful before the first save.
     kind: product.kind,
+    form: product.form,
+    purityLabel: product.purityLabel ?? "",
     // Already ordered by the edge's `sortOrder`, same as `addOns` below.
     packComponents: product.packComponents.map((ref) => ({
       id: ref.id,

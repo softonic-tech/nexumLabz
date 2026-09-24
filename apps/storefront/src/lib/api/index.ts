@@ -88,6 +88,8 @@ export {
   type StartCheckoutOptions,
 } from "./checkout";
 
+export { fetchFreeShippingThreshold } from "./shipping";
+
 export {
   OrderNotFoundError,
   fetchOrderPaymentStatus,

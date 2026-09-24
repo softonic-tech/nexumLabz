@@ -58,6 +58,13 @@ export const CATALOG_TOPICS = {
   categoryUpdated: "catalog.category.updated",
   categoryReordered: "catalog.category.reordered",
   categoryDeleted: "catalog.category.deleted",
+  /**
+   * Written by `BatchesService`, not `ProductsService`: a new lot changes the
+   * purity the product page shows, and an attached certificate turns its
+   * "Ver certificado de análisis" link on. Reasons only — never topics.
+   */
+  batchRecorded: "catalog.batch.recorded",
+  batchCoaAttached: "catalog.batch.coa_attached",
 } as const;
 
 export type CatalogTopic = (typeof CATALOG_TOPICS)[keyof typeof CATALOG_TOPICS];

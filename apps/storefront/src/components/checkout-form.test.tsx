@@ -260,6 +260,76 @@ describe("CheckoutForm", () => {
     ).toBeInTheDocument();
   });
 
+  describe("the summary shows what the API will charge", () => {
+    /** Intl inserts a NARROW NO-BREAK SPACE before "€"; compare on plain spaces. */
+    function textOf(testId: string): string {
+      return (screen.getByTestId(testId).textContent ?? "").replace(/\s/g, " ");
+    }
+
+    it("shows shipping as still to be chosen, and the total without it, before a method is picked", async () => {
+      renderForm();
+
+      expect(textOf("summary-shipping")).toBe("Selecciona un método");
+      expect(textOf("summary-total")).toBe("69,00 €");
+    });
+
+    it("shows the SELECTED option's price and adds it to the total", async () => {
+      // The old summary rendered the cart's shippingTotal (always 0) and its
+      // grandTotal, so the customer saw "Envío 0,00 €" and 69,00 € and was
+      // then charged 73,95 € by the payment page.
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio"));
+
+      expect(textOf("summary-shipping")).toBe("4,95 €");
+      expect(textOf("summary-total")).toBe("73,95 €");
+    });
+
+    it("adds the selected shipping to the DISCOUNTED grand total", async () => {
+      cartState.current = cart({
+        discountCode: "SAVE10",
+        totals: {
+          currency: "EUR",
+          subtotal: toMinor(6900),
+          discountTotal: toMinor(1000),
+          shippingTotal: toMinor(0),
+          taxTotal: toMinor(1024),
+          grandTotal: toMinor(5900),
+        },
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio"));
+
+      expect(textOf("summary-total")).toBe("63,95 €");
+    });
+
+    it("shows a free-over-threshold option as free and leaves the total unchanged", async () => {
+      fetchShippingQuote.mockResolvedValue(
+        quote({
+          options: [
+            {
+              rateId: RATE_ID,
+              name: { es: "Estándar (2-3 días)", en: "Standard (2-3 days)" },
+              currency: "EUR",
+              priceGross: toMinor(0),
+              isFree: true,
+            },
+          ],
+        }),
+      );
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio"));
+
+      expect(textOf("summary-shipping")).toBe("Gratis");
+      expect(textOf("summary-total")).toBe("69,00 €");
+    });
+  });
+
   it("blocks submission until the terms are accepted", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderForm();

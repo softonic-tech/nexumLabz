@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { productKindSchema, productStatusSchema, taxClassSchema } from "./enums";
+import {
+  productFormSchema,
+  productKindSchema,
+  productStatusSchema,
+  taxClassSchema,
+} from "./enums";
 import {
   countryCodeSchema,
   idSchema,
@@ -514,6 +519,18 @@ export const productSchema = z
      * DEFAULTED for the same rollout reason as `addOns` above.
      */
     packComponents: z.array(productPackComponentRefSchema).default([]),
+    /**
+     * The form the product ships in — the FORMA cell of the storefront spec
+     * table. DEFAULTED for the same rollout reason as `listed` above; the
+     * column default is the same value.
+     */
+    form: productFormSchema.default("LYOPHILIZED"),
+    /**
+     * Product-level purity claim (e.g. "≥99% HPLC"), shown ONLY when the
+     * displayed variant has no batch. A batch's measured figure always wins.
+     * DEFAULTED for the same rollout reason as `listed` above.
+     */
+    purityLabel: z.string().max(40).nullable().default(null),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -555,10 +572,32 @@ export const publicInventorySchema = z
 
 export type PublicInventory = z.infer<typeof publicInventorySchema>;
 
-/** A variant with its stock narrowed to the customer-safe projection. */
+/**
+ * A batch as a shopper may see it: the lot record WITHOUT a signed COA URL.
+ *
+ * `coaUrl` is a one-hour signed URL, and the product page is ISR-cached — so
+ * embedding it in a page served a dead link to anyone who arrived after the
+ * signature expired. The public shape carries only `hasCoa`; the storefront
+ * links to the stable `GET /v1/products/:slug/coa?variantId=` route, which
+ * signs a FRESH URL at click time and 302s to it.
+ *
+ * `hasCoa` is DEFAULTED so a new storefront still parses an older API that
+ * does not send it (the button simply stays hidden until the API catches up).
+ */
+export const publicBatchSchema = batchSchema
+  .omit({ coaUrl: true })
+  .extend({
+    hasCoa: z.boolean().default(false),
+  })
+  .strict();
+
+export type PublicBatch = z.infer<typeof publicBatchSchema>;
+
+/** A variant with its stock and batch narrowed to the customer-safe projection. */
 export const publicProductVariantSchema = productVariantSchema
   .extend({
     inventory: publicInventorySchema,
+    batch: publicBatchSchema.nullable(),
   })
   .strict();
 
@@ -776,6 +815,18 @@ export const createProductSchema = z
      */
     kind: productKindSchema.optional(),
     /**
+     * The FORMA cell. `.optional()`, not `.default("LYOPHILIZED")`, for the
+     * exact reason `offerOnNewProducts` above gives — the column default
+     * applies when it is omitted on create.
+     */
+    form: productFormSchema.optional(),
+    /**
+     * Fallback purity claim, shown only when a variant has no batch. Null
+     * clears it. Trimmed, and an empty string is refused rather than stored —
+     * the admin form sends null for an empty field.
+     */
+    purityLabel: z.string().trim().min(1).max(40).nullable().optional(),
+    /**
      * The 2-6 products this pack is made of, each with its pinned variant.
      * Required (and 2-6 long) only when `kind === "PACK"` — that cross-field
      * rule is checked by the service, not here, because it also has to hold
@@ -849,6 +900,16 @@ export const productSortSchema = z.enum([
 ]);
 
 export type ProductSortMode = z.infer<typeof productSortSchema>;
+
+/**
+ * Shortest catalog search term that is honoured. Shorter terms are IGNORED —
+ * the listing comes back unfiltered — never rejected: one stray letter in the
+ * header box must not become an error page. Deliberately NOT a `.min()` on
+ * `search` below for that reason. The API (`normaliseSearchTerm` in
+ * product-query.ts) and the storefront's results heading both read this one
+ * constant, so they cannot disagree about whether a search is active.
+ */
+export const MIN_SEARCH_TERM_LENGTH = 2;
 
 /** Public catalog filters. Pagination is supplied separately by paginationQuerySchema. */
 export const productListQuerySchema = z

@@ -35,6 +35,8 @@
 
 import { PrismaClient } from "@prisma/client";
 
+import { FREE_SHIPPING_THRESHOLD_MINOR } from "./free-shipping-threshold";
+
 const prisma = new PrismaClient();
 
 const SPAIN_ZONE_NAME = "Spain (mainland)";
@@ -91,7 +93,9 @@ async function main(): Promise<void> {
       currency: "EUR",
       minValue: null,
       maxValue: null,
-      freeOverSubtotal: null,
+      // Kept in step with seed-shipping-2026-09-24.ts, so re-running this
+      // older script can never switch the €250 free-shipping rule back off.
+      freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
       isActive: true,
       deletedAt: null,
     };

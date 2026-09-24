@@ -9,7 +9,6 @@ import {
   type CreateCheckoutSession,
   type Order,
 } from "@nexum/contracts";
-import { sum } from "@nexum/money";
 import type { z } from "zod";
 
 import type { CartActor } from "../cart/cart-actor";
@@ -17,6 +16,7 @@ import { CartService } from "../cart/cart.service";
 import { ProductInventoryService } from "../catalog/product-inventory.service";
 import { OrdersService } from "../orders/orders.service";
 import { PaymentsService } from "../payments/payments.service";
+import { qualifyingSubtotal } from "../shipping/free-shipping";
 import { ShippingService } from "../shipping/shipping.service";
 import {
   CHECKOUT_CATALOG_PORT,
@@ -126,7 +126,12 @@ export class CheckoutService {
     }
 
     const currency = cart.totals.currency;
-    const grossSubtotal = sum(cart.items.map((item) => item.lineTotalGross));
+    // THE SAME basis `POST /v1/shipping/quote` uses (via
+    // `CartService.getShippingBasis`): counted lines only, after discount. It
+    // used to be the raw sum of `lineTotalGross` — before discount and over
+    // every line — so a discounted cart could be quoted one shipping price and
+    // charged another. One owner now, `qualifyingSubtotal`.
+    const grossSubtotal = qualifyingSubtotal(cart.totals);
     const weights = await this.catalog.loadVariantWeights(
       cart.items.map((item) => item.variantId),
     );

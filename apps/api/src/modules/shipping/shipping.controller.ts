@@ -1,6 +1,7 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
+  type FreeShippingThresholdResponse,
   shippingQuoteRequestSchema,
   type ShippingQuoteRequest,
   type ShippingQuoteResponse,
@@ -47,6 +48,25 @@ export class ShippingController {
     private readonly shipping: ShippingService,
     private readonly cart: CartService,
   ) {}
+
+  /**
+   * The destination-independent free-shipping threshold, for the cart page and
+   * drawer (which know no destination yet). Null when the rates do not share
+   * one. A GET, unlike the quote: the answer depends on no caller input at all,
+   * so there is nothing an intermediary could cache under the wrong key.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  // The catalog-read budget, not the quote's: every cart page and drawer open
+  // reads this, and it must not spend the 60/min an address form needs.
+  @Throttle(THROTTLE_RULES.catalogRead)
+  @Get("free-shipping")
+  @ApiOperation({
+    summary: "The free-shipping threshold every destination shares, or null",
+  })
+  async freeShipping(): Promise<FreeShippingThresholdResponse> {
+    return { threshold: await this.shipping.freeShippingThreshold() };
+  }
 
   /**
    * Price the caller's cart to a destination.

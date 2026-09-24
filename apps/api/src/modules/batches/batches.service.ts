@@ -2,12 +2,14 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@nexum/db";
 import type { ServerEnv } from "@nexum/config";
-import type { Batch } from "@nexum/contracts";
+import { REVALIDATE_TAG_PRODUCTS, type Batch } from "@nexum/contracts";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { SERVER_CONFIG } from "../config/config.module";
 import { CLOCK, type Clock } from "../auth/ports/clock.port";
 import { presignGetUrl, presignPutUrl } from "../media/s3-presigner";
+import { CATALOG_TOPICS, type CatalogTopic } from "../catalog/catalog.events";
+import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 import type { AttachCoa, CoaUploadUrlResponse, CreateBatch, CreateCoaUploadUrl } from "./batches.dto";
 
 const S3_REGION = "us-east-1";
@@ -57,14 +59,18 @@ export class BatchesService {
     }
 
     try {
-      const batch = await this.prisma.batch.create({
-        data: {
-          variantId,
-          lotCode: input.lotCode,
-          purityPercent: input.purityPercent,
-          testedAt: new Date(input.testedAt),
-          testMethod: input.testMethod,
-        },
+      const batch = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.batch.create({
+          data: {
+            variantId,
+            lotCode: input.lotCode,
+            purityPercent: input.purityPercent,
+            testedAt: new Date(input.testedAt),
+            testMethod: input.testMethod,
+          },
+        });
+        await this.enqueueRevalidation(tx, CATALOG_TOPICS.batchRecorded);
+        return created;
       });
       return this.mapBatch(batch);
     } catch (error: unknown) {
@@ -127,12 +133,37 @@ export class BatchesService {
       throw new NotFoundException("Batch not found");
     }
 
-    const updated = await this.prisma.batch.update({
-      where: { id: batchId },
-      data: { coaObjectKey: input.objectKey },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.batch.update({
+        where: { id: batchId },
+        data: { coaObjectKey: input.objectKey },
+      });
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.batchCoaAttached);
+      return row;
     });
 
     return this.mapBatch(updated);
+  }
+
+  /**
+   * Purge the storefront's product pages, in the SAME transaction as the
+   * write — the pattern `ProductsService.enqueueRevalidation` documents. The
+   * page shows the newest batch's purity and whether it has a certificate, and
+   * it is ISR-cached; without this a new lot or COA appeared only when the
+   * revalidation window happened to lapse.
+   *
+   * Only the PRODUCTS tag: a batch changes no category.
+   */
+  private async enqueueRevalidation(
+    tx: Prisma.TransactionClient,
+    reason: CatalogTopic,
+  ): Promise<void> {
+    await tx.outboxMessage.create({
+      data: {
+        topic: REVALIDATION_TOPIC,
+        payload: { tags: [REVALIDATE_TAG_PRODUCTS], reason },
+      },
+    });
   }
 
   /**

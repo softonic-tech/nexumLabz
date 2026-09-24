@@ -8,6 +8,9 @@ import type { Clock } from "../auth/ports/clock.port";
 import type { PrismaService } from "../prisma/prisma.service";
 import { BatchesService } from "./batches.service";
 import type { CreateBatch } from "./batches.dto";
+import { CATALOG_TOPICS } from "../catalog/catalog.events";
+import { REVALIDATE_TAG_PRODUCTS } from "@nexum/contracts";
+import { REVALIDATION_TOPIC } from "../revalidation/revalidation.types";
 
 /**
  * Batch records and their certificates of analysis.
@@ -52,9 +55,15 @@ function fakePrisma(overrides: {
   } = overrides;
 
   const updates: unknown[] = [];
+  const outbox: { topic: string; payload: Record<string, unknown> }[] = [];
 
-  return {
-    prisma: {
+  const client = {
+      outboxMessage: {
+        create: async (args: { data: { topic: string; payload: Record<string, unknown> } }) => {
+          outbox.push(args.data);
+          return { id: "outbox-1" };
+        },
+      },
       productVariant: {
         findFirst: async () => (variantExists ? { id: VARIANT_ID } : null),
       },
@@ -90,14 +99,23 @@ function fakePrisma(overrides: {
           };
         },
       },
+  };
+
+  return {
+    prisma: {
+      ...client,
+      // The write and its purge commit together: the callback runs against
+      // the same recording client, so a throw inside rolls back BOTH.
+      $transaction: async <T>(work: (tx: typeof client) => Promise<T>): Promise<T> => work(client),
     } as unknown as PrismaService,
     updates,
+    outbox,
   };
 }
 
 function serviceWith(overrides: Parameters<typeof fakePrisma>[0] = {}) {
-  const { prisma, updates } = fakePrisma(overrides);
-  return { service: new BatchesService(prisma, config, clock), updates };
+  const { prisma, updates, outbox } = fakePrisma(overrides);
+  return { service: new BatchesService(prisma, config, clock), updates, outbox };
 }
 
 describe("BatchesService.createBatch", () => {
@@ -185,5 +203,58 @@ describe("BatchesService.attachCoa", () => {
     expect(batch.coaUrl).toContain(objectKey);
     // The PRIVATE bucket, never the public media one.
     expect(batch.coaUrl).toContain("nexum-coa");
+  });
+});
+
+describe("BatchesService — storefront revalidation", () => {
+  /**
+   * The product page shows the batch's purity and whether a COA exists. It is
+   * ISR-cached, so without a purge a new lot or certificate appears only when
+   * the revalidation window happens to lapse.
+   */
+  it("enqueues a storefront purge when a batch is recorded", async () => {
+    const { service, outbox } = serviceWith();
+
+    await service.createBatch(VARIANT_ID, CREATE_INPUT);
+
+    expect(outbox).toEqual([
+      {
+        topic: REVALIDATION_TOPIC,
+        payload: {
+          tags: [REVALIDATE_TAG_PRODUCTS],
+          reason: CATALOG_TOPICS.batchRecorded,
+        },
+      },
+    ]);
+  });
+
+  it("enqueues a storefront purge when a COA is attached", async () => {
+    const { service, outbox } = serviceWith();
+
+    await service.attachCoa(BATCH_ID, { objectKey: `coa/${BATCH_ID}/report.pdf` });
+
+    expect(outbox).toEqual([
+      {
+        topic: REVALIDATION_TOPIC,
+        payload: {
+          tags: [REVALIDATE_TAG_PRODUCTS],
+          reason: CATALOG_TOPICS.batchCoaAttached,
+        },
+      },
+    ]);
+  });
+
+  it("enqueues nothing when the write is refused", async () => {
+    const duplicate = serviceWith({ createThrows: "P2002" });
+    await expect(duplicate.service.createBatch(VARIANT_ID, CREATE_INPUT)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(duplicate.outbox).toEqual([]);
+
+    const foreignKey = serviceWith();
+    await expect(
+      foreignKey.service.attachCoa(BATCH_ID, { objectKey: "coa/other/report.pdf" }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(foreignKey.outbox).toEqual([]);
   });
 });

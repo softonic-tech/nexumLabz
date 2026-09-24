@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { toMinor } from "@nexum/money";
-import { shippingQuoteResponseSchema } from "@nexum/contracts";
+import {
+  freeShippingThresholdResponseSchema,
+  shippingQuoteResponseSchema,
+} from "@nexum/contracts";
 
 import type { CartActor } from "../cart/cart-actor";
 import type { CartService, CartShippingBasis } from "../cart/cart.service";
@@ -35,7 +38,7 @@ const STANDARD: ShippingOption = {
  * exists.
  */
 type CartDouble = Pick<CartService, "getShippingBasis">;
-type ShippingDouble = Pick<ShippingService, "listOptions">;
+type ShippingDouble = Pick<ShippingService, "listOptions" | "freeShippingThreshold">;
 
 function controllerWith(
   shipping: ShippingDouble,
@@ -58,6 +61,7 @@ describe("ShippingController.quote", () => {
     result: ShippingOption[] | ShippingError,
   ): ShippingDouble {
     return {
+      freeShippingThreshold: () => Promise.resolve(null),
       listOptions: (input: ShippingQuoteInput) => {
         seen.push(input);
         return result instanceof ShippingError
@@ -157,6 +161,35 @@ describe("ShippingController.quote", () => {
     await expect(
       controller.quote(ACTOR, { countryCode: "ES", postalCode: null }),
     ).rejects.toThrow("Cart not found");
+  });
+});
+
+describe("ShippingController.freeShipping", () => {
+  function shippingWithThreshold(
+    threshold: Awaited<ReturnType<ShippingService["freeShippingThreshold"]>>,
+  ): ShippingDouble {
+    return {
+      listOptions: () => Promise.resolve([]),
+      freeShippingThreshold: () => Promise.resolve(threshold),
+    };
+  }
+
+  it("exposes the store-wide threshold in the published contract shape", async () => {
+    const controller = controllerWith(
+      shippingWithThreshold({ amount: toMinor(25_000), currency: "EUR" }),
+    );
+
+    const body = await controller.freeShipping();
+
+    expect(freeShippingThresholdResponseSchema.parse(body)).toEqual({
+      threshold: { amount: 25_000, currency: "EUR" },
+    });
+  });
+
+  it("answers null when no single threshold holds everywhere", async () => {
+    const controller = controllerWith(shippingWithThreshold(null));
+
+    expect(await controller.freeShipping()).toEqual({ threshold: null });
   });
 });
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { MIN_SEARCH_TERM_LENGTH } from "@nexum/contracts";
 import {
   buildProductPageQuery,
   escapeLikePattern,
+  normaliseSearchTerm,
   type ProductQueryOptions,
 } from "./product-query";
 
@@ -49,12 +51,30 @@ describe("escapeLikePattern", () => {
   });
 });
 
+describe("normaliseSearchTerm", () => {
+  it("trims the term", () => {
+    expect(normaliseSearchTerm("  reta  ")).toBe("reta");
+  });
+
+  it("ignores a term shorter than the minimum rather than erroring", () => {
+    expect(MIN_SEARCH_TERM_LENGTH).toBe(2);
+    expect(normaliseSearchTerm("r")).toBeUndefined();
+    expect(normaliseSearchTerm(" r ")).toBeUndefined();
+    expect(normaliseSearchTerm("   ")).toBeUndefined();
+    expect(normaliseSearchTerm(undefined)).toBeUndefined();
+  });
+
+  it("keeps a term at exactly the minimum length", () => {
+    expect(normaliseSearchTerm("b7")).toBe("b7");
+  });
+});
+
 describe("buildProductPageQuery — parameterisation", () => {
   it("binds the search term rather than concatenating it into the SQL", () => {
     const query = buildProductPageQuery(options({ search: "creatina" }));
 
     // The value appears in the parameter list, never in the statement text.
-    expect(query.values).toContain("%creatina%");
+    expect(query.values).toContain("creatina");
     expect(normalise(query.sql)).not.toContain("creatina");
   });
 
@@ -63,7 +83,7 @@ describe("buildProductPageQuery — parameterisation", () => {
     const query = buildProductPageQuery(options({ search: injection }));
 
     expect(normalise(query.sql)).not.toContain("DROP TABLE");
-    expect(query.values).toContain(`%${escapeLikePattern(injection)}%`);
+    expect(query.values).toContain(injection);
   });
 
   it("binds the category slug, the locale, the status and the limit", () => {
@@ -158,16 +178,128 @@ describe("buildProductPageQuery — audience filters", () => {
     expect(sql).toContain('::"Locale"');
   });
 
-  it("searches translations and SKUs, so staff can look a product up by code", () => {
-    const sql = normalise(buildProductPageQuery(options({ search: "NX-CREA" })).sql);
-
-    expect(sql).toContain('"product_translation" ts');
-    expect(sql).toContain("vs.sku ILIKE");
-  });
-
   it("ignores a whitespace-only search instead of matching nothing", () => {
     const query = buildProductPageQuery(options({ search: "   " }));
     expect(normalise(query.sql)).not.toContain("ILIKE");
+    expect(normalise(query.sql)).not.toContain("search_term");
+  });
+
+  it("ignores a one-character search instead of matching half the catalogue", () => {
+    const query = buildProductPageQuery(options({ search: "r" }));
+    expect(normalise(query.sql)).not.toContain("ILIKE");
+    expect(query.values).not.toContain("r");
+  });
+});
+
+describe("buildProductPageQuery — search matching", () => {
+  it("binds the raw term exactly once and derives every pattern from it in SQL", () => {
+    const query = buildProductPageQuery(options({ search: "reta" }));
+    expect(query.values.filter((value) => value === "reta")).toHaveLength(1);
+  });
+
+  it("escapes the term AFTER unaccent, so a character unaccent expands cannot become a metacharacter", () => {
+    const sql = normalise(buildProductPageQuery(options({ search: "reta" })).sql);
+
+    // Every non-alphanumeric, non-space character is backslash-escaped, which
+    // is a literal in BOTH a LIKE pattern (ESCAPE '\') and a Postgres ARE.
+    expect(sql).toContain("regexp_replace(unaccent(s.raw)");
+    expect(sql).toContain("'([^[:alnum:][:space:]])'");
+    // The replacement reaches SQL as \\\1: an escaped backslash, then the
+    // captured character. (A `\1` in a template literal is an invalid escape and
+    // silently turns the whole tagged string into `undefined`.)
+    expect(sql).toContain("'\\\\\\1', 'g'");
+  });
+
+  it("matches the active locale's translation (with the es → first fallback), not every locale", () => {
+    const sql = normalise(buildProductPageQuery(options({ search: "reta", locale: "en" })).sql);
+
+    // The old per-locale EXISTS scan is gone: a Spanish description can no
+    // longer drag a product into an English search.
+    expect(sql).not.toContain('"product_translation" ts');
+    // Active locale first, then es, then the first row — the storefront's
+    // `view.ts` fallback chain, applied once here for both sort and search.
+    expect(sql.split('(tt.locale = ?::"Locale") DESC')).toHaveLength(3);
+    expect(sql).toContain("unaccent(t.name) ILIKE");
+  });
+
+  it("matches descriptions on WORD STARTS, never raw substrings", () => {
+    const sql = normalise(buildProductPageQuery(options({ search: "reta" })).sql);
+
+    // `\m` is the Postgres word-start anchor: "reta" must not hit "secretagogo".
+    expect(sql).toContain("unaccent(t.\"shortDescription\") ~* ('\\m' || st.esc)");
+    expect(sql).toContain("unaccent(t.description) ~* ('\\m' || st.esc)");
+    expect(sql).not.toContain("t.description ILIKE");
+    expect(sql).not.toContain('t."shortDescription" ILIKE');
+  });
+
+  it("still matches SKUs on a contains, so staff can look a product up by code", () => {
+    const sql = normalise(buildProductPageQuery(options({ search: "NX-CREA" })).sql);
+    expect(sql).toContain("vs.sku ILIKE");
+  });
+
+  it("accent-folds both sides of every comparison", () => {
+    const sql = normalise(buildProductPageQuery(options({ search: "proteína" })).sql);
+    expect(sql).toContain("unaccent(t.name)");
+    // The bound term itself goes through unaccent before it is escaped.
+    expect(sql).toContain("unaccent(s.raw)");
+  });
+});
+
+describe("buildProductPageQuery — relevance ranking", () => {
+  const cursor = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+  it("ranks exact → whole-word prefix → prefix → word start → contains → short description → description", () => {
+    const sql = normalise(buildProductPageQuery(options({ sort: "manual", search: "reta" })).sql);
+
+    const tiers = [
+      "st.lowered ) THEN 0", // exact name or SKU
+      "'\\M') THEN 1", // name starts with the whole word
+      "unaccent(t.name) ILIKE (st.esc || '%') ESCAPE '\\' THEN 2", // name prefix
+      "unaccent(t.name) ~* ('\\m' || st.esc) THEN 3", // name word start
+      "unaccent(t.name) ILIKE ('%' || st.esc || '%') ESCAPE '\\' THEN 4", // name contains
+      "unaccent(t.\"shortDescription\") ~* ('\\m' || st.esc) THEN 5", // short description word start
+      "unaccent(t.description) ~* ('\\m' || st.esc) THEN 6", // description word start
+      "ELSE 7", // SKU contains
+    ];
+    let last = -1;
+    for (const tier of tiers) {
+      const at = sql.indexOf(tier);
+      expect(at).toBeGreaterThan(last);
+      last = at;
+    }
+    expect(sql).toContain("AS sort_rank");
+  });
+
+  it("leads the manual order with the rank, ties broken by the existing manual order", () => {
+    const sql = normalise(buildProductPageQuery(options({ sort: "manual", search: "reta" })).sql);
+    expect(sql).toContain(
+      "ORDER BY candidate.sort_rank ASC, candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC",
+    );
+  });
+
+  it("puts the rank in the keyset tuple too, so pagination over ranked results neither skips nor repeats", () => {
+    const sql = normalise(
+      buildProductPageQuery(options({ sort: "manual", search: "reta", cursor })).sql,
+    );
+    expect(sql).toContain(
+      "(candidate.sort_rank, candidate.sort_order, candidate.sort_name, candidate.id) > (",
+    );
+    expect(sql).toContain(
+      "SELECT c2.sort_rank, c2.sort_order, c2.sort_name, c2.id FROM candidate c2",
+    );
+  });
+
+  it("does not rank without a search term", () => {
+    const sql = normalise(buildProductPageQuery(options({ sort: "manual" })).sql);
+    expect(sql).not.toContain("sort_rank");
+  });
+
+  it("leaves an explicitly chosen sort alone: price order is what the customer asked for", () => {
+    const sql = normalise(
+      buildProductPageQuery(options({ sort: "price_asc", search: "reta" })).sql,
+    );
+    expect(sql).toContain("ORDER BY candidate.sort_price ASC, candidate.id ASC");
+    expect(sql).not.toContain("ORDER BY candidate.sort_rank");
   });
 });
 

@@ -5,6 +5,7 @@ import { toMinor } from "@nexum/money";
 
 import type { ShippingRateRow } from "./shipping-rate.selector";
 import type {
+  OfferableRateThreshold,
   ShippingRepository,
   ShippingZoneWithRates,
 } from "./shipping.repository";
@@ -17,8 +18,14 @@ const EUR = "EUR" as CurrencyCode;
 class FakeShippingRepository implements ShippingRepository {
   readonly zones = new Map<string, ShippingZoneWithRates>();
 
+  offerable: OfferableRateThreshold[] = [];
+
   findZoneForCountry(countryCode: string): Promise<ShippingZoneWithRates | null> {
     return Promise.resolve(this.zones.get(countryCode) ?? null);
+  }
+
+  listOfferableRateThresholds(): Promise<readonly OfferableRateThreshold[]> {
+    return Promise.resolve(this.offerable);
   }
 }
 
@@ -212,6 +219,27 @@ describe("ShippingService", () => {
       const [option] = await h.service.listOptions(baseInput);
       const price: Minor | undefined = option?.priceGross;
       expect(price).toBe(605);
+    });
+  });
+
+  describe("freeShippingThreshold", () => {
+    it("is the threshold every offerable rate shares", async () => {
+      h.repo.offerable = [
+        { freeOverSubtotal: 25_000, currency: "EUR" },
+        { freeOverSubtotal: 25_000, currency: "EUR" },
+      ];
+      expect(await h.service.freeShippingThreshold()).toEqual({
+        amount: 25_000,
+        currency: "EUR",
+      });
+    });
+
+    it("is null when one offerable rate has no threshold", async () => {
+      h.repo.offerable = [
+        { freeOverSubtotal: 25_000, currency: "EUR" },
+        { freeOverSubtotal: null, currency: "EUR" },
+      ];
+      expect(await h.service.freeShippingThreshold()).toBeNull();
     });
   });
 });

@@ -243,6 +243,7 @@
     "loading": "Cargando…",
     "loadError": "No se pudieron cargar más productos.",
     "empty": "No hay productos disponibles ahora mismo.",
+    "resultsForQuery": "Resultados para «{query}»",
     "noResultsForQuery": "No hay resultados para «{query}».",
     "notFoundTitle": "Producto no encontrado"
   },
@@ -303,18 +304,28 @@
       "lineTotal": "Total",
       "addOnFailed": "El pack se ha añadido al carrito, pero no se pudo añadir «{name}». Revisa tu carrito."
     },
-    "trust": {
-      "purity": "Pureza {value} %",
-      "batchTested": "Analizado por lote"
-    },
-    "spec": {
+    "specs": {
+      "heading": "Especificaciones",
       "purity": "Pureza",
-      "method": "Método de análisis",
-      "lot": "Lote",
+      "form": "Forma",
+      "dispatchLabel": "Despacho",
+      "purityValue": "≥{value}% {method}",
+      "purityPending": "Pendiente de lote",
+      "lot": "Lote {lot}",
+      "forms": {
+        "LYOPHILIZED": "Liofilizado",
+        "SOLUTION": "Solución",
+        "CAPSULE": "Cápsulas",
+        "OTHER": "Otro"
+      },
+      "dispatch": "Siguiente día hábil",
+      "checklist": {
+        "thirdPartyTested": "Probado por terceros",
+        "coaOnFile": "Certificado de análisis archivado",
+        "dispatch": "Despacho: {dispatch}",
+        "freeShipping": "Envío gratis en pedidos desde {amount}"
+      },
       "coaLink": "Ver certificado de análisis"
-    },
-    "shipping": {
-      "nextBusinessDay": "Se envía el siguiente día hábil."
     },
     "relatedHeading": "Productos relacionados",
     "decrease": "Quitar una unidad",
@@ -364,6 +375,10 @@
       "quantityExceedsMax": "{name}: has superado la cantidad máxima por pedido.",
       "countryRestricted": "{name}: no podemos enviarlo al país de destino.",
       "unknownItem": "Un artículo de tu carrito"
+    },
+    "freeShipping": {
+      "remaining": "Te faltan {amount} para el envío gratis",
+      "qualified": "Envío gratis"
     }
   },
   "checkout": {
@@ -438,6 +453,7 @@
       "summaryHeading": "Resumen del pedido",
       "subtotal": "Subtotal",
       "shipping": "Envío",
+      "shippingPending": "Selecciona un método",
       "discount": "Descuento",
       "total": "Total",
       "taxNote": "IVA incluido en el total.",

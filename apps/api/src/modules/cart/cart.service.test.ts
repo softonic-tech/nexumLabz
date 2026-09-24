@@ -21,6 +21,8 @@ import type {
   VariantSnapshot,
 } from "./cart.repository";
 import { CartService } from "./cart.service";
+import { CheckoutService } from "../checkout/checkout.service";
+import type { ShippingChargeInput } from "../shipping/shipping.service";
 
 // ---------------------------------------------------------------------------
 // Test doubles
@@ -1786,6 +1788,103 @@ describe("CartService", () => {
       expect(removed.discountCode).toBeNull();
       expect(removed.totals.discountTotal).toBe(0);
       expect(removed.totals.grandTotal).toBe(10_000);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Free-shipping basis: quote vs checkout parity (spec 2026-09-24 §3, D3a)
+  // -------------------------------------------------------------------------
+
+  describe("getShippingBasis — the quote and checkout agree on the basis", () => {
+    /** Thrown by the shipping double so checkout stops right after pricing. */
+    class StopAfterShipping extends Error {}
+
+    /**
+     * Run the REAL CheckoutService against the REAL cart this service
+     * presents, and capture the subtotal it prices shipping with. Every
+     * collaborator past shipping is unreachable (the shipping double throws),
+     * so none of them needs behaviour.
+     */
+    async function checkoutBasisFor(cartService: CartService, actor: CartActor): Promise<number> {
+      const captured: ShippingChargeInput[] = [];
+      const unreachable = (): Promise<never> =>
+        Promise.reject(new Error("unreachable: checkout stops after shipping"));
+      const checkout = new CheckoutService(
+        cartService,
+        {
+          resolveCharge: (input) => {
+            captured.push(input);
+            return Promise.reject(new StopAfterShipping());
+          },
+        },
+        { reserve: unreachable, release: unreachable },
+        { createFromCart: unreachable },
+        { startCheckout: unreachable },
+        { loadVariantWeights: () => Promise.resolve(new Map<string, number>()) },
+      );
+      const { cart } = await cartService.getOrCreateCart(actor);
+
+      await expect(
+        checkout.startCheckout(actor, {
+          cartId: cart.id,
+          email: "guest@example.com",
+          shippingAddress: {
+            firstName: "Ana",
+            lastName: "García",
+            company: null,
+            line1: "Calle Mayor 1",
+            line2: null,
+            city: "Madrid",
+            region: null,
+            postalCode: "28013",
+            countryCode: "ES",
+            phone: null,
+          },
+          billingAddress: null,
+          shippingMethodId: randomUUID(),
+          vatNumber: null,
+          locale: "es",
+          acceptedTermsVersion: "2026-01",
+        }),
+      ).rejects.toBeInstanceOf(StopAfterShipping);
+
+      const [call] = captured;
+      if (call === undefined) {
+        throw new Error("checkout never priced shipping");
+      }
+      return call.subtotalGross;
+    }
+
+    it("prices a discounted €260 cart at €240 on BOTH paths — one basis, after discount", async () => {
+      discountAmount = 2_000;
+      const item = registerVariant({ priceGross: 13_000, weightGrams: 100 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const actor = anonymous(created.issuedToken ?? "");
+
+      const quoteBasis = await service.getShippingBasis(actor);
+      const checkoutBasis = await checkoutBasisFor(service, actor);
+
+      // 2 × 13 000 = 26 000 of lines, less a 2 000 discount. Under the €250
+      // threshold on both paths; before this fix checkout said 26 000.
+      expect(quoteBasis.subtotalGross).toBe(24_000);
+      expect(checkoutBasis).toBe(quoteBasis.subtotalGross);
+    });
+
+    it("agrees on an undiscounted cart too", async () => {
+      const item = registerVariant({ priceGross: 12_500 });
+      const created = await service.addItem(anonymous(), {
+        variantId: item.variantId,
+        quantity: 2,
+      });
+      const actor = anonymous(created.issuedToken ?? "");
+
+      const quoteBasis = await service.getShippingBasis(actor);
+
+      expect(quoteBasis.subtotalGross).toBe(25_000);
+      expect(await checkoutBasisFor(service, actor)).toBe(25_000);
     });
   });
 

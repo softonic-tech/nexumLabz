@@ -24,6 +24,18 @@ export interface ShippingRepository {
    * the ABSENCE of a zone, not a flag on one, that means "we don't ship here".
    */
   findZoneForCountry(countryCode: string): Promise<ShippingZoneWithRates | null>;
+
+  /**
+   * Every rate a customer could be offered ANYWHERE: active, not deleted, in a
+   * live zone that serves at least one country. Only the two fields the
+   * destination-independent free-shipping threshold is derived from.
+   */
+  listOfferableRateThresholds(): Promise<readonly OfferableRateThreshold[]>;
+}
+
+export interface OfferableRateThreshold {
+  readonly freeOverSubtotal: number | null;
+  readonly currency: string;
 }
 
 export const SHIPPING_REPOSITORY = Symbol("SHIPPING_REPOSITORY");
@@ -71,5 +83,18 @@ export class PrismaShippingRepository implements ShippingRepository {
         isActive: row.isActive,
       })),
     };
+  }
+
+  async listOfferableRateThresholds(): Promise<readonly OfferableRateThreshold[]> {
+    return this.prisma.shippingRate.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        // A zone with no countries serves nobody, so its rates are offered to
+        // nobody and must not veto (or define) the store-wide threshold.
+        zone: { deletedAt: null, NOT: { countryCodes: { isEmpty: true } } },
+      },
+      select: { freeOverSubtotal: true, currency: true },
+    });
   }
 }

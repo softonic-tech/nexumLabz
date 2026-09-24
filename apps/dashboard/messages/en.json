@@ -886,6 +886,16 @@
         "SIMPLE": "Regular product",
         "PACK": "Product pack"
       },
+      "formLabel": "Form",
+      "formHint": "How the product is supplied. Shown in the shop's specification table.",
+      "formOptions": {
+        "LYOPHILIZED": "Lyophilized",
+        "SOLUTION": "Solution",
+        "CAPSULE": "Capsules",
+        "OTHER": "Other"
+      },
+      "purityLabelLabel": "Declared purity (optional)",
+      "purityLabelHint": "For example \"≥99% HPLC\". Shown only when the variant has no batch on record; a batch's measured purity always takes precedence.",
       "packComponentsTitle": "Pack components",
       "packComponentsHint": "Choose 2 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
       "packComponentsEmpty": "No product is available to be part of a pack yet.",

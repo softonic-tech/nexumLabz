@@ -55,8 +55,8 @@ export type CreateCoaUploadUrl = z.infer<typeof createCoaUploadUrlSchema>;
  *
  * NO `publicUrl`, unlike media's response — `S3_BUCKET_COA` carries no
  * anonymous-download policy, so there is no bare path worth returning; the
- * only way to read the object back is `GET /v1/products/...`'s signed
- * `coaUrl`, minted fresh on every catalog read.
+ * object is read back through a signed URL minted per request — `coaUrl` on
+ * an ADMIN catalog read, or the public `GET /v1/products/:slug/coa` redirect.
  */
 export const coaUploadUrlResponseSchema = z
   .object({

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { countryCodeSchema, idSchema, localeSchema } from "./common";
-import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
+import { currencyCodeSchema, moneySchema, nonNegativeMinorSchema } from "./money";
 
 /**
  * Shipping quotes — the public half of ShippingModule.
@@ -94,3 +94,28 @@ export const shippingQuoteResponseSchema = z
   .strict();
 
 export type ShippingQuoteResponse = z.infer<typeof shippingQuoteResponseSchema>;
+
+/**
+ * The free-shipping threshold that holds REGARDLESS OF DESTINATION —
+ * `GET /v1/shipping/free-shipping`.
+ *
+ * The cart page and drawer know no destination, so they may only promise a
+ * threshold that every active rate in every served zone shares (same
+ * `freeOverSubtotal`, same currency). When no such single figure exists — a rate
+ * with no threshold, two rates that disagree, no rates at all — `threshold` is
+ * null and the storefront shows no hint rather than a wrong one.
+ *
+ * The figure it is measured against is the cart's subtotal AFTER discount,
+ * over counted lines (`totals.subtotal - totals.discountTotal`), the same basis
+ * the quote endpoint and checkout use server-side.
+ *
+ * The threshold is exposed rather than hard-coded in the storefront so the
+ * number the cart promises is the number the rate rows actually apply.
+ */
+export const freeShippingThresholdResponseSchema = z
+  .object({
+    threshold: moneySchema.nullable(),
+  })
+  .strict();
+
+export type FreeShippingThresholdResponse = z.infer<typeof freeShippingThresholdResponseSchema>;

@@ -118,6 +118,8 @@ function buildProduct(): Product {
     addOns: [],
     kind: "SIMPLE",
     packComponents: [],
+    form: "LYOPHILIZED",
+    purityLabel: null,
     restrictedCountries: [],
     listed: true,
     offerOnNewProducts: false,
@@ -165,6 +167,8 @@ function validValues() {
     stackDiscountEnabled: false,
     currency: EUR,
     kind: "SIMPLE" as "SIMPLE" | "PACK",
+    form: "LYOPHILIZED" as "LYOPHILIZED" | "SOLUTION" | "CAPSULE" | "OTHER",
+    purityLabel: "",
     // Annotated structurally, same reasoning as `addOns` immediately below.
     packComponents: [] as readonly { id: string; variantId: string; quantity: number }[],
     // Annotated structurally rather than via an import, exactly as
@@ -790,6 +794,77 @@ describe("<ProductForm /> — stack discount", () => {
       { minQuantity: 5, unitPriceGross: 3499 },
       { minQuantity: 10, unitPriceGross: 2999 },
     ]);
+  });
+});
+
+describe("spec fields — form and purity label", () => {
+  it("buildPayload submits the form and a trimmed purity label", () => {
+    const result = buildPayload(
+      { ...validValues(), form: "CAPSULE", purityLabel: "  ≥99% HPLC " },
+      messages,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.form).toBe("CAPSULE");
+    expect(result.value.purityLabel).toBe("≥99% HPLC");
+  });
+
+  it("buildPayload sends an EMPTY purity label as null, which clears it", () => {
+    const result = buildPayload({ ...validValues(), purityLabel: "   " }, messages);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.purityLabel).toBeNull();
+  });
+
+  it("buildPayload refuses a purity label longer than the column", () => {
+    const result = buildPayload({ ...validValues(), purityLabel: "x".repeat(41) }, messages);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["purityLabel"]).toBeDefined();
+  });
+
+  it("toFormValues seeds both from an existing product, and blank defaults for a new one", () => {
+    const seeded = toFormValues(
+      { ...buildProduct(), form: "SOLUTION", purityLabel: "≥98% HPLC" },
+      EUR,
+    );
+    expect(seeded.form).toBe("SOLUTION");
+    expect(seeded.purityLabel).toBe("≥98% HPLC");
+
+    const fresh = toFormValues(undefined, EUR);
+    expect(fresh.form).toBe("LYOPHILIZED");
+    expect(fresh.purityLabel).toBe("");
+  });
+
+  it("persists the chosen form and the typed purity label through the form", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<
+      (value: unknown, images: unknown, offer?: unknown, changes?: unknown) => Promise<void>
+    >(async () => {});
+
+    renderForm(
+      <ProductForm
+        product={buildProduct()}
+        currency={EUR}
+        onSubmit={onSubmit}
+        submitLabel={form.submitSave}
+      />,
+    );
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: form.formLabel }),
+      form.formOptions.SOLUTION,
+    );
+    await user.type(screen.getByRole("textbox", { name: form.purityLabelLabel }), "≥99% HPLC");
+    await user.click(screen.getByRole("button", { name: form.submitSave }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const value = onSubmit.mock.calls[0]?.[0] as { form: string; purityLabel: string | null };
+    expect(value.form).toBe("SOLUTION");
+    expect(value.purityLabel).toBe("≥99% HPLC");
   });
 });
 

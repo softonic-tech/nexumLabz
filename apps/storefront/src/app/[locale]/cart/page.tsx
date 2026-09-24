@@ -8,6 +8,8 @@ import { Link } from "@/i18n/navigation";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
+import { FreeShippingHint } from "@/components/free-shipping-hint";
+import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 
 /**
  * The basket.
@@ -42,6 +44,7 @@ export default function CartPage() {
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove } = useCart();
+  const freeShippingThreshold = useFreeShippingThreshold();
   const items = cart?.items ?? [];
   const problems = cart?.problems ?? [];
   const blocked = isCheckoutBlocked(problems);
@@ -124,6 +127,15 @@ export default function CartPage() {
             className="mt-6 rounded-lg border border-line bg-surface p-6"
           >
             <CartDiscountForm />
+            {cart && (
+              <div className="mt-6">
+                <FreeShippingHint
+                  totals={cart.totals}
+                  threshold={freeShippingThreshold}
+                  locale={locale}
+                />
+              </div>
+            )}
             <div className="mt-6 flex items-center justify-between border-t border-line pt-6">
               <div>
                 <p className="text-sm text-muted">{t("total")}</p>

@@ -5,6 +5,7 @@ import {
   categoryListQuerySchema,
   categoryListResponseSchema,
   computeStackDiscountTiers,
+  createProductSchema,
   productListQuerySchema,
   productSchema,
   productSortSchema,
@@ -516,5 +517,79 @@ describe("computeStackDiscountTiers", () => {
     expect(resolveUnitPrice(base, tiers, 1)).toBe(5499);
     expect(resolveUnitPrice(base, tiers, 5)).toBe(3849);
     expect(resolveUnitPrice(base, tiers, 10)).toBe(3299);
+  });
+});
+
+describe("product spec fields (form, purityLabel)", () => {
+  const BATCH = {
+    id: "33333333-3333-4333-8333-333333333333",
+    lotCode: "LOT-1",
+    purityPercent: 99.4,
+    testedAt: "2026-07-01T00:00:00.000Z",
+    testMethod: "HPLC",
+    expiresAt: null,
+  };
+
+  it("defaults form to LYOPHILIZED and purityLabel to null when an older API omits them", () => {
+    const parsed = publicProductSchema.parse(PRODUCT);
+    expect(parsed.form).toBe("LYOPHILIZED");
+    expect(parsed.purityLabel).toBeNull();
+  });
+
+  it("carries a declared form and purity label through", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      form: "CAPSULE",
+      purityLabel: "≥99% HPLC",
+    });
+    expect(parsed.form).toBe("CAPSULE");
+    expect(parsed.purityLabel).toBe("≥99% HPLC");
+  });
+
+  it("rejects a form outside the closed set", () => {
+    expect(publicProductSchema.safeParse({ ...PRODUCT, form: "POWDER" }).success).toBe(false);
+  });
+
+  it("the PUBLIC batch carries hasCoa and never a signed URL", () => {
+    const parsed = publicProductSchema.parse({
+      ...PRODUCT,
+      variants: [{ ...VARIANT, batch: { ...BATCH, hasCoa: true } }],
+    });
+    expect(parsed.variants[0]?.batch?.hasCoa).toBe(true);
+    expect(
+      publicProductSchema.safeParse({
+        ...PRODUCT,
+        variants: [
+          { ...VARIANT, batch: { ...BATCH, hasCoa: true, coaUrl: "https://s3.example/x.pdf" } },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("the ADMIN batch still carries the signed coaUrl", () => {
+    const parsed = productSchema.parse({
+      ...PRODUCT,
+      variants: [
+        {
+          ...VARIANT,
+          inventory: { ...VARIANT.inventory, onHand: 210, reserved: 0, lowStockThreshold: 5 },
+          batch: { ...BATCH, coaUrl: "https://s3.example/x.pdf" },
+        },
+      ],
+    });
+    expect(parsed.variants[0]?.batch?.coaUrl).toBe("https://s3.example/x.pdf");
+  });
+
+  it("the create DTO accepts form and a trimmed purity label, and refuses an empty one", () => {
+    const base = {
+      slug: "x",
+      translations: PRODUCT.translations,
+      variants: [{ sku: "X-1", priceGross: 100, currency: "EUR" }],
+    };
+    const parsed = createProductSchema.parse({ ...base, form: "SOLUTION", purityLabel: "  ≥98% HPLC " });
+    expect(parsed.form).toBe("SOLUTION");
+    expect(parsed.purityLabel).toBe("≥98% HPLC");
+    expect(createProductSchema.safeParse({ ...base, purityLabel: "   " }).success).toBe(false);
+    expect(createProductSchema.parse({ ...base, purityLabel: null }).purityLabel).toBeNull();
   });
 });

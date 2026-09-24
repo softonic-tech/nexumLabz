@@ -1,5 +1,10 @@
 import { Prisma } from "@nexum/db";
-import type { Locale, ProductKind, ProductStatus } from "@nexum/contracts";
+import {
+  MIN_SEARCH_TERM_LENGTH,
+  type Locale,
+  type ProductKind,
+  type ProductStatus,
+} from "@nexum/contracts";
 
 /**
  * Builds the SQL that selects ONE PAGE OF PRODUCT IDS, in order.
@@ -113,13 +118,95 @@ const PRICE_SENTINEL_DESC = -1;
 /**
  * Escape LIKE metacharacters in user input.
  *
- * Without this, a search for "50%" matches every product (the `%` is a
- * wildcard), and "a_b" matches "axb". Backslash is escaped FIRST — doing it
- * after would double-escape the backslashes this function itself introduces.
+ * Without this, a search for "50%" matches every row (the `%` is a wildcard),
+ * and "a_b" matches "axb". Backslash is escaped FIRST — doing it after would
+ * double-escape the backslashes this function itself introduces.
+ *
+ * The catalog search no longer uses it (its term is escaped in SQL, after
+ * `unaccent` — see `searchTermCte`); the admin inventory search still does.
  */
 export function escapeLikePattern(input: string): string {
   return input.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
+
+/** The locale every catalog read falls back to when the active one is missing. */
+const FALLBACK_LOCALE: Locale = "es";
+
+/**
+ * THE one place a raw `?search=` becomes a term the query uses, or nothing.
+ *
+ * A term shorter than `MIN_SEARCH_TERM_LENGTH` (shared from contracts with the
+ * storefront) is IGNORED rather than rejected: it would match most of the
+ * catalogue on a name "contains" and rank nothing usefully.
+ *
+ * Both the filter predicate and the relevance rank read this, so the two can
+ * never disagree about whether a search is active — a rank computed without a
+ * filter (or the reverse) would silently reorder or silently empty a page.
+ */
+export function normaliseSearchTerm(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const term = raw.trim();
+  return term.length < MIN_SEARCH_TERM_LENGTH ? undefined : term;
+}
+
+/**
+ * The search term, bound ONCE and derived in SQL.
+ *
+ * - `esc` — the accent-folded term with every non-alphanumeric, non-space
+ *   character backslash-escaped. A backslash before such a character is a
+ *   literal in a LIKE pattern (`ESCAPE '\'`) AND in a Postgres ARE, so one
+ *   escaped string serves both `ILIKE` and `~*`. The escaping happens AFTER
+ *   `unaccent`, deliberately: unaccent expands some characters into
+ *   punctuation ("⑴" → "(1)"), and escaping first would let it mint an
+ *   unescaped regex metacharacter out of user input.
+ * - `folded` — the accent-folded, lower-cased term, for the exact-name tier.
+ * - `lowered` — the lower-cased raw term, for the exact-SKU tier.
+ *
+ * The term is user input and is only ever a BOUND parameter; the regex that
+ * escapes it is a constant of this file.
+ */
+function searchTermCte(term: string): Prisma.Sql {
+  return Prisma.sql`search_term AS (
+      SELECT
+        regexp_replace(unaccent(s.raw), '([^[:alnum:][:space:]])', '\\\\\\1', 'g') AS esc,
+        lower(unaccent(s.raw))                                                  AS folded,
+        lower(s.raw)                                                            AS lowered
+      FROM (SELECT CAST(${term} AS text) AS raw) s
+    ),`;
+}
+
+/**
+ * Relevance tier for a search hit, lower is better:
+ *
+ *   0 exact name or exact SKU · 1 name starts with the term as a WHOLE word ·
+ *   2 name prefix · 3 name word start · 4 name contains ·
+ *   5 short-description word start · 6 description word start ·
+ *   7 SKU contains (the only remaining way in)
+ *
+ * Tier 1 splits the prefix tier so that "reta" puts "RETA (GLP-3)" ahead of
+ * "Retatrutide": both are prefixes, but only one is the word typed.
+ *
+ * Name tiers read the SAME translation row the filter does (`t`, active locale
+ * → es → first). Descriptions match on WORD STARTS (`\m`), never substrings,
+ * which is the whole point: "reta" must find "RETA" and "Retatrutide", not
+ * every page that says "secretagogo", "discreta" or "interpreta".
+ */
+const SEARCH_RANK = Prisma.sql`CASE
+        WHEN lower(unaccent(t.name)) = st.folded
+          OR EXISTS (
+            SELECT 1 FROM "product_variant" vx
+            WHERE vx."productId" = p.id
+              AND vx."deletedAt" IS NULL
+              AND lower(vx.sku) = st.lowered
+          )                                                        THEN 0
+        WHEN unaccent(t.name) ~* ('^' || st.esc || '\\M')             THEN 1
+        WHEN unaccent(t.name) ILIKE (st.esc || '%') ESCAPE '\\'      THEN 2
+        WHEN unaccent(t.name) ~* ('\\m' || st.esc)                   THEN 3
+        WHEN unaccent(t.name) ILIKE ('%' || st.esc || '%') ESCAPE '\\' THEN 4
+        WHEN unaccent(t."shortDescription") ~* ('\\m' || st.esc)     THEN 5
+        WHEN unaccent(t.description) ~* ('\\m' || st.esc)            THEN 6
+        ELSE 7
+      END`;
 
 function buildFilters(options: ProductQueryFilters): Prisma.Sql[] {
   const conditions: Prisma.Sql[] = [];
@@ -154,24 +241,22 @@ function buildFilters(options: ProductQueryFilters): Prisma.Sql[] {
     )`);
   }
 
-  if (options.search !== undefined && options.search.trim() !== "") {
-    const pattern = `%${escapeLikePattern(options.search.trim())}%`;
-    // Searches ALL locales, not just the display one: a Spanish visitor who
-    // types an English product name should still find the product. SKU is
-    // included because it is how staff and repeat customers actually search.
+  if (normaliseSearchTerm(options.search) !== undefined) {
+    // The ACTIVE locale's translation (the `t` lateral: active → es → first),
+    // not every locale: a Spanish HTML description must not pull a product
+    // into an English visitor's results. SKU stays in because it is how staff
+    // and repeat customers actually search. `st` is the `search_term` CTE,
+    // cross-joined only when a search is active. Every predicate here has a
+    // tier in SEARCH_RANK; the two lists must stay in step.
     conditions.push(Prisma.sql`(
-      EXISTS (
-        SELECT 1 FROM "product_translation" ts
-        WHERE ts."productId" = p.id
-          AND (ts.name ILIKE ${pattern} ESCAPE '\\'
-            OR ts."shortDescription" ILIKE ${pattern} ESCAPE '\\'
-            OR ts.description ILIKE ${pattern} ESCAPE '\\')
-      )
+      unaccent(t.name) ILIKE ('%' || st.esc || '%') ESCAPE '\\'
+      OR unaccent(t."shortDescription") ~* ('\\m' || st.esc)
+      OR unaccent(t.description) ~* ('\\m' || st.esc)
       OR EXISTS (
         SELECT 1 FROM "product_variant" vs
         WHERE vs."productId" = p.id
           AND vs."deletedAt" IS NULL
-          AND vs.sku ILIKE ${pattern} ESCAPE '\\'
+          AND vs.sku ILIKE ('%' || st.esc || '%') ESCAPE '\\'
       )
     )`);
   }
@@ -201,7 +286,7 @@ interface SortPlan {
   readonly priceSentinel: number;
 }
 
-function planFor(sort: ProductSort): SortPlan {
+function planFor(sort: ProductSort, ranked: boolean): SortPlan {
   switch (sort) {
     case "newest":
       return {
@@ -254,13 +339,29 @@ function planFor(sort: ProductSort): SortPlan {
       // sort by the CTE below) means this mode is indistinguishable from
       // `"name"` until it is genuinely used, which is what makes it safe to be
       // the storefront's actual default rather than an option nobody selects.
-      return {
-        orderBy: Prisma.sql`ORDER BY candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC`,
-        keyset: (cursor) => Prisma.sql`(candidate.sort_order, candidate.sort_name, candidate.id) > (
+      //
+      // RELEVANCE LEADS WHEN A SEARCH IS ACTIVE. `manual` is what the
+      // storefront sends, so it is the sort a customer searching actually gets;
+      // the rank goes in FRONT of the manual keys and into the keyset tuple as
+      // well. The cursor stays a bare id — the keyset re-reads the cursor row's
+      // keys (rank included) from the same CTE — so ranked pages neither skip
+      // nor repeat. An explicitly chosen sort (price, newest…) is left alone:
+      // the customer asked for that order, and a search only filters it.
+      return ranked
+        ? {
+            orderBy: Prisma.sql`ORDER BY candidate.sort_rank ASC, candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC`,
+            keyset: (cursor) => Prisma.sql`(candidate.sort_rank, candidate.sort_order, candidate.sort_name, candidate.id) > (
+          SELECT c2.sort_rank, c2.sort_order, c2.sort_name, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
+        )`,
+            priceSentinel: PRICE_SENTINEL_ASC,
+          }
+        : {
+            orderBy: Prisma.sql`ORDER BY candidate.sort_order ASC, candidate.sort_name ASC, candidate.id ASC`,
+            keyset: (cursor) => Prisma.sql`(candidate.sort_order, candidate.sort_name, candidate.id) > (
           SELECT c2.sort_order, c2.sort_name, c2.id FROM candidate c2 WHERE c2.id = ${cursor}::uuid
         )`,
-        priceSentinel: PRICE_SENTINEL_ASC,
-      };
+            priceSentinel: PRICE_SENTINEL_ASC,
+          };
   }
 }
 
@@ -275,7 +376,8 @@ function planFor(sort: ProductSort): SortPlan {
  * forever or skips half the catalog.
  */
 export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql {
-  const plan = planFor(options.sort);
+  const searchTerm = normaliseSearchTerm(options.search);
+  const plan = planFor(options.sort, searchTerm !== undefined && options.sort === "manual");
   const conditions = buildFilters(options);
 
   const where =
@@ -289,7 +391,8 @@ export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql 
       : Prisma.sql`WHERE ${plan.keyset(options.cursor)}`;
 
   return Prisma.sql`
-    WITH candidate AS (
+    WITH ${searchTerm === undefined ? Prisma.empty : searchTermCte(searchTerm)}
+    candidate AS (
       SELECT
         p.id                                            AS id,
         p."createdAt"                                   AS created_at,
@@ -297,16 +400,22 @@ export function buildProductPageQuery(options: ProductQueryOptions): Prisma.Sql 
         COALESCE(pv.min_price, ${plan.priceSentinel})   AS sort_price,
         COALESCE(sold.units, 0)                         AS sort_units,
         p."sortOrder"                                    AS sort_order
+        ${searchTerm === undefined ? Prisma.empty : Prisma.sql`, ${SEARCH_RANK} AS sort_rank`}
       FROM "product" p
+      ${searchTerm === undefined ? Prisma.empty : Prisma.sql`CROSS JOIN search_term st`}
       LEFT JOIN LATERAL (
-        -- Prefer the requested locale, but fall back to any translation rather
-        -- than sorting the product to the top under an empty name. ORDER BY on
-        -- a boolean puts TRUE first under DESC; the locale tiebreak keeps the
-        -- fallback deterministic across replicas.
-        SELECT tt.name
+        -- Prefer the requested locale, then es, then any translation rather
+        -- than sorting the product to the top under an empty name — the same
+        -- chain the storefront's view.ts applies. ORDER BY on a boolean puts
+        -- TRUE first under DESC; the locale tiebreak keeps the fallback
+        -- deterministic across replicas. The search predicates and rank read
+        -- this SAME row, so a product is matched in the language it is shown in.
+        SELECT tt.name, tt."shortDescription", tt.description
         FROM "product_translation" tt
         WHERE tt."productId" = p.id
-        ORDER BY (tt.locale = ${options.locale}::"Locale") DESC, tt.locale ASC
+        ORDER BY (tt.locale = ${options.locale}::"Locale") DESC,
+                 (tt.locale = ${FALLBACK_LOCALE}::"Locale") DESC,
+                 tt.locale ASC
         LIMIT 1
       ) t ON TRUE
       LEFT JOIN LATERAL (

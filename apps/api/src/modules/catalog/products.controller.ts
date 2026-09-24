@@ -1,4 +1,13 @@
-import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Header,
+  HttpStatus,
+  Param,
+  Query,
+  Redirect,
+  UseGuards,
+} from "@nestjs/common";
 import {
   slugSchema,
   type Paginated,
@@ -16,6 +25,7 @@ import {
   type PublicAddOnListQuery,
   type PublicProductListQuery,
 } from "./dto/catalog.dto";
+import { productCoaQuerySchema, type ProductCoaQuery } from "./dto/coa.dto";
 
 /**
  * The public catalog. Read-only, unauthenticated.
@@ -114,6 +124,34 @@ export class ProductsController {
     @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
   ): Promise<Paginated<PublicPackComponent>> {
     return this.products.listPackComponentsFor(slug);
+  }
+
+  /**
+   * The certificate of analysis for ONE variant's current batch, as a 302 to
+   * a signed URL minted at click time.
+   *
+   * THE STABLE LINK THE PRODUCT PAGE EMBEDS. The page is ISR-cached; a signed
+   * URL baked into it went dead when its signature expired. This URL never
+   * expires, and what it redirects to is always fresh. `no-store`, because
+   * the redirect TARGET does expire and no cache may replay it.
+   *
+   * ALSO DECLARED BEFORE `@Get(":slug")`, for the same routing reason
+   * `:slug/add-ons` states. 404 when the product, the variant or the COA is
+   * missing — the storefront only renders the link when `hasCoa` is true, so
+   * a 404 here means the page was stale, not that the link was wrong.
+   */
+  @Public()
+  @UseGuards(ThrottleGuard)
+  @Throttle(THROTTLE_RULES.catalogRead)
+  @Get(":slug/coa")
+  @Header("Cache-Control", "no-store")
+  @Redirect(undefined, HttpStatus.FOUND)
+  async coa(
+    @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
+    @Query(new ZodValidationPipe(productCoaQuerySchema)) query: ProductCoaQuery,
+  ): Promise<{ url: string; statusCode: number }> {
+    const url = await this.products.coaUrlFor(slug, query.variantId);
+    return { url, statusCode: HttpStatus.FOUND };
   }
 
   /**

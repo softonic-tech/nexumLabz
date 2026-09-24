@@ -99,6 +99,8 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     stackDiscountEnabled: false,
     sortOrder: 0,
     kind: "SIMPLE",
+    form: "LYOPHILIZED",
+    purityLabel: null,
     addOns: [],
     packComponents: [],
     createdAt: CREATED,
@@ -557,5 +559,65 @@ describe("derivePackAvailability — a pack's stock is its components' stock", (
       allowBackorder: false,
     });
     expect(() => publicProductSchema.parse(published)).not.toThrow();
+  });
+});
+
+describe("mapProduct — spec fields (form, purityLabel)", () => {
+  it("maps form and purityLabel onto both the admin and the public shape", () => {
+    const row = productFixture({ form: "SOLUTION", purityLabel: "≥99% HPLC" });
+
+    const admin = mapProduct(row, { activeVariantsOnly: false });
+    const pub = toPublicProduct(mapProduct(row, { activeVariantsOnly: true }));
+
+    expect(admin.form).toBe("SOLUTION");
+    expect(admin.purityLabel).toBe("≥99% HPLC");
+    expect(publicProductSchema.parse(pub).form).toBe("SOLUTION");
+    expect(pub.purityLabel).toBe("≥99% HPLC");
+  });
+});
+
+describe("toPublicProduct — the COA never reaches the public shape as a signed URL", () => {
+  const signer = (key: string) => `https://s3.example.com/signed/${key}?X-Amz-Signature=abc`;
+
+  it("replaces coaUrl with hasCoa: true when the batch has a certificate", () => {
+    const pub = toPublicProduct(mapProduct(productFixture(), { activeVariantsOnly: true }, signer));
+    const batch = pub.variants[0]?.batch;
+
+    expect(batch?.hasCoa).toBe(true);
+    expect(batch === null || batch === undefined ? {} : batch).not.toHaveProperty("coaUrl");
+    expect(JSON.stringify(pub)).not.toContain("X-Amz-Signature");
+    expect(publicProductSchema.safeParse(pub).success).toBe(true);
+  });
+
+  it("reports hasCoa: false when the batch has no certificate yet", () => {
+    const row = productFixture({
+      variants: [
+        variantFixture({
+          batches: [
+            {
+              id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+              variantId: VARIANT_ID,
+              lotCode: "LOT-2026-03",
+              purityPercent: new Prisma.Decimal("99.42"),
+              testedAt: CREATED,
+              testMethod: "HPLC",
+              coaObjectKey: null,
+              expiresAt: null,
+              createdAt: CREATED,
+            },
+          ],
+        }),
+      ],
+    });
+    const pub = toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, signer));
+
+    expect(pub.variants[0]?.batch?.hasCoa).toBe(false);
+  });
+
+  it("keeps a variant with no batch at null", () => {
+    const row = productFixture({ variants: [variantFixture({ batches: [] })] });
+    const pub = toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, signer));
+
+    expect(pub.variants[0]?.batch).toBeNull();
   });
 });

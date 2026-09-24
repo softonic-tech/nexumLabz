@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { Cart, CartProblem } from "@nexum/contracts";
+import type { Cart, CartProblem, Money } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 
 import esMessages from "../../../../messages/es.json";
@@ -42,6 +42,15 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
+}));
+
+/**
+ * The free-shipping threshold is read from the API by this hook; the seam is
+ * the hook, so no test here makes a network call.
+ */
+const freeShippingState: { current: Money | null } = { current: null };
+vi.mock("@/lib/cart/use-free-shipping-threshold", () => ({
+  useFreeShippingThreshold: () => freeShippingState.current,
 }));
 
 import CartPage from "./page";
@@ -96,9 +105,30 @@ function renderCart() {
 
 beforeEach(() => {
   cartState.current = cart();
+  freeShippingState.current = null;
 });
 
 describe("CartPage", () => {
+  it("shows how much is missing for free shipping, from the API's threshold", () => {
+    freeShippingState.current = { amount: toMinor(25_000), currency: "EUR" };
+    renderCart();
+    // 250,00 € − 69,00 € of basket.
+    expect(
+      (screen.getByTestId("free-shipping-hint").textContent ?? "").replace(/\s/g, " "),
+    ).toBe("Te faltan 181,00 € para el envío gratis");
+  });
+
+  it("shows 'Envío gratis' once the basket reaches the threshold", () => {
+    freeShippingState.current = { amount: toMinor(6_900), currency: "EUR" };
+    renderCart();
+    expect(screen.getByTestId("free-shipping-hint")).toHaveTextContent("Envío gratis");
+  });
+
+  it("shows no free-shipping hint when the API reports no store-wide threshold", () => {
+    renderCart();
+    expect(screen.queryByTestId("free-shipping-hint")).not.toBeInTheDocument();
+  });
+
   it("links to checkout when the cart is clean", () => {
     renderCart();
     expect(screen.getByRole("link", { name: "Finalizar compra" })).toHaveAttribute(

@@ -37,6 +37,14 @@ export const productKindSchema = z.enum(["SIMPLE", "PACK"]);
 export type ProductKind = z.infer<typeof productKindSchema>;
 
 /**
+ * The physical form a product ships in — the FORMA cell of the storefront's
+ * spec table. Closed, so every label a shopper sees is a translated one.
+ * Mirrors the Prisma `ProductForm` enum.
+ */
+export const productFormSchema = z.enum(["LYOPHILIZED", "SOLUTION", "CAPSULE", "OTHER"]);
+export type ProductForm = z.infer<typeof productFormSchema>;
+
+/**
  * Order lifecycle. The OrdersModule state machine THROWS on an illegal
  * transition rather than coercing (spec §13) — The provider delivers events out of
  * order, and coercion is how a refunded order silently becomes PAID again.

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { Cart, CartProblem } from "@nexum/contracts";
+import type { Cart, CartProblem, Money } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 
 import esMessages from "../../messages/es.json";
@@ -51,6 +51,15 @@ vi.mock("@/i18n/navigation", () => ({
       {children}
     </a>
   ),
+}));
+
+/**
+ * The free-shipping threshold is read from the API by this hook; the seam is
+ * the hook, so no test here makes a network call.
+ */
+const freeShippingState: { current: Money | null } = { current: null };
+vi.mock("@/lib/cart/use-free-shipping-threshold", () => ({
+  useFreeShippingThreshold: (enabled = true) => (enabled ? freeShippingState.current : null),
 }));
 
 import { CartDrawer } from "@/components/cart-drawer";
@@ -182,6 +191,7 @@ async function openDrawer(): Promise<{ dialog: HTMLElement; trigger: HTMLElement
 
 beforeEach(() => {
   cartState.current = cart();
+  freeShippingState.current = null;
   update.mockReset();
   update.mockResolvedValue(undefined);
   remove.mockReset();
@@ -363,6 +373,23 @@ describe("CartDrawer", () => {
     // inside it; rendering a sum would overstate the charge.
     expect(screen.getAllByText(/69,00/)).toHaveLength(2);
     expect(screen.queryByText(/11,97/)).not.toBeInTheDocument();
+  });
+
+  it("shows the free-shipping hint from the API's threshold", async () => {
+    freeShippingState.current = { amount: toMinor(25_000), currency: "EUR" };
+    renderDrawer();
+    const { dialog } = await openDrawer();
+
+    expect(
+      (within(dialog).getByTestId("free-shipping-hint").textContent ?? "").replace(/\s/g, " "),
+    ).toBe("Te faltan 181,00 € para el envío gratis");
+  });
+
+  it("shows no free-shipping hint when no store-wide threshold exists", async () => {
+    renderDrawer();
+    const { dialog } = await openDrawer();
+
+    expect(within(dialog).queryByTestId("free-shipping-hint")).not.toBeInTheDocument();
   });
 
   it("carries the coupon field, translated", async () => {

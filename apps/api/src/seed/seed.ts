@@ -28,6 +28,7 @@ import path from "node:path";
 
 import { ScryptPasswordHasher } from "../modules/auth/crypto/scrypt-password-hasher";
 import { CATEGORIES } from "./seed-taxonomy";
+import { FREE_SHIPPING_THRESHOLD_MINOR } from "./free-shipping-threshold";
 import {
   isSeedObjectKey,
   parseSeedMediaEnv,
@@ -393,6 +394,9 @@ async function seedShipping(): Promise<void> {
   // script that actually performs that removal against an existing database
   // (this function's own `upsertZone` only ever adds/updates rates named in
   // its list, it never removes one absent from it).
+  // 2026-09-24: free shipping at or above €250.00 on every rate in every zone
+  // (spec 2026-09-24 §3, D3b). An existing database gets it from
+  // `seed-shipping-2026-09-24.ts`.
   const EUROPE_PICKUP_RATES: readonly SeedRate[] = [
     {
       name: {
@@ -401,7 +405,7 @@ async function seedShipping(): Promise<void> {
       },
       strategy: "FLAT",
       priceGross: 1999,
-      freeOverSubtotal: null,
+      freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
       minValue: null,
       maxValue: null,
     },
@@ -412,7 +416,7 @@ async function seedShipping(): Promise<void> {
       },
       strategy: "FLAT",
       priceGross: 899,
-      freeOverSubtotal: null,
+      freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
       minValue: null,
       maxValue: null,
     },

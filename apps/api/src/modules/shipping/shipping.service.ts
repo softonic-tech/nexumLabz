@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { CurrencyCode, Locale, Minor } from "@nexum/contracts";
+import type { CurrencyCode, Locale, Minor, Money } from "@nexum/contracts";
 import { splitGross } from "@nexum/money";
 
 import { pickLocalizedText } from "../../common/localized-text";
+import { sharedFreeShippingThreshold } from "./free-shipping";
 import type { ShippingCharge } from "../orders/order-totals";
 import {
   type ShippingOption,
@@ -86,6 +87,16 @@ export class ShippingService {
   /** Whether the store ships to a destination at all. The pure restriction check. */
   async isShippableTo(countryCode: string): Promise<boolean> {
     return (await this.repository.findZoneForCountry(countryCode)) !== null;
+  }
+
+  /**
+   * The free-shipping threshold that holds wherever the customer ships to, or
+   * null when no single figure does (see `sharedFreeShippingThreshold`). Read
+   * from the live rate rows, so the storefront's "X € to free shipping" hint
+   * can never promise a number the rates do not apply.
+   */
+  async freeShippingThreshold(): Promise<Money | null> {
+    return sharedFreeShippingThreshold(await this.repository.listOfferableRateThresholds());
   }
 
   /**

@@ -886,6 +886,16 @@
         "SIMPLE": "Producto normal",
         "PACK": "Pack de productos"
       },
+      "formLabel": "Forma",
+      "formHint": "Cómo se presenta el producto. Se muestra en la tabla de especificaciones de la tienda.",
+      "formOptions": {
+        "LYOPHILIZED": "Liofilizado",
+        "SOLUTION": "Solución",
+        "CAPSULE": "Cápsulas",
+        "OTHER": "Otro"
+      },
+      "purityLabelLabel": "Pureza declarada (opcional)",
+      "purityLabelHint": "Por ejemplo «≥99% HPLC». Solo se muestra cuando la variante no tiene lote registrado; la pureza medida del lote siempre tiene prioridad.",
       "packComponentsTitle": "Productos del pack",
       "packComponentsHint": "Elige de 2 a 6 productos y fija la variante exacta de cada uno. El precio de este pack se escribe arriba, en el precio de la variante.",
       "packComponentsEmpty": "Todavía no hay ningún producto disponible para formar parte de un pack.",

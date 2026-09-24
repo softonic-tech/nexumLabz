@@ -291,6 +291,8 @@ function productFixture(): ProductWriteResult["product"] {
     stackDiscountEnabled: false,
     kind: "SIMPLE",
     packComponents: [],
+    form: "LYOPHILIZED",
+    purityLabel: null,
     createdAt: "2026-03-01T00:00:00.000Z",
     updatedAt: "2026-03-01T00:00:00.000Z",
     deletedAt: null,

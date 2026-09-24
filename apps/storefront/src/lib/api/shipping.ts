@@ -1,0 +1,29 @@
+import { freeShippingThresholdResponseSchema, type Money } from "@nexum/contracts";
+
+import { apiRequest } from "./http";
+
+/**
+ * The free-shipping threshold that holds wherever the customer ships to, or
+ * null when the API's rates do not share one.
+ *
+ * READ FROM THE API, NEVER HARD-CODED. The rate rows are what checkout
+ * actually applies; a "250" typed into the storefront would keep promising
+ * free shipping the day an operator changes the rates.
+ *
+ * The number it is compared with is the cart's subtotal after discount — see
+ * `lib/cart/free-shipping.ts`, which mirrors the API's `qualifyingSubtotal`.
+ */
+export async function fetchFreeShippingThreshold(
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<Money | null> {
+  const { data } = await apiRequest({
+    method: "GET",
+    path: "/shipping/free-shipping",
+    schema: freeShippingThresholdResponseSchema,
+    // Called from the browser (cart page, drawer): Next's data cache does not
+    // apply there, and the answer changes only when an operator edits rates.
+    cache: "no-store",
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+  return data.threshold;
+}

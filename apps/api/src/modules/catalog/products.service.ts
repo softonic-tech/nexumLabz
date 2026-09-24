@@ -106,15 +106,22 @@ interface SanitizedTranslations {
  * change (spec §9). See catalog.events.ts for why that is not merely tidier.
  */
 /**
- * How long a signed COA read URL is good for.
+ * How long a signed COA read URL on an ADMIN read is good for.
  *
- * Product pages are ISR (`revalidate = 60`), so a URL baked into cached HTML
- * can be served for a while after it was signed — an hour comfortably outlives
- * that window while still bounding a leaked link's useful life, unlike the
- * ten-minute TTL an upload URL gets (that one is used once, seconds after
- * being issued; this one sits in a page a shopper might not click for a while).
+ * The PUBLIC product shape no longer carries a signed URL at all — only
+ * `hasCoa` (see `toPublicBatch`) — because a URL baked into ISR-cached HTML
+ * went dead when it expired. Shoppers reach the PDF through
+ * `GET /v1/products/:slug/coa`, signed at click time with
+ * `COA_REDIRECT_TTL_SECONDS`. An hour here suits an admin form left open.
  */
 const COA_URL_TTL_SECONDS = 3600;
+
+/**
+ * The TTL of the URL `GET /v1/products/:slug/coa` redirects to. Short: it is
+ * signed at click time and followed immediately, so it never sits in a cached
+ * page — which is the whole point of that route.
+ */
+const COA_REDIRECT_TTL_SECONDS = 300;
 
 const S3_REGION = "us-east-1";
 
@@ -134,7 +141,10 @@ export class ProductsService {
    * every mapper call in this service passes this in, so a public read and an
    * admin read see the identical signing logic, not two that could drift.
    */
-  private signCoaUrl = (objectKey: string): string =>
+  private signCoaUrl = (
+    objectKey: string,
+    expiresInSeconds: number = COA_URL_TTL_SECONDS,
+  ): string =>
     presignGetUrl({
       endpoint: this.config.S3_ENDPOINT,
       bucket: this.config.S3_BUCKET_COA,
@@ -142,7 +152,7 @@ export class ProductsService {
       region: S3_REGION,
       accessKeyId: this.config.S3_ACCESS_KEY_ID,
       secretAccessKey: this.config.S3_SECRET_ACCESS_KEY,
-      expiresInSeconds: COA_URL_TTL_SECONDS,
+      expiresInSeconds,
       now: this.clock.now(),
     });
 
@@ -495,6 +505,63 @@ export class ProductsService {
     return this.toPublic(product);
   }
 
+  /**
+   * A FRESH signed URL for the certificate of analysis of `variantId`'s newest
+   * batch — the target of the stable `GET /v1/products/:slug/coa` redirect.
+   *
+   * WHY A REDIRECT AND NOT A URL IN THE PAGE. The product page is ISR-cached,
+   * and a one-hour signed URL embedded in it becomes a dead link for anyone
+   * who arrives after the signature expires. Signing at click time makes the
+   * link in the page permanent and the signature always fresh.
+   *
+   * THE SAME AUDIENCE RULES AS THE PRODUCT PAGE: ACTIVE, non-deleted
+   * products, current or historic slug; an active, non-deleted variant OF
+   * THAT PRODUCT; and the NEWEST batch by `testedAt` — exactly the batch
+   * `productInclude` puts on the page. A newer lot without a certificate
+   * yields a 404 rather than falling back to an older lot's PDF, because the
+   * page says `hasCoa: false` for it and the two must agree.
+   */
+  async coaUrlFor(slug: string, variantId: string): Promise<string> {
+    const product =
+      (await this.prisma.product.findFirst({
+        where: { slug, deletedAt: null, status: "ACTIVE" },
+        select: { id: true },
+      })) ?? (await this.resolveHistoricProductId(slug));
+
+    if (product === null) {
+      throw CatalogError.notFound("Product");
+    }
+
+    const batch = await this.prisma.batch.findFirst({
+      where: {
+        variantId,
+        variant: { productId: product.id, deletedAt: null, isActive: true },
+      },
+      orderBy: { testedAt: "desc" },
+      select: { coaObjectKey: true },
+    });
+
+    if (batch === null || batch.coaObjectKey === null) {
+      throw CatalogError.notFound("Certificate of analysis");
+    }
+
+    return this.signCoaUrl(batch.coaObjectKey, COA_REDIRECT_TTL_SECONDS);
+  }
+
+  private async resolveHistoricProductId(slug: string): Promise<{ id: string } | null> {
+    const historic = await this.prisma.productSlugHistory.findUnique({
+      where: { slug },
+      select: { productId: true },
+    });
+    if (historic === null) {
+      return null;
+    }
+    return this.prisma.product.findFirst({
+      where: { id: historic.productId, deletedAt: null, status: "ACTIVE" },
+      select: { id: true },
+    });
+  }
+
   private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {
     const historic = await this.prisma.productSlugHistory.findUnique({
       where: { slug },
@@ -577,6 +644,9 @@ export class ProductsService {
           // a product must not silently keep the column's own SIMPLE default
           // until a later update.
           kind: input.kind ?? "SIMPLE",
+          // Same "explicit, never omitted" reasoning as `kind` above.
+          form: input.form ?? "LYOPHILIZED",
+          purityLabel: input.purityLabel ?? null,
           translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
@@ -735,6 +805,10 @@ export class ProductsService {
             ? {}
             : { stackDiscountEnabled: input.stackDiscountEnabled }),
           ...(input.kind === undefined ? {} : { kind: input.kind }),
+          ...(input.form === undefined ? {} : { form: input.form }),
+          // `null` is a real value here (clear the fallback claim), so only
+          // ABSENT means "leave it alone".
+          ...(input.purityLabel === undefined ? {} : { purityLabel: input.purityLabel }),
         },
       });
 

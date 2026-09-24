@@ -2985,3 +2985,133 @@ describe("ProductsService.removeCategory", () => {
     expect(purges[0]?.payload["reason"]).toBe(CATALOG_TOPICS.categoryDeleted);
   });
 });
+
+describe("ProductsService.coaUrlFor — the stable COA redirect's target", () => {
+  const BATCH_KEY = "coa/22222222-2222-4222-8222-222222222222/2026-07-20-abc.pdf";
+
+  async function harnessWith(opts: {
+    product?: { id: string } | null;
+    historic?: { productId: string } | null;
+    batch?: { coaObjectKey: string | null } | null;
+  }) {
+    const batchFindFirst = vi.fn<
+      (args: Record<string, unknown>) => Promise<{ coaObjectKey: string | null } | null>
+    >(async () => (opts.batch === undefined ? { coaObjectKey: BATCH_KEY } : opts.batch));
+    const productFindFirst = vi.fn(async (args: { where: { slug?: string; id?: string } }) => {
+      if (args.where.id !== undefined) return { id: args.where.id };
+      return opts.product === undefined ? { id: PRODUCT_ID } : opts.product;
+    });
+    const harness = await buildHarness({
+      product: { findFirst: productFindFirst },
+      productSlugHistory: {
+        findUnique: vi.fn(async () => opts.historic ?? null),
+      },
+      batch: { findFirst: batchFindFirst },
+    });
+    return { ...harness, batchFindFirst, productFindFirst };
+  }
+
+  it("signs a FRESH url for the requested variant's newest batch", async () => {
+    const { service, batchFindFirst } = await harnessWith({});
+
+    const url = await service.coaUrlFor("creatina", VARIANT_ID);
+
+    expect(url).toContain(BATCH_KEY);
+    expect(url).toContain("nexum-coa");
+    expect(url).toContain("X-Amz-Signature");
+    // THE REQUESTED variant, scoped to THIS product, newest lot first — the
+    // same batch the product page shows.
+    const [args] = batchFindFirst.mock.calls[0] ?? [];
+    expect(args).toMatchObject({
+      where: {
+        variantId: VARIANT_ID,
+        variant: { productId: PRODUCT_ID, deletedAt: null, isActive: true },
+      },
+      orderBy: { testedAt: "desc" },
+    });
+  });
+
+  it("only resolves ACTIVE, non-deleted products", async () => {
+    const { service, productFindFirst } = await harnessWith({});
+
+    await service.coaUrlFor("creatina", VARIANT_ID);
+
+    const [args] = productFindFirst.mock.calls[0] ?? [];
+    expect(args).toMatchObject({
+      where: { slug: "creatina", deletedAt: null, status: "ACTIVE" },
+    });
+  });
+
+  it("follows a historic slug, like the product page does", async () => {
+    const { service } = await harnessWith({ product: null, historic: { productId: PRODUCT_ID } });
+
+    await expect(service.coaUrlFor("creatina-vieja", VARIANT_ID)).resolves.toContain(BATCH_KEY);
+  });
+
+  it("404s an unknown product", async () => {
+    const { service } = await harnessWith({ product: null });
+
+    await expect(service.coaUrlFor("nope", VARIANT_ID)).rejects.toThrow(CatalogError);
+  });
+
+  it("404s when the variant has no batch (or is not this product's)", async () => {
+    const { service } = await harnessWith({ batch: null });
+
+    await expect(service.coaUrlFor("creatina", VARIANT_ID)).rejects.toThrow(CatalogError);
+  });
+
+  it("404s when the newest batch has no certificate uploaded", async () => {
+    const { service } = await harnessWith({ batch: { coaObjectKey: null } });
+
+    await expect(service.coaUrlFor("creatina", VARIANT_ID)).rejects.toThrow(CatalogError);
+  });
+});
+
+describe("ProductsService — spec fields (form, purityLabel) persist", () => {
+  it("create writes form and purityLabel onto the product row", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
+    });
+
+    await harness.service.create(
+      createInput({ form: "CAPSULE", purityLabel: "≥99% HPLC" }),
+      ACTOR_ID,
+    );
+
+    expect(harness.recorded.productCreates[0]?.["form"]).toBe("CAPSULE");
+    expect(harness.recorded.productCreates[0]?.["purityLabel"]).toBe("≥99% HPLC");
+  });
+
+  it("create leaves form to the column default when omitted", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
+    });
+
+    await harness.service.create(createInput(), ACTOR_ID);
+
+    expect(harness.recorded.productCreates[0]?.["form"]).toBe("LYOPHILIZED");
+    expect(harness.recorded.productCreates[0]?.["purityLabel"]).toBeNull();
+  });
+
+  it("update writes form and clears purityLabel with an explicit null", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
+    });
+
+    await harness.service.update(PRODUCT_ID, { form: "SOLUTION", purityLabel: null });
+
+    expect(harness.recorded.productUpdates[0]?.["form"]).toBe("SOLUTION");
+    expect(harness.recorded.productUpdates[0]).toHaveProperty("purityLabel", null);
+  });
+
+  it("update leaves both alone when omitted", async () => {
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
+    });
+
+    await harness.service.update(PRODUCT_ID, { listed: false });
+
+    expect(harness.recorded.productUpdates[0]).not.toHaveProperty("form");
+    expect(harness.recorded.productUpdates[0]).not.toHaveProperty("purityLabel");
+  });
+});

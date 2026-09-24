@@ -20,7 +20,11 @@ vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
-  getTranslations: vi.fn(async () => (key: string) => key),
+  // Echoes interpolation values so a heading that carries the search term can
+  // be asserted without loading the real catalogue.
+  getTranslations: vi.fn(async () => (key: string, values?: Record<string, string>) =>
+    values === undefined ? key : `${key}:${JSON.stringify(values)}`,
+  ),
 }));
 
 vi.mock("@/components/product-catalog", async () => {
@@ -358,6 +362,34 @@ describe("ProductsPage", () => {
     render(await ProductsPage(props("es", { q: "x".repeat(121) })));
 
     expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "");
+  });
+
+  it("heads a search with the translated results line carrying the term", async () => {
+    fetchProducts.mockResolvedValue(page([makeProduct("reta", "RETA")]));
+
+    render(await ProductsPage(props("es", { q: " reta " })));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      'resultsForQuery:{"query":"reta"}',
+    );
+  });
+
+  it("keeps the catalogue heading when no search is active", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+
+    render(await ProductsPage(props("es")));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("heading");
+  });
+
+  it("ignores a one-character term the API would ignore too, so the heading never claims a search that did not run", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+
+    render(await ProductsPage(props("es", { q: "r" })));
+
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("heading");
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "");
   });
 

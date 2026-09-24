@@ -35,6 +35,7 @@ import {
   type PackLineInput,
   type VariantSnapshot,
 } from "./cart.repository";
+import { qualifyingSubtotal } from "../shipping/free-shipping";
 import { allocatePackComponents } from "./pack-pricing";
 
 /**
@@ -141,10 +142,12 @@ export class CartService {
    * `weightGrams` would let anyone ship 20 kg at the 500 g rate. Neither is
    * expressible, because the quote endpoint asks the cart rather than the caller.
    *
-   * `subtotalGross` is the DISCOUNTED grand total, matching what the customer is
-   * actually about to pay. A free-shipping threshold measured against the
-   * pre-discount figure would promise free delivery on a basket that stops
-   * qualifying for it the moment the coupon applies.
+   * `subtotalGross` is `qualifyingSubtotal(totals)` — counted lines, after
+   * discount — the SAME function checkout prices shipping with, so a quote and
+   * the charge that follows it can never disagree about the free-shipping
+   * threshold. A threshold measured against the pre-discount figure would
+   * promise free delivery on a basket that stops qualifying for it the moment
+   * the coupon applies.
    *
    * A null variant weight contributes zero grams; see the note on
    * `VariantSnapshot.weightGrams` for why that direction is the safe one.
@@ -168,7 +171,7 @@ export class CartService {
     return {
       cartId: record.id,
       currency: record.currency,
-      subtotalGross: cart.totals.grandTotal,
+      subtotalGross: qualifyingSubtotal(cart.totals),
       weightGrams,
     };
   }

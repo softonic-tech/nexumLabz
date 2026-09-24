@@ -143,6 +143,38 @@ describe("selectShippingOptions", () => {
       expect(options[0]?.priceGross).toBe(495);
       expect(options[0]?.isFree).toBe(false);
     });
+
+    // The store-wide €250 rule (spec 2026-09-24 §3, D3b): every seeded rate
+    // carries freeOverSubtotal = 25000, so the boundary is pinned for BOTH of
+    // them at one cent below, exactly at, and one cent above the threshold.
+    describe("at the store-wide €250.00 threshold", () => {
+      const seeded = [
+        rate({ id: "dhl", priceGross: 1999, freeOverSubtotal: 25_000 }),
+        rate({ id: "inpost", priceGross: 899, freeOverSubtotal: 25_000 }),
+      ];
+
+      it("charges every rate at 24 999 (one cent short)", () => {
+        const options = selectShippingOptions(seeded, context({ subtotalGross: toMinor(24_999) }));
+        expect(options.map((o) => [o.rateId, o.priceGross, o.isFree])).toEqual([
+          ["inpost", 899, false],
+          ["dhl", 1999, false],
+        ]);
+      });
+
+      it("makes every rate free at exactly 25 000 (the threshold is inclusive)", () => {
+        const options = selectShippingOptions(seeded, context({ subtotalGross: toMinor(25_000) }));
+        expect(options.map((o) => [o.rateId, o.priceGross, o.isFree])).toEqual([
+          ["dhl", 0, true],
+          ["inpost", 0, true],
+        ]);
+      });
+
+      it("keeps every rate free at 25 001", () => {
+        const options = selectShippingOptions(seeded, context({ subtotalGross: toMinor(25_001) }));
+        expect(options.every((o) => o.priceGross === 0 && o.isFree)).toBe(true);
+        expect(options).toHaveLength(2);
+      });
+    });
   });
 
   it("returns options cheapest first, tie-broken by rate id", () => {

@@ -12,6 +12,8 @@ import { Link } from "@/i18n/navigation";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
+import { FreeShippingHint } from "@/components/free-shipping-hint";
+import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 import { groupCartItems } from "@/lib/cart/group-pack-lines";
 
 /**
@@ -70,6 +72,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove, removePack, refresh } = useCart();
+  const freeShippingThreshold = useFreeShippingThreshold(open);
 
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -402,6 +405,16 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
         {items.length > 0 && (
           <div className="border-t border-line bg-surface px-5 py-4">
             <CartDiscountForm />
+
+            {cart && (
+              <div className="mt-4">
+                <FreeShippingHint
+                  totals={cart.totals}
+                  threshold={freeShippingThreshold}
+                  locale={locale}
+                />
+              </div>
+            )}
 
             <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
               <p className="text-sm text-muted">{t("total")}</p>

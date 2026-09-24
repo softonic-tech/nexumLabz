@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  freeShippingThresholdResponseSchema,
   shippingOptionSchema,
   shippingQuoteRequestSchema,
   shippingQuoteResponseSchema,
@@ -140,5 +141,32 @@ describe("shippingQuoteResponseSchema", () => {
 
     expect(parsed.destinationServed).toBe(true);
     expect(parsed.options).toHaveLength(0);
+  });
+});
+
+describe("freeShippingThresholdResponseSchema", () => {
+  it("accepts a threshold in minor units with its currency", () => {
+    const body = { threshold: { amount: 25_000, currency: "EUR" } };
+    expect(freeShippingThresholdResponseSchema.parse(body)).toEqual(body);
+  });
+
+  it("accepts null — no single destination-independent threshold exists", () => {
+    expect(freeShippingThresholdResponseSchema.parse({ threshold: null })).toEqual({
+      threshold: null,
+    });
+  });
+
+  it("rejects a float amount — money is integer minor units", () => {
+    expect(
+      freeShippingThresholdResponseSchema.safeParse({
+        threshold: { amount: 250.5, currency: "EUR" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an extra key", () => {
+    expect(
+      freeShippingThresholdResponseSchema.safeParse({ threshold: null, remaining: 10 }).success,
+    ).toBe(false);
   });
 });

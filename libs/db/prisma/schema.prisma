@@ -63,6 +63,14 @@ enum ProductKind {
   PACK
 }
 
+/// The form a product ships in. See `Product.form`.
+enum ProductForm {
+  LYOPHILIZED
+  SOLUTION
+  CAPSULE
+  OTHER
+}
+
 enum TaxClass {
   STANDARD
   REDUCED
@@ -480,6 +488,17 @@ model Product {
   /// checkout, inventory reservation and tax resolution need no special case
   /// for packs at all. See `ProductPackComponent`'s own doc comment.
   kind ProductKind @default(SIMPLE)
+
+  /// The physical form the product ships in — the FORMA cell of the storefront
+  /// spec table. A closed enum rather than free text, so the label is always a
+  /// translated one and never an operator's untranslated string. Defaults to
+  /// LYOPHILIZED, which is what almost the whole catalogue is.
+  form ProductForm @default(LYOPHILIZED)
+
+  /// Product-level purity claim (e.g. "≥99% HPLC"), shown ONLY when the
+  /// displayed variant has no batch on record. A batch's own measured figure
+  /// always wins over this — this is the fallback, never an override.
+  purityLabel String? @db.VarChar(40)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

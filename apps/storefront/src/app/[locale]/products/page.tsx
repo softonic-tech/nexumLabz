@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { slugSchema } from "@nexum/contracts";
+import { MIN_SEARCH_TERM_LENGTH, slugSchema } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchCategories, fetchProducts } from "@/lib/api";
 import { ProductCatalog } from "@/components/product-catalog";
@@ -90,7 +90,9 @@ function requestedSearch(
   if (typeof raw !== "string") return undefined;
 
   const trimmed = raw.trim();
-  return trimmed.length === 0 || trimmed.length > 120 ? undefined : trimmed;
+  // Below MIN_SEARCH_TERM_LENGTH the API ignores the term anyway; dropping it
+  // here too keeps the results heading from claiming a search that never ran.
+  return trimmed.length < MIN_SEARCH_TERM_LENGTH || trimmed.length > 120 ? undefined : trimmed;
 }
 
 export async function generateMetadata({
@@ -162,7 +164,9 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
-      <h1 className="text-3xl font-semibold text-ink">{t("heading")}</h1>
+      <h1 className="text-3xl font-semibold text-ink">
+        {search === undefined ? t("heading") : t("resultsForQuery", { query: search })}
+      </h1>
       <p className="mt-2 max-w-2xl text-muted">{t("intro")}</p>
       <div className="mt-8">
         {/* Keyed on the query: the header search is a soft navigation to this

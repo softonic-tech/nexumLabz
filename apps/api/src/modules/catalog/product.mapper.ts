@@ -10,6 +10,7 @@ import {
   type Product,
   type ProductTranslation,
   type ProductVariant,
+  type PublicBatch,
   type PublicProduct,
 } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
@@ -333,6 +334,7 @@ export function toPublicProduct(
     ...product,
     variants: product.variants.map((variant) => ({
       ...variant,
+      batch: toPublicBatch(variant.batch),
       inventory:
         packAvailability === null
           ? {
@@ -348,6 +350,33 @@ export function toPublicProduct(
               allowBackorder: packAvailability.allowBackorder,
             },
     })),
+  };
+}
+
+/**
+ * The shopper-safe batch: everything but the signed `coaUrl`, which becomes a
+ * bare `hasCoa`. A one-hour signed URL embedded in an ISR-cached page is a
+ * dead link waiting to happen; the storefront links to the stable
+ * `GET /v1/products/:slug/coa` route instead, which signs at click time.
+ *
+ * Built field by field rather than by spreading and deleting, so the signed
+ * URL is absent from the JSON as well as from the type.
+ */
+function toPublicBatch(batch: Batch | null): PublicBatch | null {
+  if (batch === null) {
+    return null;
+  }
+  return {
+    id: batch.id,
+    lotCode: batch.lotCode,
+    purityPercent: batch.purityPercent,
+    testedAt: batch.testedAt,
+    testMethod: batch.testMethod,
+    expiresAt: batch.expiresAt,
+    // Derived from the signed URL, which is non-null exactly when the row has
+    // an object key AND the caller passed a signer — every public read in
+    // `ProductsService` does (`toPublic`).
+    hasCoa: batch.coaUrl !== null,
   };
 }
 
@@ -463,6 +492,8 @@ export function mapProduct(
       variantId: edge.componentVariantId,
       quantity: edge.quantity,
     })),
+    form: product.form,
+    purityLabel: product.purityLabel,
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),
