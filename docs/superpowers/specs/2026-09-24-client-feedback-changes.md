@@ -13,6 +13,14 @@ on the client's copied details.
 **Deploy order:** `migrate deploy` (unaccent, product form, blog) → API → storefront
 immediately after (public batch shape changed; the storefront build prerenders `/blog`
 against the API) → run `api:seed-shipping-2026-09-24` to switch on free shipping.
+The dashboard ships in the same window: the error envelope gained an optional
+`shortage` field that older web builds parse strictly, so until they are redeployed a
+pack shortage shows the generic error instead of naming the component.
+
+**Follow-up fixes (same day):** guest-cart merge keeps packs as packs and is one
+transaction; stock is checked on whole-cart demand per variant; the pack panel names the
+short component; Turnstile renders explicitly (shared in `libs/ui`) so it survives
+client-side navigation in both apps.
 
 **Source:** client PDF `ultimos cambios.pdf` (5 pages, Spanish, supplied 2026-09-24): 11
 items, several with screenshots (storefront error boundary, blue buttons with dark text,
