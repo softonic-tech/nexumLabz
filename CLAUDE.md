@@ -93,15 +93,20 @@ What IS true of that arrangement: every outbox job is work on the API's HTTP eve
 if `listen()` never succeeds nothing drains at all — password resets and sign-up
 confirmations included. The health probe checks the database, not whether the poller ticks.
 
-**10 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
+**8 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
 `AppModule`, zero providers, zero tests:
 
-`audit` · `batches` · `disputes` · `fulfilment` · `gdpr` · `inventory` · `invoices` ·
-`metrics` · `notifications` · `pricing`
+`audit` · `disputes` · `fulfilment` · `gdpr` · `invoices` · `metrics` · `notifications` ·
+`pricing`
 
-`inventory` and `pricing` are the load-bearing two: checkout currently has no atomic
-stock decrement and no TTL reservation behind it, so overselling is possible under
-concurrency.
+`batches` (lots + COA upload) is implemented. `inventory` holds only the admin read
+list (`GET /v1/admin/inventory`); stock WRITES live in the catalog module
+(`ProductInventoryService.adjust`), not here.
+
+Overselling is guarded: checkout reserves every line through
+`ProductInventoryService.reserve` (an atomic guarded UPDATE with a TTL) before it
+starts payment, and releases what it took if any line fails. `pricing` is the
+remaining empty module with a real job.
 
 `audit` has a concrete waiting job: six `ProductsService` mutations (`update`,
 `setPublished`, `softDelete`, `restore`, `deleteVariant`, `addMedia`) no longer accept
@@ -113,7 +118,7 @@ alongside somewhere to put it. `price_history.changedBy` and
 **Two library shells** — `libs/ui` and `libs/email-templates` export only a `LIB_NAME`
 constant.
 
-Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`,
+Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`, `blog`, `batches`,
 `admin`, `email`, `discounts`, `shipping`, `checkout`, `categories`, `media`, `outbox`,
 `tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`, `returns`.
 

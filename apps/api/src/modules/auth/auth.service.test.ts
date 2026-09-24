@@ -1897,12 +1897,32 @@ function recoverLoginCode(customerId: string, codeHash: string): string {
   throw new Error("no six-digit code hashes to the stored digest");
 }
 
+/**
+ * The code the service just mailed, read from the event that carries it to the
+ * mailer — and checked against the stored digest, so a helper that returned the
+ * wrong code would fail loudly rather than pass a test for the wrong reason.
+ *
+ * NOT `recoverLoginCode`: walking 10^6 SHA-256 candidates costs ~100-600ms per
+ * call, this helper runs in dozens of tests, and under a parallel
+ * `nx run-many -t test` that pushed individual tests past the 5s timeout. The
+ * walk is still the assertion in the one test that is about the digest.
+ */
 function issuedCode(harness: Harness, customerId: string): string {
   const row = harness.repository.emailOtps.get(customerId);
   if (row === undefined) {
     throw new Error("no email_otp row was written");
   }
-  return recoverLoginCode(customerId, row.codeHash);
+  const mailed = harness.events
+    .eventsOfType("auth.login_code.requested")
+    .filter((event) => event.customerId === customerId)
+    .at(-1);
+  if (mailed === undefined) {
+    throw new Error("no auth.login_code.requested event was published");
+  }
+  if (sha256Hex(`${customerId}:${mailed.code}`) !== row.codeHash) {
+    throw new Error("the mailed code does not match the stored digest");
+  }
+  return mailed.code;
 }
 
 /** A six-digit code that is definitely NOT the issued one. */

@@ -609,7 +609,6 @@ const TAX_CLASSES: readonly ProductFormValues["taxClass"][] = [
  * place each.
  */
 const LISTING_MODES = ["LISTED", "ADDON"] as const;
-type ListingMode = (typeof LISTING_MODES)[number];
 
 /**
  * Simple/Pack, the way an operator reads it — never the word `kind`.
