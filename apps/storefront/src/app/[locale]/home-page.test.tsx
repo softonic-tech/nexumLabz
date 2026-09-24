@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   categoryListItemSchema,
+  publicBlogPostSummarySchema,
   publicProductSchema,
   type CategoryListItem,
   type PublicProduct,
@@ -20,12 +21,13 @@ import {
  * the product rail too — the whole page goes dark for a partial failure.
  */
 
-const { fetchProducts, fetchCategories } = vi.hoisted(() => ({
+const { fetchProducts, fetchCategories, fetchBlogPosts } = vi.hoisted(() => ({
   fetchProducts: vi.fn(),
   fetchCategories: vi.fn(),
+  fetchBlogPosts: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories }));
+vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchBlogPosts }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
@@ -189,6 +191,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   fetchProducts.mockResolvedValue(catalog([]));
   fetchCategories.mockResolvedValue([]);
+  fetchBlogPosts.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
 });
 
 describe("HomePage", () => {
@@ -405,5 +408,67 @@ describe("HomePage", () => {
     render(await HomePage(params("es")));
 
     expect(screen.getByTestId("best-sellers")).toHaveAttribute("data-count", "1");
+  });
+
+  describe("latest posts (blog, spec 2026-09-24 §8)", () => {
+    function post(slug: string, locales: readonly ("es" | "en")[]) {
+      return publicBlogPostSummarySchema.parse({
+        id: uuid(),
+        slug,
+        category: "PEPTIDES",
+        publishedAt: "2026-09-20T10:00:00.000Z",
+        coverUrl: null,
+        translations: locales.map((locale) => ({
+          locale,
+          title: `${slug} ${locale}`,
+          excerpt: "Excerpt",
+          coverAlt: "",
+        })),
+      });
+    }
+
+    it("reads four posts in the ACTIVE locale — the API filters Spanish-only posts out of /en", async () => {
+      render(await HomePage(params("en")));
+
+      expect(fetchBlogPosts).toHaveBeenCalledWith({ locale: "en", limit: 4 });
+    });
+
+    it("is hidden entirely when nothing is published", async () => {
+      render(await HomePage(params("es")));
+
+      expect(screen.queryByTestId("home-blog")).toBeNull();
+      expect(screen.queryByText("homeTitle")).toBeNull();
+    });
+
+    it("is hidden, and nothing else is, when the blog read fails", async () => {
+      fetchBlogPosts.mockRejectedValue(new Error("blog down"));
+      fetchProducts.mockResolvedValue(
+        catalog([makeProduct({ slug: "creatine", es: "Creatina", en: "Creatine" })]),
+      );
+
+      render(await HomePage(params("es")));
+
+      expect(screen.queryByTestId("home-blog")).toBeNull();
+      expect(screen.getByTestId("best-sellers")).toHaveAttribute("data-count", "1");
+    });
+
+    it("renders a card per post, a link to /blog, and sits before the FAQ", async () => {
+      fetchBlogPosts.mockResolvedValue({
+        items: [post("uno", ["es"]), post("dos", ["es", "en"])],
+        nextCursor: null,
+        hasMore: false,
+      });
+
+      const { container } = render(await HomePage(params("es")));
+
+      const section = screen.getByTestId("home-blog");
+      expect(section.querySelectorAll("[data-testid='blog-card']")).toHaveLength(2);
+      expect(screen.getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/blog");
+      expect(screen.getByRole("heading", { name: "uno es" })).toBeInTheDocument();
+
+      const sections = [...container.querySelectorAll("section")];
+      const faqIndex = sections.findIndex((node) => node.textContent?.includes("faqTitle"));
+      expect(sections.indexOf(section)).toBeLessThan(faqIndex);
+    });
   });
 });

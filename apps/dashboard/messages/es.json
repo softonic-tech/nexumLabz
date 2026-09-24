@@ -436,6 +436,7 @@
     "adminPacks": "Packs",
     "adminDiscounts": "Descuentos",
     "adminAffiliates": "Afiliados",
+    "adminBlog": "Blog",
     "adminOrders": "Pedidos",
     "adminCustomers": "Clientes",
     "adminInventory": "Inventario",
@@ -1295,6 +1296,133 @@
         "deleteBusy": "Eliminando…",
         "deleteCancel": "Cancelar",
         "deleteFailed": "El enlace no se ha eliminado."
+      }
+    },
+    "blog": {
+      "title": "Blog",
+      "description": "Artículos de la sección «Nuestras últimas publicaciones» y de /blog. Solo los publicados aparecen en la tienda.",
+      "new": "Nuevo artículo",
+      "back": "Volver al blog",
+      "loadErrorTitle": "No hemos podido cargar los artículos",
+      "detailErrorTitle": "No hemos podido cargar este artículo",
+      "newTitle": "Nuevo artículo",
+      "newDescription": "Se guarda como borrador. Podrás añadir la portada y publicarlo después.",
+      "editDescription": "Los cambios en un artículo publicado se reflejan en la tienda al guardar.",
+      "colTitle": "Título",
+      "colSlug": "Slug",
+      "colCategory": "Categoría",
+      "colLocales": "Idiomas",
+      "colStatus": "Estado",
+      "colPublishedAt": "Fecha de publicación",
+      "colActions": "Acciones",
+      "viewRow": "Editar el artículo {title}",
+      "emptyTitle": "Todavía no hay artículos",
+      "emptyBody": "Crea el primero: se guardará como borrador hasta que lo publiques.",
+      "status": {
+        "PUBLISHED": "Publicado",
+        "DRAFT": "Borrador"
+      },
+      "categories": {
+        "PEPTIDES": "Péptidos",
+        "RESEARCH_GUIDES": "Guías de investigación",
+        "NEWS": "Noticias"
+      },
+      "publishSwitch": "Publicar «{title}»",
+      "publishFailed": "No hemos podido cambiar la publicación. El artículo sigue como estaba.",
+      "translate": "Traducir desde {language}",
+      "translating": "Traduciendo…",
+      "translateFailed": "No hemos podido traducir el contenido. Revísalo y vuelve a intentarlo.",
+      "translateErrors": {
+        "NOT_CONFIGURED": "La traducción automática no está configurada en esta instalación. Escribe el contenido a mano.",
+        "INVALID_KEY": "El servicio de traducción ha rechazado nuestra credencial. Avisa a quien administra el sistema.",
+        "QUOTA_EXCEEDED": "Se ha agotado la cuota de traducción. Esperar no lo soluciona.",
+        "RATE_LIMITED": "Demasiadas traducciones seguidas. Espera unos segundos y vuelve a intentarlo.",
+        "UNSUPPORTED_LANGUAGE": "El servicio no traduce este par de idiomas.",
+        "VENDOR_UNAVAILABLE": "El servicio de traducción no responde. Inténtalo más tarde.",
+        "VENDOR_TIMEOUT": "El servicio de traducción ha tardado demasiado. Vuelve a intentarlo.",
+        "MALFORMED_RESPONSE": "No hemos podido leer la respuesta del servicio de traducción. El contenido no se ha tocado.",
+        "EMPTY_SOURCE": "No hay contenido que traducir en el otro idioma."
+      },
+      "machineTranslated": "Traducción automática sin revisar. Léela antes de guardar y publicar.",
+      "form": {
+        "sectionPost": "Artículo",
+        "slugLabel": "Slug",
+        "slugHint": "Minúsculas y guiones. Es la URL del artículo: /blog/slug.",
+        "categoryLabel": "Categoría",
+        "coverAfterCreate": "La portada se añade después de crear el artículo.",
+        "includeEnglish": "Incluir versión en inglés (si no, el artículo solo aparece en la tienda en español)",
+        "locales": {
+          "es": "Español",
+          "en": "Inglés"
+        },
+        "languageNames": {
+          "es": "español",
+          "en": "inglés"
+        },
+        "titleLabel": "Título",
+        "excerptLabel": "Resumen",
+        "excerptHint": "Aparece en la tarjeta del artículo. Unas dos frases.",
+        "bodyLabel": "Contenido (HTML)",
+        "bodyHint": "Admite HTML sencillo: párrafos, títulos, listas, tablas y enlaces. Cualquier otra etiqueta se elimina al guardar. Las imágenes dentro del texto no se admiten todavía.",
+        "previewLabel": "Vista previa",
+        "previewEmpty": "Escribe el contenido y aquí verás cómo se mostrará en la tienda.",
+        "metaTitleLabel": "Título SEO",
+        "metaTitleHint": "Opcional. Si lo dejas vacío se usa el título.",
+        "metaDescriptionLabel": "Descripción SEO",
+        "metaDescriptionHint": "Opcional. Si la dejas vacía se usa el resumen.",
+        "coverAltLabel": "Texto alternativo de la portada",
+        "coverAltHint": "Describe la imagen para lectores de pantalla y buscadores.",
+        "cancel": "Cancelar",
+        "submitting": "Guardando…",
+        "submitCreate": "Crear borrador",
+        "submitSave": "Guardar cambios",
+        "fixErrors": "Revisa los campos marcados."
+      },
+      "fieldErrors": {
+        "REQUIRED": "Este campo es obligatorio.",
+        "TOO_LONG": "Este valor es demasiado largo.",
+        "INVALID_SLUG": "Usa solo minúsculas, números y guiones, por ejemplo que-es-bpc-157.",
+        "INVALID": "Revisa este campo."
+      },
+      "errors": {
+        "VALIDATION_FAILED": "Revisa los datos del formulario: el servidor los ha rechazado.",
+        "UNAUTHENTICATED": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+        "FORBIDDEN": "Tu cuenta no tiene permiso para gestionar el blog.",
+        "NOT_FOUND": "Este artículo ya no existe.",
+        "CONFLICT": "Ya existe otro artículo con este slug. Elige uno distinto.",
+        "IDEMPOTENCY_KEY_REUSED": "Esta operación ya se había enviado.",
+        "RATE_LIMITED": "Demasiadas peticiones. Espera un momento e inténtalo de nuevo.",
+        "PAYMENT_FAILED": "El servicio de pagos ha rechazado la operación.",
+        "OUT_OF_STOCK": "No hay existencias suficientes.",
+        "PRICE_CHANGED": "El precio ha cambiado mientras guardabas.",
+        "ILLEGAL_STATE_TRANSITION": "Ese cambio no está permitido en el estado actual.",
+        "INTERNAL_ERROR": "Error del servidor. Inténtalo de nuevo en unos minutos.",
+        "UNPARSEABLE_RESPONSE": "El servidor ha respondido algo que este panel no entiende. Puede que la API y el panel estén desincronizados.",
+        "UNKNOWN": "Algo ha ido mal. Inténtalo de nuevo."
+      },
+      "delete": {
+        "trigger": "Eliminar artículo…",
+        "rowTrigger": "Eliminar",
+        "title": "¿Eliminar este artículo?",
+        "body": "Se eliminará definitivamente, en todos los idiomas, y dejará de mostrarse en la tienda. No se puede deshacer.",
+        "prompt": "Escribe <mono>{phrase}</mono> para confirmar",
+        "confirm": "Eliminar artículo",
+        "busy": "Eliminando…",
+        "cancel": "Cancelar",
+        "fallback": "El artículo no se ha eliminado."
+      },
+      "cover": {
+        "title": "Portada",
+        "currentAlt": "Portada actual del artículo",
+        "remove": "Quitar portada",
+        "uploading": "Subiendo portada…",
+        "errors": {
+          "tooLarge": "La imagen supera los 15 MB.",
+          "notAnImage": "El archivo no es una imagen PNG, JPEG, WebP o AVIF.",
+          "signFailed": "No hemos podido preparar la subida. Inténtalo de nuevo.",
+          "uploadFailed": "La subida ha fallado. Inténtalo de nuevo.",
+          "attachFailed": "La imagen se ha subido pero no hemos podido asignarla al artículo."
+        }
       }
     },
     "inventory": {

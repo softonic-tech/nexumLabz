@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { STOREFRONT_LOCALES } from "@nexum/i18n";
-import { fetchAllProducts } from "@/lib/api";
+import { fetchAllBlogPosts, fetchAllProducts } from "@/lib/api";
+import { blogLocales } from "@/lib/catalog/view";
 import { absoluteUrl, localeAlternates } from "@/lib/site";
 
 /**
@@ -33,6 +34,7 @@ const STATIC_PATHS: readonly string[] = [
   "/",
   "/products",
   "/bundles",
+  "/blog",
   "/faq",
   "/contact",
   "/affiliate",
@@ -42,11 +44,11 @@ const STATIC_PATHS: readonly string[] = [
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const productSlugs = await safeProductSlugs();
+  const [productSlugs, posts] = await Promise.all([safeProductSlugs(), safeBlogPosts()]);
 
   const paths = [...STATIC_PATHS, ...productSlugs.map((slug) => `/products/${slug}`)];
 
-  return paths.flatMap((path) =>
+  const catalogEntries = paths.flatMap((path) =>
     STOREFRONT_LOCALES.map((locale) => ({
       url: absoluteUrl(locale, path),
       lastModified: new Date(),
@@ -57,6 +59,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       alternates: { languages: localeAlternates(path) },
     })),
   );
+
+  // POSTS ARE LISTED ONLY IN THE LOCALES THEY EXIST IN (decision D8c): a
+  // Spanish-only post gets one entry and no English alternate, because the
+  // English URL is a 404 and a sitemap advertising it is a crawl error report.
+  const blogEntries = posts.flatMap((post) => {
+    const path = `/blog/${post.slug}`;
+    const locales = blogLocales(post);
+    return locales.map((locale) => ({
+      url: absoluteUrl(locale, path),
+      lastModified: new Date(post.publishedAt),
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+      alternates: { languages: localeAlternates(path, locales) },
+    }));
+  });
+
+  return [...catalogEntries, ...blogEntries];
 }
 
 /** Product slugs, or none — never a thrown build failure. See the module note. */
@@ -64,6 +83,15 @@ async function safeProductSlugs(): Promise<readonly string[]> {
   try {
     const products = await fetchAllProducts();
     return products.map((product) => product.slug);
+  } catch {
+    return [];
+  }
+}
+
+/** Every published post (all locales), or none — never a thrown build failure. */
+async function safeBlogPosts(): Promise<Awaited<ReturnType<typeof fetchAllBlogPosts>>> {
+  try {
+    return await fetchAllBlogPosts();
   } catch {
     return [];
   }

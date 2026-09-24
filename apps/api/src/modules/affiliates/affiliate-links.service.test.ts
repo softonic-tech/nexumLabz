@@ -77,6 +77,18 @@ async function buildService(
 }
 
 describe("AffiliateLinksService.create", () => {
+  /**
+   * `/blog` is a real storefront route (spec 2026-09-24 §8). A partner link
+   * claiming it would be shadowed by the static route — the partner's link
+   * would silently land on the blog and never credit them.
+   */
+  it.each(["blog", "products", "cart"])("refuses the reserved storefront route %s", async (slug) => {
+    const { service, fakes } = await buildService();
+
+    await expect(service.create(AFFILIATE_ID, { slug })).rejects.toBeInstanceOf(ConflictException);
+    expect(fakes.affiliateLink.create).not.toHaveBeenCalled();
+  });
+
   it("creates a link scoped to the affiliate", async () => {
     const { service, fakes } = await buildService();
 

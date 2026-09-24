@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  blogLocales,
+  blogTranslation,
+  formatPostDate,
   categoryName,
   isPurchasable,
   mediaAlt,
@@ -234,5 +237,31 @@ describe("variant selection", () => {
   it("uses the SKU as the catalogue REF, because ids are UUIDs now", () => {
     const product = buildProduct({ variants: [buildVariant({ sku: "NX-CRE-300" })] });
     expect(productRef(product)).toBe("NX-CRE-300");
+  });
+});
+
+describe("blog helpers — D8c, no locale fallback", () => {
+  const post = {
+    translations: [
+      { locale: "es" as const, title: "Hola" },
+    ],
+  };
+
+  it("resolves a post's copy in EXACTLY the active locale", () => {
+    expect(blogTranslation(post, "es")?.title).toBe("Hola");
+  });
+
+  it("returns undefined rather than falling back to Spanish", () => {
+    expect(blogTranslation(post, "en")).toBeUndefined();
+  });
+
+  it("lists the locales a post exists in", () => {
+    expect(blogLocales(post)).toEqual(["es"]);
+  });
+
+  it("formats the date in Madrid time, so the day never depends on the server's zone", () => {
+    // 23:30 UTC on the 20th is 01:30 on the 21st in Madrid (CEST).
+    expect(formatPostDate("2026-09-20T23:30:00.000Z", "es")).toBe("21 sept 2026");
+    expect(formatPostDate("2026-09-20T23:30:00.000Z", "en")).toBe("21 Sept 2026");
   });
 });

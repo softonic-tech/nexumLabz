@@ -1,5 +1,15 @@
 import { z } from "zod";
 import {
+  type AdminBlogPost,
+  type AdminBlogPostListResponse,
+  type BlogCoverUploadUrlRequest,
+  type BlogPostStatus,
+  type CreateBlogPost,
+  type ImageUploadUrlResponse,
+  type UpdateBlogPost,
+  adminBlogPostListResponseSchema,
+  adminBlogPostSchema,
+  imageUploadUrlResponseSchema,
   type Category,
   type CategoryListResponse,
   type CreateProduct,
@@ -1186,4 +1196,87 @@ export async function attachCoa(
   });
 
   return parseOrThrow(batchSchema, response);
+}
+
+// ---------------------------------------------------------------------------
+// Blog — spec 2026-09-24 §8. Every response parsed against @nexum/contracts.
+// ---------------------------------------------------------------------------
+
+export interface ListBlogPostsInput {
+  readonly status?: BlogPostStatus;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function listBlogPosts(
+  http: AdminHttp,
+  input: ListBlogPostsInput = {},
+): Promise<AdminBlogPostListResponse> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/blog/posts",
+    query: {
+      ...(input.status === undefined ? {} : { status: input.status }),
+      ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+      ...(input.limit === undefined ? {} : { limit: input.limit }),
+    },
+  });
+  return parseOrThrow(adminBlogPostListResponseSchema, response);
+}
+
+export async function getBlogPost(http: AdminHttp, id: string): Promise<AdminBlogPost> {
+  const response = await http.request({ method: "GET", path: `/admin/blog/posts/${id}` });
+  return parseOrThrow(adminBlogPostSchema, response);
+}
+
+export async function createBlogPost(
+  http: AdminHttp,
+  input: CreateBlogPost,
+): Promise<AdminBlogPost> {
+  const response = await http.request({ method: "POST", path: "/admin/blog/posts", body: input });
+  return parseOrThrow(adminBlogPostSchema, response);
+}
+
+export async function updateBlogPost(
+  http: AdminHttp,
+  id: string,
+  input: UpdateBlogPost,
+): Promise<AdminBlogPost> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/blog/posts/${id}`,
+    body: input,
+  });
+  return parseOrThrow(adminBlogPostSchema, response);
+}
+
+export async function setBlogPostPublished(
+  http: AdminHttp,
+  id: string,
+  published: boolean,
+): Promise<AdminBlogPost> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/blog/posts/${id}/${published ? "publish" : "unpublish"}`,
+  });
+  return parseOrThrow(adminBlogPostSchema, response);
+}
+
+/** Hard delete, 204 — the status is still checked so a 403 is never a silent success. */
+export async function deleteBlogPost(http: AdminHttp, id: string): Promise<void> {
+  const response = await http.request({ method: "DELETE", path: `/admin/blog/posts/${id}` });
+  parseOrThrow(z.unknown(), response);
+}
+
+export async function createBlogCoverUploadUrl(
+  http: AdminHttp,
+  id: string,
+  input: BlogCoverUploadUrlRequest,
+): Promise<ImageUploadUrlResponse> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/blog/posts/${id}/cover/upload-url`,
+    body: input,
+  });
+  return parseOrThrow(imageUploadUrlResponseSchema, response);
 }

@@ -2,10 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  blogCoverUploadUrlRequestSchema,
+  createBlogPostSchema,
   offerEverywhereSchema,
   translateRequestSchema,
+  updateBlogPostSchema,
   updateProductSchema,
+  type BlogCoverUploadUrlRequest,
+  type BlogPostStatus,
+  type CreateBlogPost,
   type CreateProduct,
+  type UpdateBlogPost,
   type ErrorCode,
   type Locale,
   type OfferEverywhereResult,
@@ -19,6 +26,12 @@ import { applyRefreshedTokens, type SessionPayload } from "@nexum/session";
 import { createAdminHttp } from "./http-adapter";
 import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
 import * as api from "./api";
+import {
+  mergeBlogTranslations,
+  toBlogTranslationTexts,
+  translateBlogCopyInputSchema,
+  type BlogCopy,
+} from "./blog-copy";
 import {
   mergeTranslations,
   toTranslationTexts,
@@ -926,5 +939,120 @@ export async function updateSiteSettingsAction(
   return run(async () => {
     const http = await adminHttp();
     return api.updateSiteSettings(http, input);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Blog — spec 2026-09-24 §8
+// ---------------------------------------------------------------------------
+
+function revalidateBlogSurfaces(id?: string): void {
+  revalidatePath("/admin/blog");
+  if (id !== undefined) revalidatePath(`/admin/blog/${id}`);
+}
+
+export async function createBlogPostAction(
+  input: CreateBlogPost,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = createBlogPostSchema.parse(input);
+    const http = await adminHttp();
+    const post = await api.createBlogPost(http, body);
+    revalidateBlogSurfaces();
+    return { id: post.id };
+  });
+}
+
+export async function updateBlogPostAction(
+  id: string,
+  input: UpdateBlogPost,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = updateBlogPostSchema.parse(input);
+    const http = await adminHttp();
+    const post = await api.updateBlogPost(http, id, body);
+    revalidateBlogSurfaces(id);
+    return { id: post.id };
+  });
+}
+
+export async function setBlogPostPublishedAction(
+  id: string,
+  published: boolean,
+): Promise<ActionResult<{ status: BlogPostStatus }>> {
+  return run(async () => {
+    const http = await adminHttp();
+    const post = await api.setBlogPostPublished(http, id, published);
+    revalidateBlogSurfaces(id);
+    return { status: post.status };
+  });
+}
+
+export async function deleteBlogPostAction(id: string): Promise<ActionResult<null>> {
+  return run(async () => {
+    const http = await adminHttp();
+    await api.deleteBlogPost(http, id);
+    revalidateBlogSurfaces(id);
+    return null;
+  });
+}
+
+/** A signed PUT for the cover — see `createMediaUploadUrlAction` for why this is an action. */
+export async function createBlogCoverUploadUrlAction(
+  id: string,
+  input: BlogCoverUploadUrlRequest,
+): Promise<ActionResult<Awaited<ReturnType<typeof api.createBlogCoverUploadUrl>>>> {
+  return run(async () => {
+    const body = blogCoverUploadUrlRequestSchema.parse(input);
+    const http = await adminHttp();
+    return api.createBlogCoverUploadUrl(http, id, body);
+  });
+}
+
+/**
+ * Machine-translate a post's copy into the other locale — the blog twin of
+ * `translateProductCopyAction`, with the same guarantees: it PREFILLS and never
+ * saves, blank fields are never sent, and the contract's ceilings are applied
+ * before the metered vendor is addressed.
+ */
+export async function translateBlogCopyAction(input: unknown): Promise<ActionResult<BlogCopy>> {
+  const parsed = translateBlogCopyInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: null,
+      message: "The translation request was rejected before it was sent.",
+    };
+  }
+
+  const texts = toBlogTranslationTexts(parsed.data.copy);
+  if (texts.length === 0) {
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: "EMPTY_SOURCE",
+      message: "There is nothing to translate.",
+    };
+  }
+
+  const body = translateRequestSchema.safeParse({
+    source: parsed.data.from,
+    target: parsed.data.to,
+    texts,
+  });
+  if (!body.success) {
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      reason: null,
+      message: "The copy is outside the bounds the translation endpoint accepts.",
+    };
+  }
+
+  return run(async () => {
+    const http = await adminHttp();
+    const response = await api.translateCopy(http, body.data);
+    return mergeBlogTranslations(response.translations);
   });
 }

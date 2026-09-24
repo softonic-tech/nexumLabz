@@ -47,6 +47,13 @@ export type {
   /** VAT-inclusive `gross` is the headline figure; `net`/`tax` are for breakdowns. */
   Price,
 
+  // --- Blog ------------------------------------------------------------------
+  PublicBlogPost,
+  PublicBlogPostSummary,
+  BlogPostTranslation,
+  BlogPostSummaryTranslation,
+  BlogCategory,
+
   // --- Cart ------------------------------------------------------------------
   Cart,
   CartItem,

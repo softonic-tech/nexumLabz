@@ -28,6 +28,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  */
 export const RESERVED_PARTNER_SLUGS: readonly string[] = [
   "affiliate",
+  "blog",
   "bundles",
   "cart",
   "checkout",

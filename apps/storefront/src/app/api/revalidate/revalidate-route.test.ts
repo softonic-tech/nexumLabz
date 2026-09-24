@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
   REVALIDATE_SIGNATURE_HEADER,
+  REVALIDATE_TAG_BLOG,
   REVALIDATE_TAG_CATEGORIES,
   REVALIDATE_TAG_PRODUCTS,
 } from "@nexum/contracts";
@@ -76,6 +77,13 @@ describe("/api/revalidate", () => {
     expect(res.status).toBe(200);
     expect(revalidateTag).toHaveBeenCalledWith(REVALIDATE_TAG_PRODUCTS);
     expect(revalidateTag).toHaveBeenCalledWith(REVALIDATE_TAG_CATEGORIES);
+  });
+
+  it("revalidates the blog tag the API enqueues on every blog publish/edit/delete", async () => {
+    const body = JSON.stringify({ tags: [REVALIDATE_TAG_BLOG] });
+    const res = await POST(post(body, { [REVALIDATE_SIGNATURE_HEADER]: sign(body) }));
+    expect(res.status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledWith("blog");
   });
 
   it("accepts the exact bytes HttpRevalidationClient sends", async () => {

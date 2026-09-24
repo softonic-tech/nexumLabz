@@ -82,6 +82,7 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
     expect(screen.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
     expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
+    expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
   });
 
   it("offers sign-in on THIS origin, with or without a dashboard configured", async () => {

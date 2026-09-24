@@ -124,7 +124,11 @@ describe("<SideNav />", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: esMessages.nav.adminGroup }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(17);
+    expect(screen.getAllByRole("link")).toHaveLength(18);
+    expect(screen.getByRole("link", { name: esMessages.nav.adminBlog })).toHaveAttribute(
+      "href",
+      "/admin/blog",
+    );
   });
 
   it("distinguishes the two rows labelled the same by the heading above them", () => {

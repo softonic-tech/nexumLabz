@@ -1,0 +1,130 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
+import { fetchAllBlogPosts, fetchBlogPostBySlug } from "@/lib/api";
+import { blogLocales, blogTranslation, formatPostDate } from "@/lib/catalog/view";
+import { absoluteUrl, localeAlternates } from "@/lib/site";
+import { Link } from "@/i18n/navigation";
+import { BlogPostJsonLd } from "@/components/blog/blog-post-json-ld";
+import { blogCategoryLabels } from "@/components/blog/category-labels";
+import { ProductDescription } from "@/components/product-description";
+
+/**
+ * `/blog/[slug]` — one published post.
+ *
+ * DECISION D8c DRIVES THREE THINGS HERE:
+ *  - the page 404s in a locale the post has no translation for (the API
+ *    answers 404 for `?locale=` it lacks; `blogTranslation` is the second
+ *    check, and never falls back to another language);
+ *  - `hreflang` alternates list ONLY the locales the post exists in, so a
+ *    Spanish-only post does not advertise an English URL that 404s;
+ *  - `generateStaticParams` pre-renders a post only under locales it has.
+ *
+ * The body renders through `ProductDescription` — the same server-side
+ * `sanitizeRichText` path as a product description (the API sanitised on
+ * write; this is the render-side pass).
+ */
+export const revalidate = 60;
+
+interface BlogPostPageProps {
+  params: Promise<{ locale: string; slug: string }>;
+}
+
+export async function generateStaticParams({
+  params,
+}: {
+  params: { locale: string };
+}): Promise<{ slug: string }[]> {
+  const locale = isStorefrontLocale(params.locale) ? params.locale : DEFAULT_STOREFRONT_LOCALE;
+  try {
+    const posts = await fetchAllBlogPosts({ locale });
+    return posts.map((post) => ({ slug: post.slug }));
+  } catch {
+    // A build that cannot reach the API pre-renders nothing and falls back to
+    // on-demand rendering, exactly as the product pages do.
+    return [];
+  }
+}
+
+export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
+  const { locale, slug } = await params;
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const post = await fetchBlogPostBySlug(slug, { locale: activeLocale });
+  const copy = post === null ? undefined : blogTranslation(post, activeLocale);
+
+  if (post === null || copy === undefined) {
+    const t = await getTranslations({ locale: activeLocale, namespace: "blog" });
+    return { title: t("notFoundTitle") };
+  }
+
+  const title = copy.metaTitle ?? copy.title;
+  const description = copy.metaDescription ?? copy.excerpt;
+  const path = `/blog/${post.slug}`;
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: absoluteUrl(activeLocale, path),
+      languages: localeAlternates(path, blogLocales(post)),
+    },
+    openGraph: {
+      title,
+      description,
+      type: "article",
+      publishedTime: post.publishedAt,
+      url: absoluteUrl(activeLocale, path),
+      ...(post.coverUrl === null
+        ? {}
+        : { images: [{ url: post.coverUrl, alt: copy.coverAlt.length > 0 ? copy.coverAlt : title }] }),
+    },
+  };
+}
+
+export default async function BlogPostPage({ params }: BlogPostPageProps) {
+  const { locale, slug } = await params;
+  setRequestLocale(locale);
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const t = await getTranslations({ locale: activeLocale, namespace: "blog" });
+
+  const post = await fetchBlogPostBySlug(slug, { locale: activeLocale });
+  if (post === null) notFound();
+  const copy = blogTranslation(post, activeLocale);
+  if (copy === undefined) notFound();
+
+  const categoryLabel = blogCategoryLabels(t)[post.category];
+
+  return (
+    <article className="section wrap">
+      <BlogPostJsonLd post={post} locale={activeLocale} />
+      <div className="blog-article">
+        <Link href="/blog" className="link-arrow">
+          ← {t("backToBlog")}
+        </Link>
+        <h1 className="h2" style={{ marginTop: "24px" }}>
+          {copy.title}
+        </h1>
+        <div className="blog-article__meta">
+          <span className="bcard__chip">{categoryLabel}</span>
+          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, activeLocale)}</time>
+        </div>
+        {post.coverUrl === null ? null : (
+          <div className="blog-article__cover">
+            <Image
+              src={post.coverUrl}
+              alt={copy.coverAlt}
+              fill
+              priority
+              sizes="(max-width: 800px) 100vw, 760px"
+              className="object-cover"
+            />
+          </div>
+        )}
+        <p className="lede">{copy.excerpt}</p>
+        <ProductDescription description={copy.bodyHtml} />
+      </div>
+    </article>
+  );
+}

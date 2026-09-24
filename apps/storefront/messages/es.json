@@ -18,6 +18,7 @@
       "products": "Productos",
       "bundles": "Packs",
       "faq": "FAQ",
+      "blog": "Blog",
       "contact": "Contacto"
     },
     "account": {
@@ -52,6 +53,7 @@
     "bundles": "Packs",
     "faq": "FAQ",
     "contact": "Contacto",
+    "blog": "Blog",
     "dashboard": "Mi cuenta",
     "orders": "Pedidos",
     "becomeAffiliate": "Hazte afiliado",
@@ -695,5 +697,23 @@
     "copyDetails": "Copiar detalles",
     "copied": "Copiado ✓",
     "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente."
+  },
+  "blog": {
+    "homeEyebrow": "Blog",
+    "homeTitle": "Nuestras últimas",
+    "homeTitleEm": "publicaciones",
+    "homeLede": "Guías de investigación, novedades del laboratorio y todo lo que necesitas saber sobre péptidos.",
+    "viewAll": "Ver todos los artículos",
+    "carouselLabel": "Últimas publicaciones del blog",
+    "indexTitle": "Blog",
+    "indexLede": "Guías de investigación, novedades del laboratorio y todo lo que necesitas saber sobre péptidos.",
+    "empty": "Todavía no hay artículos publicados.",
+    "backToBlog": "Volver al blog",
+    "notFoundTitle": "Artículo no encontrado",
+    "categories": {
+      "PEPTIDES": "Péptidos",
+      "RESEARCH_GUIDES": "Guías de investigación",
+      "NEWS": "Noticias"
+    }
   }
 }

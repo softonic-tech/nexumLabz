@@ -279,6 +279,9 @@ export function Header({ viewer = null }: HeaderProps) {
             <Link href="/faq" onClick={close}>
               {tc("nav.faq")}
             </Link>
+            <Link href="/blog" onClick={close}>
+              {tc("nav.blog")}
+            </Link>
             <Link href="/contact" onClick={close}>
               {tc("nav.contact")}
             </Link>

@@ -436,6 +436,7 @@
     "adminPacks": "Packs",
     "adminDiscounts": "Discounts",
     "adminAffiliates": "Affiliates",
+    "adminBlog": "Blog",
     "adminOrders": "Orders",
     "adminCustomers": "Customers",
     "adminInventory": "Inventory",
@@ -1295,6 +1296,133 @@
         "deleteBusy": "Deleting…",
         "deleteCancel": "Cancel",
         "deleteFailed": "The link was not deleted."
+      }
+    },
+    "blog": {
+      "title": "Blog",
+      "description": "Posts for the “Our latest posts” home section and /blog. Only published posts appear in the store.",
+      "new": "New post",
+      "back": "Back to the blog",
+      "loadErrorTitle": "We could not load the posts",
+      "detailErrorTitle": "We could not load this post",
+      "newTitle": "New post",
+      "newDescription": "It is saved as a draft. You can add the cover and publish it afterwards.",
+      "editDescription": "Changes to a published post reach the store when you save.",
+      "colTitle": "Title",
+      "colSlug": "Slug",
+      "colCategory": "Category",
+      "colLocales": "Languages",
+      "colStatus": "Status",
+      "colPublishedAt": "Published on",
+      "colActions": "Actions",
+      "viewRow": "Edit the post {title}",
+      "emptyTitle": "No posts yet",
+      "emptyBody": "Create the first one: it stays a draft until you publish it.",
+      "status": {
+        "PUBLISHED": "Published",
+        "DRAFT": "Draft"
+      },
+      "categories": {
+        "PEPTIDES": "Peptides",
+        "RESEARCH_GUIDES": "Research guides",
+        "NEWS": "News"
+      },
+      "publishSwitch": "Publish “{title}”",
+      "publishFailed": "We could not change the publication. The post is unchanged.",
+      "translate": "Translate from {language}",
+      "translating": "Translating…",
+      "translateFailed": "The copy could not be translated. Check it and try again.",
+      "translateErrors": {
+        "NOT_CONFIGURED": "Machine translation is not configured on this deployment. Write the copy by hand.",
+        "INVALID_KEY": "The translation service rejected our credential. Ask whoever administers the system.",
+        "QUOTA_EXCEEDED": "The translation allowance is spent. Waiting does not fix it.",
+        "RATE_LIMITED": "Too many translations at once. Wait a few seconds and try again.",
+        "UNSUPPORTED_LANGUAGE": "The service does not translate this language pair.",
+        "VENDOR_UNAVAILABLE": "The translation service is not responding. Try again later.",
+        "VENDOR_TIMEOUT": "The translation service took too long. Try again.",
+        "MALFORMED_RESPONSE": "The translation service's answer could not be read. The copy was left untouched.",
+        "EMPTY_SOURCE": "There is nothing to translate in the other language."
+      },
+      "machineTranslated": "Unreviewed machine translation. Read it before you save and publish.",
+      "form": {
+        "sectionPost": "Post",
+        "slugLabel": "Slug",
+        "slugHint": "Lowercase and hyphens. It is the post's URL: /blog/slug.",
+        "categoryLabel": "Category",
+        "coverAfterCreate": "The cover is added after the post is created.",
+        "includeEnglish": "Include an English version (otherwise the post only appears in the Spanish store)",
+        "locales": {
+          "es": "Spanish",
+          "en": "English"
+        },
+        "languageNames": {
+          "es": "Spanish",
+          "en": "English"
+        },
+        "titleLabel": "Title",
+        "excerptLabel": "Summary",
+        "excerptHint": "Shown on the post's card. About two sentences.",
+        "bodyLabel": "Content (HTML)",
+        "bodyHint": "Accepts simple HTML: paragraphs, headings, lists, tables and links. Any other tag is removed when you save. Images inside the text are not supported yet.",
+        "previewLabel": "Preview",
+        "previewEmpty": "Write the content and you will see here how the store shows it.",
+        "metaTitleLabel": "SEO title",
+        "metaTitleHint": "Optional. Left empty, the title is used.",
+        "metaDescriptionLabel": "SEO description",
+        "metaDescriptionHint": "Optional. Left empty, the summary is used.",
+        "coverAltLabel": "Cover alt text",
+        "coverAltHint": "Describe the image for screen readers and search engines.",
+        "cancel": "Cancel",
+        "submitting": "Saving…",
+        "submitCreate": "Create draft",
+        "submitSave": "Save changes",
+        "fixErrors": "Check the highlighted fields."
+      },
+      "fieldErrors": {
+        "REQUIRED": "This field is required.",
+        "TOO_LONG": "This value is too long.",
+        "INVALID_SLUG": "Use only lowercase letters, numbers and hyphens, for example what-is-bpc-157.",
+        "INVALID": "Check this field."
+      },
+      "errors": {
+        "VALIDATION_FAILED": "Check the form: the server rejected it.",
+        "UNAUTHENTICATED": "Your session has expired. Sign in again.",
+        "FORBIDDEN": "Your account is not allowed to manage the blog.",
+        "NOT_FOUND": "This post no longer exists.",
+        "CONFLICT": "Another post already uses this slug. Pick a different one.",
+        "IDEMPOTENCY_KEY_REUSED": "This operation was already submitted.",
+        "RATE_LIMITED": "Too many requests. Wait a moment and try again.",
+        "PAYMENT_FAILED": "The payment service rejected the operation.",
+        "OUT_OF_STOCK": "Not enough stock.",
+        "PRICE_CHANGED": "The price changed while you were saving.",
+        "ILLEGAL_STATE_TRANSITION": "That change is not allowed in the current state.",
+        "INTERNAL_ERROR": "Server error. Try again in a few minutes.",
+        "UNPARSEABLE_RESPONSE": "The server replied with something this panel does not understand. The API and the panel may be out of sync.",
+        "UNKNOWN": "Something went wrong. Try again."
+      },
+      "delete": {
+        "trigger": "Delete post…",
+        "rowTrigger": "Delete",
+        "title": "Delete this post?",
+        "body": "It is deleted permanently, in every language, and disappears from the store. This cannot be undone.",
+        "prompt": "Type <mono>{phrase}</mono> to confirm",
+        "confirm": "Delete post",
+        "busy": "Deleting…",
+        "cancel": "Cancel",
+        "fallback": "The post was not deleted."
+      },
+      "cover": {
+        "title": "Cover",
+        "currentAlt": "The post's current cover",
+        "remove": "Remove cover",
+        "uploading": "Uploading cover…",
+        "errors": {
+          "tooLarge": "The image is larger than 15 MB.",
+          "notAnImage": "The file is not a PNG, JPEG, WebP or AVIF image.",
+          "signFailed": "We could not prepare the upload. Try again.",
+          "uploadFailed": "The upload failed. Try again.",
+          "attachFailed": "The image was uploaded but could not be set on the post."
+        }
       }
     },
     "inventory": {

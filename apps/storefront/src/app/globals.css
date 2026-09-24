@@ -373,6 +373,31 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .cbtn:disabled { opacity: 0.32; cursor: default; }
 .cbtn svg { width: 18px; height: 18px; }
 
+/* ---------- blog (spec 2026-09-24 §8) ----------
+   The home rail reuses the best-sellers viewport above; `.carousel--blog`
+   only sizes its cards. Desktop: four per view (three gaps shared out).
+   Mobile: EXACTLY ONE — the card is the track's full width and the gap is
+   raised to the viewport's own side padding, so the next card starts exactly
+   where the visible area ends instead of peeking in by the difference.
+   `scroll-padding-inline` makes each swipe snap a card to the content edge
+   rather than to the viewport's padding edge. */
+.carousel--blog .carousel__viewport { scroll-padding-inline: var(--pad); }
+.carousel--blog .bcard { flex: 0 0 calc((100% - 3 * 18px) / 4); }
+.blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.bcard { scroll-snap-align: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; display: flex; transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
+.bcard:hover { border-color: var(--ink); transform: translateY(-5px); box-shadow: 0 24px 40px -28px rgba(20,21,15,0.4); }
+.bcard__link { display: flex; flex-direction: column; width: 100%; color: inherit; }
+.bcard__media { aspect-ratio: 16 / 10; position: relative; overflow: hidden; background: radial-gradient(110% 90% at 50% 25%, var(--paper) 0%, var(--paper-2) 100%); border-bottom: 1px solid var(--line-soft); }
+.bcard__placeholder { position: absolute; inset: 0; background-image: linear-gradient(var(--line-soft) 1px, transparent 1px), linear-gradient(90deg, var(--line-soft) 1px, transparent 1px); background-size: 22px 22px; }
+.bcard__body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.bcard__chip { align-self: flex-start; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--line); padding: 4px 9px; border-radius: 100px; }
+.bcard__title { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+.bcard__excerpt { font-size: 14.5px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bcard__date { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line-soft); font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em; color: var(--muted-2); text-transform: uppercase; }
+.blog-article { max-width: 760px; margin-inline: auto; }
+.blog-article__cover { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); margin-block: 28px; }
+.blog-article__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-2); }
+
 /* ---------- manifesto / compare ---------- */
 .manifesto { background: var(--paper-2); }
 .manifesto__intro { max-width: 72ch; margin-bottom: 48px; }
@@ -764,8 +789,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   .reasons { grid-template-columns: 1fr 1fr; }
   .footer__top { grid-template-columns: 1fr 1fr 1fr; }
   .footer__brand { grid-column: 1 / -1; }
+  .carousel--blog .bcard { flex-basis: calc((100% - 18px) / 2); }
 }
 @media (max-width: 760px) {
+  .carousel--blog .carousel__track { gap: var(--pad); }
+  .carousel--blog .bcard { flex-basis: 100%; }
   .header__row { gap: 14px; }
   .nav { display: none; }
   .nav.open { display: flex; flex-direction: column; position: absolute; top: 100%; left: 0; right: 0; background: var(--paper); border-bottom: 1px solid var(--line); padding: 18px var(--pad); gap: 16px; }

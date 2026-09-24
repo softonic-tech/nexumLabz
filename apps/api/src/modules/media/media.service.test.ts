@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEnv } from "@nexum/config";
+import { isBlogCoverObjectKey } from "@nexum/contracts";
 
 import type { Clock } from "../auth/ports/clock.port";
 import { createUploadUrlSchema, uploadUrlResponseSchema } from "./media.dto";
@@ -274,5 +275,30 @@ describe("createUploadUrlSchema", () => {
       createUploadUrlSchema.safeParse({ ...REQUEST, sizeBytes: 64 * 1024 * 1024 })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("MediaService.createBlogCoverUploadUrl", () => {
+  const service = new MediaService(config, clock);
+  const POST_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+  it("keys the object under blog/{postId}/, never under products/", () => {
+    const result = service.createBlogCoverUploadUrl(POST_ID, "image/png");
+
+    expect(result.objectKey.startsWith(`blog/${POST_ID}/`)).toBe(true);
+    expect(result.objectKey.endsWith(".png")).toBe(true);
+    expect(uploadUrlResponseSchema.parse(result)).toEqual(result);
+  });
+
+  it("mints a key the blog contract recognises as this post's", () => {
+    const result = service.createBlogCoverUploadUrl(POST_ID, "image/webp");
+
+    expect(isBlogCoverObjectKey(POST_ID, result.objectKey)).toBe(true);
+  });
+
+  it("resolves a stored key to the same public URL the upload reported", () => {
+    const result = service.createBlogCoverUploadUrl(POST_ID, "image/jpeg");
+
+    expect(service.publicUrlFor(result.objectKey)).toBe(result.publicUrl);
   });
 });

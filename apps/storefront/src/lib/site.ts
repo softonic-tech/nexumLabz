@@ -34,10 +34,15 @@ export function absoluteUrl(locale: Locale, pathname: string): string {
  * A bilingual store that does not emit these gets its two languages treated as
  * duplicate content, and the one Google picks is not necessarily the one the
  * visitor reads.
+ *
+ * `locales` narrows the set for a page that does not exist in every language —
+ * a Spanish-only blog post (decision D8c) must not advertise an English
+ * alternate that 404s.
  */
-export function localeAlternates(pathname: string): Record<string, string> {
-  const entries = STOREFRONT_LOCALES.map(
-    (locale) => [locale, absoluteUrl(locale, pathname)] as const,
-  );
+export function localeAlternates(
+  pathname: string,
+  locales: readonly Locale[] = STOREFRONT_LOCALES,
+): Record<string, string> {
+  const entries = locales.map((locale) => [locale, absoluteUrl(locale, pathname)] as const);
   return Object.fromEntries(entries);
 }

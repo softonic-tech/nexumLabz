@@ -142,6 +142,13 @@ export const REVALIDATE_TAG_PRODUCTS = "products";
 export const REVALIDATE_TAG_CATEGORIES = "categories";
 
 /**
+ * Cache tag covering every blog surface: the home page's "latest posts"
+ * section, `/blog`, each `/blog/[slug]` page and the sitemap's post entries.
+ * Enqueued by the API on every blog publish, unpublish, update and delete.
+ */
+export const REVALIDATE_TAG_BLOG = "blog";
+
+/**
  * The site-wide admin settings — today, exactly one field.
  *
  * `GET /v1/site-settings` (public, throttled — the storefront's own middleware

@@ -179,6 +179,21 @@ enum Locale {
   en
 }
 
+/// A blog post is either a draft only operators see, or published.
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// Decision D8b (spec 2026-09-24 §8): a FIXED list, editable only by code, so
+/// the storefront's category chip is a translated label rather than whatever
+/// an operator typed. Mirrors `blogCategorySchema` in libs/contracts.
+enum BlogCategory {
+  PEPTIDES
+  RESEARCH_GUIDES
+  NEWS
+}
+
 // =============================================================================
 // Identity
 // =============================================================================
@@ -240,6 +255,8 @@ model Customer {
   returns       ReturnRequest[]
   /// Set only for role PARTNER — see `Affiliate.customerId`.
   affiliate     Affiliate?
+  /// Blog posts this operator created. See `BlogPost.authorId`.
+  blogPosts     BlogPost[]
 
   @@index([createdAt])
   @@index([anonymisedAt])
@@ -1815,4 +1832,67 @@ model SiteSettings {
   updatedAt DateTime @updatedAt
 
   @@map("site_settings")
+}
+
+// =============================================================================
+// Blog — spec 2026-09-24 §8
+// =============================================================================
+
+/// A blog post. Its copy lives in `BlogPostTranslation`, one row per locale —
+/// the same per-locale shape as `ProductTranslation`.
+///
+/// NOT SOFT-DELETED, unlike almost everything else in this schema: the rule
+/// above is "soft delete wherever a record can be referenced by an order", and
+/// nothing references a post. A deleted post is gone, translations included.
+///
+/// `publishedAt` is stamped on the FIRST publish and kept across an
+/// unpublish/republish cycle, so re-publishing a corrected post does not jump
+/// it to the top of the list as if it were news.
+model BlogPost {
+  id     String         @id @default(uuid()) @db.Uuid
+  /// Unique across every post, draft or published: it is the public URL.
+  slug   String         @unique @db.VarChar(160)
+  status BlogPostStatus @default(DRAFT)
+
+  publishedAt    DateTime?
+  /// `blog/{postId}/…` in the public media bucket. The key, never a URL — the
+  /// public URL is derived at read time exactly as product media URLs are.
+  coverObjectKey String?      @db.VarChar(512)
+  category       BlogCategory
+
+  /// Nullable, with ON DELETE SET NULL: a post outlives the operator account
+  /// that wrote it.
+  authorId String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author       Customer?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  translations BlogPostTranslation[]
+
+  @@index([status, publishedAt])
+  @@index([authorId])
+  @@map("blog_post")
+}
+
+/// Per-locale post copy. Decision D8c: a post may exist in Spanish only — the
+/// storefront lists a post in a locale only when a row for that locale exists.
+model BlogPostTranslation {
+  id     String @id @default(uuid()) @db.Uuid
+  postId String @db.Uuid
+  locale Locale
+
+  title           String  @db.VarChar(200)
+  excerpt         String  @db.VarChar(500)
+  /// Sanitised with `@nexum/rich-text` on write (and again on render).
+  bodyHtml        String  @db.Text
+  metaTitle       String? @db.VarChar(200)
+  metaDescription String? @db.VarChar(320)
+  coverAlt        String  @default("") @db.VarChar(300)
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, locale])
+  @@index([locale])
+  @@map("blog_post_translation")
 }

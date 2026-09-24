@@ -7,6 +7,7 @@ import { CLOCK, type Clock } from "../auth/ports/clock.port";
 import {
   CONTENT_TYPE_EXTENSIONS,
   type CreateUploadUrl,
+  type UploadContentType,
   type UploadUrlResponse,
 } from "./media.dto";
 import { presignPutUrl } from "./s3-presigner";
@@ -61,8 +62,38 @@ export class MediaService {
   ) {}
 
   createUploadUrl(request: CreateUploadUrl): UploadUrlResponse {
+    return this.signUpload(`products/${request.productId}`, request.contentType);
+  }
+
+  /**
+   * A signed upload for a blog post's COVER image, keyed
+   * `blog/{postId}/{timestamp}-{random}.{ext}`.
+   *
+   * A sibling of `createUploadUrl`, not a loosening of it: `MediaAsset.productId`
+   * is required and product media keys are `products/{productId}/…`, and a blog
+   * cover is neither a product nor a gallery row. Same bucket, same whitelist
+   * (the caller's schema is `imageUploadContentTypeSchema`), same TTL, same
+   * server-derived key — only the prefix differs. The caller is responsible for
+   * having checked the post exists; this only signs.
+   */
+  createBlogCoverUploadUrl(postId: string, contentType: UploadContentType): UploadUrlResponse {
+    return this.signUpload(`blog/${postId}`, contentType);
+  }
+
+  /**
+   * Where an object in the public media bucket is readable.
+   *
+   * Public so a stored KEY (a blog cover's `coverObjectKey`) resolves to its URL
+   * at read time through the exact function the upload itself used — the two
+   * can never disagree about the origin or the bucket.
+   */
+  publicUrlFor(objectKey: string): string {
+    return this.publicUrl(objectKey);
+  }
+
+  private signUpload(prefix: string, contentType: UploadContentType): UploadUrlResponse {
     const now = this.clock.now();
-    const objectKey = this.buildObjectKey(request, now);
+    const objectKey = this.buildObjectKey(prefix, contentType, now);
 
     const uploadUrl = presignPutUrl({
       endpoint: this.config.S3_ENDPOINT,
@@ -84,7 +115,7 @@ export class MediaService {
   }
 
   /**
-   * `products/{productId}/{timestamp}-{random}.{ext}`.
+   * `{prefix}/{timestamp}-{random}.{ext}` — `products/{productId}` or `blog/{postId}`.
    *
    * The product id prefix makes a bucket listing navigable and makes a lifecycle
    * rule ("purge media for deleted products") expressible as a prefix. The
@@ -92,12 +123,12 @@ export class MediaService {
    * predictable key would let anyone holding one signed URL guess the location
    * of every other product's imagery.
    */
-  private buildObjectKey(request: CreateUploadUrl, now: Date): string {
-    const extension = CONTENT_TYPE_EXTENSIONS[request.contentType];
+  private buildObjectKey(prefix: string, contentType: UploadContentType, now: Date): string {
+    const extension = CONTENT_TYPE_EXTENSIONS[contentType];
     const stamp = now.toISOString().replace(/[:.]/g, "-");
     const suffix = randomBytes(8).toString("hex");
 
-    return `products/${request.productId}/${stamp}-${suffix}.${extension}`;
+    return `${prefix}/${stamp}-${suffix}.${extension}`;
   }
 
   /**

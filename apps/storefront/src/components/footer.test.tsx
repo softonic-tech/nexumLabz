@@ -36,6 +36,11 @@ describe("Footer", () => {
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
   });
 
+  it("links to the blog", () => {
+    renderFooter();
+    expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
+  });
+
   it("links to the Instagram profile in a new tab", () => {
     renderFooter();
     const link = screen.getByRole("link", { name: "Instagram" });

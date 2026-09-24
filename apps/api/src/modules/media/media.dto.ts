@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "@nexum/contracts";
+import { IMAGE_UPLOAD_MAX_BYTES, idSchema, imageUploadContentTypeSchema } from "@nexum/contracts";
 
 /**
  * Media upload DTOs.
@@ -18,13 +18,13 @@ import { idSchema } from "@nexum/contracts";
  * will eventually serve with; allowing `text/html` or `image/svg+xml` would let
  * an admin upload a document that executes JavaScript on our own origin. SVG is
  * excluded deliberately despite being an image format, for exactly that reason.
+ *
+ * The enum itself now lives in @nexum/contracts (`imageUploadContentTypeSchema`)
+ * because the blog cover upload (`POST /admin/blog/posts/:id/cover/upload-url`)
+ * is a second consumer that must apply the SAME whitelist — two copies of a
+ * security allow-list is how one of them grows an `image/svg+xml`.
  */
-export const uploadContentTypeSchema = z.enum([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-]);
+export const uploadContentTypeSchema = imageUploadContentTypeSchema;
 
 export type UploadContentType = z.infer<typeof uploadContentTypeSchema>;
 
@@ -55,7 +55,7 @@ export const createUploadUrlSchema = z
      * than it declared — so the bucket must also carry a size policy. It saves
      * the round trip in the common, honest case.
      */
-    sizeBytes: z.number().int().positive().max(15 * 1024 * 1024),
+    sizeBytes: z.number().int().positive().max(IMAGE_UPLOAD_MAX_BYTES),
   })
   .strict();
 

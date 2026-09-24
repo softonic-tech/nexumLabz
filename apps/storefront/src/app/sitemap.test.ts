@@ -10,8 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * catalog, it covers BOTH locales, and it never fails a build.
  */
 
-const { fetchAllProducts } = vi.hoisted(() => ({ fetchAllProducts: vi.fn() }));
-vi.mock("@/lib/api", () => ({ fetchAllProducts }));
+const { fetchAllProducts, fetchAllBlogPosts } = vi.hoisted(() => ({
+  fetchAllProducts: vi.fn(),
+  fetchAllBlogPosts: vi.fn(),
+}));
+vi.mock("@/lib/api", () => ({ fetchAllProducts, fetchAllBlogPosts }));
 
 import sitemap from "./sitemap";
 import robots from "./robots";
@@ -19,6 +22,7 @@ import robots from "./robots";
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
   fetchAllProducts.mockReset().mockResolvedValue([]);
+  fetchAllBlogPosts.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -80,6 +84,58 @@ describe("sitemap", () => {
     const terms = entries.find((row) => row.url.endsWith("/terms"));
 
     expect(product?.priority).toBeGreaterThan(terms?.priority ?? 1);
+  });
+});
+
+describe("sitemap — blog (spec 2026-09-24 §8)", () => {
+  function post(slug: string, locales: readonly string[]) {
+    return {
+      slug,
+      publishedAt: "2026-09-20T10:00:00.000Z",
+      translations: locales.map((locale) => ({ locale })),
+    };
+  }
+
+  it("lists /blog in both locales", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+
+    expect(urls).toContain("https://shop.test/blog");
+    expect(urls).toContain("https://shop.test/en/blog");
+  });
+
+  it("lists a bilingual post in both locales, with both as alternates", async () => {
+    fetchAllBlogPosts.mockResolvedValue([post("bilingue", ["es", "en"])]);
+
+    const entries = await sitemap();
+    const spanish = entries.find((row) => row.url === "https://shop.test/blog/bilingue");
+
+    expect(entries.map((row) => row.url)).toContain("https://shop.test/en/blog/bilingue");
+    expect(spanish?.alternates?.languages).toEqual({
+      es: "https://shop.test/blog/bilingue",
+      en: "https://shop.test/en/blog/bilingue",
+    });
+    expect(spanish?.lastModified).toEqual(new Date("2026-09-20T10:00:00.000Z"));
+  });
+
+  it("lists a Spanish-only post ONLY in Spanish, with no English alternate (D8c)", async () => {
+    fetchAllBlogPosts.mockResolvedValue([post("solo-espanol", ["es"])]);
+
+    const entries = await sitemap();
+    const urls = entries.map((row) => row.url);
+    const spanish = entries.find((row) => row.url === "https://shop.test/blog/solo-espanol");
+
+    expect(urls).not.toContain("https://shop.test/en/blog/solo-espanol");
+    expect(spanish?.alternates?.languages).toEqual({ es: "https://shop.test/blog/solo-espanol" });
+  });
+
+  it("still emits everything else when the blog read fails", async () => {
+    fetchAllBlogPosts.mockRejectedValue(new Error("ECONNREFUSED"));
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine" }]);
+
+    const urls = (await sitemap()).map((entry) => entry.url);
+
+    expect(urls).toContain("https://shop.test/products/creatine");
+    expect(urls).toContain("https://shop.test/blog");
   });
 });
 

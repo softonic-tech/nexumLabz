@@ -17,6 +17,7 @@ import { AffiliatesModule } from "./modules/affiliates/affiliates.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BatchesModule } from "./modules/batches/batches.module";
+import { BlogModule } from "./modules/blog/blog.module";
 import { CartModule } from "./modules/cart/cart.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { CategoriesModule } from "./modules/categories/categories.module";
@@ -126,6 +127,9 @@ import { UsersModule } from "./modules/users/users.module";
     // reason TranslationModule does: it needs RolesGuard and nothing else
     // from AdminModule's graph.
     SiteSettingsModule,
+    // The blog (spec 2026-09-24 §8): public list/detail plus its own
+    // /admin/blog/* controller, same self-mounting reason as the two above.
+    BlogModule,
 
     // Admin composition layer LAST: it mounts every /admin/* controller behind
     // RolesGuard, so the privileged surface is auditable in one place.

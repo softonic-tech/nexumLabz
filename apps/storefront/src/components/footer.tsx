@@ -164,6 +164,9 @@ export function Footer({ categories = [] }: FooterProps) {
               <li>
                 <Link href="/contact">{tf("contact")}</Link>
               </li>
+              <li>
+                <Link href="/blog">{tf("blog")}</Link>
+              </li>
             </ul>
           </div>
 

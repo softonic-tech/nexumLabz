@@ -201,3 +201,48 @@ export function variantLabel(variant: PublicProductVariant, locale: Locale): str
 export function productRef(product: PublicProduct): string | null {
   return primaryVariant(product)?.sku ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// Blog posts — spec 2026-09-24 §8.
+//
+// THE ONE DELIBERATE EXCEPTION TO THE FALLBACK CHAIN ABOVE, and it lives here
+// so the exception is visible next to the rule. Product copy falls back
+// active locale → es → first row, because a product with no English name is
+// still a product an English visitor can buy. A blog post is not: decision D8c
+// says a post may exist in Spanish only and is then OMITTED from `/en`, not
+// shown in Spanish under an English URL. So a post's translation resolves to
+// the active locale EXACTLY, or to nothing — and "nothing" means the caller
+// renders a 404 or leaves the card out.
+// ---------------------------------------------------------------------------
+
+/** A post's copy in exactly this locale, or undefined (D8c — no fallback). */
+export function blogTranslation<T extends { readonly locale: Locale }>(
+  post: { readonly translations: readonly T[] },
+  locale: Locale,
+): T | undefined {
+  return post.translations.find((entry) => entry.locale === locale);
+}
+
+/** The locales a post exists in — its hreflang alternates and sitemap entries. */
+export function blogLocales(post: {
+  readonly translations: readonly { readonly locale: Locale }[];
+}): readonly Locale[] {
+  return post.translations.map((entry) => entry.locale);
+}
+
+/**
+ * A post's publication date for display ("24 sept 2026" / "24 Sept 2026").
+ *
+ * The time zone is PINNED to the store's own (Madrid), never the runtime's:
+ * a post published at 00:30 Madrid time is the previous day in UTC, and a card
+ * rendered on a UTC server but hydrated in a Madrid browser would otherwise
+ * disagree about which day it was.
+ */
+export function formatPostDate(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Europe/Madrid",
+  }).format(new Date(iso));
+}

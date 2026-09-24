@@ -1,10 +1,10 @@
 import Image from "next/image";
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { CategoryListItem, PublicProduct } from "@nexum/contracts";
+import type { CategoryListItem, PublicBlogPostSummary, PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
-import { fetchCategories, fetchProducts } from "@/lib/api";
+import { fetchBlogPosts, fetchCategories, fetchProducts } from "@/lib/api";
 import {
   categoryName,
   mediaAlt,
@@ -18,6 +18,8 @@ import { Vial } from "@/components/home/vial";
 import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
 import { VialRail } from "@/components/home/vial-rail";
 import { HomeFaq } from "@/components/home/home-faq";
+import { BlogCarousel } from "@/components/blog/blog-carousel";
+import { blogCategoryLabels } from "@/components/blog/category-labels";
 
 export const revalidate = 60;
 
@@ -29,6 +31,9 @@ const BEST_SELLERS_COUNT = 8;
 
 /** How many cards the vial rail shows before it is doubled for the CSS loop. */
 const VIAL_RAIL_COUNT = 16;
+
+/** How many posts the "latest posts" section shows — four columns on a desktop. */
+const LATEST_POSTS_COUNT = 4;
 
 /** The category slug that marks a product as a stack/bundle. */
 const BUNDLES_CATEGORY_SLUG = "bundles";
@@ -141,6 +146,7 @@ export default async function HomePage({ params }: HomePageProps) {
 
   const t = await getTranslations({ locale, namespace: "home" });
   const tf = await getTranslations({ locale, namespace: "faq" });
+  const tb = await getTranslations({ locale, namespace: "blog" });
 
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
 
@@ -152,10 +158,18 @@ export default async function HomePage({ params }: HomePageProps) {
   // headed "Best sellers" is a claim the store can substantiate — which EU
   // consumer law expects of a ranking claim. A store with no orders yet gets a
   // deterministic zero-unit ordering rather than an error.
-  const [catalogResult, categoriesResult] = await Promise.allSettled([
+  //
+  // The blog read joins the same `allSettled`: a blog outage hides the "latest
+  // posts" section and nothing else. `locale` FILTERS here (decision D8c), so
+  // `/en` never shows a card for a Spanish-only post.
+  const [catalogResult, categoriesResult, postsResult] = await Promise.allSettled([
     fetchProducts({ sort: "best_selling", limit: CATALOG_PAGE_SIZE, locale: activeLocale }),
     fetchCategories({ locale: activeLocale }),
+    fetchBlogPosts({ locale: activeLocale, limit: LATEST_POSTS_COUNT }),
   ]);
+
+  const latestPosts: readonly PublicBlogPostSummary[] =
+    postsResult.status === "fulfilled" ? postsResult.value.items : [];
 
   // Copied out of the `readonly` page envelope: the rails below are React props,
   // and requiring mutability of a caller is not a constraint a list renderer earns.
@@ -508,6 +522,34 @@ export default async function HomePage({ params }: HomePageProps) {
                 );
               })}
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── LATEST POSTS (blog) ───────────────────────────────────────────────── */}
+      {/* Hidden ENTIRELY when there is nothing published in this locale: an
+          empty "latest posts" heading is worse than no section. */}
+      {latestPosts.length > 0 && (
+        <section className="section wrap" data-testid="home-blog">
+          <div className="sec-head reveal">
+            <div className="sec-head__txt">
+              <span className="eyebrow">{tb("homeEyebrow")}</span>
+              <h2 className="h2">
+                {tb("homeTitle")} <span className="em">{tb("homeTitleEm")}</span>
+              </h2>
+              <p className="lede">{tb("homeLede")}</p>
+            </div>
+            <Link href="/blog" className="link-arrow">
+              {tb("viewAll")} <span className="arw">→</span>
+            </Link>
+          </div>
+          <div className="reveal">
+            <BlogCarousel
+              posts={latestPosts}
+              locale={activeLocale}
+              categoryLabels={blogCategoryLabels(tb)}
+              label={tb("carouselLabel")}
+            />
           </div>
         </section>
       )}
