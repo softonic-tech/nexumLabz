@@ -3,7 +3,16 @@
 **Status:** 2026-09-24. **Current, not historical** — same carve-out as the other
 non-historical files in `docs/superpowers/**`.
 
-**Progress: 📋 Not started — spec only.**
+**Progress: ✅ Implemented 2026-09-24 (commits ed0030f..560ef73), NOT yet deployed.**
+Decisions applied with the recommended defaults (D3a after discount, D3b all rates, D5
+unaccent, D8a cover only, D8b PEPTIDES/RESEARCH_GUIDES/NEWS, D8c es-only allowed). **D9 is
+still open** — dispatch copy stays "siguiente día hábil" (`product.specs.dispatch`). Item 2
+is fixed against its leading hypothesis but was never reproduced; item 6 is still waiting
+on the client's copied details.
+
+**Deploy order:** `migrate deploy` (unaccent, product form, blog) → API → storefront
+immediately after (public batch shape changed; the storefront build prerenders `/blog`
+against the API) → run `api:seed-shipping-2026-09-24` to switch on free shipping.
 
 **Source:** client PDF `ultimos cambios.pdf` (5 pages, Spanish, supplied 2026-09-24): 11
 items, several with screenshots (storefront error boundary, blue buttons with dark text,
