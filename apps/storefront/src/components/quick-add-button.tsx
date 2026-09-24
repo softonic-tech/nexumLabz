@@ -38,7 +38,11 @@ type Status = "idle" | "picking" | "adding" | "added" | "error";
 export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
   const t = useTranslations("product");
   const tCart = useTranslations("cart");
-  const { add } = useCart();
+  const { add, addPack } = useCart();
+  // A PACK's single variant only holds the flat price and is never a cart
+  // line — adding it directly skipped every component, their stock and the
+  // price split (the API now refuses it). The card adds the whole pack.
+  const isPack = product.kind === "PACK";
   const router = useRouter();
 
   const purchasable = product.variants.filter(isPurchasable);
@@ -49,7 +53,7 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
   // would mean a customer who clicked once expecting one unit is charged for
   // five, with nothing on screen ever having said so.
   const hasQuantityChoice = purchasable.some((variant) => variant.priceTiers.length > 0);
-  const showPicker = hasVariantChoice || hasQuantityChoice;
+  const showPicker = !isPack && (hasVariantChoice || hasQuantityChoice);
 
   const [status, setStatus] = useState<Status>("idle");
   const [selectedId, setSelectedId] = useState<string | null>(purchasable[0]?.id ?? null);
@@ -89,7 +93,11 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
     setStatus("adding");
     setErrorKey(null);
     try {
-      await add(variantId, qty);
+      if (isPack) {
+        await addPack(product.id, qty);
+      } else {
+        await add(variantId, qty);
+      }
       router.push("/checkout");
     } catch (error: unknown) {
       setStatus("error");

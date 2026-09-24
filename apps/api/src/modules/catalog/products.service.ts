@@ -33,6 +33,7 @@ import { presignGetUrl } from "../media/s3-presigner";
 import { CatalogError } from "./catalog.errors";
 import { CATALOG_TOPICS, type CatalogTopic } from "./catalog.events";
 import {
+  derivePackAvailability,
   mapProduct,
   mapVariant,
   productInclude,
@@ -187,7 +188,7 @@ export class ProductsService {
     // rather than inside `list` (which admin reads share and which must keep the
     // full inventory record).
     return {
-      items: page.items.map(toPublicProduct),
+      items: page.items.map((row) => this.toPublic(row)),
       nextCursor: page.nextCursor,
       hasMore: page.hasMore,
     };
@@ -240,10 +241,22 @@ export class ProductsService {
     );
 
     return {
-      items: page.items.map(toPublicProduct),
+      items: page.items.map((row) => this.toPublic(row)),
       nextCursor: page.nextCursor,
       hasMore: page.hasMore,
     };
+  }
+
+  /**
+   * THE one row-to-public-shape step: map, narrow, and — for a PACK — publish
+   * the component-derived stock instead of the pack variant's own row (see
+   * `derivePackAvailability`).
+   */
+  private toPublic(row: HydratedProduct): PublicProduct {
+    return toPublicProduct(
+      mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl),
+      derivePackAvailability(row),
+    );
   }
 
   /** Admin listing: drafts and soft-deleted rows are reachable. */
@@ -251,7 +264,7 @@ export class ProductsService {
     query: AdminProductListQuery,
     locale: Locale,
   ): Promise<Paginated<Product>> {
-    return this.list(
+    const page = await this.list(
       {
         status: query.status,
         kind: query.kind,
@@ -270,6 +283,13 @@ export class ProductsService {
       },
       { activeVariantsOnly: false },
     );
+    return {
+      items: page.items.map((row) =>
+        mapProduct(row, { activeVariantsOnly: false }, this.signCoaUrl),
+      ),
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    };
   }
 
   private async list(
@@ -287,7 +307,7 @@ export class ProductsService {
       locale: Locale;
     },
     mapping: { activeVariantsOnly: boolean },
-  ): Promise<Paginated<Product>> {
+  ): Promise<Paginated<HydratedProduct>> {
     // limit+1: fetching one extra row is how `hasMore` is known without a second
     // COUNT query, which on a filtered catalog costs as much as the page itself.
     const sql = buildProductPageQuery({
@@ -339,7 +359,10 @@ export class ProductsService {
     const lastRow = pageRows[pageRows.length - 1];
 
     return {
-      items: ordered.map((product) => mapProduct(product, mapping, this.signCoaUrl)),
+      // HYDRATED ROWS, mapped by each caller: the public projection needs the
+      // row itself (a pack's availability is derived from its components'
+      // inventory, which the wide `Product` shape does not carry).
+      items: ordered,
       nextCursor: hasMore && lastRow !== undefined ? lastRow.id : null,
       hasMore,
     };
@@ -394,7 +417,7 @@ export class ProductsService {
       if (row === undefined || !row.variants.some((variant) => variant.isActive)) {
         continue;
       }
-      items.push(toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)));
+      items.push(this.toPublic(row));
     }
 
     return { items, nextCursor: null, hasMore: false };
@@ -439,7 +462,7 @@ export class ProductsService {
         continue;
       }
       items.push({
-        product: toPublicProduct(mapProduct(row, { activeVariantsOnly: true }, this.signCoaUrl)),
+        product: this.toPublic(row),
         // WHICH variant is pinned, and how many — the storefront must price
         // and label this row from THAT variant specifically, never from
         // `product.variants`' own cheapest-first default.
@@ -469,7 +492,7 @@ export class ProductsService {
       throw CatalogError.notFound("Product");
     }
 
-    return toPublicProduct(mapProduct(product, { activeVariantsOnly: true }, this.signCoaUrl));
+    return this.toPublic(product);
   }
 
   private async resolveHistoricSlug(slug: string): Promise<HydratedProduct | null> {

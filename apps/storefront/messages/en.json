@@ -300,7 +300,8 @@
       "addToCart": "Add pack to cart",
       "adding": "Adding…",
       "added": "Pack added ✓",
-      "lineTotal": "Total"
+      "lineTotal": "Total",
+      "addOnFailed": "The pack was added to your cart, but “{name}” could not be added. Check your cart."
     },
     "trust": {
       "purity": "{value} % purity",

@@ -106,6 +106,15 @@ export interface VariantSnapshot {
   readonly availableQuantity: number;
   readonly allowBackorder: boolean;
   readonly restrictedCountries: readonly string[];
+  /**
+   * True when this is a PACK product's own variant.
+   *
+   * That variant only HOLDS the pack's flat price — it is never a cart line.
+   * `CartService.addItem` refuses it, because adding it directly would skip
+   * every component, every component's stock check and the price split.
+   * `addPack` is the only way a pack reaches a cart.
+   */
+  readonly isPackVariant: boolean;
 }
 
 export interface CreateCartInput {
@@ -196,6 +205,27 @@ export interface CartRepository {
     packInstanceId: string,
     lines: readonly PackLineInput[],
   ): Promise<void>;
+
+  /**
+   * The READ-PATH repair of a stale pack instance: the same delete + insert as
+   * `replacePackInstanceLines`, but CONDITIONAL on the instance still holding
+   * exactly `expectedItemIds` — the rows the caller read and found stale.
+   *
+   * Conditional because this runs inside a cart READ, and two reads of the
+   * same cart can run concurrently. An unconditional replace from both would
+   * insert the re-split twice. Here the second one finds the rows it expected
+   * already gone, writes nothing and returns `false`; the caller simply
+   * re-reads what the first one stored.
+   *
+   * Returns `true` when this call wrote the lines.
+   */
+  replaceStalePackInstanceLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    expectedItemIds: readonly string[],
+    lines: readonly PackLineInput[],
+  ): Promise<boolean>;
 
   /** Removes every line sharing this `packInstanceId`, atomically. */
   removePackInstance(cartId: string, packInstanceId: string): Promise<void>;

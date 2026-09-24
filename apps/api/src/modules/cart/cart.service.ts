@@ -32,6 +32,7 @@ import {
   type CartItemRecord,
   type CartRecord,
   type CartRepository,
+  type PackLineInput,
   type VariantSnapshot,
 } from "./cart.repository";
 import { allocatePackComponents } from "./pack-pricing";
@@ -195,6 +196,7 @@ export class CartService {
     }
 
     const variant = await this.requirePurchasableVariant(dto.variantId);
+    this.assertNotPackVariant(variant);
     this.assertSameCurrency(record, variant);
 
     // SCOPED TO STANDALONE LINES (`packInstanceId === null`). The SAME variant
@@ -801,6 +803,22 @@ export class CartService {
     return variant;
   }
 
+  /**
+   * A PACK product's own variant only holds the pack's flat price. As an
+   * ordinary line it would skip every component, every component's stock
+   * check and the price split — `addPack` is the only way in. 409, not 404:
+   * the variant is public (it is on the product page), so there is nothing to
+   * hide, and the caller made a routing mistake rather than a lookup one.
+   */
+  private assertNotPackVariant(variant: VariantSnapshot): void {
+    if (variant.isPackVariant) {
+      throw new ConflictException({
+        code: "CONFLICT",
+        message: "A pack is added to the cart as a pack, not as a single item",
+      });
+    }
+  }
+
   private assertSameCurrency(cart: CartRecord, variant: VariantSnapshot): void {
     if (variant.currency !== cart.currency) {
       throw new ConflictException(
@@ -832,14 +850,23 @@ export class CartService {
       return;
     }
 
+    // CODED OUT_OF_STOCK, both cases. Un-coded, the exception filter derives
+    // CONFLICT from the status and the storefront says "no longer available"
+    // about a product that is merely short. The component's NAME is in the
+    // message so a pack shortage is legible in a log; clients never render
+    // this string — they branch on `code`.
     if (variant.availableQuantity <= 0) {
-      throw new ConflictException("This product is out of stock");
+      throw new ConflictException({
+        code: "OUT_OF_STOCK",
+        message: `${variant.name}: out of stock`,
+      });
     }
 
     if (desiredQuantity > variant.availableQuantity) {
-      throw new ConflictException(
-        `Only ${variant.availableQuantity} units are available`,
-      );
+      throw new ConflictException({
+        code: "OUT_OF_STOCK",
+        message: `${variant.name}: only ${variant.availableQuantity} units are available`,
+      });
     }
   }
 
@@ -847,10 +874,17 @@ export class CartService {
   // Presentation — where every price is re-read from the live variant
   // -------------------------------------------------------------------------
 
+  /**
+   * `allowRepair` is true on the first pass only. A stale pack instance (see
+   * `matchPackLines`) is re-split and PERSISTED, and the cart is then presented
+   * once more from what is now stored — with repair off, so a second
+   * disagreement degrades the pack instead of looping.
+   */
   private async present(
     record: CartRecord,
     countryCode: string | null = null,
     locale: string = DEFAULT_CART_LOCALE,
+    allowRepair = true,
   ): Promise<Cart> {
     const variants = await this.repository.loadVariants(
       record.items.map((item) => item.variantId),
@@ -901,6 +935,12 @@ export class CartService {
     const items: CartItem[] = [];
     const problems: CartProblem[] = [];
     const totalsLines: TotalsLine[] = [];
+    const staleInstances: {
+      readonly packProductId: string;
+      readonly packInstanceId: string;
+      readonly expectedItemIds: readonly string[];
+      readonly lines: readonly PackLineInput[];
+    }[] = [];
 
     const emit = (
       line: CartItemRecord,
@@ -1020,41 +1060,67 @@ export class CartService {
         }),
       );
 
-      // DISTRIBUTE THE FRESH SUB-LINES ONTO emit() CALLS, reusing a stored
-      // row's id (and its own snapshot `unitPriceGross`, so `priceChanged`
-      // compares against something real) where the split still lines up
-      // one-for-one; synthesizing a stable, unique id otherwise. A
-      // synthetic line's own "snapshot" is the freshly computed price
-      // itself — it was never actually added at a different price, so
-      // there is nothing genuine to flag as changed.
-      const subLinesByVariant = new Map<string, { unitPriceGross: Minor; quantity: number }[]>();
+      const subLinesByVariant = new Map<string, FreshPackSubLine[]>();
       for (const share of allocated) {
         const group = subLinesByVariant.get(share.lineId) ?? [];
         group.push({ unitPriceGross: share.unitPriceGross, quantity: share.quantity * packQuantity });
         subLinesByVariant.set(share.lineId, group);
       }
 
-      for (const component of recipe) {
-        const subLines = subLinesByVariant.get(component.variantId) ?? [];
-        const stored = storedByVariant.get(component.variantId) ?? [];
+      // EVERY PRESENTED LINE IS A STORED ROW. Where the live split still lines
+      // up with what is stored, each fresh sub-line is shown under its stored
+      // row's id and snapshot price (so `priceChanged` compares against
+      // something real). Where it does NOT — a component's price or tier moved
+      // so "5 @ x" is now "3 @ x + 2 @ x+1", or the recipe changed — the pack
+      // is STALE, and it is re-split and persisted rather than presented with
+      // an invented id: `cartItemSchema.id` is a UUID, and one fabricated id
+      // made every later cart response for that customer fail to parse
+      // (spec 2026-09-24 §11, cause 1).
+      const matched = matchPackLines(
+        [...new Set(recipe.map((component) => component.variantId))],
+        subLinesByVariant,
+        lines,
+      );
 
-        subLines.forEach((subLine, index) => {
-          const storedLine = stored[index];
-          const syntheticLine: CartItemRecord =
-            storedLine !== undefined
-              ? { ...storedLine, quantity: subLine.quantity }
-              : {
-                  id: `${packInstanceId}:${component.variantId}:${String(index)}`,
-                  variantId: component.variantId,
-                  quantity: subLine.quantity,
-                  unitPriceGross: subLine.unitPriceGross,
-                  currency: packPrice.currency,
-                  packProductId,
-                  packInstanceId,
-                };
-          emit(syntheticLine, variants.get(component.variantId), subLine.unitPriceGross);
-        });
+      if (matched === null) {
+        if (allowRepair && packProductId !== null) {
+          staleInstances.push({
+            packProductId,
+            packInstanceId,
+            expectedItemIds: lines.map((line) => line.id),
+            lines: allocated.map((share) => ({
+              variantId: share.lineId,
+              quantity: share.quantity * packQuantity,
+              unitPriceGross: share.unitPriceGross,
+              currency: variants.get(share.lineId)?.currency ?? packPrice.currency,
+            })),
+          });
+        } else {
+          // Still disagreeing straight after a re-split was stored: never
+          // guess, never invent — show the stored rows, excluded from totals.
+          degrade();
+        }
+        continue;
       }
+
+      for (const { stored, fresh } of matched) {
+        emit(stored, variants.get(stored.variantId), fresh.unitPriceGross);
+      }
+    }
+
+    if (staleInstances.length > 0) {
+      for (const stale of staleInstances) {
+        // `false` means a concurrent read already stored the re-split; the
+        // re-read below picks up ITS rows, which is just as correct.
+        await this.repository.replaceStalePackInstanceLines(
+          record.id,
+          stale.packProductId,
+          stale.packInstanceId,
+          stale.expectedItemIds,
+          stale.lines,
+        );
+      }
+      return this.present(await this.requireRecordById(record.id), countryCode, locale, false);
     }
 
     // Two passes, because a discount rule is a function of the subtotal and the
@@ -1137,7 +1203,18 @@ export class CartService {
       overridePrice ??
       resolveUnitPrice(toMinor(variant.priceGross), variant.priceTiers, line.quantity);
 
-    if (!variant.isPurchasable) {
+    if (variant.isPackVariant && line.packInstanceId === null) {
+      // A pack's own variant sitting as an ordinary line — only reachable from
+      // a cart filled before `addItem` refused it. It never passed a
+      // component stock check, so it must not be charged; the customer can
+      // still see and remove it.
+      problems.push({
+        itemId: line.id,
+        code: "PRODUCT_UNAVAILABLE",
+        message: "This pack must be added to the cart as a pack",
+      });
+      countsTowardTotals = false;
+    } else if (!variant.isPurchasable) {
       problems.push({
         itemId: line.id,
         code: "PRODUCT_UNAVAILABLE",
@@ -1226,4 +1303,73 @@ export class CartService {
       },
     };
   }
+}
+
+/** One sub-line of a pack's LIVE split, already scaled by the pack quantity. */
+interface FreshPackSubLine {
+  readonly unitPriceGross: Minor;
+  readonly quantity: number;
+}
+
+/**
+ * Pair a pack instance's stored rows with its live split, or report that they
+ * cannot be paired (`null` — the instance is stale and must be re-split).
+ *
+ * DETERMINISTIC, NOT POSITIONAL. Rows written by one `createMany` share a
+ * `createdAt`, so "the first stored row" is whatever order Postgres returns
+ * them in. Per component variant, rows are paired first on the exact
+ * (price, quantity) — `cart_item_pack_key` makes (variant, price) unique
+ * within an instance, so that match is unambiguous — and whatever is left is
+ * paired by quantity, largest first, cheapest first. A pair whose quantities
+ * differ, a count mismatch, or a stored row no live sub-line claims (its
+ * variant left the recipe) all mean stale.
+ */
+function matchPackLines(
+  recipeVariantIds: readonly string[],
+  freshByVariant: ReadonlyMap<string, readonly FreshPackSubLine[]>,
+  storedLines: readonly CartItemRecord[],
+): { stored: CartItemRecord; fresh: FreshPackSubLine }[] | null {
+  const pairs: { stored: CartItemRecord; fresh: FreshPackSubLine }[] = [];
+
+  for (const variantId of recipeVariantIds) {
+    const fresh = [...(freshByVariant.get(variantId) ?? [])];
+    const stored = storedLines.filter((line) => line.variantId === variantId);
+    if (fresh.length !== stored.length) {
+      return null;
+    }
+
+    const unmatchedStored: CartItemRecord[] = [];
+    for (const row of stored) {
+      const exact = fresh.findIndex(
+        (sub) => sub.unitPriceGross === row.unitPriceGross && sub.quantity === row.quantity,
+      );
+      if (exact === -1) {
+        unmatchedStored.push(row);
+        continue;
+      }
+      const [sub] = fresh.splice(exact, 1);
+      if (sub !== undefined) {
+        pairs.push({ stored: row, fresh: sub });
+      }
+    }
+
+    const byQuantityThenPrice = (
+      a: { quantity: number; unitPriceGross: number },
+      b: { quantity: number; unitPriceGross: number },
+    ): number => b.quantity - a.quantity || a.unitPriceGross - b.unitPriceGross;
+    unmatchedStored.sort(byQuantityThenPrice);
+    fresh.sort(byQuantityThenPrice);
+
+    for (const [index, row] of unmatchedStored.entries()) {
+      const sub = fresh[index];
+      if (sub === undefined || sub.quantity !== row.quantity) {
+        return null;
+      }
+      pairs.push({ stored: row, fresh: sub });
+    }
+  }
+
+  // Every stored row must have been claimed — one left over belongs to a
+  // variant that is no longer in the recipe.
+  return pairs.length === storedLines.length ? pairs : null;
 }

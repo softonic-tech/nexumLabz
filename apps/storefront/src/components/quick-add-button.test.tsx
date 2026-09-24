@@ -15,13 +15,14 @@ import esMessages from "../../messages/es.json";
  * asks which one first — the same distinction `ProductPurchasePanel` makes on
  * the product page itself, just reached without leaving the grid.
  */
-const { addMock } = vi.hoisted(() => ({
+const { addMock, addPackMock } = vi.hoisted(() => ({
   addMock: vi.fn<(variantId: string, quantity?: number) => Promise<void>>(async () => {}),
+  addPackMock: vi.fn<(packProductId: string, quantity?: number) => Promise<void>>(async () => {}),
 }));
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
 vi.mock("@/components/cart-provider", () => ({
-  useCart: () => ({ add: addMock }),
+  useCart: () => ({ add: addMock, addPack: addPackMock }),
   MAX_LINE_QUANTITY: 99,
 }));
 
@@ -32,6 +33,8 @@ vi.mock("@/i18n/navigation", () => ({
 beforeEach(() => {
   addMock.mockClear();
   addMock.mockImplementation(async () => {});
+  addPackMock.mockClear();
+  addPackMock.mockImplementation(async () => {});
   pushMock.mockClear();
 });
 
@@ -66,6 +69,37 @@ const TWENTY_MG = {
   priceGross: 5900,
   available: 3,
 } as const;
+
+describe("QuickAddButton — a PACK card", () => {
+  const PACK_ID = "33333333-3333-4333-8333-333333333333";
+
+  /**
+   * A pack's own variant only holds the flat price. Added as an ordinary line
+   * it skipped every component, their stock and the price split (spec
+   * 2026-09-24 §11, cause 3) — so the card adds the PACK, by product id.
+   */
+  it("adds the pack through addPack, never its own variant as a line", async () => {
+    const user = userEvent.setup();
+    renderButton(variants({ id: TEN_MG.id, name: null, productId: PACK_ID }), {
+      id: PACK_ID,
+      kind: "PACK",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Añadir al carrito" }));
+
+    expect(addPackMock).toHaveBeenCalledWith(PACK_ID, 1);
+    expect(addMock).not.toHaveBeenCalled();
+    expect(pushMock).toHaveBeenCalledWith("/checkout");
+  });
+
+  it("renders nothing for a pack whose components are sold out", () => {
+    const { container } = renderButton(
+      variants({ name: null, productId: PACK_ID, available: 0 }),
+      { id: PACK_ID, kind: "PACK" },
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});
 
 describe("QuickAddButton", () => {
   it("renders no button at all when nothing is purchasable", () => {

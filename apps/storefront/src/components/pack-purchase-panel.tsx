@@ -12,6 +12,7 @@ import {
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
+import { isPurchasable, productName } from "@/lib/catalog/view";
 
 /**
  * THE PACK BUY COLUMN: a genuinely separate, smaller sibling of
@@ -61,9 +62,18 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
   );
   const [status, setStatus] = useState<Status>("idle");
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  // Set only when the PACK was added and an add-on after it failed — a
+  // different sentence, because the basket now holds the pack.
+  const [failedAddOnName, setFailedAddOnName] = useState<string | null>(null);
 
   const variant = product.variants.at(0);
   if (variant === undefined) return null;
+
+  // THE COMPONENT-DERIVED FIGURE. The API publishes a pack's stock on its
+  // variant as min over components of floor(available / quantity per pack) —
+  // the same check `addPack` runs — so "can this be bought" here agrees with
+  // the cart instead of with the pack variant's own, never-checked row.
+  const soldOut = !isPurchasable(variant);
 
   const currency = variant.price.currency;
   const lineTotal = multiply(variant.price.gross, quantity);
@@ -71,21 +81,35 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
   async function handleAdd(): Promise<void> {
     setStatus("adding");
     setErrorKey(null);
+    setFailedAddOnName(null);
     try {
       // SEQUENTIAL, AND THE PACK FIRST — same reasoning
       // `ProductPurchasePanel.handleAdd` gives for its own identical order: a
       // failure part-way leaves the basket holding the thing the shopper came
       // for rather than only its accessories.
       await addPack(product.id, quantity);
-      for (const entry of addOnSelection) {
-        await add(entry.variantId, 1);
-      }
-      setStatus("added");
-      setTimeout(() => setStatus("idle"), 2000);
     } catch (error: unknown) {
       setStatus("error");
       setErrorKey(addToCartMessageKey(error));
+      return;
     }
+
+    // THE PACK IS IN THE BASKET from here on, and the cart state already
+    // shows it (`addPack` replaced it with the API's response). An add-on
+    // failing now must say so, not claim nothing was added.
+    for (const entry of addOnSelection) {
+      try {
+        await add(entry.variantId, 1);
+      } catch {
+        const addOn = addOns.find((candidate) => candidate.id === entry.productId);
+        setStatus("error");
+        setFailedAddOnName(addOn === undefined ? "" : productName(addOn, locale));
+        setErrorKey("pack.addOnFailed");
+        return;
+      }
+    }
+    setStatus("added");
+    setTimeout(() => setStatus("idle"), 2000);
   }
 
   return (
@@ -139,14 +163,16 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
           type="button"
           data-testid="add-pack-to-cart"
           onClick={() => void handleAdd()}
-          disabled={status === "adding"}
+          disabled={soldOut || status === "adding"}
           className="rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
         >
-          {status === "adding"
-            ? t("pack.adding")
-            : status === "added"
-              ? t("pack.added")
-              : t("pack.addToCart")}
+          {soldOut
+            ? t("soldOut")
+            : status === "adding"
+              ? t("pack.adding")
+              : status === "added"
+                ? t("pack.added")
+                : t("pack.addToCart")}
         </button>
       </div>
 
@@ -161,7 +187,7 @@ export function PackPurchasePanel({ locale, product, addOns = [] }: PackPurchase
 
       {status === "error" && errorKey !== null && (
         <p role="alert" className="mt-2 text-sm text-red-600">
-          {t(errorKey)}
+          {failedAddOnName === null ? t(errorKey) : t(errorKey, { name: failedAddOnName })}
         </p>
       )}
     </div>

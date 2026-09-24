@@ -145,6 +145,58 @@ export class PrismaCartRepository implements CartRepository {
     ]);
   }
 
+  /**
+   * See `CartRepository.replaceStalePackInstanceLines`. An interactive
+   * transaction, because the insert must not happen when the delete did not
+   * remove exactly the rows the caller read.
+   *
+   * Why the count check is enough under READ COMMITTED: a concurrent repair of
+   * the same instance holds row locks on the rows it deleted. This DELETE
+   * blocks on them, and once that transaction commits it finds them gone and
+   * removes fewer than expected (the other transaction's new rows are
+   * invisible to this statement's snapshot, and their ids are not in the list
+   * anyway). The throw rolls this transaction back, so nothing is inserted
+   * twice — which `cart_item_pack_key` would otherwise reject as a 500.
+   */
+  async replaceStalePackInstanceLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    expectedItemIds: readonly string[],
+    lines: readonly PackLineInput[],
+  ): Promise<boolean> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const remaining = await tx.cartItem.count({
+          where: { cartId, packInstanceId, id: { notIn: [...expectedItemIds] } },
+        });
+        const deleted = await tx.cartItem.deleteMany({
+          where: { cartId, packInstanceId, id: { in: [...expectedItemIds] } },
+        });
+        if (remaining > 0 || deleted.count !== expectedItemIds.length) {
+          throw new StalePackRepairConflict();
+        }
+        await tx.cartItem.createMany({
+          data: lines.map((line) => ({
+            cartId,
+            variantId: line.variantId,
+            quantity: line.quantity,
+            unitPriceGross: line.unitPriceGross,
+            currency: line.currency,
+            packProductId,
+            packInstanceId,
+          })),
+        });
+      });
+      return true;
+    } catch (error: unknown) {
+      if (error instanceof StalePackRepairConflict) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
     await this.prisma.cartItem.deleteMany({
       where: { cartId, packInstanceId },
@@ -303,6 +355,7 @@ export class PrismaCartRepository implements CartRepository {
             : Math.max(0, inventory.onHand - inventory.reserved),
         allowBackorder: inventory?.allowBackorder ?? false,
         restrictedCountries: product.restrictedCountries,
+        isPackVariant: product.kind === "PACK",
       });
     }
 
@@ -326,6 +379,18 @@ export class PrismaCartRepository implements CartRepository {
       variantId: component.componentVariantId,
       quantity: component.quantity,
     }));
+  }
+}
+
+/**
+ * Thrown inside the stale-pack repair transaction ONLY to roll it back when
+ * another request already rewrote the same instance. Never escapes the
+ * repository.
+ */
+class StalePackRepairConflict extends Error {
+  constructor() {
+    super("pack instance was rewritten concurrently");
+    this.name = "StalePackRepairConflict";
   }
 }
 

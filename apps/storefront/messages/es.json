@@ -300,7 +300,8 @@
       "addToCart": "Añadir pack al carrito",
       "adding": "Añadiendo…",
       "added": "Pack añadido ✓",
-      "lineTotal": "Total"
+      "lineTotal": "Total",
+      "addOnFailed": "El pack se ha añadido al carrito, pero no se pudo añadir «{name}». Revisa tu carrito."
     },
     "trust": {
       "purity": "Pureza {value} %",

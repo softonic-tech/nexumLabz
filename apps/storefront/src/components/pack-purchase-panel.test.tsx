@@ -144,6 +144,61 @@ describe("PackPurchasePanel", () => {
   });
 });
 
+describe("PackPurchasePanel — availability", () => {
+  /**
+   * The API publishes a pack's stock on its variant as the COMPONENT-derived
+   * figure (min over components of floor(available / quantity)). Zero means
+   * the cart would refuse it, so the panel must not offer it (spec
+   * 2026-09-24 §11, cause 2).
+   */
+  it("shows a sold-out state and disables the add button when the pack cannot be sold", async () => {
+    renderPanel({
+      variants: [
+        buildVariant({ id: PACK_VARIANT_ID, productId: PACK_PRODUCT_ID, priceGross: 5499, available: 0 }),
+      ],
+    });
+
+    const button = screen.getByTestId("add-pack-to-cart");
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent("Agotado");
+    await userEvent.click(button);
+    expect(addPackMock).not.toHaveBeenCalled();
+  });
+
+  it("stays buyable when the pack is backorderable", () => {
+    renderPanel({
+      variants: [
+        buildVariant({
+          id: PACK_VARIANT_ID,
+          productId: PACK_PRODUCT_ID,
+          priceGross: 5499,
+          available: 0,
+          allowBackorder: true,
+        }),
+      ],
+    });
+
+    expect(screen.getByTestId("add-pack-to-cart")).toBeEnabled();
+  });
+
+  it("the out-of-stock code from a component shortage says sold out, not 'no longer available'", async () => {
+    addPackMock.mockRejectedValueOnce(
+      new ApiError(409, {
+        code: "OUT_OF_STOCK",
+        message: "RETA: only 3 units are available",
+        requestId: "req-2",
+      }),
+    );
+    renderPanel();
+
+    await addToCart();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Este producto se ha agotado. Vuelve a intentarlo más tarde.",
+    );
+  });
+});
+
 describe("PackPurchasePanel — add-ons on a pack", () => {
   const WATER_ID = "55555555-5555-4555-8555-555555555555";
   const WATER_FREE_VARIANT_ID = "66666666-6666-4666-8666-666666666666";
@@ -228,5 +283,36 @@ describe("PackPurchasePanel — add-ons on a pack", () => {
     expect(addPackMock.mock.invocationCallOrder[0]).toBeLessThan(
       addMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
     );
+  });
+
+  /**
+   * The pack IS in the basket at this point. The generic "could not add to
+   * cart" told the shopper the opposite (spec 2026-09-24 §11, cause 4).
+   */
+  it("says the pack WAS added and names the add-on when only the add-on fails", async () => {
+    addMock.mockRejectedValueOnce(
+      new ApiError(409, { code: "OUT_OF_STOCK", message: "sold out", requestId: "req-3" }),
+    );
+    renderPanel(
+      {
+        addOns: [
+          {
+            id: WATER_ID,
+            slug: "agua-bacteriostatica",
+            sortOrder: 0,
+            defaultVariantId: WATER_FREE_VARIANT_ID,
+          },
+        ],
+      },
+      [water()],
+    );
+
+    await addToCart();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "El pack se ha añadido al carrito, pero no se pudo añadir «Agua bacteriostática». Revisa tu carrito.",
+    );
+    expect(alert).not.toHaveTextContent("No se pudo añadir al carrito");
   });
 });

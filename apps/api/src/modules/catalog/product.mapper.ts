@@ -100,7 +100,19 @@ export const productInclude = {
   packComponents: {
     where: { component: { deletedAt: null } },
     orderBy: { sortOrder: "asc" },
-    include: { component: { select: { id: true, slug: true } } },
+    include: {
+      component: { select: { id: true, slug: true, status: true } },
+      // The PINNED variant's sellability and stock — the only inputs to a
+      // pack's public availability (`derivePackAvailability`). Selected
+      // narrowly: the private inventory numbers never leave this module.
+      componentVariant: {
+        select: {
+          isActive: true,
+          deletedAt: true,
+          inventory: { select: { onHand: true, reserved: true, allowBackorder: true } },
+        },
+      },
+    },
   },
   variants: {
     where: { deletedAt: null },
@@ -313,20 +325,89 @@ function mapCategory(row: HydratedProduct["categories"][number]): Category {
  * with three fields, so the private numbers are absent from the JSON as well as
  * from the type.
  */
-export function toPublicProduct(product: Product): PublicProduct {
+export function toPublicProduct(
+  product: Product,
+  packAvailability: PackAvailability | null = null,
+): PublicProduct {
   return {
     ...product,
     variants: product.variants.map((variant) => ({
       ...variant,
-      inventory: {
-        variantId: variant.inventory.variantId,
-        available: variant.inventory.available,
-        // Genuinely customer-facing: the difference between "sold out" and
-        // "ships in two weeks".
-        allowBackorder: variant.inventory.allowBackorder,
-      },
+      inventory:
+        packAvailability === null
+          ? {
+              variantId: variant.inventory.variantId,
+              available: variant.inventory.available,
+              // Genuinely customer-facing: the difference between "sold out"
+              // and "ships in two weeks".
+              allowBackorder: variant.inventory.allowBackorder,
+            }
+          : {
+              variantId: variant.inventory.variantId,
+              available: packAvailability.available,
+              allowBackorder: packAvailability.allowBackorder,
+            },
     })),
   };
+}
+
+/** How many of a PACK can be sold right now, derived from its components. */
+export interface PackAvailability {
+  readonly available: number;
+  readonly allowBackorder: boolean;
+}
+
+/**
+ * A PACK's customer-facing stock: `min over components of
+ * floor(available_c / quantity_c)`. `null` for a SIMPLE product.
+ *
+ * WHY THE PACK'S OWN INVENTORY ROW IS NOT THE ANSWER. The cart never checks
+ * it: `CartService.addPack` checks each COMPONENT at `quantity x packs`
+ * against `onHand - reserved` (spec §1, strict per-component stock). Publishing
+ * the pack variant's own row told the shopper "in stock" about a pack the cart
+ * then refused (spec 2026-09-24 §11, cause 2). Publishing THIS figure on the
+ * pack's variant means every surface that already reads
+ * `variant.inventory` — the PDP panel, the card, the JSON-LD offer — agrees
+ * with the cart without being taught what a pack is.
+ *
+ * Mirrors the cart's rules exactly: a missing inventory row is ZERO (fail
+ * closed), a component that is not sellable (inactive or deleted variant,
+ * non-ACTIVE product) makes the pack unsellable, and a backorderable
+ * component does not constrain. Only when EVERY component is backorderable is
+ * the pack itself backorderable.
+ */
+export function derivePackAvailability(product: HydratedProduct): PackAvailability | null {
+  if (product.kind !== "PACK") {
+    return null;
+  }
+  const soldOut: PackAvailability = { available: 0, allowBackorder: false };
+  if (product.packComponents.length === 0) {
+    return soldOut;
+  }
+
+  let constrained: number | null = null;
+  for (const edge of product.packComponents) {
+    const variant = edge.componentVariant;
+    if (
+      edge.component.status !== "ACTIVE" ||
+      !variant.isActive ||
+      variant.deletedAt !== null
+    ) {
+      return soldOut;
+    }
+    const inventory = variant.inventory;
+    if (inventory !== null && inventory.allowBackorder) {
+      continue;
+    }
+    const available =
+      inventory === null ? 0 : Math.max(0, inventory.onHand - inventory.reserved);
+    const packs = Math.floor(available / Math.max(1, edge.quantity));
+    constrained = constrained === null ? packs : Math.min(constrained, packs);
+  }
+
+  return constrained === null
+    ? { available: 0, allowBackorder: true }
+    : { available: constrained, allowBackorder: false };
 }
 
 export function mapProduct(

@@ -166,6 +166,32 @@ class InMemoryCartRepository implements CartRepository {
     }
   }
 
+  /** How many times the stale-pack repair path wrote. */
+  repackWrites = 0;
+
+  async replaceStalePackInstanceLines(
+    cartId: string,
+    packProductId: string,
+    packInstanceId: string,
+    expectedItemIds: readonly string[],
+    lines: readonly PackLineInput[],
+  ): Promise<boolean> {
+    const cart = this.require(cartId);
+    const current = cart.items
+      .filter((item) => item.packInstanceId === packInstanceId)
+      .map((item) => item.id)
+      .sort();
+    const expected = [...expectedItemIds].sort();
+    // Mirrors the adapter's optimistic check: somebody else already rewrote
+    // this instance, so this caller writes nothing.
+    if (current.length !== expected.length || current.some((id, index) => id !== expected[index])) {
+      return false;
+    }
+    this.repackWrites += 1;
+    await this.replacePackInstanceLines(cartId, packProductId, packInstanceId, lines);
+    return true;
+  }
+
   async removePackInstance(cartId: string, packInstanceId: string): Promise<void> {
     const cart = this.require(cartId);
     cart.items = cart.items.filter((item) => item.packInstanceId !== packInstanceId);
@@ -277,8 +303,18 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     availableQuantity: 25,
     allowBackorder: false,
     restrictedCountries: [],
+    isPackVariant: false,
     ...overrides,
   };
+}
+
+/** The domain code a Nest HttpException carries in its payload, if any. */
+function responseCode(error: unknown): unknown {
+  if (!(error instanceof ConflictException)) return undefined;
+  const payload: unknown = error.getResponse();
+  return typeof payload === "object" && payload !== null && "code" in payload
+    ? payload.code
+    : undefined;
 }
 
 const anonymous = (cartToken: string | null = null): CartActor => ({
@@ -765,6 +801,40 @@ describe("CartService", () => {
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
+    it("rejects an out-of-stock variant with the OUT_OF_STOCK code", async () => {
+      const item = registerVariant({ availableQuantity: 0 });
+      const failure = await service
+        .addItem(anonymous(), { variantId: item.variantId, quantity: 1 })
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ConflictException);
+      expect(responseCode(failure)).toBe("OUT_OF_STOCK");
+    });
+
+    it("rejects a quantity beyond available stock with the OUT_OF_STOCK code", async () => {
+      const item = registerVariant({ availableQuantity: 2 });
+      const failure = await service
+        .addItem(anonymous(), { variantId: item.variantId, quantity: 5 })
+        .catch((error: unknown) => error);
+      expect(responseCode(failure)).toBe("OUT_OF_STOCK");
+    });
+
+    /**
+     * A pack's OWN variant is a price holder, never a line. Adding it as one
+     * skips every component, every component's stock check and the price
+     * split (spec 2026-09-24 §11, cause 3).
+     */
+    it("refuses a PACK product's own variant with a coded 409 and writes nothing", async () => {
+      const packVariant = registerVariant({ isPackVariant: true });
+      const failure = await service
+        .addItem(anonymous(), { variantId: packVariant.variantId, quantity: 1 })
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ConflictException);
+      expect(responseCode(failure)).toBe("CONFLICT");
+      for (const cart of repository.carts.values()) {
+        expect(cart.items).toHaveLength(0);
+      }
+    });
+
     it("creates a cart on the very first add", async () => {
       const item = registerVariant();
       const created = await service.addItem(anonymous(), {
@@ -889,6 +959,135 @@ describe("CartService", () => {
       const cart = await service.getOrCreateCart(anonymous(created.issuedToken));
       expect(cart.cart.items).toHaveLength(1);
       expect(cart.cart.items[0]?.variantId).toBe(standalone.variantId);
+    });
+
+    it("a component shortage carries the OUT_OF_STOCK code and names the component", async () => {
+      registerPack(5499);
+      const shortVariantId = repository.packComponents.get(PACK_ID)?.[1]?.variantId;
+      if (shortVariantId === undefined) throw new Error("fixture");
+      const shortVariant = repository.variants.get(shortVariantId);
+      if (shortVariant === undefined) throw new Error("fixture");
+      repository.variants.set(shortVariantId, {
+        ...shortVariant,
+        name: "RETA",
+        availableQuantity: 3,
+      });
+      repository.packComponents.set(
+        PACK_ID,
+        (repository.packComponents.get(PACK_ID) ?? []).map((component) =>
+          component.variantId === shortVariantId ? { ...component, quantity: 5 } : component,
+        ),
+      );
+
+      const failure = await service
+        .addPack(anonymous(), { packProductId: PACK_ID, quantity: 1 })
+        .catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(ConflictException);
+      expect(responseCode(failure)).toBe("OUT_OF_STOCK");
+      expect(failure instanceof ConflictException ? failure.message : "").toContain("RETA");
+    });
+
+    describe("a pack whose stored split no longer matches the live one", () => {
+      const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      /**
+       * 6000 across a (1 x 1000) and b (5 x 1000) splits EVENLY — b is stored
+       * as ONE row of 5 @ 1000. Raising a's price re-weights the split so b's
+       * share no longer divides by 5, and the live split needs TWO rows. The
+       * old presenter invented `${instance}:${variant}:${index}` for the
+       * second one — not a UUID, so the storefront's `cartSchema.parse`
+       * rejected EVERY cart response from then on.
+       */
+      async function addThenReweight(): Promise<{
+        token: string | null;
+        bVariantId: string;
+      }> {
+        const [aVariantId, bVariantId] = registerPack(6000, [1000, 1000], [1, 5]);
+        if (aVariantId === undefined || bVariantId === undefined) throw new Error("fixture");
+
+        const created = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+        const bStored = created.cart.items.filter((item) => item.variantId === bVariantId);
+        expect(bStored).toHaveLength(1);
+
+        const a = repository.variants.get(aVariantId);
+        if (a === undefined) throw new Error("fixture");
+        repository.variants.set(aVariantId, { ...a, priceGross: 1100 });
+        return { token: created.issuedToken, bVariantId };
+      }
+
+      it("presents ONLY stored rows, every id a UUID, and persists the re-split", async () => {
+        const { token, bVariantId } = await addThenReweight();
+
+        const read = await service.getOrCreateCart(anonymous(token));
+
+        expect(() => cartSchema.parse(read.cart)).not.toThrow();
+        for (const item of read.cart.items) {
+          expect(item.id).toMatch(UUID);
+        }
+        const stored = [...repository.carts.values()].flatMap((cart) => cart.items);
+        expect(new Set(read.cart.items.map((item) => item.id))).toEqual(
+          new Set(stored.map((item) => item.id)),
+        );
+        // The re-split is now what is STORED, not just what was shown.
+        const bRows = stored.filter((item) => item.variantId === bVariantId);
+        expect(bRows).toHaveLength(2);
+        expect(bRows.reduce((sum, row) => sum + row.quantity, 0)).toBe(5);
+        for (const row of bRows) {
+          const presented = read.cart.items.find((item) => item.id === row.id);
+          expect(presented?.quantity).toBe(row.quantity);
+          expect(presented?.unitPriceGross).toBe(row.unitPriceGross);
+        }
+        expect(read.cart.totals.grandTotal).toBe(6000);
+      });
+
+      it("is stable: the next read presents the same ids and writes nothing", async () => {
+        const { token } = await addThenReweight();
+        const first = await service.getOrCreateCart(anonymous(token));
+        const writesAfterFirst = repository.repackWrites;
+
+        const second = await service.getOrCreateCart(anonymous(token));
+
+        expect(repository.repackWrites).toBe(writesAfterFirst);
+        expect(second.cart.items.map((item) => item.id).sort()).toEqual(
+          first.cart.items.map((item) => item.id).sort(),
+        );
+      });
+
+      it("any later cart response for the same customer still parses", async () => {
+        const { token } = await addThenReweight();
+        const standalone = registerVariant();
+
+        const added = await service.addItem(anonymous(token), {
+          variantId: standalone.variantId,
+          quantity: 1,
+        });
+
+        expect(() => cartSchema.parse(added.cart)).not.toThrow();
+      });
+
+      it("does NOT rewrite a pack whose split only moved in price — the change is still reported", async () => {
+        registerPack(5499, [1000, 2000, 3000]);
+        const created = await service.addPack(anonymous(), {
+          packProductId: PACK_ID,
+          quantity: 1,
+        });
+        const pack = repository.packPrices.get(PACK_ID);
+        if (pack === undefined) throw new Error("fixture");
+        repository.packPrices.set(PACK_ID, { ...pack, priceGross: toMinor(5999) });
+
+        const read = await service.getOrCreateCart(anonymous(created.issuedToken));
+
+        expect(repository.repackWrites).toBe(0);
+        expect(read.cart.items.map((item) => item.id).sort()).toEqual(
+          created.cart.items.map((item) => item.id).sort(),
+        );
+        expect(read.cart.items.some((item) => item.priceChanged)).toBe(true);
+        expect(read.cart.totals.grandTotal).toBe(5999);
+      });
     });
 
     it("404s on an unknown pack", async () => {

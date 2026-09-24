@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@nexum/db";
-import { productSchema, productVariantSchema } from "@nexum/contracts";
-import { mapProduct, mapVariant, type HydratedProduct } from "./product.mapper";
+import { productSchema, productVariantSchema, publicProductSchema } from "@nexum/contracts";
+import {
+  derivePackAvailability,
+  mapProduct,
+  mapVariant,
+  toPublicProduct,
+  type HydratedProduct,
+} from "./product.mapper";
 
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VARIANT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -446,5 +452,110 @@ describe("mapProduct — add-ons", () => {
     const mapped = mapProduct(productFixture(), { activeVariantsOnly: false });
 
     expect(mapped.addOns).toEqual([]);
+  });
+});
+
+describe("derivePackAvailability — a pack's stock is its components' stock", () => {
+  type PackEdge = HydratedProduct["packComponents"][number];
+
+  function edge(
+    index: number,
+    options: {
+      readonly quantity?: number;
+      readonly onHand?: number;
+      readonly reserved?: number;
+      readonly allowBackorder?: boolean;
+      readonly noInventory?: boolean;
+      readonly variantActive?: boolean;
+      readonly status?: "ACTIVE" | "DRAFT" | "ARCHIVED";
+    } = {},
+  ): PackEdge {
+    const componentId = `1000000${String(index)}-0000-4000-8000-000000000000`;
+    const variantId = `2000000${String(index)}-0000-4000-8000-000000000000`;
+    return {
+      packProductId: PRODUCT_ID,
+      componentProductId: componentId,
+      componentVariantId: variantId,
+      sortOrder: index,
+      quantity: options.quantity ?? 1,
+      component: { id: componentId, slug: `component-${String(index)}`, status: options.status ?? "ACTIVE" },
+      componentVariant: {
+        isActive: options.variantActive ?? true,
+        deletedAt: null,
+        inventory:
+          options.noInventory === true
+            ? null
+            : {
+                onHand: options.onHand ?? 100,
+                reserved: options.reserved ?? 0,
+                allowBackorder: options.allowBackorder ?? false,
+              },
+      },
+    };
+  }
+
+  function pack(edges: readonly PackEdge[]): HydratedProduct {
+    // The pack's OWN variant claims plenty of stock — the number the
+    // storefront used to read, and the one the cart never checks.
+    return productFixture({ kind: "PACK", packComponents: [...edges] });
+  }
+
+  it("is null for a SIMPLE product", () => {
+    expect(derivePackAvailability(productFixture())).toBeNull();
+  });
+
+  it("is the minimum over components of floor(available / quantity per pack)", () => {
+    const availability = derivePackAvailability(
+      pack([
+        edge(1, { onHand: 20, reserved: 2 }),
+        // 5 per pack, 13 available -> 2 packs: the binding component.
+        edge(2, { quantity: 5, onHand: 15, reserved: 2 }),
+      ]),
+    );
+    expect(availability).toEqual({ available: 2, allowBackorder: false });
+  });
+
+  it("treats a component with no inventory row as zero, exactly like the cart", () => {
+    expect(derivePackAvailability(pack([edge(1), edge(2, { noInventory: true })]))).toEqual({
+      available: 0,
+      allowBackorder: false,
+    });
+  });
+
+  it("is zero when a component is no longer sellable", () => {
+    expect(derivePackAvailability(pack([edge(1), edge(2, { variantActive: false })]))).toEqual({
+      available: 0,
+      allowBackorder: false,
+    });
+    expect(derivePackAvailability(pack([edge(1), edge(2, { status: "ARCHIVED" })]))).toEqual({
+      available: 0,
+      allowBackorder: false,
+    });
+  });
+
+  it("ignores a backorderable component, and backorders only when every component does", () => {
+    expect(
+      derivePackAvailability(pack([edge(1, { onHand: 0, allowBackorder: true }), edge(2, { onHand: 4 })])),
+    ).toEqual({ available: 4, allowBackorder: false });
+    expect(
+      derivePackAvailability(
+        pack([edge(1, { onHand: 0, allowBackorder: true }), edge(2, { onHand: 0, allowBackorder: true })]),
+      ),
+    ).toEqual({ available: 0, allowBackorder: true });
+  });
+
+  it("toPublicProduct publishes the derived figure on the pack's variant, not the pack's own row", () => {
+    const row = pack([edge(1, { onHand: 0 }), edge(2)]);
+    const published = toPublicProduct(
+      mapProduct(row, { activeVariantsOnly: true }),
+      derivePackAvailability(row),
+    );
+
+    expect(published.variants[0]?.inventory).toEqual({
+      variantId: VARIANT_ID,
+      available: 0,
+      allowBackorder: false,
+    });
+    expect(() => publicProductSchema.parse(published)).not.toThrow();
   });
 });
