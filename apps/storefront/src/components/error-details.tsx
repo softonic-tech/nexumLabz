@@ -71,18 +71,17 @@ export function ErrorDetails({
         >
           {copyState === "copied" ? labels.copied : labels.copyDetails}
         </button>
-        {copyState === "failed" && (
-          <>
-            <p className="text-xs text-muted">{labels.copyFailed}</p>
-            <textarea
-              readOnly
-              rows={6}
-              value={details}
-              onFocus={(event) => event.currentTarget.select()}
-              className="w-full rounded-lg border border-line bg-base px-3 py-2 font-mono text-xs text-ink"
-            />
-          </>
-        )}
+        {copyState === "failed" && <p className="text-xs text-muted">{labels.copyFailed}</p>}
+        {/* Always visible once expanded, not only when copying fails: people
+            send SCREENSHOTS of this screen, and a screenshot of the expanded
+            block then carries the URL and digest by itself. */}
+        <textarea
+          readOnly
+          rows={6}
+          value={details}
+          onFocus={(event) => event.currentTarget.select()}
+          className="w-full rounded-lg border border-line bg-base px-3 py-2 font-mono text-xs text-ink"
+        />
       </div>
     </details>
   );

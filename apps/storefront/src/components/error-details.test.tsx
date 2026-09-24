@@ -61,6 +61,17 @@ describe("ErrorDetails", () => {
     expect(writeText.mock.calls[0]?.[0]).toContain("abc123");
   });
 
+  it("shows the diagnostic text without copying, so a screenshot carries it", async () => {
+    const withDigest = error("boom");
+    withDigest.digest = "abc123";
+    render(<ErrorDetails error={withDigest} labels={LABELS} />);
+    await openDetails();
+
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(textarea.value).toContain("boom");
+    expect(textarea.value).toContain("abc123");
+  });
+
   it("falls back to a selectable textarea when the Clipboard API rejects", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("denied"));
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
