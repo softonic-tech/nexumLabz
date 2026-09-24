@@ -363,7 +363,12 @@
       "IN_TRANSIT": "En tránsito",
       "DELIVERED": "Entregado",
       "RETURNED": "Devuelto",
-      "LOST": "Extraviado"
+      "LOST": "Extraviado",
+      "LABEL_CREATED": "Etiqueta creada",
+      "AWAITING_PICKUP": "En punto de recogida",
+      "CANCELLED": "Etiqueta cancelada",
+      "FAILED": "Etiqueta fallida",
+      "EXCEPTION": "Incidencia"
     },
     "return": {
       "REQUESTED": "Solicitada",

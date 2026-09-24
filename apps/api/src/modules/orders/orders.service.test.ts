@@ -1018,6 +1018,18 @@ describe("OrdersService — delivery-confirmation producer", () => {
     expect(harness.outboxMessage.create).not.toHaveBeenCalled();
   });
 
+  it("ignores a CANCELLED label beside the delivered parcel", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "SHIPPED", version: 3 }),
+      shipments: [{ status: "DELIVERED" }, { status: "CANCELLED" }, { status: "FAILED" }],
+    });
+
+    await service.markShipmentDelivered(SHIPMENT_ID, STAFF);
+
+    const envelope = enqueuedEmail(harness.outboxMessage);
+    expect(envelope["templateKey"]).toBe("delivery-confirmation");
+  });
+
   it("does not re-mail an already-delivered parcel", async () => {
     harness.shipment.findUnique.mockResolvedValue({
       ...shipmentRow(),
@@ -1221,6 +1233,8 @@ describe("OrdersService.createFromCart — packs", () => {
             id: `oe-${index}`,
             createdAt: new Date("2026-07-20T10:00:00.000Z"),
           })),
+          // What Prisma returns for ORDER_DETAIL_INCLUDE on a fresh order.
+          shipments: [],
           placedAt: new Date("2026-07-20T10:00:00.000Z"),
           updatedAt: new Date("2026-07-20T10:00:00.000Z"),
           paidAt: null,

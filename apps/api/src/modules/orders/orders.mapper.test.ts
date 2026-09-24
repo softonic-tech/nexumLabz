@@ -1,9 +1,10 @@
-import { orderSchema, orderSummarySchema } from "@nexum/contracts";
+import { adminOrderSchema, orderSchema, orderSummarySchema } from "@nexum/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
   type OrderForSummary,
   type OrderWithDetail,
+  toAdminOrderDto,
   toOrderDto,
   toOrderSummaryDto,
 } from "./orders.mapper";
@@ -92,6 +93,15 @@ function orderRow(overrides: Partial<OrderWithDetail> = {}): OrderWithDetail {
     shippingMethodName: "Estándar",
     acceptedTermsVersion: "2026-01",
     providerCheckoutId: "cs_test_123",
+    shippingRateId: null,
+    sendcloudOptionCode: null,
+    servicePointId: null,
+    servicePointCarrierId: null,
+    servicePointName: null,
+    servicePointAddress: null,
+    servicePointPostNumber: null,
+    shipHouseNumber: null,
+    parcelWeightGrams: null,
     placedAt: PLACED,
     paidAt: new Date("2026-07-01T10:05:00.000Z"),
     cancelledAt: null,
@@ -99,6 +109,7 @@ function orderRow(overrides: Partial<OrderWithDetail> = {}): OrderWithDetail {
     version: 2,
     items: [itemRow()],
     events: [eventRow()],
+    shipments: [],
     ...overrides,
   };
 }
@@ -176,12 +187,140 @@ describe("toOrderDto", () => {
   });
 });
 
+function shipmentRow(
+  overrides: Partial<OrderWithDetail["shipments"][number]> = {},
+): OrderWithDetail["shipments"][number] {
+  return {
+    id: "ffffffff-0000-4000-8000-000000000001",
+    orderId: "bbbbbbbb-0000-4000-8000-000000000001",
+    status: "LABEL_CREATED",
+    carrier: "InPost",
+    trackingNumber: "SCCWF3P9K4PJ",
+    trackingUrl: "https://tracking.example.com/SCCWF3P9K4PJ",
+    provider: "SENDCLOUD",
+    sendcloudShipmentId: "95524bc9-174f-47c8-a03a-e60b83a24fe1",
+    sendcloudParcelId: 718530367n,
+    labelObjectKey: "labels/bbbbbbbb/718530367.pdf",
+    sendcloudStatusCode: "READY_TO_SEND",
+    failureReason: null,
+    lastSyncedAt: null,
+    shippedAt: null,
+    deliveredAt: null,
+    createdAt: new Date("2026-07-02T09:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+const PICKUP_SNAPSHOT = {
+  shippingRateId: "99999999-0000-4000-8000-000000000001",
+  sendcloudOptionCode: "inpost_es:service_point,national_c2c",
+  servicePointId: "12188365",
+  servicePointCarrierId: "ES21366",
+  servicePointName: "PAPELERIA PILI",
+  servicePointAddress: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+  servicePointPostNumber: null,
+  shipHouseNumber: "1",
+  parcelWeightGrams: 120,
+} as const;
+
+describe("toOrderDto — fulfilment", () => {
+  it("includes the method name, house number, point and parcels for the customer", () => {
+    const dto = toOrderDto(orderRow({ ...PICKUP_SNAPSHOT, shipments: [shipmentRow()] }), "customer");
+
+    expect(orderSchema.parse(dto)).toEqual(dto);
+    expect(dto.shippingMethodName).toBe("Estándar");
+    expect(dto.shippingHouseNumber).toBe("1");
+    expect(dto.servicePoint).toEqual({
+      name: "PAPELERIA PILI",
+      address: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+    });
+    expect(dto.shipments).toEqual([
+      {
+        id: "ffffffff-0000-4000-8000-000000000001",
+        carrier: "InPost",
+        trackingNumber: "SCCWF3P9K4PJ",
+        trackingUrl: "https://tracking.example.com/SCCWF3P9K4PJ",
+        status: "LABEL_CREATED",
+        shippedAt: null,
+        deliveredAt: null,
+      },
+    ]);
+  });
+
+  it("NEVER shows the customer the label key, vendor ids or failure detail", () => {
+    const dto = toOrderDto(
+      orderRow({
+        ...PICKUP_SNAPSHOT,
+        shipments: [shipmentRow({ status: "FAILED", failureReason: "to_address.house_number required" })],
+      }),
+      "customer",
+    );
+    const wire = JSON.stringify(dto);
+
+    for (const leak of ["labels/", "718530367", "95524bc9", "house_number required", "national_c2c", "ES21366"]) {
+      expect(wire).not.toContain(leak);
+    }
+  });
+
+  it("renders a home-delivery order with no point and no parcels", () => {
+    const dto = toOrderDto(orderRow(), "customer");
+    expect(dto.servicePoint).toBeNull();
+    expect(dto.shipments).toEqual([]);
+  });
+
+  it("treats a half-written point snapshot as no point", () => {
+    const dto = toOrderDto(
+      orderRow({ ...PICKUP_SNAPSHOT, servicePointName: null }),
+      "customer",
+    );
+    expect(dto.servicePoint).toBeNull();
+  });
+});
+
+describe("toAdminOrderDto", () => {
+  it("adds the staff-only fulfilment facts and satisfies the admin contract", () => {
+    const dto = toAdminOrderDto(
+      orderRow({
+        ...PICKUP_SNAPSHOT,
+        shipments: [shipmentRow({ status: "FAILED", labelObjectKey: null, failureReason: "bad address" })],
+      }),
+    );
+
+    expect(adminOrderSchema.parse(dto)).toEqual(dto);
+    expect(dto.labelEligible).toBe(true);
+    expect(dto.parcelWeightGrams).toBe(120);
+    expect(dto.servicePoint).toEqual({
+      name: "PAPELERIA PILI",
+      address: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+      id: "12188365",
+      carrierServicePointId: "ES21366",
+      postNumber: null,
+    });
+    expect(dto.shipments[0]).toMatchObject({
+      provider: "SENDCLOUD",
+      hasLabel: false,
+      providerStatusCode: "READY_TO_SEND",
+      failureReason: "bad address",
+      createdAt: "2026-07-02T09:00:00.000Z",
+    });
+  });
+
+  it("keeps internal timeline entries (admin view)", () => {
+    const dto = toAdminOrderDto(orderRow({ events: [eventRow({ isInternal: true })] }));
+    expect(dto.events).toHaveLength(1);
+  });
+
+  it("is not label-eligible without an option-code snapshot", () => {
+    expect(toAdminOrderDto(orderRow()).labelEligible).toBe(false);
+  });
+});
+
 describe("toOrderSummaryDto", () => {
   function summaryRow(items: Array<{ quantity: number }>): OrderForSummary {
     // The summary read selects only quantities, so the detail row's `items` and
     // `events` are replaced rather than destructured away.
     const full = orderRow();
-    const rest: Omit<OrderWithDetail, "items" | "events"> = full;
+    const rest: Omit<OrderWithDetail, "items" | "events" | "shipments"> = full;
     return { ...rest, items };
   }
 

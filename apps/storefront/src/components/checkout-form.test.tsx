@@ -156,10 +156,12 @@ async function fillAddress(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Email"), "ana@example.com");
   await user.type(screen.getByLabelText("Nombre"), "Ana");
   await user.type(screen.getByLabelText("Apellidos"), "García");
-  await user.type(screen.getByLabelText("Dirección"), "Calle Mayor 1");
+  await user.type(screen.getByLabelText("Dirección"), "Calle Mayor");
+  await user.type(screen.getByLabelText("Número"), "1");
   await user.type(screen.getByLabelText("Ciudad"), "Madrid");
   await user.type(screen.getByLabelText("Código postal"), "28001");
   await user.selectOptions(screen.getByLabelText("País"), "ES");
+  await user.type(screen.getByLabelText("Teléfono"), "+34 600 000 000");
 }
 
 /**
@@ -385,7 +387,9 @@ describe("CheckoutForm", () => {
         company: null,
         line2: null,
         region: null,
-        phone: null,
+        line1: "Calle Mayor",
+        houseNumber: "1",
+        phone: "+34 600 000 000",
         countryCode: "ES",
       },
     });

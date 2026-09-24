@@ -15,21 +15,23 @@ const RATE_ID = "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f";
  * A complete shipping address.
  *
  * Note the EXPLICIT nulls. `addressFieldsSchema` uses `.nullable()`, not
- * `.nullish()`, so `company`, `line2`, `region` and `phone` are REQUIRED keys —
- * omitting them is a 400 listing four fields, which is the single most likely
- * mistake a checkout form will make.
+ * `.nullish()`, so `company`, `line2` and `region` are REQUIRED keys —
+ * omitting them is a 400 listing three fields, which is the single most likely
+ * mistake a checkout form will make. At checkout `phone` and `houseNumber` are
+ * required values (`checkoutShippingAddressSchema`, Sendcloud spec §3.4).
  */
 const ADDRESS = {
   firstName: "Ada",
   lastName: "Lovelace",
   company: null,
-  line1: "Calle Mayor 1",
+  line1: "Calle Mayor",
+  houseNumber: "1",
   line2: null,
   city: "Madrid",
   region: null,
   postalCode: "28013",
   countryCode: "ES",
-  phone: null,
+  phone: "+34600000000",
 };
 
 const QUOTE = {

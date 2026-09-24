@@ -2,6 +2,7 @@ import type { ShippingQuoteResponse } from "@nexum/contracts";
 import { toMinor } from "@nexum/money";
 
 import type { CartShippingBasis } from "../cart/cart.service";
+import { carrierDisplayName } from "./carrier-names";
 import type { ShippingOption } from "./shipping-rate.selector";
 
 /**
@@ -45,6 +46,13 @@ export function toShippingQuote(
       // shipping total the customer is then charged.
       priceGross: toMinor(option.priceGross),
       isFree: option.isFree,
+      // The rate's Sendcloud mapping, MINUS the option code: which Sendcloud
+      // product a parcel is announced as is internal routing, never public.
+      // Picked field by field for that reason rather than spread.
+      deliveryType: option.fulfilment.deliveryType,
+      carrierName: carrierDisplayName(option.fulfilment.carrierCode),
+      transitDaysMin: option.fulfilment.transitDaysMin,
+      transitDaysMax: option.fulfilment.transitDaysMax,
     })),
   };
 }

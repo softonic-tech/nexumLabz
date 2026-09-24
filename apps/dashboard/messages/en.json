@@ -363,7 +363,12 @@
       "IN_TRANSIT": "In transit",
       "DELIVERED": "Delivered",
       "RETURNED": "Returned",
-      "LOST": "Lost"
+      "LOST": "Lost",
+      "LABEL_CREATED": "Label created",
+      "AWAITING_PICKUP": "At pickup point",
+      "CANCELLED": "Label cancelled",
+      "FAILED": "Label failed",
+      "EXCEPTION": "Exception"
     },
     "return": {
       "REQUESTED": "Requested",

@@ -29,6 +29,7 @@ import {
   type UpdateProduct,
   type UpdateSiteSettings,
   adminCustomerSchema,
+  adminOrderSchema,
   batchSchema,
   categoryListResponseSchema,
   categorySchema,
@@ -37,7 +38,6 @@ import {
   jobSchema,
   jobsSummarySchema,
   offerEverywhereResultSchema,
-  orderSchema,
   paginatedInventorySchema,
   paginatedSchema,
   productSchema,
@@ -509,25 +509,31 @@ export async function listOrders(
 export async function getOrder(
   http: AdminHttp,
   orderNumber: string,
-): Promise<z.infer<typeof orderSchema>> {
+): Promise<z.infer<typeof adminOrderSchema>> {
   const response = await http.request({
     method: "GET",
     path: `/admin/orders/${orderNumber}`,
   });
-  return parseOrThrow(orderSchema, response);
+  // `adminOrderSchema`, not `orderSchema`: the admin endpoints send the
+  // staff-only fulfilment fields (shipment provider, label, failure detail),
+  // which the strict customer shape would reject.
+  return parseOrThrow(adminOrderSchema, response);
 }
 
 export async function transitionOrder(
   http: AdminHttp,
   orderNumber: string,
   body: TransitionOrderRequest,
-): Promise<z.infer<typeof orderSchema>> {
+): Promise<z.infer<typeof adminOrderSchema>> {
   const response = await http.request({
     method: "PATCH",
     path: `/admin/orders/${orderNumber}/status`,
     body,
   });
-  return parseOrThrow(orderSchema, response);
+  // `adminOrderSchema`, not `orderSchema`: the admin endpoints send the
+  // staff-only fulfilment fields (shipment provider, label, failure detail),
+  // which the strict customer shape would reject.
+  return parseOrThrow(adminOrderSchema, response);
 }
 
 /**

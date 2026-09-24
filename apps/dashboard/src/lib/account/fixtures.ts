@@ -4,13 +4,13 @@ import {
   orderSchema,
   orderSummarySchema,
   paymentSchema,
-  shipmentSchema,
+  orderShipmentSchema,
   type Address,
   type Customer,
   type Order,
   type OrderSummary,
   type Payment,
-  type Shipment,
+  type OrderShipment,
 } from "@nexum/contracts";
 
 /**
@@ -180,18 +180,20 @@ export function buildOrder(overrides: Record<string, unknown> = {}): Order {
   });
 }
 
-export function buildShipment(overrides: Record<string, unknown> = {}): Shipment {
-  return shipmentSchema.parse({
+/**
+ * A parcel as the CUSTOMER order endpoint sends it (`orderShipmentSchema`,
+ * nested under the order) — not the full `shipmentSchema`, which carries the
+ * order id and line split the customer endpoint does not publish.
+ */
+export function buildShipment(overrides: Record<string, unknown> = {}): OrderShipment {
+  return orderShipmentSchema.parse({
     id: UUID.shipment,
-    orderId: UUID.order,
     status: "IN_TRANSIT",
     carrier: "SEUR",
     trackingNumber: "SEUR-9981234",
     trackingUrl: "https://www.seur.com/track/SEUR-9981234",
-    items: [{ orderItemId: UUID.orderItemA, quantity: 1 }],
     shippedAt: "2026-03-03T08:00:00.000Z",
     deliveredAt: null,
-    createdAt: "2026-03-03T07:55:00.000Z",
     ...overrides,
   });
 }

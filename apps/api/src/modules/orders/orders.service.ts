@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type {
   AddressFields,
+  AdminOrder,
   CurrencyCode,
   Locale,
   Minor,
@@ -58,7 +59,9 @@ import {
 // The SAME allocator the cart's own live re-pricing uses — see its own doc
 // comment for why one function has to serve both call sites.
 import { allocatePackComponents } from "../cart/pack-pricing";
+import { carriesGoods } from "./shipment-status";
 import {
+  toAdminOrderDto,
   toOrderDto,
   toOrderSummaryDto,
   toRefundDto,
@@ -90,6 +93,8 @@ import type { Principal } from "../auth/security/principal";
 const ORDER_DETAIL_INCLUDE = {
   items: true,
   events: { orderBy: { createdAt: "asc" } },
+  // Oldest parcel first — the order a customer and the shipment card read them.
+  shipments: { orderBy: { createdAt: "asc" } },
 } satisfies Prisma.OrderInclude;
 
 const SUMMARY_INCLUDE = {
@@ -664,13 +669,13 @@ export class OrdersService {
   }
 
   /** Admin detail read — deliberately unscoped, and it includes internal events. */
-  async getForAdmin(orderNumber: string): Promise<Order> {
+  async getForAdmin(orderNumber: string): Promise<AdminOrder> {
     const row = await this.prisma.order.findUnique({
       where: { orderNumber },
       include: ORDER_DETAIL_INCLUDE,
     });
 
-    return toOrderDto(assertFound(row, "Order"), "admin");
+    return toAdminOrderDto(assertFound(row, "Order"));
   }
 
   // -------------------------------------------------------------------------
@@ -691,7 +696,7 @@ export class OrdersService {
     orderNumber: string,
     body: AdminTransitionOrder,
     actor: Principal,
-  ): Promise<Order> {
+  ): Promise<AdminOrder> {
     assertAdminMayAssign(body.status);
 
     return this.prisma.$transaction(async (tx) => {
@@ -889,6 +894,11 @@ export class OrdersService {
       const orderedByItemId = new Map(order.items.map((item) => [item.id, item.quantity]));
       const shippedByItemId = new Map<string, number>();
       for (const shipment of order.shipments) {
+        // A cancelled label or a refused announcement moved nothing; counting
+        // its lines as shipped would block the replacement parcel.
+        if (!carriesGoods(shipment.status)) {
+          continue;
+        }
         for (const line of shipment.items) {
           shippedByItemId.set(
             line.orderItemId,
@@ -1092,7 +1102,12 @@ export class OrdersService {
         "Order",
       );
 
-      const allDelivered = order.shipments.every((row) => row.status === "DELIVERED");
+      // Over the parcels that actually carry goods: a cancelled label or a
+      // FAILED announcement beside the delivered parcel must not hold the order
+      // short of DELIVERED forever.
+      const allDelivered = order.shipments
+        .filter((row) => carriesGoods(row.status))
+        .every((row) => row.status === "DELIVERED");
 
       if (allDelivered && order.status === "SHIPPED") {
         assertTransition(order.status, "DELIVERED");
@@ -1314,12 +1329,12 @@ export class OrdersService {
   private async reloadForAdmin(
     tx: Prisma.TransactionClient,
     orderId: string,
-  ): Promise<Order> {
+  ): Promise<AdminOrder> {
     const row = assertFound(
       await tx.order.findUnique({ where: { id: orderId }, include: ORDER_DETAIL_INCLUDE }),
       "Order",
     );
-    return toOrderDto(row, "admin");
+    return toAdminOrderDto(row);
   }
 }
 

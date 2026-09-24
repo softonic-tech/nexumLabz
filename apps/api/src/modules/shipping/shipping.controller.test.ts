@@ -9,7 +9,7 @@ import type { CartActor } from "../cart/cart-actor";
 import type { CartService, CartShippingBasis } from "../cart/cart.service";
 import { ShippingController } from "./shipping.controller";
 import { ShippingError } from "./shipping.errors";
-import type { ShippingOption } from "./shipping-rate.selector";
+import { type ShippingOption, UNMAPPED_FULFILMENT } from "./shipping-rate.selector";
 import type { ShippingQuoteInput, ShippingService } from "./shipping.service";
 
 const ACTOR: CartActor = { customerId: null, cartToken: "token" };
@@ -29,6 +29,7 @@ const STANDARD: ShippingOption = {
   currency: "EUR",
   priceGross: toMinor(495),
   isFree: false,
+  fulfilment: UNMAPPED_FULFILMENT,
 };
 
 /**
@@ -103,6 +104,10 @@ describe("ShippingController.quote", () => {
         currency: "EUR",
         priceGross: 495,
         isFree: false,
+        deliveryType: "HOME",
+        carrierName: null,
+        transitDaysMin: null,
+        transitDaysMax: null,
       },
     ]);
   });

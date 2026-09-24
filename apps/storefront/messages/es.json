@@ -428,6 +428,7 @@
       "lastName": "Apellidos",
       "company": "Empresa",
       "line1": "Dirección",
+      "houseNumber": "Número",
       "line2": "Piso, puerta, etc.",
       "city": "Ciudad",
       "region": "Provincia",

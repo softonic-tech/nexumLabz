@@ -66,6 +66,10 @@ describe("shippingOptionSchema", () => {
     currency: "EUR",
     priceGross: 495,
     isFree: false,
+    deliveryType: "HOME",
+    carrierName: null,
+    transitDaysMin: 2,
+    transitDaysMax: 3,
   };
 
   it("accepts a well-formed option", () => {

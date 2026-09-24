@@ -44,7 +44,7 @@ apps/
   dashboard/        Next 15 customer + admin dashboard. IMPLEMENTED (auth, account, admin).
   dashboard-e2e/    Playwright specs for the dashboard.
   api/              NestJS 11 HTTP API (Express adapter). IMPLEMENTED — 35 modules,
-                    11 of them still empty placeholders (see "What is left").
+                    7 of them still empty placeholders (see "What is left").
   api-e2e/          Integration suites: supertest + real Postgres via testcontainers.
   worker/           Headless Nest process: pg-boss consumers + cron. SHELL — EMPTY.
 libs/
@@ -93,11 +93,41 @@ What IS true of that arrangement: every outbox job is work on the API's HTTP eve
 if `listen()` never succeeds nothing drains at all — password resets and sign-up
 confirmations included. The health probe checks the database, not whether the poller ticks.
 
-**8 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
+**7 empty `@Module({})` placeholders in `apps/api/src/modules`** — registered in
 `AppModule`, zero providers, zero tests:
 
-`audit` · `disputes` · `fulfilment` · `gdpr` · `invoices` · `metrics` · `notifications` ·
-`pricing`
+`audit` · `disputes` · `gdpr` · `invoices` · `metrics` · `notifications` · `pricing`
+
+**`fulfilment` is PARTLY built — Sendcloud.** Spec
+`docs/superpowers/specs/2026-09-24-sendcloud-shipping.md` (binding for that work, like the
+Whop contract) and plan `docs/superpowers/plans/2026-09-24-sendcloud-shipping.md`. Phases
+1–2 exist:
+- `config.sendcloud` in `libs/config` — all-or-none keys, `SENDCLOUD_MODE` test|live
+  defaulting to TEST, `null` when unset. Nothing else reads SENDCLOUD_*.
+- ONE migration, `20260925120000_sendcloud_shipping`, holding the data model for EVERY
+  phase: rate mapping (`deliveryType`, `carrierCode`, `sendcloudOptionCode`, transit
+  days), the order's rate / pickup-point / house-number / parcel-weight snapshot, the
+  Sendcloud shipment columns, and five new `ShipmentStatus` values (whose meaning for an
+  order is the total map in `orders/shipment-status.ts`). Later phases should not need
+  `schema.prisma`.
+- Contracts: quote option `deliveryType`/`carrierName`/transit days; service-point
+  search; checkout `servicePointId` and a CHECKOUT-ONLY required phone + `houseNumber`
+  (`checkoutShippingAddressSchema` — the address book is unchanged); order DTO
+  `shippingMethodName`/`shippingHouseNumber`/`servicePoint`/`shipments[]`; a separate
+  `adminOrderSchema` for staff-only shipment detail; admin labels + zones/rates CRUD in
+  `contracts/lib/fulfilment.ts`; refusals as `fulfilmentFailureReasonSchema` carried in
+  the envelope `reason` (no new `ErrorCode`). Every new response field is `.default()`ed —
+  clients deploy first.
+- The vendor layer: `SENDCLOUD_CLIENT` (`SendcloudPort`) → `SendcloudClient` (fetch,
+  Basic auth, v3, retries, zod-narrowed; 409 on announce = the EXISTING shipment) or
+  `NotConfiguredSendcloudClient` (rejects with a coded FULFILMENT_NOT_CONFIGURED 409);
+  `sendcloud/test-mode.ts`, the `sendcloud:letter` substitution the label service MUST
+  apply; `startFakeSendcloud()` in `libs/testing` for api-e2e.
+
+NOT built yet: the pickup-point search endpoint and checkout verification/snapshotting
+(Phase 3 — until then checkout accepts `servicePointId` and `houseNumber` but persists
+neither), labels + the `order-fulfilment` outbox consumer + admin controller (4–5),
+zones/rates admin (5b), tracking webhook + sweep (6).
 
 `batches` (lots + COA upload) is implemented. `inventory` holds only the admin read
 list (`GET /v1/admin/inventory`); stock WRITES live in the catalog module

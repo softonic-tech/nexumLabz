@@ -85,6 +85,7 @@ export function CheckoutForm() {
   const [lastName, setLastName] = useState("");
   const [company, setCompany] = useState("");
   const [line1, setLine1] = useState("");
+  const [houseNumber, setHouseNumber] = useState("");
   const [line2, setLine2] = useState("");
   const [city, setCity] = useState("");
   const [region, setRegion] = useState("");
@@ -229,12 +230,16 @@ export function CheckoutForm() {
             lastName,
             company: blankToNull(company),
             line1,
+            // Required at checkout (Sendcloud spec §3.4, D5): carriers such as
+            // InPost ES take the house number apart from the street, and
+            // several need a phone for pickup notifications.
+            houseNumber: houseNumber.trim(),
             line2: blankToNull(line2),
             city,
             region: blankToNull(region),
             postalCode,
             countryCode,
-            phone: blankToNull(phone),
+            phone: phone.trim(),
           },
           // Null means "same as shipping"; the API copies it. Sending a second
           // identical object would let the two drift apart in the order record.
@@ -327,6 +332,16 @@ export function CheckoutForm() {
               className={INPUT_CLASS}
             />
           </Field>
+          <Field id="houseNumber" label={t("houseNumber")}>
+            <input
+              id="houseNumber"
+              required
+              maxLength={16}
+              value={houseNumber}
+              onChange={(e) => setHouseNumber(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </Field>
           <Field id="line2" label={`${t("line2")} (${t("optional")})`}>
             <input
               id="line2"
@@ -384,9 +399,10 @@ export function CheckoutForm() {
               </select>
             </Field>
           </div>
-          <Field id="phone" label={`${t("phone")} (${t("optional")})`}>
+          <Field id="phone" label={t("phone")}>
             <input
               id="phone"
+              required
               type="tel"
               autoComplete="tel"
               value={phone}

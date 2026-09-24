@@ -7,7 +7,7 @@ import {
   type Paginated,
   type Payment,
   type ReturnRequest,
-  type Shipment,
+  type OrderShipment,
   addressSchema,
   createAddressSchema,
   createReturnRequestSchema,
@@ -18,7 +18,6 @@ import {
   paginatedSchema,
   paymentSchema,
   returnRequestSchema,
-  shipmentSchema,
   updateAddressSchema,
 } from "@nexum/contracts";
 import { z } from "zod";
@@ -93,20 +92,22 @@ const addressListResponseSchema = z.array(addressSchema);
 /**
  * The order-detail payload.
  *
- * `GET /orders/:orderNumber` currently returns exactly `orderSchema` — no
- * shipments, no payment. The order-detail PAGE needs both (tracking and payment
- * state are the two things a customer opens this page to see), so they are
- * parsed as OPTIONAL: absent today, rendered automatically the moment the API
- * mapper includes them, with no dashboard change. The API side is a mapper
- * addition, tracked in followUps.
+ * `GET /orders/:orderNumber` returns `orderSchema`, which now CARRIES the
+ * order's parcels (`order.shipments`, the customer-safe `orderShipmentSchema`
+ * shape — Sendcloud spec §5) and defaults them to `[]` for an older API. They
+ * are read from there; the old `shipments: shipmentSchema[]` override is gone,
+ * because the full `shipmentSchema` (order id, line split) is not what the
+ * customer endpoint sends and would have rejected it.
+ *
+ * `payment` is still OPTIONAL: the API does not send it yet, and the page
+ * renders it automatically the moment the mapper includes it.
  *
  * `.passthrough()` is load-bearing, not stylistic: `orderSchema` is `.strict()`,
- * so once the API does send `shipments`, a strict parse would reject the very
+ * so once the API does send `payment`, a strict parse would reject the very
  * response we asked it for.
  */
 const orderDetailResponseSchema = orderSchema
   .extend({
-    shipments: z.array(shipmentSchema).optional(),
     payment: paymentSchema.nullish(),
   })
   .passthrough()
@@ -116,14 +117,14 @@ const orderDetailResponseSchema = orderSchema
     const order: Order = orderSchema.passthrough().parse(raw);
     return {
       order,
-      shipments: raw.shipments ?? [],
+      shipments: order.shipments,
       payment: raw.payment ?? null,
     };
   });
 
 export interface OrderDetail {
   readonly order: Order;
-  readonly shipments: readonly Shipment[];
+  readonly shipments: readonly OrderShipment[];
   /** Null when no payment has been attempted, or when the API omits it. */
   readonly payment: Payment | null;
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { countryCodeSchema, idSchema, localeSchema } from "./common";
+import { shippingDeliveryTypeSchema } from "./enums";
 import { currencyCodeSchema, moneySchema, nonNegativeMinorSchema } from "./money";
 
 /**
@@ -45,6 +46,25 @@ export const shippingOptionSchema = z
     /** VAT-inclusive, integer minor units, computed for this cart. */
     priceGross: nonNegativeMinorSchema,
     isFree: z.boolean(),
+    /**
+     * SERVICE_POINT = the customer must pick a pickup point (see
+     * `servicePointSearchRequestSchema`) before checkout will accept this rate.
+     *
+     * The four fields below are DEFAULTED, and that is load-bearing, not
+     * convenience: this schema is `.strict()` and the storefront parses every
+     * quote through it, and the rollout deploys the CLIENTS FIRST. A new
+     * storefront reading an API that does not send these yet must still parse
+     * — as HOME with no carrier line, which is exactly today's behaviour.
+     *
+     * The rate's Sendcloud option code is deliberately NOT here: it is an
+     * internal routing detail, never public (`shipping.mapper.test.ts`).
+     */
+    deliveryType: shippingDeliveryTypeSchema.default("HOME"),
+    /** Display name of the carrier ("InPost", "UPS"), or null when unmapped. */
+    carrierName: z.string().min(1).max(64).nullable().default(null),
+    /** The "1–2 días" sub-line. Null = not shown. */
+    transitDaysMin: z.number().int().min(0).max(60).nullable().default(null),
+    transitDaysMax: z.number().int().min(0).max(60).nullable().default(null),
   })
   .strict();
 
@@ -119,3 +139,124 @@ export const freeShippingThresholdResponseSchema = z
   .strict();
 
 export type FreeShippingThresholdResponse = z.infer<typeof freeShippingThresholdResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Pickup points — `POST /v1/shipping/service-points` (spec §3.2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Search for pickup points for ONE shipping rate near a destination.
+ *
+ * The request names the RATE, not a carrier: the server resolves the rate's own
+ * carrier, so a client can never ask for (and a customer can never be offered)
+ * another carrier's points under this method. Like the quote, it carries no
+ * amount and needs no cart.
+ */
+export const servicePointSearchRequestSchema = z
+  .object({
+    rateId: idSchema,
+    countryCode: countryCodeSchema,
+    postalCode: z.string().trim().min(1).max(16),
+    /** Narrows an ambiguous postcode. Optional; null = postcode only. */
+    city: z.string().trim().min(1).max(120).nullable().default(null),
+  })
+  .strict();
+
+export type ServicePointSearchRequest = z.infer<typeof servicePointSearchRequestSchema>;
+
+/**
+ * What kind of place a point is. Sendcloud's `general_shop_type`; anything it
+ * adds later is mapped to `other` server-side rather than failing the parse.
+ */
+export const servicePointShopTypeSchema = z.enum([
+  "servicepoint",
+  "locker",
+  "post_office",
+  "other",
+]);
+export type ServicePointShopType = z.infer<typeof servicePointShopTypeSchema>;
+
+/** "HH:MM", 24-hour. */
+const clockTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM");
+
+/** One opening shift. A day can have several (08:00–14:00, 17:00–20:30). */
+export const openingShiftSchema = z
+  .object({
+    from: clockTimeSchema,
+    to: clockTimeSchema,
+  })
+  .strict();
+
+export type OpeningShift = z.infer<typeof openingShiftSchema>;
+
+/** `null` = closed that day. Hours are the CURRENT week's, per Sendcloud. */
+const openingDaySchema = z.array(openingShiftSchema).nullable();
+
+export const openingHoursSchema = z
+  .object({
+    monday: openingDaySchema,
+    tuesday: openingDaySchema,
+    wednesday: openingDaySchema,
+    thursday: openingDaySchema,
+    friday: openingDaySchema,
+    saturday: openingDaySchema,
+    sunday: openingDaySchema,
+  })
+  .strict();
+
+export type OpeningHours = z.infer<typeof openingHoursSchema>;
+
+/**
+ * One pickup point, as the storefront renders it.
+ *
+ * `id` is Sendcloud's point id as a STRING — the search API returns an
+ * integer, the shipment API takes a string, and checkout sends this value back
+ * verbatim as `servicePointId`. `houseNumber` may be `""` (Sendcloud often
+ * leaves it empty and folds it into `street`).
+ */
+export const servicePointSchema = z
+  .object({
+    id: z.string().min(1).max(32),
+    name: z.string().min(1).max(120),
+    shopType: servicePointShopTypeSchema,
+    street: z.string().max(200),
+    houseNumber: z.string().max(32),
+    postalCode: z.string().max(20),
+    city: z.string().max(120),
+    countryCode: countryCodeSchema,
+    /** Metres from the searched address; null when Sendcloud gives none. */
+    distanceMeters: z.number().int().min(0).nullable(),
+    openingHours: openingHoursSchema,
+  })
+  .strict();
+
+export type ServicePoint = z.infer<typeof servicePointSchema>;
+
+/**
+ * The search outcome. A 200 in every case — each status is an ordinary answer
+ * the checkout renders, not a client fault:
+ *  - OK                — `points` is non-empty.
+ *  - ADDRESS_NOT_FOUND — Sendcloud could not geocode the postcode ("revisa el
+ *                        código postal").
+ *  - NONE_NEARBY       — geocoded, but no point of this carrier within range.
+ *  - UNAVAILABLE       — Sendcloud is down (its geocoder 503s) or fulfilment is
+ *                        not configured. Rendered with a retry, NEVER as a
+ *                        silent empty list.
+ * `points` is empty for every status but OK.
+ */
+export const servicePointSearchStatusSchema = z.enum([
+  "OK",
+  "ADDRESS_NOT_FOUND",
+  "NONE_NEARBY",
+  "UNAVAILABLE",
+]);
+export type ServicePointSearchStatus = z.infer<typeof servicePointSearchStatusSchema>;
+
+export const servicePointSearchResponseSchema = z
+  .object({
+    status: servicePointSearchStatusSchema,
+    points: z.array(servicePointSchema).max(50),
+  })
+  .strict();
+
+export type ServicePointSearchResponse = z.infer<typeof servicePointSearchResponseSchema>;

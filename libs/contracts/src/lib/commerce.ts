@@ -5,6 +5,7 @@ import {
   paymentStatusSchema,
   refundReasonSchema,
   refundStatusSchema,
+  shipmentProviderSchema,
   shipmentStatusSchema,
 } from "./enums";
 import { emailSchema, idSchema, isoDateTimeSchema, localeSchema } from "./common";
@@ -206,6 +207,40 @@ export const orderEventSchema = z
 
 export type OrderEvent = z.infer<typeof orderEventSchema>;
 
+/**
+ * One parcel of an order, as its CUSTOMER sees it: who carries it, how to
+ * track it, where it is. Deliberately narrower than `shipmentSchema` (no line
+ * split, no order id — it is nested under its order) and than
+ * `adminOrderShipmentSchema` (no vendor failure detail, no label).
+ */
+export const orderShipmentSchema = z
+  .object({
+    id: idSchema,
+    carrier: z.string().max(64),
+    trackingNumber: z.string().max(128).nullable(),
+    trackingUrl: z.string().url().nullable(),
+    status: shipmentStatusSchema,
+    shippedAt: isoDateTimeSchema.nullable(),
+    deliveredAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+
+export type OrderShipment = z.infer<typeof orderShipmentSchema>;
+
+/**
+ * The pickup point snapshotted at checkout. `address` is one pre-formatted
+ * line ("Calle Mayor 1, 50002 Zaragoza, ES") — the snapshot survives the point
+ * disappearing from Sendcloud, so it is display text, not a live lookup.
+ */
+export const orderServicePointSchema = z
+  .object({
+    name: z.string().max(120),
+    address: z.string().max(255),
+  })
+  .strict();
+
+export type OrderServicePoint = z.infer<typeof orderServicePointSchema>;
+
 export const orderSchema = z
   .object({
     id: idSchema,
@@ -238,6 +273,21 @@ export const orderSchema = z
     /** Validated VAT number for B2B reverse charge. */
     vatNumber: z.string().max(20).nullable(),
 
+    /**
+     * FULFILMENT (Sendcloud spec §5). All four DEFAULTED: this schema is
+     * `.strict()`, the clients deploy first, and a new client must still parse
+     * an API that does not send them yet — as "no method name, no point, no
+     * house number, no parcels", which is exactly what the old API meant.
+     */
+    /** The chosen method's name, stamped at checkout in the order's locale. */
+    shippingMethodName: z.string().max(120).nullable().default(null),
+    /** The shipping address's separate house number (checkout collects it). */
+    shippingHouseNumber: z.string().max(16).nullable().default(null),
+    /** Null for a home-delivery order, and for every order before pickup points. */
+    servicePoint: orderServicePointSchema.nullable().default(null),
+    /** Oldest first. Empty until staff create a label or a manual shipment. */
+    shipments: z.array(orderShipmentSchema).default([]),
+
     events: z.array(orderEventSchema),
     placedAt: isoDateTimeSchema,
     paidAt: isoDateTimeSchema.nullable(),
@@ -248,6 +298,63 @@ export const orderSchema = z
   .strict();
 
 export type Order = z.infer<typeof orderSchema>;
+
+/**
+ * A parcel as STAFF see it: the customer shape plus what the dashboard's
+ * shipment card acts on. `failureReason` is Sendcloud's own detail for a FAILED
+ * announcement or refused cancel — for staff eyes only, which is why it is not
+ * on `orderShipmentSchema`. `hasLabel` rather than the object key: the key is
+ * a storage detail, the download goes through its own admin endpoint.
+ *
+ * Defaulted fields for the same clients-first rollout as `orderSchema`.
+ */
+export const adminOrderShipmentSchema = orderShipmentSchema
+  .extend({
+    provider: shipmentProviderSchema.default("MANUAL"),
+    hasLabel: z.boolean().default(false),
+    /** Sendcloud's own last status code, verbatim (e.g. AWAITING_CUSTOMER_PICKUP). */
+    providerStatusCode: z.string().max(64).nullable().default(null),
+    failureReason: z.string().max(2000).nullable().default(null),
+    createdAt: isoDateTimeSchema.nullable().default(null),
+  })
+  .strict();
+
+export type AdminOrderShipment = z.infer<typeof adminOrderShipmentSchema>;
+
+/**
+ * The pickup point as STAFF see it: the customer's name + address plus the
+ * identifiers a carrier desk asks for.
+ */
+export const adminOrderServicePointSchema = orderServicePointSchema
+  .extend({
+    /** Sendcloud's point id (string). */
+    id: z.string().max(32),
+    /** The carrier's own id for the point (e.g. `ES21366`). */
+    carrierServicePointId: z.string().max(64).nullable(),
+    postNumber: z.string().max(32).nullable(),
+  })
+  .strict();
+
+export type AdminOrderServicePoint = z.infer<typeof adminOrderServicePointSchema>;
+
+/**
+ * The admin order detail. `orderSchema` plus the fulfilment facts only staff
+ * need. Everything added is DEFAULTED, for the clients-first rollout.
+ */
+export const adminOrderSchema = orderSchema
+  .extend({
+    servicePoint: adminOrderServicePointSchema.nullable().default(null),
+    shipments: z.array(adminOrderShipmentSchema).default([]),
+    /** The rate chosen at checkout; null for older orders or a since-deleted rate. */
+    shippingRateId: idSchema.nullable().default(null),
+    /** Frozen at checkout — the label weight. Null for older orders. */
+    parcelWeightGrams: z.number().int().min(0).nullable().default(null),
+    /** True when the order's method is mapped to a Sendcloud option (labels possible). */
+    labelEligible: z.boolean().default(false),
+  })
+  .strict();
+
+export type AdminOrder = z.infer<typeof adminOrderSchema>;
 
 /** Compact row for the dashboard's paginated order list. */
 export const orderSummarySchema = z
@@ -283,13 +390,58 @@ export const orderStatusResponseSchema = z
 // Checkout — note the absence of any amount field.
 // ---------------------------------------------------------------------------
 
+/**
+ * A phone number a carrier can use, validated LOOSELY on purpose: 7–20
+ * characters of digits, spaces and a leading `+`, with at least 7 digits. Real
+ * numbers come in too many national formats for anything stricter to be right,
+ * and the only job here is to refuse an empty or obviously non-phone value.
+ */
+const checkoutPhoneSchema = z
+  .string()
+  .trim()
+  .min(7)
+  .max(20)
+  .regex(/^\+?[0-9 ]+$/, "Phone may contain only digits, spaces and a leading +")
+  .refine((value) => value.replace(/[^0-9]/g, "").length >= 7, {
+    message: "Phone must contain at least 7 digits",
+  });
+
+/**
+ * The SHIPPING address at checkout — stricter than the address book, and only
+ * here (Sendcloud spec §3.4, decision D5):
+ *  - `phone` is REQUIRED: several ES carriers refuse a label without it, and
+ *    every pickup notification is sent to it.
+ *  - `houseNumber` is a separate REQUIRED field: InPost ES and Mondial Relay take
+ *    it apart from the street, and parsing it out of `line1` is fragile.
+ *
+ * Composed rather than changing `addressFieldsSchema`, which the address book
+ * and the order snapshot share: tightening that would reject saved addresses
+ * and historical orders that legitimately have no phone.
+ */
+export const checkoutShippingAddressSchema = addressFieldsSchema
+  .extend({
+    houseNumber: z.string().trim().min(1).max(16),
+    phone: checkoutPhoneSchema,
+  })
+  .strict();
+
+export type CheckoutShippingAddress = z.infer<typeof checkoutShippingAddressSchema>;
+
 export const createCheckoutSessionSchema = z
   .object({
     cartId: idSchema,
     email: emailSchema,
-    shippingAddress: addressFieldsSchema,
+    shippingAddress: checkoutShippingAddressSchema,
     billingAddress: addressFieldsSchema.nullable().default(null),
     shippingMethodId: idSchema,
+    /**
+     * The pickup point chosen for a SERVICE_POINT rate — the `id` from
+     * `servicePointSchema`, sent back verbatim. REQUIRED (non-null) for a
+     * SERVICE_POINT rate and REFUSED for a HOME rate; that depends on the rate,
+     * so the server enforces it (reasons SERVICE_POINT_REQUIRED /
+     * SERVICE_POINT_NOT_ALLOWED) and re-verifies the point with Sendcloud.
+     */
+    servicePointId: z.string().trim().min(1).max(32).nullable().default(null),
     vatNumber: z.string().max(20).nullable().default(null),
     locale: localeSchema.default("es"),
     acceptedTermsVersion: z.string().max(32),

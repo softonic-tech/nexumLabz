@@ -30,6 +30,20 @@ import { ScryptPasswordHasher } from "../modules/auth/crypto/scrypt-password-has
 import { CATEGORIES } from "./seed-taxonomy";
 import { FREE_SHIPPING_THRESHOLD_MINOR } from "./free-shipping-threshold";
 import {
+  DHL_RATE_EN,
+  EU_ZONE_COUNTRIES,
+  EU_ZONE_NAME,
+  INPOST_INTERNATIONAL_MAPPING,
+  INPOST_NATIONAL_MAPPING,
+  INPOST_RATE_EN,
+  IRELAND_ZONE_COUNTRIES,
+  IRELAND_ZONE_NAME,
+  IRELAND_ZONE_SORT_ORDER,
+  type RateMapping,
+  SPAIN_ZONE_NAME,
+  UNMAPPED,
+} from "./sendcloud-shipping-plan";
+import {
   isSeedObjectKey,
   parseSeedMediaEnv,
   seedContentType,
@@ -397,43 +411,56 @@ async function seedShipping(): Promise<void> {
   // 2026-09-24: free shipping at or above €250.00 on every rate in every zone
   // (spec 2026-09-24 §3, D3b). An existing database gets it from
   // `seed-shipping-2026-09-24.ts`.
-  const EUROPE_PICKUP_RATES: readonly SeedRate[] = [
-    {
-      name: {
-        es: "Envío en punto de recogida DHL",
-        en: "DHL pickup-point shipping",
-      },
-      strategy: "FLAT",
-      priceGross: 1999,
-      freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
-      minValue: null,
-      maxValue: null,
+  // 2026-09-24 (Sendcloud): the InPost rates carry their Sendcloud mapping
+  // (national code in Spain, international in the EU), DHL stays unmapped
+  // (D2b open), and IE moves into its own "Ireland" zone with the DHL rate
+  // only — InPost cannot ship there. One definition in
+  // `sendcloud-shipping-plan.ts`; an existing database gets it from
+  // `seed-shipping-sendcloud-2026-09-24.ts`.
+  const dhlRate: SeedRate = {
+    name: {
+      es: "Envío en punto de recogida DHL",
+      en: DHL_RATE_EN,
     },
-    {
-      name: {
-        es: "Envío en punto de recogida INPOST",
-        en: "InPost pickup-point shipping",
-      },
-      strategy: "FLAT",
-      priceGross: 899,
-      freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
-      minValue: null,
-      maxValue: null,
+    strategy: "FLAT",
+    priceGross: 1999,
+    freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
+    minValue: null,
+    maxValue: null,
+    mapping: UNMAPPED,
+  };
+  const inpostRate = (mapping: RateMapping): SeedRate => ({
+    name: {
+      es: "Envío en punto de recogida INPOST",
+      en: INPOST_RATE_EN,
     },
-  ];
-
-  await upsertZone({
-    name: "Spain (mainland)",
-    countryCodes: ["ES"],
-    sortOrder: 0,
-    rates: EUROPE_PICKUP_RATES,
+    strategy: "FLAT",
+    priceGross: 899,
+    freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
+    minValue: null,
+    maxValue: null,
+    mapping,
   });
 
   await upsertZone({
-    name: "European Union",
-    countryCodes: ["PT", "FR", "DE", "IT", "NL", "BE", "IE"],
+    name: SPAIN_ZONE_NAME,
+    countryCodes: ["ES"],
+    sortOrder: 0,
+    rates: [dhlRate, inpostRate(INPOST_NATIONAL_MAPPING)],
+  });
+
+  await upsertZone({
+    name: EU_ZONE_NAME,
+    countryCodes: EU_ZONE_COUNTRIES,
     sortOrder: 1,
-    rates: EUROPE_PICKUP_RATES,
+    rates: [dhlRate, inpostRate(INPOST_INTERNATIONAL_MAPPING)],
+  });
+
+  await upsertZone({
+    name: IRELAND_ZONE_NAME,
+    countryCodes: IRELAND_ZONE_COUNTRIES,
+    sortOrder: IRELAND_ZONE_SORT_ORDER,
+    rates: [dhlRate],
   });
 }
 
@@ -449,6 +476,8 @@ interface SeedRate {
   readonly freeOverSubtotal: number | null;
   readonly minValue: number | null;
   readonly maxValue: number | null;
+  /** The Sendcloud mapping (`sendcloud-shipping-plan.ts`). */
+  readonly mapping: RateMapping;
 }
 
 async function upsertZone(zone: {
@@ -503,6 +532,7 @@ async function upsertZone(zone: {
       freeOverSubtotal: rate.freeOverSubtotal,
       isActive: true,
       deletedAt: null,
+      ...rate.mapping,
     };
 
     if (existingRate === null) {

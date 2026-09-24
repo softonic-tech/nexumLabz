@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { Order, OrderSummary, Paginated, Refund, Shipment } from "@nexum/contracts";
+import type { AdminOrder, OrderSummary, Paginated, Refund, Shipment } from "@nexum/contracts";
 
 import {
   type AdminOrderListQuery,
@@ -63,7 +63,7 @@ export class AdminOrdersController {
   async detail(
     @Param("orderNumber", new ZodValidationPipe(orderNumberParamSchema))
     orderNumber: string,
-  ): Promise<Order> {
+  ): Promise<AdminOrder> {
     return this.orders.getForAdmin(orderNumber);
   }
 
@@ -80,7 +80,7 @@ export class AdminOrdersController {
     orderNumber: string,
     @Body(new ZodValidationPipe(adminTransitionOrderSchema)) body: AdminTransitionOrder,
     @CurrentUser() actor: Principal,
-  ): Promise<Order> {
+  ): Promise<AdminOrder> {
     return this.orders.transitionByAdmin(orderNumber, body, actor);
   }
 

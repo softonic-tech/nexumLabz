@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { AddressFields, CurrencyCode, Locale, Order, OrderItem, Shipment } from "@nexum/contracts";
+import type {
+  AddressFields,
+  CurrencyCode,
+  Locale,
+  Order,
+  OrderItem,
+  OrderShipment,
+} from "@nexum/contracts";
 
 import { LotChip } from "@/components/ui/badge";
 import { Card, SectionHeader } from "@/components/ui/card";
@@ -161,7 +168,7 @@ function pickInstant(values: readonly string[], keep: "earliest" | "latest"): st
  */
 function deliverySteps(
   order: Order,
-  shipments: readonly Shipment[],
+  shipments: readonly OrderShipment[],
   label: (step: "Placed" | "Paid" | "Shipped" | "Delivered") => string,
 ): readonly DeliveryStep[] {
   const shippedAt = shipments
@@ -186,7 +193,7 @@ function deliverySteps(
 
 interface DeliveryProgressProps {
   readonly order: Order;
-  readonly shipments: readonly Shipment[];
+  readonly shipments: readonly OrderShipment[];
 }
 
 /**
@@ -266,7 +273,7 @@ function DeliveryProgress({ order, shipments }: DeliveryProgressProps) {
 // Shipments
 // ---------------------------------------------------------------------------
 
-function ShipmentsSection({ shipments }: { readonly shipments: readonly Shipment[] }) {
+function ShipmentsSection({ shipments }: { readonly shipments: readonly OrderShipment[] }) {
   const t = useTranslations("account.orderDetail");
   const locale = asLocale(useLocale());
 

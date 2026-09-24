@@ -428,6 +428,7 @@
       "lastName": "Last name",
       "company": "Company",
       "line1": "Address",
+      "houseNumber": "House number",
       "line2": "Apartment, suite, etc.",
       "city": "City",
       "region": "Province / state",

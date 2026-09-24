@@ -21,6 +21,7 @@ import type {
   ResolvedShipping,
   ShippingChargeInput,
 } from "../shipping/shipping.service";
+import { UNMAPPED_FULFILMENT } from "../shipping/shipping-rate.selector";
 import type { CheckoutCatalogPort } from "./checkout-catalog.port";
 import {
   CheckoutService,
@@ -99,10 +100,12 @@ function request(overrides: Partial<CreateCheckoutSession> = {}): CreateCheckout
       region: null,
       postalCode: "28013",
       countryCode: "ES",
-      phone: null,
+      phone: "+34600000000",
+      houseNumber: "1",
     },
     billingAddress: null,
     shippingMethodId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    servicePointId: null,
     vatNumber: null,
     locale: "es",
     acceptedTermsVersion: "2026-01",
@@ -118,6 +121,7 @@ const SHIPPING: ResolvedShipping = {
   taxRateBps: 2100,
   net: toMinor(413),
   charge: { net: toMinor(413), taxRateBps: 2100 },
+  fulfilment: UNMAPPED_FULFILMENT,
 };
 
 // ---------------------------------------------------------------------------

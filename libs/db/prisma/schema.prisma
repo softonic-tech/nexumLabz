@@ -133,12 +133,37 @@ enum RefundReason {
   OTHER
 }
 
+/// PENDING/IN_TRANSIT/DELIVERED/RETURNED/LOST are the manual-fulfilment
+/// states. The rest arrived with Sendcloud (spec 2026-09-24-sendcloud-shipping
+/// §3.7 / §11a G4): LABEL_CREATED = label bought, parcel not yet scanned;
+/// AWAITING_PICKUP = at the pickup point waiting for the customer; CANCELLED =
+/// label cancelled (credited); FAILED = announcement refused, no label exists;
+/// EXCEPTION = the carrier reports a problem that needs a human.
 enum ShipmentStatus {
   PENDING
   IN_TRANSIT
   DELIVERED
   RETURNED
   LOST
+  LABEL_CREATED
+  AWAITING_PICKUP
+  CANCELLED
+  FAILED
+  EXCEPTION
+}
+
+/// How a shipping rate hands the parcel over. SERVICE_POINT rates require the
+/// customer to pick a pickup point at checkout (spec §3.3).
+enum ShippingDeliveryType {
+  HOME
+  SERVICE_POINT
+}
+
+/// Who made a shipment: staff by hand (carrier + tracking typed in), or a
+/// label bought through Sendcloud.
+enum ShipmentProvider {
+  MANUAL
+  SENDCLOUD
 }
 
 enum InventoryMovement {
@@ -1230,10 +1255,17 @@ model ShippingZone {
   sortOrder    Int      @default(0)
 
   createdAt DateTime  @default(now())
+  /// `@default(now())` as well as `@updatedAt` so the column could be added to
+  /// the rows that pre-date the admin editor (spec §7a) without a backfill.
+  updatedAt DateTime  @default(now()) @updatedAt
   deletedAt DateTime?
 
   rates ShippingRate[]
 
+  /// GIN, for "which active zone holds country X" — the quote's lookup and the
+  /// admin editor's one-active-zone-per-country check (enforced in the service:
+  /// an array-overlap exclusion is not expressible as a plain unique index).
+  @@index([countryCodes], type: Gin)
   @@map("shipping_zone")
 }
 
@@ -1265,10 +1297,27 @@ model ShippingRate {
 
   isActive Boolean @default(true)
 
+  /// --- Sendcloud mapping (spec §3.1). The customer is charged `priceGross`
+  /// above; these only decide HOW the parcel travels. A rate with no
+  /// `sendcloudOptionCode` is still sellable — its label is made by hand.
+  deliveryType        ShippingDeliveryType @default(HOME)
+  /// Sendcloud carrier code (`inpost_es`, `ups`) — filters the pickup points
+  /// offered for this method, so another carrier's points are never shown.
+  carrierCode         String?              @db.VarChar(64)
+  /// Sendcloud shipping option code, e.g. `inpost_es:service_point,national_c2c`.
+  /// INTERNAL: never on a public DTO.
+  sendcloudOptionCode String?              @db.VarChar(128)
+  /// The "1–2 días" sub-line under the method name. Null = not shown.
+  transitDaysMin      Int?
+  transitDaysMax      Int?
+
   createdAt DateTime  @default(now())
+  /// See `ShippingZone.updatedAt`.
+  updatedAt DateTime  @default(now()) @updatedAt
   deletedAt DateTime?
 
   zone ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  orders Order[]
 
   @@index([zoneId, isActive])
   @@map("shipping_rate")
@@ -1337,6 +1386,31 @@ model Order {
   shippingMethodName   String? @db.VarChar(120)
   acceptedTermsVersion String? @db.VarChar(32)
 
+  /// --- Fulfilment snapshot (spec §3.3/§3.4). All nullable: orders placed
+  /// before Sendcloud keep nulls and stay manually fulfillable.
+  ///
+  /// The rate the customer chose. SET NULL, so deleting a rate never touches an
+  /// order — which is why everything the label needs is ALSO copied below.
+  shippingRateId         String? @db.Uuid
+  /// The rate's option code AT CHECKOUT, so remapping a rate later cannot
+  /// change how an already-paid order ships.
+  sendcloudOptionCode    String? @db.VarChar(128)
+  /// The chosen pickup point, re-verified at checkout and snapshotted here: it
+  /// must survive the point disappearing from Sendcloud. `servicePointId` is
+  /// Sendcloud's id as a STRING (the shipment API takes a string, the search
+  /// API returns an integer — spec §1 S7/S10).
+  servicePointId         String? @db.VarChar(32)
+  servicePointCarrierId  String? @db.VarChar(64)
+  servicePointName       String? @db.VarChar(120)
+  /// Single line: "street house, postal city, CC".
+  servicePointAddress    String? @db.VarChar(255)
+  servicePointPostNumber String? @db.VarChar(32)
+  /// Separate house number, required by InPost ES / Mondial Relay (spec §1 S17).
+  shipHouseNumber        String? @db.VarChar(16)
+  /// Computed from the lines at checkout, so a later product purge or weight
+  /// edit cannot change the label weight.
+  parcelWeightGrams      Int?
+
   /// Correlation rank 2: the `ch_…` checkout configuration this order was sent
   /// to. Persisted BEFORE the customer reaches the payment page, so it cannot
   /// lose a race with the webhook that settles the order.
@@ -1357,6 +1431,7 @@ model Order {
   version Int @default(0)
 
   customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingRate ShippingRate?   @relation(fields: [shippingRateId], references: [id], onDelete: SetNull)
   items     OrderItem[]
   events    OrderEvent[]
   payments  Payment[]
@@ -1368,6 +1443,7 @@ model Order {
   @@index([status, placedAt])
   @@index([email])
   @@index([placedAt])
+  @@index([shippingRateId])
   @@map("order")
 }
 
@@ -1531,6 +1607,27 @@ model Shipment {
   trackingNumber String? @db.VarChar(128)
   trackingUrl    String? @db.VarChar(1024)
 
+  /// --- Sendcloud (spec §3.5). All null for MANUAL shipments.
+  provider            ShipmentProvider @default(MANUAL)
+  /// Sendcloud's shipment id (string in v3). UNIQUE: a label is bought at most
+  /// once per order, and a retried job resolving the same shipment (409 on the
+  /// same `external_reference_id`) must land on this row, not a second one.
+  sendcloudShipmentId String?          @unique @db.VarChar(64)
+  /// Sendcloud's parcel id — the key the tracking webhook and the label
+  /// download use. BigInt: Sendcloud parcel ids are 64-bit integers.
+  sendcloudParcelId   BigInt?          @unique
+  /// Key of the label PDF in the private bucket (`labels/{orderId}/{parcelId}.pdf`).
+  /// A key, never a URL — downloads are short-lived signed GETs.
+  labelObjectKey      String?          @db.VarChar(512)
+  /// Sendcloud's own last-seen status code (e.g. `AWAITING_CUSTOMER_PICKUP`),
+  /// kept verbatim beside the mapped `status` so an unmapped/new code is
+  /// visible to staff instead of silently collapsed.
+  sendcloudStatusCode String?          @db.VarChar(64)
+  /// Vendor detail for a FAILED announcement or a refused cancel, for staff.
+  failureReason       String?          @db.Text
+  /// Last time the state was re-read from Sendcloud (webhook or sweep).
+  lastSyncedAt        DateTime?
+
   shippedAt   DateTime?
   deliveredAt DateTime?
   createdAt   DateTime  @default(now())
@@ -1540,6 +1637,8 @@ model Shipment {
 
   @@index([orderId])
   @@index([trackingNumber])
+  /// The tracking sweep: non-terminal SENDCLOUD shipments, oldest sync first.
+  @@index([provider, status, lastSyncedAt])
   @@map("shipment")
 }
 
