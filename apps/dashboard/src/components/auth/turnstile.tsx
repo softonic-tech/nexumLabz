@@ -1,72 +1,51 @@
 "use client";
 
-import Script from "next/script";
+import {
+  TurnstileWidget as SharedTurnstileWidget,
+  UNCONFIGURED_TURNSTILE_TOKEN,
+  readTurnstileToken as readSharedTurnstileToken,
+} from "@nexum/ui";
 import { publicEnv } from "@/lib/env";
 
 /**
- * Cloudflare Turnstile widget for the three endpoints that create an account or
- * send mail (register, resend-verification, password-reset request).
+ * The dashboard's binding of the shared Turnstile widget (`@nexum/ui`) for the
+ * endpoints that create an account or send mail (register, resend-verification,
+ * password-reset request).
+ *
+ * The widget renders EXPLICITLY (see `libs/ui/src/turnstile/turnstile-widget.tsx`).
+ * This module used implicit rendering via `.cf-turnstile`, which api.js scans for
+ * once, on first load — so a form reached by a client-side navigation (sign-in →
+ * forgot-password) never got a widget.
  *
  * BEHAVIOUR WHEN UNCONFIGURED. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is optional
  * outside production, so this renders nothing when it is absent and
  * `readTurnstileToken` returns a placeholder. The API's schema requires a
- * non-empty `turnstileToken`, and its verifier is documented to fail OPEN when
- * no secret is set — so a local dev environment works with no Cloudflare
- * account, while production (where `libs/config` refuses to boot without
- * TURNSTILE_SECRET_KEY) genuinely verifies. Sending an empty string instead
- * would fail schema validation and look like a form bug.
+ * non-empty `turnstileToken`, and its verifier fails OPEN when no secret is set,
+ * so a local dev environment works with no Cloudflare account.
  */
 
-/**
- * Sent when no site key is configured. Deliberately self-describing: if this
- * string ever shows up in a production API log, the widget is misconfigured and
- * the endpoint is unprotected — a value like `""` or `"token"` would not say so.
- */
-export const UNCONFIGURED_TURNSTILE_TOKEN = "turnstile-not-configured";
+export { UNCONFIGURED_TURNSTILE_TOKEN };
 
 export function TurnstileWidget() {
-  if (publicEnv.turnstileSiteKey === "") {
-    return null;
-  }
-
   return (
-    <>
-      <Script
-        src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-        strategy="afterInteractive"
-      />
-      {/* Implicit rendering: the script finds this element by class and injects
-          a hidden `cf-turnstile-response` input, which readTurnstileToken picks
-          up from the surrounding form. */}
-      <div
-        className="cf-turnstile"
-        data-sitekey={publicEnv.turnstileSiteKey}
-        data-appearance="interaction-only"
-        style={{ marginBottom: 16 }}
-      />
-    </>
+    <SharedTurnstileWidget
+      siteKey={publicEnv.turnstileSiteKey}
+      appearance="interaction-only"
+      style={{ marginBottom: 16 }}
+    />
   );
 }
 
 /**
  * Extracts the widget's token from a submitted form.
  *
- * Narrows through `unknown` rather than casting: `elements.namedItem` returns a
- * union that includes `RadioNodeList`, and asserting it is an input would be a
- * lie the compiler happily accepts right up until a field is renamed.
+ * Unlike the storefront, the dashboard still sends the placeholder when the
+ * widget is configured but has not solved: the API then rejects it with a clear
+ * "bot verification failed". The consumers here type the token as a plain
+ * `string`, and changing that is a separate decision from the rendering fix.
  */
 export function readTurnstileToken(form: HTMLFormElement): string {
-  if (publicEnv.turnstileSiteKey === "") {
-    return UNCONFIGURED_TURNSTILE_TOKEN;
-  }
-
-  const element: unknown = form.elements.namedItem("cf-turnstile-response");
-  if (element instanceof HTMLInputElement && element.value !== "") {
-    return element.value;
-  }
-
-  // The widget has not solved yet. Returning the placeholder lets the request
-  // proceed and be rejected by the API with a clear "bot verification failed",
-  // rather than being blocked here with a message the user cannot act on.
-  return UNCONFIGURED_TURNSTILE_TOKEN;
+  return (
+    readSharedTurnstileToken(form, publicEnv.turnstileSiteKey) ?? UNCONFIGURED_TURNSTILE_TOKEN
+  );
 }
