@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { inventoryFilterSchema, type InventoryFilter, type InventoryRow } from "@nexum/contracts";
 
+import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { PageTemplate } from "@/components/shell/page-template";
 import { FilterBar, single, type FilterField } from "@/components/ui/filter-bar";
@@ -30,11 +31,20 @@ import { createServerApiClient } from "@/lib/api/client";
  * change under an operator's feet — under OFFSET a restocked variant makes a
  * row appear twice or vanish mid-scan.
  *
- * IT IS READ-ONLY, AND THAT IS DELIBERATE. Adjusting a level and changing a
- * variant's policy are already implemented, guarded and tested behind
- * `/admin/products/variants/:variantId/inventory{,/adjust,/policy}`, so each row
- * links to its product rather than this page growing a second write path to the
- * same rows.
+ * EACH ROW CARRIES AN "AJUSTAR" ACTION, AND IT IS THE PRODUCT PAGE'S DIALOG.
+ * `AdjustStockDialog` is the one stock write surface in the app; it is rendered
+ * here as-is (a client island inside this server component) rather than forked,
+ * so there is still exactly ONE path to `/inventory/adjust`. The row already
+ * carries everything the dialog needs — variantId, sku, onHand, reserved.
+ *
+ * AN UNTRACKED ROW IS ADJUSTABLE TOO. Its first adjustment creates the
+ * `inventory_item` record server-side, so "untracked" means "no stock yet"
+ * rather than "cannot be stocked"; its displayed on-hand is zero, which is also
+ * the `expectedOnHand` the dialog sends, so a record someone else created in
+ * the meantime is refused as STOCK_CHANGED instead of silently added to.
+ *
+ * The variant's POLICY (threshold, backorder) is still edited on the product
+ * page only; the SKU links there.
  *
  * THE DRAWN "TODOS / ATENCIÓN" TWO-TAB FILTER IS NOT BUILT, and cannot be:
  * `inventoryFilterSchema` (libs/contracts/src/lib/inventory.ts) is a four-member
@@ -228,6 +238,19 @@ export default async function AdminInventoryPage({
       header: t("columns.threshold"),
       kind: "numeric",
       cell: (row) => figure(row, row.lowStockThreshold),
+    },
+    {
+      key: "actions",
+      header: t("columns.actions"),
+      kind: "actions",
+      cell: (row) => (
+        <AdjustStockDialog
+          variantId={row.variantId}
+          sku={row.sku}
+          onHand={row.onHand}
+          reserved={row.reserved}
+        />
+      ),
     },
   ];
 

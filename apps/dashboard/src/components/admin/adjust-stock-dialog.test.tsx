@@ -52,7 +52,7 @@ describe("<AdjustStockDialog />", () => {
 
     expect(adjustInventoryAction).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
-      { delta: 8, reason: "STOCK_COUNT" },
+      { delta: 8, reason: "STOCK_COUNT", expectedOnHand: 29 },
     );
   });
 
@@ -102,7 +102,7 @@ describe("<AdjustStockDialog />", () => {
 
     expect(adjustInventoryAction).toHaveBeenCalledWith(
       expect.any(String),
-      { delta: 1, reason: "STOCK_COUNT: contados en estante" },
+      { delta: 1, reason: "STOCK_COUNT: contados en estante", expectedOnHand: 29 },
     );
   });
 
@@ -112,6 +112,74 @@ describe("<AdjustStockDialog />", () => {
       code: "CONFLICT",
       reason: null,
       message: "stale",
+    });
+    const user = userEvent.setup();
+    renderDialog(29);
+
+    await user.click(screen.getByRole("button", { name: form.stock.adjust }));
+    const target = screen.getByLabelText(form.stock.targetLabel);
+    await user.clear(target);
+    await user.type(target, "37");
+    await user.click(screen.getByRole("button", { name: form.stock.confirm }));
+
+    expect(await screen.findByText(form.stock.failed)).toBeInTheDocument();
+  });
+
+  it("always sends the on-hand count it displayed, so a stale count is refused", async () => {
+    // The delta was computed from the number on screen. If an order moved it
+    // since, the API must be able to tell — and it can only if it is told what
+    // the operator was looking at.
+    const user = userEvent.setup();
+    renderDialog(0);
+
+    await user.click(screen.getByRole("button", { name: form.stock.adjust }));
+    const target = screen.getByLabelText(form.stock.targetLabel);
+    await user.clear(target);
+    await user.type(target, "12");
+    await user.click(screen.getByRole("button", { name: form.stock.confirm }));
+
+    expect(adjustInventoryAction).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ delta: 12, expectedOnHand: 0 }),
+    );
+  });
+
+  it.each([
+    ["CONFLICT", "STOCK_CHANGED", form.stock.errors.STOCK_CHANGED],
+    ["OUT_OF_STOCK", "BELOW_RESERVED", form.stock.errors.BELOW_RESERVED],
+    ["OUT_OF_STOCK", "NEGATIVE_STOCK", form.stock.errors.NEGATIVE_STOCK],
+  ] as const)(
+    "names the refusal: %s / %s gets its own sentence",
+    async (code, reason, expected) => {
+      adjustInventoryAction.mockResolvedValue({
+        ok: false,
+        code,
+        reason,
+        message: "Server-authored English that must never be shown.",
+      });
+      const user = userEvent.setup();
+      renderDialog(29);
+
+      await user.click(screen.getByRole("button", { name: form.stock.adjust }));
+      const target = screen.getByLabelText(form.stock.targetLabel);
+      await user.clear(target);
+      await user.type(target, "20");
+      await user.click(screen.getByRole("button", { name: form.stock.confirm }));
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+      expect(screen.queryByText(form.stock.failed)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Server-authored English that must never be shown."),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("falls back to the generic sentence for a reason it does not recognise", async () => {
+    adjustInventoryAction.mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      reason: "SOMETHING_NEW",
+      message: "Server-authored English that must never be shown.",
     });
     const user = userEvent.setup();
     renderDialog(29);

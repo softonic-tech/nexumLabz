@@ -151,6 +151,41 @@ describe("adjustInventorySchema", () => {
     expect(adjustInventorySchema.safeParse({ delta: 1.5, reason: "Half a tub" }).success)
       .toBe(false);
   });
+
+  /**
+   * `expectedOnHand` is the on-hand count the operator was LOOKING AT when they
+   * typed the target. It is optional so an older client keeps working, and the
+   * delta is still what gets applied — the expectation only guards it.
+   */
+  it("accepts an optional expectedOnHand and leaves it absent when not sent", () => {
+    const withIt = adjustInventorySchema.parse({
+      delta: 8,
+      reason: "STOCK_COUNT",
+      expectedOnHand: 29,
+    });
+    expect(withIt.expectedOnHand).toBe(29);
+
+    const without = adjustInventorySchema.parse({ delta: 8, reason: "STOCK_COUNT" });
+    expect(without).not.toHaveProperty("expectedOnHand");
+  });
+
+  it("accepts an expectedOnHand of zero — an untracked variant shows zero on hand", () => {
+    expect(
+      adjustInventorySchema.safeParse({ delta: 5, reason: "Restock", expectedOnHand: 0 })
+        .success,
+    ).toBe(true);
+  });
+
+  it("rejects a negative or fractional expectedOnHand", () => {
+    expect(
+      adjustInventorySchema.safeParse({ delta: 5, reason: "Restock", expectedOnHand: -1 })
+        .success,
+    ).toBe(false);
+    expect(
+      adjustInventorySchema.safeParse({ delta: 5, reason: "Restock", expectedOnHand: 2.5 })
+        .success,
+    ).toBe(false);
+  });
 });
 
 describe("reserveStockSchema", () => {

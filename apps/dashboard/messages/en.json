@@ -930,7 +930,12 @@
         "noteLabel": "Note (optional)",
         "confirm": "Record adjustment",
         "unchanged": "Change the amount to record an adjustment.",
-        "failed": "The stock could not be adjusted."
+        "failed": "The stock could not be adjusted.",
+        "errors": {
+          "STOCK_CHANGED": "The stock has changed since you opened this window. Reload the page and count again.",
+          "BELOW_RESERVED": "You cannot leave fewer units than are already reserved by orders in progress.",
+          "NEGATIVE_STOCK": "This variant has no stock yet; the first adjustment cannot be negative."
+        }
       },
       "variantsTableTitle": "Variants & inventory",
       "variantsTableHint": "Variant pricing and stock are edited per variant, so a concurrent change by another operator is rejected rather than silently overwritten.",
@@ -1313,7 +1318,8 @@
         "onHand": "On hand",
         "reserved": "Reserved",
         "available": "Available",
-        "threshold": "Threshold"
+        "threshold": "Threshold",
+        "actions": "Actions"
       }
     },
     "emails": {

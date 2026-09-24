@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +43,22 @@ vi.mock("@/lib/admin/api", () => ({
   listInventory: (http: unknown, params: unknown) => listInventory(http, params),
 }));
 
+// The row action is the product page's own client dialog. Its server action is
+// replaced at the module boundary (the real one pulls in the sealed session),
+// and so is the router hook, which needs a mounted app router.
+const adjustInventoryAction = vi.fn<(variantId: string, input: unknown) => Promise<unknown>>();
+vi.mock("@/lib/admin/actions", () => ({
+  adjustInventoryAction: (variantId: string, input: unknown) =>
+    adjustInventoryAction(variantId, input),
+}));
+vi.mock("@/i18n/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/i18n/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
 const { default: AdminInventoryPage } = await import("./page");
+
+const stock = esMessages.admin.productForm.stock;
 
 /** Parsed through the contract, not cast to it. */
 const ROWS: readonly InventoryRow[] = [
@@ -137,6 +153,7 @@ describe("AdminInventoryPage", () => {
   beforeEach(() => {
     listInventory.mockReset();
     listInventory.mockResolvedValue(pageOf(ROWS));
+    adjustInventoryAction.mockReset();
   });
 
   it("renders an untracked variant as four em-dashes, never as four zeros", async () => {
@@ -194,6 +211,43 @@ describe("AdminInventoryPage", () => {
     // The stack is the history: one entry per page walked. Reading the first
     // would pin the operator to page two however far they paged.
     expect(requestedParams()["cursor"]).toBe("NX-BBB-002");
+  });
+
+  it("gives every row an Adjust action that opens the stock dialog for THAT variant", async () => {
+    const user = userEvent.setup();
+    await renderList();
+
+    const row = within(rowFor("NX-CRE-500"));
+    await user.click(row.getByRole("button", { name: stock.adjust }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(stock.title.replace("{sku}", "NX-CRE-500")),
+    ).toBeInTheDocument();
+    // The counts the dialog computes its delta from are this row's.
+    expect(within(dialog).getByText("16000")).toBeInTheDocument();
+    expect(within(dialog).getByText("1800")).toBeInTheDocument();
+  });
+
+  it("lets an untracked row be adjusted, sending the zero it displayed as the expectation", async () => {
+    // Untracked means "no stock yet", not "cannot be stocked": the API creates
+    // the record on the first adjustment.
+    adjustInventoryAction.mockResolvedValue({ ok: true, data: null });
+    const user = userEvent.setup();
+    await renderList();
+
+    await user.click(within(rowFor("NX-SHK-01")).getByRole("button", { name: stock.adjust }));
+    const dialog = await screen.findByRole("dialog");
+    const target = within(dialog).getByLabelText(stock.targetLabel);
+    await user.clear(target);
+    await user.type(target, "24");
+    await user.click(within(dialog).getByRole("button", { name: stock.confirm }));
+
+    expect(adjustInventoryAction).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222", {
+      delta: 24,
+      reason: "STOCK_COUNT",
+      expectedOnHand: 0,
+    });
   });
 
   it("clamps a page size the contract would reject", async () => {

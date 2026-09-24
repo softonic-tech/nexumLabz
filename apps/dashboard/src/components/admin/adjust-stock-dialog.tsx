@@ -2,6 +2,10 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import {
+  inventoryAdjustFailureReasonSchema,
+  type InventoryAdjustFailureReason,
+} from "@nexum/contracts";
 
 import { Button, IconButton } from "@/components/ui/button";
 import { PopupButton, TextField } from "@/components/ui/field";
@@ -30,7 +34,24 @@ import { adjustInventoryAction } from "@/lib/admin/actions";
  * exactly the unexplainable row the field exists to prevent. It is also sent as
  * a STABLE TOKEN plus an optional note rather than as UI copy: an auditor should
  * not have to know which language the operator's browser was in.
+ *
+ * THE COUNT IT DISPLAYED GOES WITH THE DELTA, AS `expectedOnHand`. The delta is
+ * only right if the shelf count it was computed from is still the stored one;
+ * an order that reserved or sold in between would otherwise make the ledger
+ * land on a number the operator never typed. The API refuses that as
+ * STOCK_CHANGED, and this dialog says "reload" rather than "it failed".
+ *
+ * REFUSALS ARE NAMED FROM THE ENVELOPE'S `reason`, parsed against the closed
+ * contracts enum and mapped through a TOTAL record — a new reason is a compile
+ * error here, not a blank notice. The server's English `message` is never
+ * shown; anything unrecognised falls back to the generic sentence.
  */
+
+const REFUSAL_KEYS = {
+  STOCK_CHANGED: "stock.errors.STOCK_CHANGED",
+  BELOW_RESERVED: "stock.errors.BELOW_RESERVED",
+  NEGATIVE_STOCK: "stock.errors.NEGATIVE_STOCK",
+} as const satisfies Readonly<Record<InventoryAdjustFailureReason, string>>;
 
 const REASONS = ["STOCK_COUNT", "RESTOCK", "DAMAGE", "CORRECTION", "OTHER"] as const;
 type StockReason = (typeof REASONS)[number];
@@ -72,9 +93,11 @@ export function AdjustStockDialog({
       const result = await adjustInventoryAction(variantId, {
         delta,
         reason: trimmed === "" ? reason : `${reason}: ${trimmed}`,
+        expectedOnHand: onHand,
       });
       if (!result.ok) {
-        setError(t("stock.failed"));
+        const refusal = inventoryAdjustFailureReasonSchema.safeParse(result.reason);
+        setError(refusal.success ? t(REFUSAL_KEYS[refusal.data]) : t("stock.failed"));
         return;
       }
       setOpen(false);

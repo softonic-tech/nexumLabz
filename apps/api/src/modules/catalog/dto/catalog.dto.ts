@@ -83,6 +83,13 @@ export type AddVariant = z.infer<typeof addVariantSchema>;
  * do not use this path and legitimately carry no reason.
  *
  * A delta of 0 is rejected: it writes a ledger row that asserts nothing.
+ *
+ * `expectedOnHand` is the on-hand count the caller computed its delta FROM. When
+ * present, the guarded UPDATE also requires the stored count to still equal it,
+ * so an order that moved stock between page render and submit turns into a
+ * coded STOCK_CHANGED refusal instead of silently landing on a count nobody
+ * typed. Optional so a caller that genuinely means "add N, whatever is there"
+ * (a delivery) still can.
  */
 export const adjustInventorySchema = z
   .object({
@@ -91,6 +98,7 @@ export const adjustInventorySchema = z
       .int()
       .refine((value) => value !== 0, "Adjustment delta must not be zero"),
     reason: z.string().min(3).max(500),
+    expectedOnHand: z.number().int().min(0).optional(),
   })
   .strict();
 

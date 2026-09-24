@@ -1,5 +1,9 @@
 import { HttpException } from "@nestjs/common";
-import { ERROR_STATUS, type ErrorCode } from "@nexum/contracts";
+import {
+  ERROR_STATUS,
+  type ErrorCode,
+  type InventoryAdjustFailureReason,
+} from "@nexum/contracts";
 
 /**
  * A catalog failure that already knows its machine-readable ErrorCode.
@@ -20,10 +24,20 @@ import { ERROR_STATUS, type ErrorCode } from "@nexum/contracts";
  */
 export class CatalogError extends HttpException {
   public readonly code: ErrorCode;
+  /**
+   * The envelope's domain sub-code, when one narrows `code`. The global filter
+   * reads it off the payload and emits it as `reason`. Typed as the closed
+   * contracts enum, so the server cannot emit a reason no client can parse.
+   */
+  public readonly reason: InventoryAdjustFailureReason | null;
 
-  constructor(code: ErrorCode, message: string) {
-    super({ code, message }, ERROR_STATUS[code]);
+  constructor(code: ErrorCode, message: string, reason?: InventoryAdjustFailureReason) {
+    super(
+      reason === undefined ? { code, message } : { code, reason, message },
+      ERROR_STATUS[code],
+    );
     this.code = code;
+    this.reason = reason ?? null;
     this.name = "CatalogError";
   }
 
@@ -55,6 +69,34 @@ export class CatalogError extends HttpException {
 
   static outOfStock(message: string): CatalogError {
     return new CatalogError("OUT_OF_STOCK", message);
+  }
+
+  /**
+   * A manual stock adjustment the current stock cannot take. The reason picks
+   * the code: a stale expectation is a CONFLICT (re-read and retry), while a
+   * write-down below what is reserved or below zero is OUT_OF_STOCK.
+   */
+  static adjustRefused(reason: InventoryAdjustFailureReason): CatalogError {
+    switch (reason) {
+      case "STOCK_CHANGED":
+        return new CatalogError(
+          "CONFLICT",
+          "Stock on hand changed since it was read; refetch and retry",
+          reason,
+        );
+      case "BELOW_RESERVED":
+        return new CatalogError(
+          "OUT_OF_STOCK",
+          "Adjustment would drop stock below the quantity already reserved",
+          reason,
+        );
+      case "NEGATIVE_STOCK":
+        return new CatalogError(
+          "OUT_OF_STOCK",
+          "Variant has no stock record; a first adjustment cannot be negative",
+          reason,
+        );
+    }
   }
 
   static validation(message: string): CatalogError {

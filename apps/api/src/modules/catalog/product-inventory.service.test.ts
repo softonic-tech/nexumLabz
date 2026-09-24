@@ -15,6 +15,8 @@ interface Recorded {
   outbox: { topic: string; payload: unknown }[];
   /** Every raw statement issued, so the guard predicates can be asserted. */
   statements: string[];
+  /** Every `inventory_item` row the service created for an untracked variant. */
+  created: Record<string, unknown>[];
 }
 
 /**
@@ -37,13 +39,18 @@ interface HarnessOptions {
   reservation?: Record<string, unknown> | null;
   reservationUpdateCount?: number;
   inventoryAfter?: Record<string, unknown> | null;
+  /**
+   * How many rows `inventoryItem.createMany` reports. 0 models a concurrent
+   * writer creating the row between our UPDATE and our INSERT.
+   */
+  createCount?: number;
 }
 
 async function buildHarness(options: HarnessOptions = {}): Promise<{
   service: ProductInventoryService;
   recorded: Recorded;
 }> {
-  const recorded: Recorded = { ledger: [], outbox: [], statements: [] };
+  const recorded: Recorded = { ledger: [], outbox: [], statements: [], created: [] };
 
   const inventoryRow =
     options.inventory === undefined
@@ -57,8 +64,33 @@ async function buildHarness(options: HarnessOptions = {}): Promise<{
       ),
     },
     inventoryItem: {
-      findUnique: vi.fn(async () => options.inventoryAfter ?? inventoryRow),
+      // Once the service has created a row, reads see it — the same thing a
+      // real transaction would observe after its own INSERT.
+      findUnique: vi.fn(async () => {
+        const created = recorded.created[0];
+        if (created !== undefined) {
+          return {
+            reserved: 0,
+            lowStockThreshold: 5,
+            allowBackorder: false,
+            version: 0,
+            ...created,
+          };
+        }
+        return options.inventoryAfter ?? inventoryRow;
+      }),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      createMany: vi.fn(
+        async (args: { data: Record<string, unknown>[]; skipDuplicates?: boolean }) => {
+          const count = options.createCount ?? args.data.length;
+          if (count > 0) {
+            recorded.created.push(
+              ...args.data.map((row) => ({ ...row, skipDuplicates: args.skipDuplicates })),
+            );
+          }
+          return { count };
+        },
+      ),
     },
     stockReservation: {
       findUnique: vi.fn(async () =>
@@ -419,6 +451,194 @@ describe("ProductInventoryService.adjust", () => {
     await expect(
       service.adjust(VARIANT_ID, { delta: 1, reason: "Recount" }, ACTOR_ID),
     ).rejects.toThrow(CatalogError);
+  });
+
+  it("tags a below-reserved refusal with its own reason", async () => {
+    // onHand 40, reserved 12: a -100 adjustment is refused because of the
+    // reservations, and the client must be able to SAY that rather than a
+    // generic "it failed".
+    const { service, recorded } = await buildHarness({ affected: 0 });
+
+    await expect(
+      service.adjust(VARIANT_ID, { delta: -100, reason: "Shrinkage" }, ACTOR_ID),
+    ).rejects.toMatchObject({ code: "OUT_OF_STOCK", reason: "BELOW_RESERVED" });
+    expect(recorded.ledger).toHaveLength(0);
+    expect(recorded.outbox).toHaveLength(0);
+    expect(recorded.created).toHaveLength(0);
+  });
+
+  it("still classifies below-reserved when the expected count DID match", async () => {
+    const { service } = await buildHarness({ affected: 0 });
+
+    await expect(
+      service.adjust(
+        VARIANT_ID,
+        { delta: -100, reason: "Shrinkage", expectedOnHand: 40 },
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "OUT_OF_STOCK", reason: "BELOW_RESERVED" });
+  });
+});
+
+describe("ProductInventoryService.adjust — expectedOnHand (lost-update guard)", () => {
+  it("puts the expectation INTO the guarded UPDATE, beside the reserved guard", async () => {
+    // The check must be part of the same conditional write. Reading onHand,
+    // comparing in JS and then writing is exactly the race it exists to close.
+    const { service, recorded } = await buildHarness({
+      inventoryAfter: {
+        onHand: 37,
+        reserved: 12,
+        lowStockThreshold: 5,
+        allowBackorder: false,
+        version: 2,
+      },
+    });
+
+    await service.adjust(
+      VARIANT_ID,
+      { delta: 8, reason: "STOCK_COUNT", expectedOnHand: 29 },
+      ACTOR_ID,
+    );
+
+    const statement = recorded.statements.join(" ").replace(/\s+/g, " ");
+    expect(statement).toContain('"onHand" + ? >= "reserved"');
+    expect(statement).toContain('"onHand" = ?');
+  });
+
+  it("leaves the expectation out of the UPDATE when the caller sent none", async () => {
+    const { service, recorded } = await buildHarness();
+
+    await service.adjust(VARIANT_ID, { delta: 8, reason: "Delivery" }, ACTOR_ID);
+
+    const statement = recorded.statements.join(" ").replace(/\s+/g, " ");
+    expect(statement).not.toContain('"onHand" = ?');
+  });
+
+  it("rejects a stale expectation as STOCK_CHANGED and writes nothing", async () => {
+    // The page showed 29; an order has since moved it to 40. Applying the delta
+    // would land on a count the operator never typed.
+    const { service, recorded } = await buildHarness({ affected: 0 });
+
+    const failure = service.adjust(
+      VARIANT_ID,
+      { delta: 8, reason: "STOCK_COUNT", expectedOnHand: 29 },
+      ACTOR_ID,
+    );
+
+    await expect(failure).rejects.toBeInstanceOf(CatalogError);
+    await expect(failure).rejects.toMatchObject({
+      code: "CONFLICT",
+      reason: "STOCK_CHANGED",
+    });
+    expect(recorded.ledger).toHaveLength(0);
+    expect(recorded.outbox).toHaveLength(0);
+    expect(recorded.created).toHaveLength(0);
+  });
+
+  it("carries the reason on the HTTP payload, where the exception filter reads it", async () => {
+    const { service } = await buildHarness({ affected: 0 });
+
+    const caught = await service
+      .adjust(VARIANT_ID, { delta: 8, reason: "STOCK_COUNT", expectedOnHand: 29 }, ACTOR_ID)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(caught).toBeInstanceOf(CatalogError);
+    if (!(caught instanceof CatalogError)) return;
+    expect(caught.getStatus()).toBe(409);
+    expect(caught.getResponse()).toMatchObject({ code: "CONFLICT", reason: "STOCK_CHANGED" });
+  });
+});
+
+describe("ProductInventoryService.adjust — untracked variant", () => {
+  /** No `inventory_item` row: the guarded UPDATE matches nothing. */
+  const untracked = { affected: 0, inventory: null } as const;
+
+  it("creates the inventory row with onHand = delta, inside the same transaction", async () => {
+    const { service, recorded } = await buildHarness(untracked);
+
+    const item = await service.adjust(
+      VARIANT_ID,
+      { delta: 7, reason: "Restock" },
+      ACTOR_ID,
+    );
+
+    expect(recorded.created).toHaveLength(1);
+    expect(recorded.created[0]).toMatchObject({
+      variantId: VARIANT_ID,
+      onHand: 7,
+      // ON CONFLICT DO NOTHING: a concurrent creator is detected by the count,
+      // never by a unique-violation that would abort the transaction as a 500.
+      skipDuplicates: true,
+    });
+    expect(item).toMatchObject({ variantId: VARIANT_ID, onHand: 7, reserved: 0, available: 7 });
+  });
+
+  it("records the ledger entry and the outbox event as for any adjustment", async () => {
+    const { service, recorded } = await buildHarness(untracked);
+
+    await service.adjust(VARIANT_ID, { delta: 7, reason: "Restock" }, ACTOR_ID);
+
+    expect(recorded.ledger).toHaveLength(1);
+    expect(recorded.ledger[0]).toMatchObject({
+      variantId: VARIANT_ID,
+      movement: "RESTOCK",
+      quantityDelta: 7,
+      resultingOnHand: 7,
+      actorId: ACTOR_ID,
+      reason: "Restock",
+    });
+    expect(recorded.outbox).toHaveLength(1);
+  });
+
+  it("accepts an expectation of zero — what the inventory list shows for an untracked row", async () => {
+    const { service, recorded } = await buildHarness(untracked);
+
+    await service.adjust(
+      VARIANT_ID,
+      { delta: 3, reason: "STOCK_COUNT", expectedOnHand: 0 },
+      ACTOR_ID,
+    );
+
+    expect(recorded.created[0]).toMatchObject({ onHand: 3 });
+  });
+
+  it("refuses a negative first adjustment as NEGATIVE_STOCK and writes nothing", async () => {
+    const { service, recorded } = await buildHarness(untracked);
+
+    await expect(
+      service.adjust(VARIANT_ID, { delta: -2, reason: "Damaged" }, ACTOR_ID),
+    ).rejects.toMatchObject({ code: "OUT_OF_STOCK", reason: "NEGATIVE_STOCK" });
+    expect(recorded.created).toHaveLength(0);
+    expect(recorded.ledger).toHaveLength(0);
+    expect(recorded.outbox).toHaveLength(0);
+  });
+
+  it("treats a non-zero expectation against a missing row as STOCK_CHANGED", async () => {
+    const { service, recorded } = await buildHarness(untracked);
+
+    await expect(
+      service.adjust(
+        VARIANT_ID,
+        { delta: 3, reason: "STOCK_COUNT", expectedOnHand: 12 },
+        ACTOR_ID,
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT", reason: "STOCK_CHANGED" });
+    expect(recorded.created).toHaveLength(0);
+    expect(recorded.ledger).toHaveLength(0);
+  });
+
+  it("reports STOCK_CHANGED when a concurrent writer created the row first", async () => {
+    // Our UPDATE saw no row, and by the INSERT someone else had made one. Their
+    // count is not the zero this delta was computed against.
+    const { service, recorded } = await buildHarness({ ...untracked, createCount: 0 });
+
+    await expect(
+      service.adjust(VARIANT_ID, { delta: 3, reason: "STOCK_COUNT" }, ACTOR_ID),
+    ).rejects.toMatchObject({ code: "CONFLICT", reason: "STOCK_CHANGED" });
+    expect(recorded.ledger).toHaveLength(0);
   });
 });
 

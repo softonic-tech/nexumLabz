@@ -79,3 +79,35 @@ export const inventoryListQuerySchema = z
   .strict();
 
 export type InventoryListQuery = z.infer<typeof inventoryListQuerySchema>;
+
+/**
+ * Why a manual stock adjustment was refused.
+ *
+ * A SUB-CODE carried as the error envelope's `reason`, not an ErrorCode:
+ * `errorCodeSchema` is closed and exhausted by `Record<ErrorCode, …>` maps in
+ * both web apps, and the coarse codes these ride on are already right —
+ * `CONFLICT` for a stale count, `OUT_OF_STOCK` for a write-down the stock cannot
+ * absorb. What the codes cannot do is tell the operator WHICH, and the two need
+ * different actions: reload and re-count, versus release or wait out the
+ * reservations.
+ *
+ * Declared here, once, so the API's `CatalogError` and the dashboard's message
+ * map cannot drift apart. Parsed by the client, never rendered.
+ */
+export const inventoryAdjustFailureReasonSchema = z.enum([
+  /**
+   * The request carried `expectedOnHand` and the stored count no longer matches
+   * it — an order or another operator moved it after the page was rendered.
+   * The delta was computed against a number that is no longer true. CONFLICT.
+   */
+  "STOCK_CHANGED",
+  /** `onHand + delta` would fall below what live checkouts hold. OUT_OF_STOCK. */
+  "BELOW_RESERVED",
+  /**
+   * The variant had no inventory row yet and the first adjustment is negative,
+   * so the row it would create starts below zero. OUT_OF_STOCK.
+   */
+  "NEGATIVE_STOCK",
+]);
+
+export type InventoryAdjustFailureReason = z.infer<typeof inventoryAdjustFailureReasonSchema>;

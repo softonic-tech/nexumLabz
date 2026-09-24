@@ -353,7 +353,11 @@ export async function adjustInventoryAction(
     const body = adjustInventoryRequestSchema.parse(input);
     const http = await adminHttp();
     await api.adjustInventory(http, variantId, body);
+    // Both surfaces that render the count. The inventory list has its own
+    // Adjust action, and a stale count there is exactly what `expectedOnHand`
+    // would refuse on the next attempt.
     revalidatePath("/admin/products");
+    revalidatePath("/admin/inventory");
     return null;
   });
 }

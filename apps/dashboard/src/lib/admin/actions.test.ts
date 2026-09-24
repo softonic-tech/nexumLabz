@@ -48,7 +48,9 @@ const writeSession = vi.fn<(payload: unknown) => Promise<void>>(async () => unde
 const clearSession = vi.fn<() => Promise<void>>(async () => undefined);
 const refresh = vi.fn<(context: unknown, refreshToken: string) => Promise<unknown>>();
 
-vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+const revalidatePath = vi.fn<(path: string) => void>();
+
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 vi.mock("../api/client", () => ({
   apiBaseUrl: () => "http://api.test",
   createApiClient: () => ({}),
@@ -73,6 +75,7 @@ vi.mock("./http-adapter", () => ({
 const {
   activatePartnerLoginAction,
   addVariantAction,
+  adjustInventoryAction,
   createAffiliateAction,
   createAffiliateLinkAction,
   createCategoryAction,
@@ -182,6 +185,7 @@ beforeEach(() => {
   writeSession.mockReset();
   clearSession.mockReset();
   refresh.mockReset();
+  revalidatePath.mockReset();
 });
 
 describe("translateProductCopyAction", () => {
@@ -319,6 +323,65 @@ describe("translateProductCopyAction", () => {
  * `createProductAction`/`updateProductAction` — propagating the sanitisation
  * warning out of `api.ts` and into what the form actually reads.
  */
+describe("adjustInventoryAction", () => {
+  const VARIANT = "11111111-1111-4111-8111-111111111111";
+
+  it("forwards the expected on-hand count with the delta", async () => {
+    respond = () => ({ status: 200, body: {} });
+
+    const result = await adjustInventoryAction(VARIANT, {
+      delta: 8,
+      reason: "STOCK_COUNT",
+      expectedOnHand: 29,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe(`/admin/products/variants/${VARIANT}/inventory/adjust`);
+    expect(calls[0]?.body).toEqual({ delta: 8, reason: "STOCK_COUNT", expectedOnHand: 29 });
+  });
+
+  it("revalidates the inventory list as well as the products it came from", async () => {
+    // The inventory page now carries its own Adjust action, so a list that is
+    // not revalidated would redraw the old count straight after a successful
+    // write — and the next adjust from it would be refused as STOCK_CHANGED.
+    respond = () => ({ status: 200, body: {} });
+
+    await adjustInventoryAction(VARIANT, { delta: 8, reason: "STOCK_COUNT" });
+
+    const paths = revalidatePath.mock.calls.map(([path]) => path);
+    expect(paths).toContain("/admin/inventory");
+    expect(paths).toContain("/admin/products");
+  });
+
+  it("carries the domain reason out of a refused adjustment", async () => {
+    respond = () => envelope("CONFLICT", "STOCK_CHANGED", 409);
+
+    const result = await adjustInventoryAction(VARIANT, {
+      delta: 8,
+      reason: "STOCK_COUNT",
+      expectedOnHand: 29,
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("CONFLICT");
+    expect(result.reason).toBe("STOCK_CHANGED");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses a negative expectedOnHand before making a request", async () => {
+    const result = await adjustInventoryAction(VARIANT, {
+      delta: 8,
+      reason: "STOCK_COUNT",
+      expectedOnHand: -1,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("createProductAction", () => {
   it("reports no sanitized locale on an ordinary save", async () => {
     respond = () => ({ status: 201, body: productBody() });

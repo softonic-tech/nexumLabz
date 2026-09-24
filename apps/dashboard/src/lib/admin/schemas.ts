@@ -100,6 +100,9 @@ export type AddVariantRequest = z.infer<typeof addVariantRequestSchema>;
  * The delta is SIGNED and the reason is MANDATORY, both enforced here so the
  * admin is told before the round trip. A zero delta is rejected because it
  * writes an append-only ledger row that asserts nothing.
+ *
+ * `expectedOnHand` is the count the delta was computed from; the API refuses
+ * the write as STOCK_CHANGED if the stored count has moved since.
  */
 export const adjustInventoryRequestSchema = z
   .object({
@@ -108,6 +111,7 @@ export const adjustInventoryRequestSchema = z
       .int()
       .refine((value) => value !== 0, "Adjustment must not be zero"),
     reason: z.string().min(3).max(500),
+    expectedOnHand: z.number().int().min(0).optional(),
   })
   .strict();
 

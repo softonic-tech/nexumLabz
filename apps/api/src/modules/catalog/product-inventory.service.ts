@@ -289,12 +289,33 @@ export class ProductInventoryService {
    * merely `>= 0`. Writing stock down below what is already reserved would leave
    * in-flight checkouts holding units that no longer exist, turning a
    * bookkeeping correction into a batch of unfulfillable paid orders.
+   *
+   * `expectedOnHand`, when sent, joins the SAME conditional UPDATE as
+   * `"onHand" = expected`. The operator's delta was computed from the count on
+   * their screen; if an order moved it since, applying the delta anyway lands
+   * on a number nobody typed. Folding it into the WHERE keeps the one rule of
+   * this file — no read-decide-write.
+   *
+   * AN UNTRACKED VARIANT (no `inventory_item` row) IS STOCKED BY ITS FIRST
+   * ADJUSTMENT. The UPDATE matches nothing, so the row is created here, in the
+   * same transaction, with `onHand = delta`. The insert is ON CONFLICT DO
+   * NOTHING (`skipDuplicates`): a concurrent creator shows up as a zero count
+   * and is refused as STOCK_CHANGED — our delta was computed against a zero
+   * that is no longer true — rather than as a unique violation that would abort
+   * the transaction as a 500.
+   *
+   * When the guarded UPDATE affects nothing, the row is read ONLY to choose
+   * which refusal to report. Nothing is written after that read, so it cannot
+   * reintroduce the race; at worst a concurrent change picks the less precise
+   * of two refusals.
    */
   async adjust(
     variantId: string,
     input: AdjustInventory,
     actorId: string,
   ): Promise<InventoryItem> {
+    const { delta, expectedOnHand } = input;
+
     return this.prisma.$transaction(async (tx) => {
       const variant = await tx.productVariant.findFirst({
         where: { id: variantId, deletedAt: null },
@@ -305,18 +326,54 @@ export class ProductInventoryService {
         throw CatalogError.notFound("Variant");
       }
 
-      const affected = await tx.$executeRaw`
-        UPDATE "inventory_item"
-        SET "onHand"  = "onHand" + ${input.delta},
-            "version" = "version" + 1
-        WHERE "variantId" = ${variantId}::uuid
-          AND "onHand" + ${input.delta} >= "reserved"
-      `;
+      const affected =
+        expectedOnHand === undefined
+          ? await tx.$executeRaw`
+              UPDATE "inventory_item"
+              SET "onHand"  = "onHand" + ${delta},
+                  "version" = "version" + 1
+              WHERE "variantId" = ${variantId}::uuid
+                AND "onHand" + ${delta} >= "reserved"
+            `
+          : await tx.$executeRaw`
+              UPDATE "inventory_item"
+              SET "onHand"  = "onHand" + ${delta},
+                  "version" = "version" + 1
+              WHERE "variantId" = ${variantId}::uuid
+                AND "onHand" + ${delta} >= "reserved"
+                AND "onHand" = ${expectedOnHand}
+            `;
 
       if (affected === 0) {
-        throw CatalogError.outOfStock(
-          "Adjustment would drop stock below the quantity already reserved",
-        );
+        const existing = await tx.inventoryItem.findUnique({
+          where: { variantId },
+          select: { onHand: true },
+        });
+
+        if (existing !== null) {
+          throw CatalogError.adjustRefused(
+            expectedOnHand !== undefined && existing.onHand !== expectedOnHand
+              ? "STOCK_CHANGED"
+              : "BELOW_RESERVED",
+          );
+        }
+
+        // Untracked. What the operator saw for it is zero on hand.
+        if (expectedOnHand !== undefined && expectedOnHand !== 0) {
+          throw CatalogError.adjustRefused("STOCK_CHANGED");
+        }
+        if (delta < 0) {
+          throw CatalogError.adjustRefused("NEGATIVE_STOCK");
+        }
+
+        const created = await tx.inventoryItem.createMany({
+          data: [{ variantId, onHand: delta }],
+          skipDuplicates: true,
+        });
+
+        if (created.count === 0) {
+          throw CatalogError.adjustRefused("STOCK_CHANGED");
+        }
       }
 
       const item = await this.readInventory(tx, variantId);
@@ -324,8 +381,8 @@ export class ProductInventoryService {
       await tx.inventoryLedgerEntry.create({
         data: {
           variantId,
-          movement: input.delta > 0 ? "RESTOCK" : "ADJUSTMENT",
-          quantityDelta: input.delta,
+          movement: delta > 0 ? "RESTOCK" : "ADJUSTMENT",
+          quantityDelta: delta,
           resultingOnHand: item.onHand,
           actorId,
           reason: input.reason,

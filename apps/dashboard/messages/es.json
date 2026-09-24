@@ -930,7 +930,12 @@
         "noteLabel": "Detalle (opcional)",
         "confirm": "Registrar ajuste",
         "unchanged": "Cambia la cantidad para registrar un ajuste.",
-        "failed": "No hemos podido ajustar las existencias."
+        "failed": "No hemos podido ajustar las existencias.",
+        "errors": {
+          "STOCK_CHANGED": "Las existencias han cambiado desde que abriste esta ventana. Recarga la página y vuelve a contar.",
+          "BELOW_RESERVED": "No puedes dejar menos unidades de las que ya están reservadas en pedidos en curso.",
+          "NEGATIVE_STOCK": "Esta variante aún no tiene existencias; el primer ajuste no puede ser negativo."
+        }
       },
       "variantsTableTitle": "Variantes e inventario",
       "variantsTableHint": "Los precios y las existencias se editan variante a variante, así que un cambio simultáneo de otro operador se rechaza en lugar de sobrescribirse en silencio.",
@@ -1313,7 +1318,8 @@
         "onHand": "En almacén",
         "reserved": "Reservadas",
         "available": "Disponibles",
-        "threshold": "Umbral"
+        "threshold": "Umbral",
+        "actions": "Acciones"
       }
     },
     "emails": {
