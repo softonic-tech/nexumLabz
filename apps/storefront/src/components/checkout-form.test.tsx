@@ -36,9 +36,11 @@ import type * as StorefrontApi from "@/lib/api";
  * `ShippingQuoteResponse` here would force the fixture helper to be rewritten to
  * satisfy a type this test never depends on.
  */
-const { fetchShippingQuote, startCheckout, newIdempotencyKey } = vi.hoisted(() => ({
+const { fetchShippingQuote, fetchServicePoints, startCheckout, newIdempotencyKey } = vi.hoisted(() => ({
   fetchShippingQuote:
     vi.fn<(...args: Parameters<typeof StorefrontApi.fetchShippingQuote>) => Promise<unknown>>(),
+  fetchServicePoints:
+    vi.fn<(...args: Parameters<typeof StorefrontApi.fetchServicePoints>) => Promise<unknown>>(),
   startCheckout:
     vi.fn<(...args: Parameters<typeof StorefrontApi.startCheckout>) => Promise<unknown>>(),
   newIdempotencyKey: vi.fn<typeof StorefrontApi.newIdempotencyKey>(() => "idem-key-1"),
@@ -48,6 +50,7 @@ vi.mock("@/lib/api", async () => {
   const http = await vi.importActual<typeof import("@/lib/api/http")>("@/lib/api/http");
   return {
     fetchShippingQuote,
+    fetchServicePoints,
     startCheckout,
     newIdempotencyKey,
     isApiError: http.isApiError,
@@ -183,6 +186,8 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   cartState.current = cart();
   fetchShippingQuote.mockReset().mockResolvedValue(quote());
+  fetchServicePoints.mockReset();
+  window.sessionStorage.clear();
   startCheckout.mockReset();
   newIdempotencyKey.mockClear();
 });
@@ -477,6 +482,225 @@ describe("CheckoutForm", () => {
       renderForm();
 
       expect(screen.queryByText(/Descuento/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("pickup points (Sendcloud §3.3, §6)", () => {
+    const PICKUP_RATE_ID = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a";
+
+    const emptyWeek = {
+      monday: null,
+      tuesday: null,
+      wednesday: null,
+      thursday: null,
+      friday: null,
+      saturday: [{ from: "08:00", to: "14:00" }],
+      sunday: null,
+    };
+    const PILI = {
+      id: "12188365",
+      name: "PAPELERIA PILI",
+      shopType: "servicepoint",
+      street: "CALLE DE LA BATALLA DE LEPANTO",
+      houseNumber: "",
+      postalCode: "28001",
+      city: "MADRID",
+      countryCode: "ES",
+      distanceMeters: 1089,
+      openingHours: emptyWeek,
+    };
+    const LOCKER = { ...PILI, id: "17865593", name: "urbanwash", shopType: "locker" };
+
+    function pickupQuote() {
+      return quote({
+        options: [
+          {
+            rateId: RATE_ID,
+            name: { es: "A domicilio", en: "Home delivery" },
+            currency: "EUR",
+            priceGross: toMinor(1299),
+            isFree: false,
+            deliveryType: "HOME",
+            carrierName: "UPS",
+            transitDaysMin: 2,
+            transitDaysMax: 2,
+          },
+          {
+            rateId: PICKUP_RATE_ID,
+            name: { es: "InPost punto de recogida", en: "InPost pickup point" },
+            currency: "EUR",
+            priceGross: toMinor(899),
+            isFree: false,
+            deliveryType: "SERVICE_POINT",
+            carrierName: "InPost",
+            transitDaysMin: 1,
+            transitDaysMax: 2,
+          },
+        ],
+      });
+    }
+
+    function submitButton(): HTMLElement {
+      return screen.getByRole("button", { name: "Ir al pago" });
+    }
+
+    async function choosePickup(user: ReturnType<typeof userEvent.setup>) {
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio", { name: /InPost punto de recogida/ }));
+    }
+
+    beforeEach(() => {
+      fetchShippingQuote.mockResolvedValue(pickupQuote());
+      fetchServicePoints.mockResolvedValue({ status: "OK", points: [PILI, LOCKER] });
+    });
+
+    it("shows carrier · transit under each method name", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+
+      expect(await screen.findByText("InPost · 1–2 días")).toBeInTheDocument();
+      expect(screen.getByText("UPS · 2 días")).toBeInTheDocument();
+    });
+
+    it("renders the picker ONLY under the selected pickup method", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio", { name: /A domicilio/ }));
+      expect(screen.queryByTestId("service-point-picker")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("radio", { name: /InPost punto de recogida/ }));
+
+      expect(await screen.findByRole("group", { name: "Punto de recogida" })).toBeInTheDocument();
+      await waitFor(() =>
+        expect(fetchServicePoints).toHaveBeenCalledWith(
+          { rateId: PICKUP_RATE_ID, countryCode: "ES", postalCode: "28001", city: "Madrid" },
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("keeps submit disabled, with a hint, until a point is chosen — then sends its id", async () => {
+      startCheckout.mockResolvedValue({
+        orderNumber: "NX-2026-000123",
+        checkoutUrl: "https://pay.test/session/1",
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await choosePickup(user);
+      await user.click(screen.getByRole("checkbox"));
+
+      expect(submitButton()).toBeDisabled();
+      expect(screen.getByText("Elige un punto de recogida para continuar.")).toBeInTheDocument();
+      expect(submitButton()).toHaveAttribute("aria-describedby", "service-point-hint");
+
+      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      expect(submitButton()).toBeEnabled();
+      expect(screen.queryByText("Elige un punto de recogida para continuar.")).not.toBeInTheDocument();
+
+      await user.click(submitButton());
+
+      await waitFor(() => expect(startCheckout).toHaveBeenCalled());
+      expect(startCheckout.mock.calls[0]?.[0]).toMatchObject({
+        shippingMethodId: PICKUP_RATE_ID,
+        servicePointId: "17865593",
+      });
+      // Handed to the processing page for THIS order.
+      expect(JSON.parse(window.sessionStorage.getItem("nexum.checkout.servicePoint") ?? "null")).toEqual({
+        orderNumber: "NX-2026-000123",
+        name: "urbanwash",
+        address: "CALLE DE LA BATALLA DE LEPANTO, 28001 MADRID",
+      });
+    });
+
+    it("sends servicePointId: null for a home-delivery method", async () => {
+      startCheckout.mockResolvedValue({
+        orderNumber: "NX-2026-000123",
+        checkoutUrl: "https://pay.test/session/1",
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio", { name: /A domicilio/ }));
+      await user.click(screen.getByRole("checkbox"));
+      await user.click(submitButton());
+
+      await waitFor(() => expect(startCheckout).toHaveBeenCalled());
+      expect(startCheckout.mock.calls[0]?.[0]).toMatchObject({
+        shippingMethodId: RATE_ID,
+        servicePointId: null,
+      });
+      expect(window.sessionStorage.getItem("nexum.checkout.servicePoint")).toBeNull();
+    });
+
+    it("drops the chosen point when the destination changes", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await choosePickup(user);
+      await user.click(screen.getByRole("checkbox"));
+      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      expect(submitButton()).toBeEnabled();
+
+      await user.type(screen.getByLabelText("Ciudad"), "x");
+
+      expect(submitButton()).toBeDisabled();
+    });
+
+    it("drops the chosen point when the method changes", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await choosePickup(user);
+      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+
+      await user.click(screen.getByRole("radio", { name: /A domicilio/ }));
+      await user.click(screen.getByRole("radio", { name: /InPost punto de recogida/ }));
+
+      expect(await screen.findByRole("radio", { name: /urbanwash/ })).not.toBeChecked();
+      expect(submitButton()).toBeDisabled();
+    });
+
+    it("translates SERVICE_POINT_UNAVAILABLE and asks for another point", async () => {
+      startCheckout.mockRejectedValue(
+        new ApiError(409, {
+          code: "CONFLICT",
+          reason: "SERVICE_POINT_UNAVAILABLE",
+          message: "That pickup point is no longer available. Choose another.",
+          requestId: "req-1",
+        }),
+      );
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await choosePickup(user);
+      await user.click(screen.getByRole("checkbox"));
+      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await user.click(submitButton());
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("El punto de recogida elegido ya no está disponible");
+      // Not the coarse CONFLICT copy ("Tu carrito ha cambiado"), and never the API's English.
+      expect(alert).not.toHaveTextContent("carrito");
+      expect(alert).not.toHaveTextContent("no longer available");
+      expect(submitButton()).toBeDisabled();
+    });
+
+    it("translates SERVICE_POINT_REQUIRED from its reason, not its VALIDATION_FAILED code", async () => {
+      startCheckout.mockRejectedValue(
+        new ApiError(400, {
+          code: "VALIDATION_FAILED",
+          reason: "SERVICE_POINT_REQUIRED",
+          message: "This shipping method needs a pickup point.",
+          requestId: "req-1",
+        }),
+      );
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await choosePickup(user);
+      await user.click(screen.getByRole("checkbox"));
+      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await user.click(submitButton());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Elige un punto de recogida para continuar.");
     });
   });
 });

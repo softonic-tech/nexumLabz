@@ -483,6 +483,8 @@ export interface AdminOrderListParams {
   readonly status?: string;
   readonly email?: string;
   readonly orderNumber?: string;
+  /** Fulfilment state (`orderShippingFilterSchema`): NO_LABEL / LABEL_CREATED / IN_TRANSIT / ISSUE. */
+  readonly shipping?: string;
   readonly cursor?: string;
   readonly limit?: number;
 }
@@ -498,6 +500,7 @@ export async function listOrders(
       status: params.status,
       email: params.email,
       orderNumber: params.orderNumber,
+      shipping: params.shipping,
       cursor: params.cursor,
       limit: params.limit,
     },

@@ -7,6 +7,7 @@ import {
 import type {
   AddressFields,
   AdminOrder,
+  AdminOrderSummary,
   CurrencyCode,
   Locale,
   Minor,
@@ -60,6 +61,11 @@ import {
 // comment for why one function has to serve both call sites.
 import { allocatePackComponents } from "../cart/pack-pricing";
 import { carriesGoods } from "./shipment-status";
+import {
+  ADMIN_SUMMARY_INCLUDE,
+  shippingFilterWhere,
+  toAdminOrderSummaryDto,
+} from "./admin-order-list";
 import {
   toAdminOrderDto,
   toOrderDto,
@@ -164,6 +170,28 @@ export interface CreateOrderFromCartInput {
   readonly shippingMethodName: string;
   readonly acceptedTermsVersion: string;
   readonly vatNumber: string | null;
+  /**
+   * The fulfilment snapshot checkout resolved and VERIFIED (Sendcloud spec
+   * §3.3/§3.4): the chosen rate, its option code, the parcel weight, the
+   * separate house number and — for a pickup rate — the re-verified point.
+   * Frozen onto the order so a later rate remap, product purge or point
+   * closure cannot change how an already-paid order ships. Optional only so
+   * callers that pre-date it keep compiling; checkout always sends it.
+   */
+  readonly fulfilment?: OrderFulfilmentSnapshot | undefined;
+}
+
+/** Column-for-column the `Order` fulfilment snapshot (migration 20260925120000). */
+export interface OrderFulfilmentSnapshot {
+  readonly shippingRateId: string;
+  readonly sendcloudOptionCode: string | null;
+  readonly parcelWeightGrams: number;
+  readonly shipHouseNumber: string | null;
+  readonly servicePointId: string | null;
+  readonly servicePointCarrierId: string | null;
+  readonly servicePointName: string | null;
+  readonly servicePointAddress: string | null;
+  readonly servicePointPostNumber: string | null;
 }
 
 export interface MarkPaidInput {
@@ -510,6 +538,7 @@ export class OrdersService {
           vatNumber: input.vatNumber,
           shippingMethodName: input.shippingMethodName,
           acceptedTermsVersion: input.acceptedTermsVersion,
+          ...(input.fulfilment === undefined ? {} : fulfilmentColumns(input.fulfilment)),
 
           items: { create: priced.lines.map((line) => ({ ...line })) },
           events: {
@@ -650,22 +679,28 @@ export class OrdersService {
   // Admin reads
   // -------------------------------------------------------------------------
 
-  async listForAdmin(query: AdminOrderListQuery): Promise<Paginated<OrderSummary>> {
+  async listForAdmin(query: AdminOrderListQuery): Promise<Paginated<AdminOrderSummary>> {
     const rows = await this.prisma.order.findMany({
       where: {
-        ...(query.status === undefined ? {} : { status: query.status }),
-        ...(query.email === undefined ? {} : { email: query.email }),
-        ...(query.orderNumber === undefined
-          ? {}
-          : { orderNumber: { contains: query.orderNumber } }),
+        // AND-composed: the shipping filter carries its own `status` / `OR`
+        // clauses, and spreading it beside the status filter would let one
+        // silently overwrite the other.
+        AND: [
+          query.status === undefined ? {} : { status: query.status },
+          query.email === undefined ? {} : { email: query.email },
+          query.orderNumber === undefined
+            ? {}
+            : { orderNumber: { contains: query.orderNumber } },
+          query.shipping === undefined ? {} : shippingFilterWhere(query.shipping),
+        ],
       },
-      include: SUMMARY_INCLUDE,
+      include: ADMIN_SUMMARY_INCLUDE,
       orderBy: [{ placedAt: "desc" }, { id: "desc" }],
       take: query.limit + 1,
       ...(query.cursor === undefined ? {} : { cursor: { id: query.cursor }, skip: 1 }),
     });
 
-    return paginate(rows, query.limit, toOrderSummaryDto);
+    return paginate(rows, query.limit, toAdminOrderSummaryDto);
   }
 
   /** Admin detail read — deliberately unscoped, and it includes internal events. */
@@ -1073,8 +1108,15 @@ export class OrdersService {
     });
   }
 
-  /** Mark a parcel delivered; move the order to DELIVERED once all parcels are. */
-  async markShipmentDelivered(shipmentId: string, actor: Principal): Promise<Shipment> {
+  /**
+   * Mark a parcel delivered; move the order to DELIVERED once all parcels are.
+   *
+   * `actor` is null when no person did it: the Sendcloud tracking sync
+   * (fulfilment/tracking) calls this when the carrier reports DELIVERED /
+   * COLLECTED_BY_CUSTOMER, so the automated and the manual path share one
+   * transition and one `delivery-confirmation` producer.
+   */
+  async markShipmentDelivered(shipmentId: string, actor: Principal | null): Promise<Shipment> {
     return this.prisma.$transaction(async (tx) => {
       const shipment = assertFound(
         await tx.shipment.findUnique({
@@ -1124,7 +1166,7 @@ export class OrdersService {
             type: "ORDER_DELIVERED",
             message: "All parcels delivered.",
             isInternal: false,
-            actorId: actor.customerId,
+            actorId: actor?.customerId ?? null,
           },
         });
 
@@ -1342,7 +1384,7 @@ export class OrdersService {
 // Helpers
 // ---------------------------------------------------------------------------
 
-interface ApplyStatusInput {
+export interface ApplyStatusInput {
   readonly id: string;
   readonly expectedStatus: Order["status"];
   readonly expectedVersion: number;
@@ -1375,7 +1417,13 @@ function cancellationReason(locale: Locale): string {
     : "Cancelled by our team. If you were not expecting this, reply to this email and we will look into it.";
 }
 
-async function applyStatus(
+/**
+ * EXPORTED for the fulfilment module's label service (PAID -> FULFILLING on a
+ * bought label, FULFILLING -> PAID on a cancelled one), so every status write
+ * in the platform still goes through this one optimistic-concurrency check
+ * after `assertTransition` — never a second hand-rolled `updateMany`.
+ */
+export async function applyStatus(
   tx: Prisma.TransactionClient,
   input: ApplyStatusInput,
 ): Promise<void> {
@@ -1407,6 +1455,33 @@ async function applyStatus(
  * addresses would then silently write as nulls. Spelling the keys out means a
  * renamed column is a compile error at the one place that cares.
  */
+function fulfilmentColumns(
+  snapshot: OrderFulfilmentSnapshot,
+): Pick<
+  Prisma.OrderUncheckedCreateInput,
+  | "shippingRateId"
+  | "sendcloudOptionCode"
+  | "parcelWeightGrams"
+  | "shipHouseNumber"
+  | "servicePointId"
+  | "servicePointCarrierId"
+  | "servicePointName"
+  | "servicePointAddress"
+  | "servicePointPostNumber"
+> {
+  return {
+    shippingRateId: snapshot.shippingRateId,
+    sendcloudOptionCode: snapshot.sendcloudOptionCode,
+    parcelWeightGrams: snapshot.parcelWeightGrams,
+    shipHouseNumber: snapshot.shipHouseNumber,
+    servicePointId: snapshot.servicePointId,
+    servicePointCarrierId: snapshot.servicePointCarrierId,
+    servicePointName: snapshot.servicePointName,
+    servicePointAddress: snapshot.servicePointAddress,
+    servicePointPostNumber: snapshot.servicePointPostNumber,
+  };
+}
+
 function shippingColumns(
   address: AddressFields,
 ): Pick<

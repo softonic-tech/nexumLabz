@@ -463,10 +463,37 @@ describe("shipping admin", () => {
     expect(createShippingRateSchema.safeParse({ ...rate, priceGross: 8.99 }).success).toBe(false);
   });
 
-  it("requires both locales of the name", () => {
+  it("requires the Spanish name and lets the English one wait", () => {
     expect(createShippingRateSchema.safeParse({ ...rate, name: { es: "InPost" } }).success).toBe(
+      true,
+    );
+    expect(createShippingRateSchema.safeParse({ ...rate, name: { en: "InPost" } }).success).toBe(
       false,
     );
+    // An empty English name would satisfy "has a name" and render blank.
+    expect(
+      createShippingRateSchema.safeParse({ ...rate, name: { es: "InPost", en: "  " } }).success,
+    ).toBe(false);
+  });
+
+  it("refuses bounds on a FLAT rate, a zero free-over threshold and a non-euro price", () => {
+    expect(createShippingRateSchema.safeParse({ ...rate, minValue: 0, maxValue: 500 }).success).toBe(
+      false,
+    );
+    expect(
+      createShippingRateSchema.safeParse({ ...rate, strategy: "WEIGHT", minValue: 0, maxValue: 500 })
+        .success,
+    ).toBe(true);
+    expect(createShippingRateSchema.safeParse({ ...rate, freeOverSubtotal: 0 }).success).toBe(false);
+    expect(createShippingRateSchema.safeParse({ ...rate, freeOverSubtotal: 25_000 }).success).toBe(
+      true,
+    );
+    expect(createShippingRateSchema.safeParse({ ...rate, currency: "USD" }).success).toBe(false);
+  });
+
+  it("judges only the ordering of a bounds-only PATCH (the service checks the merged row)", () => {
+    expect(updateShippingRateSchema.safeParse({ maxValue: 500 }).success).toBe(true);
+    expect(updateShippingRateSchema.safeParse({ minValue: 9, maxValue: 5 }).success).toBe(false);
   });
 
   it("accepts a partial rate update and still rejects unknown keys", () => {
@@ -484,6 +511,11 @@ describe("shipping admin", () => {
       createShippingZoneSchema.safeParse({ name: "EU", countryCodes: ["FR", "FR"] }).success,
     ).toBe(false);
     expect(createShippingZoneSchema.safeParse({ name: "EU", countryCodes: ["fr"] }).success).toBe(
+      false,
+    );
+    // Only countries the storefront offers as destinations: US is a valid ISO
+    // code the checkout's selector does not list.
+    expect(createShippingZoneSchema.safeParse({ name: "US", countryCodes: ["US"] }).success).toBe(
       false,
     );
   });

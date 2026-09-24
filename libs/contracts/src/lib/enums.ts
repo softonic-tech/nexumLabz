@@ -104,7 +104,15 @@ export const ORDER_STATUS_TRANSITIONS: Readonly<
     "CANCELLED",
     "FAILED",
   ],
-  FULFILLING: ["SHIPPED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"],
+  // FULFILLING -> PAID exists for ONE caller: cancelling a Sendcloud label
+  // (spec 2026-09-24-sendcloud-shipping §3.5). Buying the label moved the order
+  // PAID -> FULFILLING without any goods leaving; cancelling it (credited by
+  // the carrier) must put the order back where "Generar etiqueta" can see it
+  // again. Nothing else walks it: PAID is not operator-assignable
+  // (`assertAdminMayAssign`), and the webhook path treats a late settlement on
+  // a FULFILLING order as redundant (`isRedundantTransition`) BEFORE asking
+  // this table, so the edge cannot be taken by a replayed payment event.
+  FULFILLING: ["SHIPPED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED", "PAID"],
   SHIPPED: ["DELIVERED", "REFUNDED", "PARTIALLY_REFUNDED"],
   DELIVERED: ["REFUNDED", "PARTIALLY_REFUNDED"],
   // Terminal states. Nothing leaves them.
@@ -363,6 +371,12 @@ export const emailTemplateKeySchema = z.enum([
   "payment-receipt",
   "payment-failed",
   "shipping-confirmation",
+  /**
+   * "Your parcel is waiting at the pickup point" — sent once per parcel when
+   * Sendcloud reports AWAITING_CUSTOMER_PICKUP (spec 2026-09-24-sendcloud-shipping
+   * §8, decision D6). Per-parcel, like `shipping-confirmation`.
+   */
+  "ready-for-pickup",
   "delivery-confirmation",
   "refund-confirmation",
   "order-cancelled",

@@ -1041,6 +1041,19 @@ describe("OrdersService — delivery-confirmation producer", () => {
 
     expect(harness.outboxMessage.create).not.toHaveBeenCalled();
   });
+
+  it("accepts NO actor — the Sendcloud tracking sync delivers on the carrier's word", async () => {
+    harness.order.findUnique.mockResolvedValue({
+      ...orderRow({ status: "SHIPPED", version: 3 }),
+      shipments: [{ status: "DELIVERED" }],
+    });
+
+    await service.markShipmentDelivered(SHIPMENT_ID, null);
+
+    const eventArgs: unknown = harness.orderEvent.create.mock.calls[0]?.[0];
+    expect(eventArgs).toMatchObject({ data: { type: "ORDER_DELIVERED", actorId: null } });
+    expect(enqueuedEmail(harness.outboxMessage)["templateKey"]).toBe("delivery-confirmation");
+  });
 });
 
 describe("OrdersService — order-cancelled producer", () => {
@@ -1288,6 +1301,53 @@ describe("OrdersService.createFromCart — packs", () => {
     // Exactly the flat pack price, no cent lost or gained.
     const total = order.items.reduce((sum, item) => sum + item.lineTotalGross, 0);
     expect(total).toBe(5499);
+  });
+
+  it("stamps checkout's fulfilment snapshot onto the order row (Sendcloud §3.3)", async () => {
+    const { harness, service } = await buildOrdersHarness();
+    harness.cart.findUnique.mockResolvedValueOnce(
+      cartRow([
+        componentItem("item-a", VARIANT_A, 1000),
+        componentItem("item-b", VARIANT_B, 2000),
+        componentItem("item-c", VARIANT_C, 3000),
+      ]),
+    );
+    harness.product.findMany.mockResolvedValueOnce([packRow(5499)]);
+
+    const order = await service.createFromCart({
+      ...baseInput(),
+      fulfilment: {
+        shippingRateId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        sendcloudOptionCode: "inpost_es:service_point,national_c2c",
+        parcelWeightGrams: 600,
+        shipHouseNumber: "12B",
+        servicePointId: "12188365",
+        servicePointCarrierId: "ES21366",
+        servicePointName: "PAPELERIA PILI",
+        servicePointAddress: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+        servicePointPostNumber: null,
+      },
+    });
+
+    const args: unknown = harness.order.create.mock.calls[0]?.[0];
+    expect(args).toMatchObject({
+      data: {
+        shippingRateId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        sendcloudOptionCode: "inpost_es:service_point,national_c2c",
+        parcelWeightGrams: 600,
+        shipHouseNumber: "12B",
+        servicePointId: "12188365",
+        servicePointCarrierId: "ES21366",
+        servicePointName: "PAPELERIA PILI",
+        servicePointAddress: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+        servicePointPostNumber: null,
+      },
+    });
+    expect(order.servicePoint).toEqual({
+      name: "PAPELERIA PILI",
+      address: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+    });
+    expect(order.shippingHouseNumber).toBe("12B");
   });
 
   it("prices proportionally to each component's own live price, not evenly", async () => {

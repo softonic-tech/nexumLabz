@@ -54,7 +54,14 @@ export class PrismaOutboxRepository implements OutboxRepository {
    */
   async claimDue(limit: number, now: Date): Promise<readonly OutboxMessage[]> {
     const rows = await this.db.$queryRaw<
-      readonly { id: string; topic: string; payload: unknown; attempts: number }[]
+      readonly {
+        id: string;
+        topic: string;
+        payload: unknown;
+        attempts: number;
+        availableAt: Date;
+        createdAt: Date;
+      }[]
     >`
       UPDATE "outbox_message"
       SET "attempts" = "attempts" + 1
@@ -67,10 +74,15 @@ export class PrismaOutboxRepository implements OutboxRepository {
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING "id", "topic", "payload", "attempts"
+      RETURNING "id", "topic", "payload", "attempts", "availableAt", "createdAt"
     `;
 
-    return rows.map((row) => ({
+    // `UPDATE … RETURNING` does NOT return rows in the subquery's ORDER BY, and
+    // the dispatcher handles a batch sequentially — so without this sort two
+    // messages meant to go out in order (a shipment's "shipped" mail, then its
+    // "delivered" mail, enqueued by consecutive transactions) could be sent the
+    // wrong way round whenever they landed in the same batch.
+    return [...rows].sort(compareDueOrder).map((row) => ({
       id: row.id,
       topic: row.topic,
       payload: row.payload,
@@ -109,4 +121,16 @@ export class PrismaOutboxRepository implements OutboxRepository {
   get batchSize(): number {
     return this.policy.batchSize;
   }
+}
+
+/** Oldest-due first; creation order breaks a tie in `availableAt`. */
+export function compareDueOrder(
+  a: { readonly availableAt: Date; readonly createdAt: Date; readonly id: string },
+  b: { readonly availableAt: Date; readonly createdAt: Date; readonly id: string },
+): number {
+  return (
+    a.availableAt.getTime() - b.availableAt.getTime() ||
+    a.createdAt.getTime() - b.createdAt.getTime() ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 }

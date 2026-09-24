@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,8 @@ import { Link } from "@/i18n/navigation";
 import { Badge } from "./badge";
 import { IconButton } from "./button";
 import { EmptyState, ErrorState } from "./states";
-import { DataTable, type Column, type RowTone, type TableExpansion } from "./table";
+import { DataTable, type Column, type RowTone, type TableExpansion, type TableSelection } from "./table";
+import { clearTableSelection, useTableSelection } from "./table-selection";
 
 /**
  * `Link` from `@/i18n/navigation` is next-intl's, and `ErrorState` reads the
@@ -528,5 +529,123 @@ describe("<DataTable />", () => {
     const header = within(table()).getAllByRole("columnheader")[0];
     expect(header?.className).toContain("sticky");
     expect(header?.className).toContain("bg-[var(--glass-fill-strong)]");
+  });
+});
+
+describe("<DataTable selection />", () => {
+  const SELECTION: TableSelection<Order> = {
+    form: "orders-selection",
+    header: "Seleccionar todos los pedidos de esta página",
+    label: (order) => `Seleccionar ${order.number}`,
+  };
+
+  /** A stand-in action bar: reads the live selection exactly as a real one would. */
+  function SelectionProbe() {
+    const selected = useTableSelection({ form: "orders-selection", name: "selected" });
+    return (
+      <form id="orders-selection">
+        <output data-testid="selected">{selected.join(",")}</output>
+      </form>
+    );
+  }
+
+  function renderSelectable(selection: TableSelection<Order> = SELECTION) {
+    return renderTable(
+      <>
+        <SelectionProbe />
+        <DataTable
+          caption="Pedidos"
+          columns={COLUMNS}
+          rows={ORDERS}
+          rowKey={(order) => order.id}
+          selection={selection}
+        />
+      </>,
+    );
+  }
+
+  function selected(): string {
+    return screen.getByTestId("selected").textContent ?? "";
+  }
+
+  it("draws a named checkbox per row, bound to the caller's form, valued with the row key", () => {
+    renderSelectable();
+
+    const box = screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000411" });
+    expect(box.getAttribute("form")).toBe("orders-selection");
+    expect(box.getAttribute("name")).toBe("selected");
+    expect((box as HTMLInputElement).value).toBe("o-411");
+    // Leading column: the first cell of the row.
+    expect(cellAt(rowOf("NX-2026-000411"), 0).contains(box)).toBe(true);
+    // The header checkbox is named, and is not itself a member of the form.
+    const all = screen.getByRole("checkbox", { name: SELECTION.header });
+    expect(all.getAttribute("form")).toBeNull();
+  });
+
+  it("reports the selection in ROW order, whatever order it was clicked in", async () => {
+    const user = userEvent.setup();
+    renderSelectable();
+
+    await user.click(screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000410" }));
+    await user.click(screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000412" }));
+
+    expect(selected()).toBe("o-412,o-410");
+  });
+
+  it("select-all selects and clears the page, and shows the mixed state in between", async () => {
+    const user = userEvent.setup();
+    renderSelectable();
+    const all = screen.getByRole<HTMLInputElement>("checkbox", { name: SELECTION.header });
+
+    await user.click(screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000411" }));
+    expect(all.indeterminate).toBe(true);
+    expect(all.checked).toBe(false);
+
+    await user.click(all);
+    expect(selected()).toBe("o-412,o-411,o-410");
+    expect(all.checked).toBe(true);
+    expect(all.indeterminate).toBe(false);
+
+    await user.click(all);
+    expect(selected()).toBe("");
+  });
+
+  it("is operable from the keyboard: Space toggles the focused box", async () => {
+    const user = userEvent.setup();
+    renderSelectable();
+
+    screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000412" }).focus();
+    await user.keyboard(" ");
+
+    expect(selected()).toBe("o-412");
+  });
+
+  it("leaves unselectable rows out of select-all", async () => {
+    const user = userEvent.setup();
+    renderSelectable({ ...SELECTION, isSelectable: (order) => order.tone !== "attention" });
+
+    expect(screen.getByRole("checkbox", { name: "Seleccionar NX-2026-000411" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: SELECTION.header }));
+
+    expect(selected()).toBe("o-412,o-410");
+  });
+
+  it("can be cleared programmatically after an action", async () => {
+    const user = userEvent.setup();
+    renderSelectable();
+    await user.click(screen.getByRole("checkbox", { name: SELECTION.header }));
+
+    act(() => {
+      clearTableSelection({ form: "orders-selection", name: "selected" });
+    });
+
+    expect(selected()).toBe("");
+  });
+
+  it("renders no checkboxes at all without the prop", () => {
+    renderTable(
+      <DataTable caption="Pedidos" columns={COLUMNS} rows={ORDERS} rowKey={(order) => order.id} />,
+    );
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 });

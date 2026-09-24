@@ -28,6 +28,8 @@ export * from "./lib/catalog";
 export * from "./lib/commerce";
 export * from "./lib/shipping";
 export * from "./lib/fulfilment";
+export * from "./lib/fulfilment-orders";
+export * from "./lib/destinations";
 export * from "./lib/support";
 export * from "./lib/ops";
 export * from "./lib/translation";

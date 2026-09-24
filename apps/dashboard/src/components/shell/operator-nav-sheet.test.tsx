@@ -145,7 +145,7 @@ describe("<OperatorNavSheet />", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: esMessages.nav.adminGroup }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(18);
+    expect(screen.getAllByRole("link")).toHaveLength(19);
   });
 
   it("distinguishes the two rows labelled the same by the heading above them", async () => {

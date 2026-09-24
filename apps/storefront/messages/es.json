@@ -416,7 +416,10 @@
         "action": "Ver mi carrito"
       },
       "continueShopping": "Seguir comprando",
-      "contactSupport": "Contactar con soporte"
+      "contactSupport": "Contactar con soporte",
+      "servicePoint": {
+        "heading": "Punto de recogida"
+      }
     },
     "form": {
       "title": "Finalizar compra",
@@ -468,8 +471,40 @@
         "payment": "La pasarela de pago ha rechazado la operación. No se te ha cobrado nada.",
         "conflict": "Tu carrito ha cambiado. Vuelve al carrito para revisarlo.",
         "terms": "Debes aceptar los términos y condiciones para continuar.",
-        "shippingMethod": "Selecciona un método de envío."
-      }
+        "shippingMethod": "Selecciona un método de envío.",
+        "servicePointRequired": "Elige un punto de recogida para continuar.",
+        "servicePointNotAllowed": "Este método de envío entrega en tu dirección. Vuelve a elegir el método de envío.",
+        "servicePointUnavailable": "El punto de recogida elegido ya no está disponible. Elige otro e inténtalo de nuevo."
+      },
+      "servicePoint": {
+        "heading": "Punto de recogida",
+        "helper": "Elige tu punto de recogida para confirmar el pedido",
+        "needPostcode": "Indica el país y el código postal para ver los puntos de recogida.",
+        "loading": "Buscando puntos de recogida…",
+        "noneNearby": "No hay puntos de recogida de este transportista cerca de ese código postal. Prueba con otro código postal o elige otro método de envío.",
+        "addressNotFound": "No encontramos esa dirección: revisa el código postal.",
+        "unavailable": "No podemos cargar los puntos de recogida ahora mismo. Inténtalo de nuevo.",
+        "retry": "Reintentar",
+        "distance": "{km} km",
+        "submitHint": "Elige un punto de recogida para continuar.",
+        "shopType": {
+          "servicepoint": "Punto de recogida",
+          "locker": "Taquilla",
+          "post_office": "Oficina de correos",
+          "other": "Punto de recogida"
+        },
+        "days": {
+          "monday": "Lun",
+          "tuesday": "Mar",
+          "wednesday": "Mié",
+          "thursday": "Jue",
+          "friday": "Vie",
+          "saturday": "Sáb",
+          "sunday": "Dom"
+        }
+      },
+      "transitRange": "{min}–{max} días",
+      "transitSingle": "{days, plural, one {# día} other {# días}}"
     }
   },
   "bundles": {

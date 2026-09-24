@@ -124,10 +124,26 @@ Whop contract) and plan `docs/superpowers/plans/2026-09-24-sendcloud-shipping.md
   `sendcloud/test-mode.ts`, the `sendcloud:letter` substitution the label service MUST
   apply; `startFakeSendcloud()` in `libs/testing` for api-e2e.
 
+- LABELS (Phases 4–5) are BUILT, in `fulfilment/labels/` (`LabelsModule`, imported by
+  OutboxModule). Labels are bought ONLY when staff click (decision D3) — never on
+  payment, so `order-settlement.ts` deliberately produces no `order-fulfilment` row.
+  `POST /v1/admin/fulfilment/labels` (≤100, Idempotency-Key REQUIRED) splits
+  accepted/skipped via `labelSkipReason` and enqueues one `order-fulfilment` job per
+  accepted order; `LabelService.createForOrder` (the ONLY caller of `announceShipment`)
+  re-checks eligibility, announces OUTSIDE any transaction, stores the A6 PDF at
+  `labels/{orderId}/{parcelId}.pdf` in the PRIVATE `S3_BUCKET_COA` (the API's first
+  server-side PUT, via the SigV4 presigner), then records the Shipment + PAID →
+  FULFILLING in one transaction. It sends NO mail — "Enviado" is the first carrier scan.
+  `external_reference_id` is `order.id`, then `order.id:N` after N cancelled/failed
+  attempts (a reference is unique forever at Sendcloud; a crash mid-purchase re-sends the
+  SAME reference and the 409 hands back the label already bought). Also: print (our
+  stored PDFs merged with `pdf-lib`, request order, ≤200), download (302 to a signed
+  GET), cancel (FULFILLING → PAID — the one caller of that edge), retry of a FAILED
+  label. Every Sendcloud write goes through ONE `SendcloudWriteThrottle` (90/min).
+
 NOT built yet: the pickup-point search endpoint and checkout verification/snapshotting
 (Phase 3 — until then checkout accepts `servicePointId` and `houseNumber` but persists
-neither), labels + the `order-fulfilment` outbox consumer + admin controller (4–5),
-zones/rates admin (5b), tracking webhook + sweep (6).
+neither), zones/rates admin (5b), tracking webhook + sweep (6).
 
 `batches` (lots + COA upload) is implemented. `inventory` holds only the admin read
 list (`GET /v1/admin/inventory`); stock WRITES live in the catalog module
@@ -157,10 +173,11 @@ was long mislisted above as an empty placeholder. It sends NO email of any kind,
 "whole customer lifecycle" email pass has to treat it as a real flow needing new template
 keys, not as a module still to be built.
 
-The outbox now has **two** registered consumers, `email` and `storefront.revalidate`.
+The outbox's registered consumers are `email`, `storefront.revalidate` and
+`order-fulfilment` (Sendcloud labels, produced only by the staff label endpoints).
 The catalog-mirror consumers went with the mirror; `catalog.inventory.adjusted`,
-`invoice-pdf`, `order-fulfilment` and `notifications` still dead-letter visibly at
-/admin/jobs, which is the deliberate convention for a topic whose module has not shipped.
+`invoice-pdf` and `notifications` still dead-letter visibly at /admin/jobs, which is the
+deliberate convention for a topic whose module has not shipped.
 
 ## Commands
 

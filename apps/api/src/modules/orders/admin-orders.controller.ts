@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { AdminOrder, OrderSummary, Paginated, Refund, Shipment } from "@nexum/contracts";
+import type { AdminOrder, AdminOrderSummary, Paginated, Refund, Shipment } from "@nexum/contracts";
 
 import {
   type AdminOrderListQuery,
@@ -46,10 +46,12 @@ export class AdminOrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get()
-  @ApiOperation({ summary: "All orders, filterable by status, email or order number" })
+  @ApiOperation({
+    summary: "All orders, filterable by status, email, order number or shipping state",
+  })
   async list(
     @Query(new ZodValidationPipe(adminOrderListQuerySchema)) query: AdminOrderListQuery,
-  ): Promise<Paginated<OrderSummary>> {
+  ): Promise<Paginated<AdminOrderSummary>> {
     return this.orders.listForAdmin(query);
   }
 

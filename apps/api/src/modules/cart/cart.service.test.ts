@@ -2116,6 +2116,7 @@ describe("CartService", () => {
         { createFromCart: unreachable },
         { startCheckout: unreachable },
         { loadVariantWeights: () => Promise.resolve(new Map<string, number>()) },
+        { verifyForCheckout: unreachable },
       );
       const { cart } = await cartService.getOrCreateCart(actor);
 

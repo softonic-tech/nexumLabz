@@ -70,26 +70,25 @@ export async function settleOrderPaid(
     locale: "es",
   });
 
-  // NOT ENQUEUED: `invoice-pdf` and `order-fulfilment`.
+  // NOT ENQUEUED HERE: `invoice-pdf` and `order-fulfilment` — for DIFFERENT
+  // reasons now.
   //
-  // Neither topic has a registered handler — `invoices` and `fulfilment` are
-  // still empty modules — and the dispatcher treats an UNROUTED topic as a
-  // FAILURE, not as work waiting for a consumer. Every paid order therefore
-  // produced two rows that burned ~8 retries over hours and then dead-lettered,
-  // while the order itself was perfectly fine. On `/admin/jobs` that is
-  // permanent red on every order, which drowns the dead-letters that mean
-  // something.
+  // `order-fulfilment` HAS a consumer (Sendcloud labels, `fulfilment/labels`),
+  // and it is deliberately NOT produced on payment. A label is billed the
+  // moment it is bought, and a paid order is sometimes refunded or corrected
+  // before it ships — so labels are bought only when staff click "Generar
+  // etiquetas" (Sendcloud spec §12, decision D3), and the admin endpoint is the
+  // topic's only producer. Do not add a producer here without reversing D3.
   //
-  // The rule this restores is the one the codebase already states elsewhere: a
-  // topic is emitted in the SAME change as its consumer, or not at all.
-  //
-  // WHEN THE CONSUMER LANDS, RESTORE THE PRODUCER HERE, in that same change:
+  // `invoice-pdf` still has NO handler — `invoices` is an empty module — and
+  // the dispatcher treats an UNROUTED topic as a FAILURE, not as work waiting
+  // for a consumer: every paid order would produce a row that burns ~8 retries
+  // and dead-letters, permanent red at /admin/jobs drowning the dead-letters
+  // that mean something. A topic is emitted in the SAME change as its consumer,
+  // or not at all. When the invoices consumer lands, restore it here:
   //
   //   await tx.enqueue("invoice-pdf", {
   //     action: "allocate-and-render", orderId: order.id, orderNumber: order.orderNumber,
-  //   });
-  //   await tx.enqueue("order-fulfilment", {
-  //     action: "prepare", orderId: order.id, orderNumber: order.orderNumber,
   //   });
   //
   // The invoice NUMBER is already allocated by `markOrderPaid` above, so what is

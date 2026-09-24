@@ -3,7 +3,12 @@ import { Test } from "@nestjs/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetServerConfigCache } from "@nexum/config";
 import { AppModule } from "./app.module";
-import { WHOP_WEBHOOK_PATH } from "./common/api-paths";
+import {
+  RESEND_WEBHOOK_PATH,
+  SENDCLOUD_WEBHOOK_PATH,
+  WHOP_WEBHOOK_PATH,
+} from "./common/api-paths";
+import { SendcloudWebhookController } from "./modules/fulfilment/tracking/sendcloud-webhook.controller";
 import { PAYMENTS_REPOSITORY } from "./modules/payments/repository/payments.repository";
 import { WHOP_GATEWAY } from "./modules/payments/whop/whop.gateway";
 import {
@@ -150,5 +155,19 @@ describe("payments wiring", () => {
     // type-checker can see.
     expect(WHOP_WEBHOOK_PATH).toBe(`/v1/${WHOP_WEBHOOK_ROUTE}`);
     expect(WHOP_WEBHOOK_PATH).toBe("/v1/webhooks/whop");
+    expect(RESEND_WEBHOOK_PATH).toBe("/v1/webhooks/resend");
+  });
+
+  it("mounts the Sendcloud raw-body middleware on the path its controller answers on", async () => {
+    // Read off the controller's OWN route metadata rather than the constant it
+    // was written with, so a controller re-routed by hand fails here instead of
+    // 400-ing every signed delivery with RAW_BODY_UNAVAILABLE in production.
+    const route: unknown = Reflect.getMetadata("path", SendcloudWebhookController);
+    expect(SENDCLOUD_WEBHOOK_PATH).toBe(`/v1/${String(route)}`);
+    expect(SENDCLOUD_WEBHOOK_PATH).toBe("/v1/webhooks/sendcloud");
+
+    const moduleRef = await compile();
+    expect(moduleRef.get(SendcloudWebhookController)).toBeInstanceOf(SendcloudWebhookController);
+    await moduleRef.close();
   });
 });

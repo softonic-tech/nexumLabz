@@ -2,6 +2,10 @@ import { Module } from "@nestjs/common";
 
 import { EmailModule } from "../email/email.module";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
+import { TrackingModule } from "../fulfilment/tracking/tracking.module";
+import { ShipmentSyncOutboxHandler } from "../fulfilment/tracking/shipment-sync.outbox-handler";
+import { LabelsModule } from "../fulfilment/labels/labels.module";
+import { OrderFulfilmentOutboxHandler } from "../fulfilment/labels/order-fulfilment.outbox-handler";
 import { PaymentsModule } from "../payments/payments.module";
 import { RevalidationModule } from "../revalidation/revalidation.module";
 import { RevalidationOutboxHandler } from "../revalidation/revalidation.outbox-handler";
@@ -41,8 +45,9 @@ import {
  * the checkout call, so publishing a product and being able to sell it are no
  * longer coupled through a queue.
  *
- * As the invoice-pdf, order-fulfilment and notifications consumers are built
- * they are appended here the same way (and until then, rows for those topics
+ * `order-fulfilment` (Sendcloud labels, `fulfilment/labels`) is registered
+ * here, produced only by staff actions. As the invoice-pdf and notifications
+ * consumers are built they are appended here the same way (and until then, rows for those topics
  * fail routing and surface in the DLQ at /admin/jobs rather than being silently
  * marked done).
  *
@@ -52,7 +57,7 @@ import {
  * the server is listening.
  */
 @Module({
-  imports: [EmailModule, PaymentsModule, RevalidationModule],
+  imports: [EmailModule, PaymentsModule, RevalidationModule, TrackingModule, LabelsModule],
   providers: [
     PrismaOutboxRepository,
     { provide: OUTBOX_REPOSITORY, useExisting: PrismaOutboxRepository },
@@ -60,11 +65,20 @@ import {
     { provide: OUTBOX_POLL_INTERVAL_MS, useValue: DEFAULT_OUTBOX_POLL_INTERVAL_MS },
     {
       provide: OUTBOX_HANDLERS,
-      inject: [EmailOutboxHandler, RevalidationOutboxHandler],
+      inject: [
+        EmailOutboxHandler,
+        RevalidationOutboxHandler,
+        ShipmentSyncOutboxHandler,
+        OrderFulfilmentOutboxHandler,
+      ],
       useFactory: (
         email: EmailOutboxHandler,
         revalidation: RevalidationOutboxHandler,
-      ): readonly OutboxHandler[] => [email, revalidation],
+        // `shipment-sync` — Sendcloud tracking (fulfilment/tracking).
+        shipmentSync: ShipmentSyncOutboxHandler,
+        // `order-fulfilment` — Sendcloud labels, staff-triggered (fulfilment/labels).
+        orderFulfilment: OrderFulfilmentOutboxHandler,
+      ): readonly OutboxHandler[] => [email, revalidation, shipmentSync, orderFulfilment],
     },
     OutboxDispatcher,
     OutboxRunner,

@@ -136,10 +136,12 @@ export function isRedundantTransition(
   // the dedupe table cannot collapse, and `applyPaid` enqueues the fulfilment job
   // in the SAME transaction that marks the order PAID — so the order can
   // legitimately be FULFILLING (or beyond) by the time a redelivery lands.
-  // Without this clause `assertTransition("FULFILLING", "PAID")` throws (FULFILLING
-  // has no edge back to PAID), the webhook 500s, and because the transaction rolls
+  // Without this clause `assertTransition("SHIPPED", "PAID")` throws (SHIPPED has
+  // no edge back to PAID), the webhook 500s, and because the transaction rolls
   // the `provider_event` row back with it, the provider replays the identical 500
-  // forever. `current === "PAID"` is already caught above by the identity check;
+  // forever. For FULFILLING the clause matters MORE, not less: FULFILLING -> PAID
+  // IS a legal edge (a cancelled Sendcloud label walks it back), so without this
+  // a replayed settlement would silently un-fulfil an order with a label on it. `current === "PAID"` is already caught above by the identity check;
   // the states this adds are FULFILLING / SHIPPED / DELIVERED.
   if (target === "PAID" && PAID_OR_BEYOND.includes(current)) {
     return true;

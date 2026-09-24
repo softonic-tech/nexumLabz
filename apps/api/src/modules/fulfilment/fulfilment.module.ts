@@ -43,7 +43,8 @@ export function createSendcloudClient(
  * WHAT DOES NOT EXIST YET, and where it goes: pickup-point search and checkout
  * verification (Phase 3, consumers of this port in the shipping/checkout
  * modules), the label service + `order-fulfilment` outbox handler + admin
- * controller (Phase 4–5, here), tracking webhook + sweep (Phase 6, here),
+ * controller (Phase 4–5 — BUILT, in `labels/LabelsModule`, which imports this
+ * module for the client), tracking webhook + sweep (Phase 6, here),
  * zones/rates admin (Phase 5b). The data model for all of them is already in
  * place (migration 20260925120000_sendcloud_shipping).
  */

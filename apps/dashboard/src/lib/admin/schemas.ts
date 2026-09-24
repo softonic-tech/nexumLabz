@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   adminCustomerSchema,
+  adminOrderSummarySchema,
   createVariantSchema,
   currencyCodeSchema,
   discountTypeSchema,
@@ -9,7 +10,6 @@ import {
   localeSchema,
   nonNegativeMinorSchema,
   orderSchema,
-  orderSummarySchema,
   paginatedSchema,
   priceTierSchema,
   productSchema,
@@ -45,7 +45,9 @@ import {
 export const paginatedProductsSchema = paginatedSchema(productSchema);
 export type PaginatedProducts = z.infer<typeof paginatedProductsSchema>;
 
-export const paginatedOrdersSchema = paginatedSchema(orderSummarySchema);
+// `adminOrderSummarySchema`: the admin list also carries each order's newest
+// shipment (Sendcloud spec §7), defaulted to null for an API that predates it.
+export const paginatedOrdersSchema = paginatedSchema(adminOrderSummarySchema);
 export const paginatedCustomersSchema = paginatedSchema(adminCustomerSchema);
 
 export { orderSchema, productSchema, adminCustomerSchema, refundSchema };

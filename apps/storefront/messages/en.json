@@ -416,7 +416,10 @@
         "action": "Go to my cart"
       },
       "continueShopping": "Continue shopping",
-      "contactSupport": "Contact support"
+      "contactSupport": "Contact support",
+      "servicePoint": {
+        "heading": "Pickup point"
+      }
     },
     "form": {
       "title": "Checkout",
@@ -468,8 +471,40 @@
         "payment": "The payment gateway rejected the request. You have not been charged.",
         "conflict": "Your cart has changed. Go back to your cart to review it.",
         "terms": "You must accept the terms and conditions to continue.",
-        "shippingMethod": "Select a shipping method."
-      }
+        "shippingMethod": "Select a shipping method.",
+        "servicePointRequired": "Choose a pickup point to continue.",
+        "servicePointNotAllowed": "This shipping method delivers to your address. Choose the shipping method again.",
+        "servicePointUnavailable": "The pickup point you chose is no longer available. Choose another and try again."
+      },
+      "servicePoint": {
+        "heading": "Pickup point",
+        "helper": "Choose your pickup point to confirm the order",
+        "needPostcode": "Enter your country and postal code to see pickup points.",
+        "loading": "Finding pickup points…",
+        "noneNearby": "This carrier has no pickup points near that postal code. Try another postal code or choose another shipping method.",
+        "addressNotFound": "We could not find that address: check the postal code.",
+        "unavailable": "We cannot load pickup points right now. Please try again.",
+        "retry": "Try again",
+        "distance": "{km} km",
+        "submitHint": "Choose a pickup point to continue.",
+        "shopType": {
+          "servicepoint": "Pickup point",
+          "locker": "Locker",
+          "post_office": "Post office",
+          "other": "Pickup point"
+        },
+        "days": {
+          "monday": "Mon",
+          "tuesday": "Tue",
+          "wednesday": "Wed",
+          "thursday": "Thu",
+          "friday": "Fri",
+          "saturday": "Sat",
+          "sunday": "Sun"
+        }
+      },
+      "transitRange": "{min}–{max} days",
+      "transitSingle": "{days, plural, one {# day} other {# days}}"
     }
   },
   "bundles": {

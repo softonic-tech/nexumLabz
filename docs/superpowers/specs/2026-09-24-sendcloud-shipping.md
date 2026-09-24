@@ -3,7 +3,8 @@
 **Status:** 2026-09-24. **Current, not historical** — same carve-out as the other
 non-historical files in `docs/superpowers/**`.
 
-**Progress: 🔨 In implementation — decisions taken 2026-09-24 (§12), spike done (§11a).**
+**Progress: ✅ Implemented 2026-09-25 (plan phases 1–6 + 5b), NOT deployed.** Open: D2b
+(the unmapped "DHL pickup-point" rate). Rollout per plan Phase 7.
 
 **Implementation plan:** `docs/superpowers/plans/2026-09-24-sendcloud-shipping.md`.
 
@@ -154,6 +155,20 @@ A real `fulfilment` module owns everything below (it stops being a placeholder).
 - **Cancel:** admin action → `POST /shipments/{id}/cancel` (S12); 200/202 → shipment
   `CANCELLED`, order back to `PAID`; 409 → surfaced ("el transportista ya no permite
   cancelarla").
+- **Amendments recorded at implementation (Phase 4–5, 2026-09-24):**
+  - `external_reference_id` is `order.id` for the FIRST attempt and `order.id:N` after N
+    earlier Sendcloud attempts that ended `CANCELLED` or `FAILED`. A reference is unique
+    per account forever (409 returns the existing object), so a plain `order.id` would
+    hand a re-label after a cancel the cancelled label. N is derived from our own rows,
+    so a retry after a crash between purchase and record still re-sends the SAME
+    reference and is healed by the 409.
+  - `FULFILLING → PAID` was added to `ORDER_STATUS_TRANSITIONS` for the cancel path only;
+    PAID stays non-operator-assignable and the webhook treats a late settlement on a
+    FULFILLING order as redundant before consulting the table.
+  - Orders with no frozen `parcelWeightGrams` are skipped with a fifth reason,
+    `WEIGHT_MISSING`, rather than announced with a guessed weight.
+  - Cancel is offered only for `LABEL_CREATED` (once scanned the order is SHIPPED and a
+    label cancel cannot un-ship it).
 
 ### 3.6 Bulk generation and bulk printing
 
@@ -192,6 +207,45 @@ A real `fulfilment` module owns everything below (it stops being a placeholder).
   `DELIVERED` (order → DELIVERED, `delivery-confirmation`); returned to sender →
   `RETURNED` (admin alert); cancelled → `CANCELLED`; exception → `EXCEPTION` flag + admin
   alert. The exact v3 code list is spike gate G4.
+
+**As built (Phase 6, `apps/api/src/modules/fulfilment/tracking/`):**
+
+- **Panel setup (once per environment).** Sendcloud panel → Settings → Integrations → the
+  "Sendcloud API" integration whose keys are in `SENDCLOUD_PUBLIC_KEY`/`SECRET_KEY` →
+  enable webhooks, Webhook URL **`https://api.nexumlabs.eu/v1/webhooks/sendcloud`**. If
+  the integration shows a Webhook Signature Key, put it in `SENDCLOUD_WEBHOOK_SECRET`;
+  otherwise leave that unset and the secret key is used (§11a). Webhooks only fire for
+  parcels created by that same integration (S13), so labels must be bought through the
+  API, not the panel.
+- **Responses.** Sendcloud not configured → the coded `FULFILMENT_NOT_CONFIGURED` (409 +
+  `reason`, the foundation's convention — not a 503, see `fulfilment.errors.ts`); raw body
+  missing → 400 `RAW_BODY_UNAVAILABLE`; bad/missing signature → 400 `INVALID_SIGNATURE`.
+  After the signature holds it is **always 200**: `enqueued`, `duplicate`, `unmatched`
+  (no shipment has that parcel id — logged, never retried) or `ignored` (unparsable body
+  or an action other than `parcel_status_changed`). With no `timestamp` in the body the
+  dedupe id uses a body digest (`sendcloud:{parcelId}:sha256:…`).
+- **`shipment-sync` outbox topic** `{shipmentId}` → `ShipmentSyncService.sync`: `GET
+  /shipments/{sendcloudShipmentId}`, picks our parcel, maps its v3 code with the §11a table
+  (`sendcloud-status.map.ts`, total over the 34 known codes; `UNKNOWN`/new → unchanged +
+  warn), moves the shipment **forward only** (terminal never changes; EXCEPTION is
+  sideways; CANCELLED/FAILED only before a scan), and always persists
+  `sendcloudStatusCode`, `lastSyncedAt` and tracking number/URL.
+- **First scan** (first IN_TRANSIT / AWAITING_PICKUP / DELIVERED seen) sets `shippedAt`
+  under a `shippedAt IS NULL` guard, walks the order PAID → FULFILLING → SHIPPED via
+  `assertTransition` + `applyStatus`, and enqueues one `shipping-confirmation` (with the
+  pickup point name/address for pickup orders), scoped by shipment id.
+- **AWAITING_PICKUP** → one `ready-for-pickup` (es/en; point, address, the point's
+  current-week hours read best-effort from `GET /service-points/{id}`), held back 60 s when
+  the same sync also sent the shipping mail so the two arrive in order.
+- **DELIVERED** → `OrdersService.markShipmentDelivered(shipmentId, null)` — the staff path.
+- **RETURNED / EXCEPTION** → internal order event + a `notifications` outbox row (the Whop
+  mismatch alert channel; it dead-letters visibly at /admin/jobs until the notifications
+  module ships) + error log.
+- **CANCELLED / FAILED reported by Sendcloud** (e.g. cancelled in the panel) → shipment
+  stops carrying goods; a FULFILLING order with nothing else in flight walks back to PAID
+  over the FULFILLING → PAID edge.
+- **Sweep:** `shipment-sync-sweep` in `ScheduledJobsRunner`, every 2 h, enqueues syncs for
+  up to 200 non-terminal SENDCLOUD shipments whose `lastSyncedAt` is null or > 2 h old.
 
 ### 3.8 Config (`libs/config`)
 
@@ -286,6 +340,18 @@ Existing orders keep nulls and remain manually fulfillable.
 - The marquee's "250 €" copy is pinned to the seeded constant by a test; once the
   threshold is editable that test moves to a warning in the admin UI when a rate's
   threshold differs from the advertised figure.
+
+**As built (Phase 5b):** `AdminShippingModule` (`apps/api/src/modules/shipping/admin/`),
+STAFF/ADMIN read and write (the categories/discounts precedent). Zone writes take one
+transaction-scoped advisory lock before the overlap check, so two editors racing for a
+country cannot both win (proven against Postgres in `api-e2e/admin-shipping.spec.ts`).
+Refusals carry `shippingAdminFailureReasonSchema` reasons. **Tax decision:** a zone may
+only GAIN a country that already has a current STANDARD `tax_rate` row — refused with
+`TAX_RATE_MISSING`, never auto-created: the seed's VAT figures are a per-country table,
+not a default, so any rate the editor invented would be a guess. The served-country list
+moved to `@nexum/contracts` (`DESTINATION_COUNTRY_CODES`, re-exported by the storefront);
+the advertised figure is `ADVERTISED_FREE_SHIPPING_THRESHOLD_MINOR`, pinned to the seed
+constant by a test. Rate names: Spanish required, English optional (falls back to es).
 
 ## 8. Emails
 

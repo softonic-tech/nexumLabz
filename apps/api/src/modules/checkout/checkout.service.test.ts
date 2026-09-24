@@ -21,7 +21,12 @@ import type {
   ResolvedShipping,
   ShippingChargeInput,
 } from "../shipping/shipping.service";
-import { UNMAPPED_FULFILMENT } from "../shipping/shipping-rate.selector";
+import { UNMAPPED_FULFILMENT, type RateFulfilment } from "../shipping/shipping-rate.selector";
+import type {
+  ServicePointSnapshot,
+  VerifyServicePointInput,
+} from "../shipping/service-points/service-points.service";
+import { FulfilmentError } from "../fulfilment/fulfilment.errors";
 import type { CheckoutCatalogPort } from "./checkout-catalog.port";
 import {
   CheckoutService,
@@ -29,6 +34,7 @@ import {
   type CheckoutInventoryPort,
   type CheckoutOrdersPort,
   type CheckoutPaymentsPort,
+  type CheckoutServicePointPort,
   type CheckoutShippingPort,
 } from "./checkout.service";
 
@@ -146,12 +152,44 @@ class FakeCart implements CheckoutCartPort {
 class FakeShipping implements CheckoutShippingPort {
   readonly calls: ShippingChargeInput[] = [];
   error: Error | null = null;
+  resolved: ResolvedShipping = SHIPPING;
   async resolveCharge(input: ShippingChargeInput): Promise<ResolvedShipping> {
     this.calls.push(input);
     if (this.error !== null) {
       throw this.error;
     }
-    return SHIPPING;
+    return this.resolved;
+  }
+}
+
+/**
+ * The pickup-point gate, reduced to its contract: HOME needs no point and
+ * refuses one; SERVICE_POINT needs one, and `error` scripts a refusal of it.
+ * The real rules (carrier/country/expiry/availability) are proven in
+ * service-points.service.test.ts; this proves checkout ORDERS them right and
+ * stamps the snapshot.
+ */
+class FakeServicePoints implements CheckoutServicePointPort {
+  readonly calls: VerifyServicePointInput[] = [];
+  error: Error | null = null;
+  snapshot: ServicePointSnapshot = {
+    servicePointId: "12188365",
+    servicePointCarrierId: "ES21366",
+    servicePointName: "PAPELERIA PILI",
+    servicePointAddress: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+    servicePointPostNumber: null,
+  };
+  async verifyForCheckout(input: VerifyServicePointInput): Promise<ServicePointSnapshot | null> {
+    this.calls.push(input);
+    if (this.error !== null) {
+      throw this.error;
+    }
+    if (input.fulfilment.deliveryType === "HOME") {
+      if (input.servicePointId !== null) throw FulfilmentError.from("SERVICE_POINT_NOT_ALLOWED");
+      return null;
+    }
+    if (input.servicePointId === null) throw FulfilmentError.from("SERVICE_POINT_REQUIRED");
+    return this.snapshot;
   }
 }
 
@@ -216,6 +254,7 @@ interface Harness {
   inventory: FakeInventory;
   orders: FakeOrders;
   payments: FakePayments;
+  servicePoints: FakeServicePoints;
 }
 
 function buildHarness(cart: Cart = buildCart()): Harness {
@@ -225,6 +264,7 @@ function buildHarness(cart: Cart = buildCart()): Harness {
   const inventory = new FakeInventory();
   const orders = new FakeOrders(order);
   const payments = new FakePayments();
+  const servicePoints = new FakeServicePoints();
   const catalog = new FakeCatalog(
     new Map([
       [VARIANT_A, 100],
@@ -239,9 +279,10 @@ function buildHarness(cart: Cart = buildCart()): Harness {
     orders,
     payments,
     catalog,
+    servicePoints,
   );
 
-  return { service, cart: cartDouble, shipping, inventory, orders, payments };
+  return { service, cart: cartDouble, shipping, inventory, orders, payments, servicePoints };
 }
 
 const ACTOR: CartActor = { customerId: null, cartToken: "tok_guest" };
@@ -435,5 +476,115 @@ describe("CheckoutService.startCheckout", () => {
     expect(harness.inventory.released).toEqual(["res_1", "res_2"]);
     expect(harness.cart.clearCalls).toBe(0);
     expect(harness.payments.calls).toEqual([]);
+  });
+});
+
+describe("CheckoutService.startCheckout — pickup points and the fulfilment snapshot (Sendcloud §3.3)", () => {
+  const PICKUP: RateFulfilment = {
+    deliveryType: "SERVICE_POINT",
+    carrierCode: "inpost_es",
+    sendcloudOptionCode: "inpost_es:service_point,national_c2c",
+    transitDaysMin: 1,
+    transitDaysMax: 2,
+  };
+  const PICKUP_SHIPPING: ResolvedShipping = { ...SHIPPING, fulfilment: PICKUP };
+
+  let harness: Harness;
+
+  beforeEach(() => {
+    harness = buildHarness();
+  });
+
+  function expectNoSideEffects(): void {
+    expect(harness.inventory.reserved).toEqual([]);
+    expect(harness.orders.calls).toEqual([]);
+    expect(harness.cart.clearCalls).toBe(0);
+    expect(harness.payments.calls).toEqual([]);
+  }
+
+  async function reasonOf(promise: Promise<unknown>): Promise<string | null> {
+    const error = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    return error instanceof FulfilmentError ? error.reason : null;
+  }
+
+  it("stamps the snapshot for a HOME rate: rate id, option code, parcel weight, house number, no point", async () => {
+    harness.shipping.resolved = {
+      ...SHIPPING,
+      fulfilment: { ...UNMAPPED_FULFILMENT, sendcloudOptionCode: "ups:standard" },
+    };
+
+    await harness.service.startCheckout(
+      ACTOR,
+      request({ shippingAddress: { ...request().shippingAddress, houseNumber: " 12B " } }),
+    );
+
+    expect(harness.orders.calls[0]?.fulfilment).toEqual({
+      shippingRateId: SHIPPING.rateId,
+      sendcloudOptionCode: "ups:standard",
+      // 1×100 g + 2×250 g — the SAME weights shipping was priced with.
+      parcelWeightGrams: 600,
+      shipHouseNumber: "12B",
+      servicePointId: null,
+      servicePointCarrierId: null,
+      servicePointName: null,
+      servicePointAddress: null,
+      servicePointPostNumber: null,
+    });
+  });
+
+  it("verifies the chosen point against the RESOLVED rate and the shipping country, then snapshots it", async () => {
+    harness.shipping.resolved = PICKUP_SHIPPING;
+
+    await harness.service.startCheckout(ACTOR, request({ servicePointId: "12188365" }));
+
+    expect(harness.servicePoints.calls).toEqual([
+      { fulfilment: PICKUP, servicePointId: "12188365", countryCode: "ES" },
+    ]);
+    expect(harness.orders.calls[0]?.fulfilment).toMatchObject({
+      shippingRateId: SHIPPING.rateId,
+      sendcloudOptionCode: "inpost_es:service_point,national_c2c",
+      parcelWeightGrams: 600,
+      servicePointId: "12188365",
+      servicePointCarrierId: "ES21366",
+      servicePointName: "PAPELERIA PILI",
+      servicePointAddress: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA, ES",
+      servicePointPostNumber: null,
+    });
+  });
+
+  it("refuses a pickup rate with no point (SERVICE_POINT_REQUIRED) before holding stock", async () => {
+    harness.shipping.resolved = PICKUP_SHIPPING;
+
+    expect(await reasonOf(harness.service.startCheckout(ACTOR, request()))).toBe("SERVICE_POINT_REQUIRED");
+    expectNoSideEffects();
+  });
+
+  it("refuses a point on a HOME rate (SERVICE_POINT_NOT_ALLOWED) before holding stock", async () => {
+    expect(
+      await reasonOf(harness.service.startCheckout(ACTOR, request({ servicePointId: "12188365" }))),
+    ).toBe("SERVICE_POINT_NOT_ALLOWED");
+    expectNoSideEffects();
+  });
+
+  it("refuses an unavailable point (wrong carrier / country / expired / closed / Sendcloud down) with no side effects", async () => {
+    harness.shipping.resolved = PICKUP_SHIPPING;
+    harness.servicePoints.error = FulfilmentError.from("SERVICE_POINT_UNAVAILABLE");
+
+    expect(
+      await reasonOf(harness.service.startCheckout(ACTOR, request({ servicePointId: "12188365" }))),
+    ).toBe("SERVICE_POINT_UNAVAILABLE");
+    expectNoSideEffects();
+  });
+
+  it("does not verify a point at all when shipping itself is refused", async () => {
+    harness.shipping.error = new Error("method unavailable");
+
+    await expect(harness.service.startCheckout(ACTOR, request({ servicePointId: "1" }))).rejects.toThrow(
+      /method unavailable/,
+    );
+    expect(harness.servicePoints.calls).toEqual([]);
   });
 });

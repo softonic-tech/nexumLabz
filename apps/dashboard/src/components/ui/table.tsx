@@ -4,6 +4,7 @@ import { Link } from "@/i18n/navigation";
 
 import { Icon } from "./icon";
 import { segmentHref, type SearchParamValue } from "./segmented-control";
+import { SelectAllCheckbox } from "./table-selection";
 
 /**
  * The macOS bordered table: one component behind every list in the admin area.
@@ -159,6 +160,32 @@ export interface TableExpansion<Row> {
   readonly render: (row: Row) => ReactNode;
 }
 
+/**
+ * Row selection — a leading checkbox column, and a "select every row on this
+ * page" checkbox in its header. GENERIC: it knows nothing about what the rows
+ * are or what is done with them.
+ *
+ * THE TABLE STAYS A SERVER COMPONENT. Each row's checkbox is a plain
+ * `<input form={form} name={name} value={rowKey(row)}>`, associated through
+ * the `form` attribute with a `<form id={form}>` the caller renders beside its
+ * action buttons; the one control that needs JavaScript (select-all) is a
+ * small client island from `./table-selection`, and the action bar reads the
+ * selection with `useTableSelection({ form, name })` from the same module.
+ * See that file for why selection is DOM state rather than React state.
+ */
+export interface TableSelection<Row> {
+  /** The `id` of the `<form>` the checkboxes belong to. */
+  readonly form: string;
+  /** The checkboxes' `name`. Default `selected`. */
+  readonly name?: string;
+  /** Accessible name of the header checkbox, already translated. */
+  readonly header: string;
+  /** Accessible name of one row's checkbox, already translated ("Seleccionar NX-2026-000123"). */
+  readonly label: (row: Row) => string;
+  /** Rows that cannot be selected render a disabled box. Default: all selectable. */
+  readonly isSelectable?: (row: Row) => boolean;
+}
+
 export interface TableLoading {
   /** Already translated, and specific where it can be ("Cargando pedidos…"). */
   readonly label: string;
@@ -197,6 +224,7 @@ export interface DataTableProps<Row> {
   readonly rowKey: (row: Row) => string;
   readonly rowTone?: (row: Row) => RowTone;
   readonly expansion?: TableExpansion<Row>;
+  readonly selection?: TableSelection<Row>;
   /** Draws skeleton rows instead of data. Ranks above `empty`, below `error`. */
   readonly loading?: TableLoading;
   /**
@@ -287,6 +315,17 @@ const ATTENTION_RAIL = "shadow-[inset_3px_0_0_var(--attention-fill)]";
 const ACTIONS_REVEAL =
   "opacity-100 [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 motion-safe:transition-opacity";
 
+/**
+ * The selection checkbox: native, so keyboard, screen-reader and forced-colour
+ * behaviour come from the platform; tinted with the accent, and sized to the
+ * 22px disclosure control so both leading columns line up.
+ */
+const CHECKBOX =
+  "h-4 w-4 cursor-pointer accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40";
+
+/** A checked row reads as chosen, from CSS alone — no client state behind it. */
+const ROW_CHECKED = "has-[:checked]:bg-[var(--progress-fill)]";
+
 /** The kit's focus contract: opt out of the layered base outline, then paint. */
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:shadow-[0_0_0_4px_var(--focus-ring)]";
@@ -346,6 +385,7 @@ export function DataTable<Row>({
   rowKey,
   rowTone,
   expansion,
+  selection,
   loading,
   empty,
   error,
@@ -356,7 +396,9 @@ export function DataTable<Row>({
   className,
 }: DataTableProps<Row>) {
   const expandParam = expansion?.param ?? "expand";
-  const columnCount = columns.length + (expansion === undefined ? 0 : 1);
+  const selectionName = selection?.name ?? "selected";
+  const leadingCount = (expansion === undefined ? 0 : 1) + (selection === undefined ? 0 : 1);
+  const columnCount = columns.length + leadingCount;
 
   // Precedence, stated once, because getting it wrong is silent: a failure
   // outranks everything (rows fetched before it broke are not evidence of
@@ -392,6 +434,16 @@ export function DataTable<Row>({
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
+              {selection === undefined ? null : (
+                <th scope="col" className={`${headerClass} text-start w-[1%] border-r border-[var(--separator-weak)]`}>
+                  <SelectAllCheckbox
+                    form={selection.form}
+                    name={selectionName}
+                    label={selection.header}
+                    className={CHECKBOX}
+                  />
+                </th>
+              )}
               {expansion === undefined ? null : (
                 <th scope="col" className={`${headerClass} text-start w-[1%] border-r border-[var(--separator-weak)]`}>
                   <span className="sr-only">{expansion.header}</span>
@@ -421,7 +473,7 @@ export function DataTable<Row>({
                     <SkeletonRow
                       key={rowIndex}
                       columns={columns}
-                      leading={expansion !== undefined}
+                      leading={leadingCount}
                       animate={rowIndex === 0}
                     />
                   ))
@@ -435,9 +487,30 @@ export function DataTable<Row>({
 
                     return (
                       <Fragment key={id}>
-                        <tr className={rowClass(tone, expanded, index)}>
-                          {expansion === undefined ? null : (
+                        <tr
+                          className={`${rowClass(tone, expanded, index)}${
+                            selection === undefined ? "" : ` ${ROW_CHECKED}`
+                          }`}
+                        >
+                          {selection === undefined ? null : (
                             <td className={`${CELL_BASE} w-[1%]${rail}`}>
+                              <input
+                                type="checkbox"
+                                form={selection.form}
+                                name={selectionName}
+                                value={id}
+                                aria-label={selection.label(row)}
+                                disabled={
+                                  selection.isSelectable === undefined
+                                    ? false
+                                    : !selection.isSelectable(row)
+                                }
+                                className={`${CHECKBOX} align-middle`}
+                              />
+                            </td>
+                          )}
+                          {expansion === undefined ? null : (
+                            <td className={`${CELL_BASE} w-[1%]${selection === undefined ? rail : ""}`}>
                               <Link
                                 href={segmentHref({
                                   pathname: expansion.pathname,
@@ -463,7 +536,8 @@ export function DataTable<Row>({
                           {columns.map((column, columnIndex) => {
                             const kind = column.kind ?? "text";
                             const spec = COLUMN_KIND[kind];
-                            const leading = expansion === undefined && columnIndex === 0;
+                            const leading =
+                              expansion === undefined && selection === undefined && columnIndex === 0;
                             const ink =
                               kind === "identifier" ? ` ${identifierInk(cellState.selected)}` : "";
                             return (
@@ -515,7 +589,8 @@ export function DataTable<Row>({
 
 interface SkeletonRowProps<Row> {
   readonly columns: readonly Column<Row>[];
-  readonly leading: boolean;
+  /** How many leading (selection / disclosure) cells to leave blank. */
+  readonly leading: number;
   readonly animate: boolean;
 }
 
@@ -534,7 +609,9 @@ interface SkeletonRowProps<Row> {
 function SkeletonRow<Row>({ columns, leading, animate }: SkeletonRowProps<Row>) {
   return (
     <tr aria-busy="true" className="h-[var(--row-h)]">
-      {!leading ? null : <td className={CELL_BASE} />}
+      {Array.from({ length: leading }, (_unused, index) => (
+        <td key={`leading-${String(index)}`} className={CELL_BASE} />
+      ))}
       {columns.map((column) => {
         const spec = COLUMN_KIND[column.kind ?? "text"];
         return (

@@ -77,6 +77,7 @@ function renderScreen(locale: "es" | "en" = "es") {
 beforeEach(() => {
   vi.mocked(fetchOrderPaymentStatus).mockReset();
   resetCart.mockReset();
+  window.sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -279,5 +280,40 @@ describe("CheckoutProcessing", () => {
     });
 
     expect(fetchOrderPaymentStatus).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the chosen pickup point", () => {
+    function remember(orderNumber: string): void {
+      window.sessionStorage.setItem(
+        "nexum.checkout.servicePoint",
+        JSON.stringify({
+          orderNumber,
+          name: "PAPELERIA PILI",
+          address: "CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA",
+        }),
+      );
+    }
+
+    it("shows the point the checkout form handed over for THIS order", async () => {
+      vi.mocked(fetchOrderPaymentStatus).mockResolvedValue(status({ status: "PAID", isPaid: true }));
+      remember(ORDER);
+
+      renderScreen();
+
+      const block = await screen.findByTestId("checkout-service-point");
+      expect(block).toHaveTextContent("Punto de recogida");
+      expect(block).toHaveTextContent("PAPELERIA PILI");
+      expect(block).toHaveTextContent("CALLE DE LA BATALLA DE LEPANTO, 50002 ZARAGOZA");
+    });
+
+    it("shows nothing for a home-delivery order, or another order's point", async () => {
+      vi.mocked(fetchOrderPaymentStatus).mockResolvedValue(status({ status: "PAID", isPaid: true }));
+      remember("NX-2026-999999");
+
+      renderScreen();
+
+      expect(await screen.findByText("Pago confirmado")).toBeInTheDocument();
+      expect(screen.queryByTestId("checkout-service-point")).not.toBeInTheDocument();
+    });
   });
 });

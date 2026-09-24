@@ -27,6 +27,7 @@ import { DiscountsModule } from "./modules/discounts/discounts.module";
 import { DisputesModule } from "./modules/disputes/disputes.module";
 import { EmailModule } from "./modules/email/email.module";
 import { FulfilmentModule } from "./modules/fulfilment/fulfilment.module";
+import { TrackingModule } from "./modules/fulfilment/tracking/tracking.module";
 import { GdprModule } from "./modules/gdpr/gdpr.module";
 import { IdempotencyModule } from "./modules/idempotency/idempotency.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
@@ -42,6 +43,7 @@ import { QueueModule } from "./modules/queue/queue.module";
 import { ReturnsModule } from "./modules/returns/returns.module";
 import { RevalidationModule } from "./modules/revalidation/revalidation.module";
 import { ShippingModule } from "./modules/shipping/shipping.module";
+import { AdminShippingModule } from "./modules/shipping/admin/admin-shipping.module";
 import { SiteSettingsModule } from "./modules/site-settings/site-settings.module";
 import { TaxModule } from "./modules/tax/tax.module";
 import { ThrottlerModule } from "./modules/throttler/throttler.module";
@@ -97,6 +99,9 @@ import { UsersModule } from "./modules/users/users.module";
     DiscountsModule,
     TaxModule,
     ShippingModule,
+    // Staff-editable zones and rates (Sendcloud spec §7a) — writes the rows
+    // ShippingModule reads live.
+    AdminShippingModule,
     CheckoutModule,
     OrdersModule,
     PaymentsModule,
@@ -104,6 +109,8 @@ import { UsersModule } from "./modules/users/users.module";
 
     // Post-purchase.
     FulfilmentModule,
+    // Sendcloud tracking: the signed webhook, shipment-sync, the 2-h sweep.
+    TrackingModule,
     ReturnsModule,
     DisputesModule,
 

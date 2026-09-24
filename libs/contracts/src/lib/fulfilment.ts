@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { countryCodeSchema, idSchema, isoDateTimeSchema } from "./common";
 import { shippingDeliveryTypeSchema } from "./enums";
-import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
+import { isDestinationCountry } from "./destinations";
+import { MINOR_MAX, currencyCodeSchema, nonNegativeMinorSchema } from "./money";
 
 /**
  * Staff-side fulfilment and shipping configuration — Sendcloud spec
@@ -47,12 +48,16 @@ export type BulkLabelRequest = z.infer<typeof bulkLabelRequestSchema>;
  *  - ALREADY_LABELLED  — it already has an active Sendcloud shipment.
  *  - RATE_NOT_MAPPED   — its method has no Sendcloud option: ship it by hand.
  *  - NOT_FOUND         — no such order.
+ *  - WEIGHT_MISSING    — no parcel weight was frozen at checkout (an order from
+ *                        before the snapshot, or lines with no weight): the
+ *                        carrier cannot price a label without one.
  */
 export const bulkLabelSkipReasonSchema = z.enum([
   "NOT_PAID",
   "ALREADY_LABELLED",
   "RATE_NOT_MAPPED",
   "NOT_FOUND",
+  "WEIGHT_MISSING",
 ]);
 export type BulkLabelSkipReason = z.infer<typeof bulkLabelSkipReasonSchema>;
 
@@ -97,15 +102,38 @@ export type PrintLabelsRequest = z.infer<typeof printLabelsRequestSchema>;
 export const shippingStrategySchema = z.enum(["FLAT", "WEIGHT", "PRICE"]);
 export type ShippingStrategy = z.infer<typeof shippingStrategySchema>;
 
-/** Both locales required: a rate is rendered on the last page before payment. */
+/**
+ * A rate's per-locale name as staff WRITE it: Spanish required, English
+ * optional.
+ *
+ * Spanish is the store's default locale and the fallback every reader of this
+ * name already applies (`localized-text.ts` on the order snapshot, the
+ * storefront's `view.ts`), so a rate with only Spanish copy still renders
+ * everywhere — in Spanish — rather than disappearing. English is optional so a
+ * new method can go live before its translation is written; an empty English
+ * name is refused rather than stored, because `""` would satisfy "has a name"
+ * and render as a blank method line.
+ */
 export const shippingRateNameSchema = z
   .object({
     es: z.string().trim().min(1).max(120),
-    en: z.string().trim().min(1).max(120),
+    en: z.string().trim().min(1).max(120).optional(),
   })
   .strict();
 
 export type ShippingRateName = z.infer<typeof shippingRateNameSchema>;
+
+/**
+ * A rate's name as it is READ back. Both locales optional: the column is Json
+ * and rows written before this editor existed (or by hand) are narrowed, not
+ * trusted — a row missing Spanish must still be listable so staff can fix it.
+ */
+export const storedShippingRateNameSchema = z
+  .object({
+    es: z.string().max(120).optional(),
+    en: z.string().max(120).optional(),
+  })
+  .strict();
 
 const carrierCodeSchema = z
   .string()
@@ -117,6 +145,35 @@ const carrierCodeSchema = z
 const sendcloudOptionCodeSchema = z.string().trim().min(1).max(128);
 
 const transitDaysSchema = z.number().int().min(0).max(60);
+
+/**
+ * Why a zones/rates admin write was refused — the error envelope's `reason`
+ * (the `fulfilmentFailureReasonSchema` precedent: no new `ErrorCode`). The
+ * dashboard branches on these against its own message catalogue; the API's
+ * English message is for logs.
+ *
+ *  - COUNTRY_IN_OTHER_ZONE     — a country is already in another live zone. (CONFLICT)
+ *  - TAX_RATE_MISSING          — a country has no current STANDARD tax_rate row, so
+ *                                the shipping tax resolver would refuse every quote
+ *                                there. (CONFLICT — fix the tax table, then retry)
+ *  - INVALID_BOUNDS            — min ≥ max, or bounds on a FLAT rate. (VALIDATION_FAILED)
+ *  - INVALID_TRANSIT_DAYS      — min > max. (VALIDATION_FAILED)
+ *  - SERVICE_POINT_NEEDS_CARRIER — a SERVICE_POINT rate with no carrier: checkout
+ *                                could not search its pickup points. (VALIDATION_FAILED)
+ *
+ * The last three are also refused by the request schemas below; they exist as
+ * reasons because a PATCH can only be checked against the MERGED row, which only
+ * the service can see.
+ */
+export const shippingAdminFailureReasonSchema = z.enum([
+  "COUNTRY_IN_OTHER_ZONE",
+  "TAX_RATE_MISSING",
+  "INVALID_BOUNDS",
+  "INVALID_TRANSIT_DAYS",
+  "SERVICE_POINT_NEEDS_CARRIER",
+]);
+
+export type ShippingAdminFailureReason = z.infer<typeof shippingAdminFailureReasonSchema>;
 
 export const shippingZoneSchema = z
   .object({
@@ -136,7 +193,7 @@ export const adminShippingRateSchema = z
   .object({
     id: idSchema,
     zoneId: idSchema,
-    name: shippingRateNameSchema,
+    name: storedShippingRateNameSchema,
     strategy: shippingStrategySchema,
     /** WEIGHT: grams. PRICE: minor units. Inclusive lower / exclusive upper. */
     minValue: z.number().int().min(0).nullable(),
@@ -158,6 +215,14 @@ export const adminShippingRateSchema = z
 
 export type AdminShippingRate = z.infer<typeof adminShippingRateSchema>;
 
+export const adminShippingRateListSchema = z
+  .object({
+    rates: z.array(adminShippingRateSchema),
+  })
+  .strict();
+
+export type AdminShippingRateList = z.infer<typeof adminShippingRateListSchema>;
+
 export const adminShippingZoneDetailSchema = shippingZoneSchema
   .extend({
     rates: z.array(adminShippingRateSchema),
@@ -177,14 +242,19 @@ export type AdminShippingZoneList = z.infer<typeof adminShippingZoneListSchema>;
 const zoneFields = {
   name: z.string().trim().min(1).max(120),
   /**
-   * The countries this zone serves. A country may belong to ONE active zone
-   * only — that is a cross-row rule, enforced by the service, not here.
+   * The countries this zone serves — each one from `DESTINATION_COUNTRY_CODES`,
+   * the list the checkout's own country selector offers. A country may belong
+   * to ONE live zone only — that is a cross-row rule, enforced by the service,
+   * not here.
    */
   countryCodes: z
     .array(countryCodeSchema)
     .max(60)
     .refine((codes) => new Set(codes).size === codes.length, {
       message: "countryCodes must not contain duplicates",
+    })
+    .refine((codes) => codes.every((code) => isDestinationCountry(code)), {
+      message: "countryCodes may only contain countries the storefront offers as destinations",
     }),
   sortOrder: z.number().int().min(0).max(10_000),
 };
@@ -202,14 +272,23 @@ export const updateShippingZoneSchema = z.object(zoneFields).partial().strict();
 
 export type UpdateShippingZone = z.infer<typeof updateShippingZoneSchema>;
 
+/**
+ * Free over this subtotal — POSITIVE when set. Zero would mean "always free",
+ * which is a price of 0, not a threshold; staff who mean that set the price.
+ */
+const freeOverSubtotalSchema = nonNegativeMinorSchema.refine((value) => value > 0, {
+  message: "freeOverSubtotal must be greater than zero, or null to disable it",
+});
+
 const rateFields = {
   name: shippingRateNameSchema,
   strategy: shippingStrategySchema,
-  minValue: z.number().int().min(0).nullable(),
-  maxValue: z.number().int().min(0).nullable(),
+  minValue: z.number().int().min(0).max(MINOR_MAX).nullable(),
+  maxValue: z.number().int().min(0).max(MINOR_MAX).nullable(),
   priceGross: nonNegativeMinorSchema,
-  currency: currencyCodeSchema,
-  freeOverSubtotal: nonNegativeMinorSchema.nullable(),
+  /** The store charges shipping in euros only; the selector drops any other currency. */
+  currency: z.literal("EUR"),
+  freeOverSubtotal: freeOverSubtotalSchema.nullable(),
   isActive: z.boolean(),
   deliveryType: shippingDeliveryTypeSchema,
   carrierCode: carrierCodeSchema.nullable(),
@@ -219,6 +298,7 @@ const rateFields = {
 };
 
 type RateFieldsInput = {
+  readonly strategy?: ShippingStrategy | undefined;
   readonly minValue?: number | null | undefined;
   readonly maxValue?: number | null | undefined;
   readonly transitDaysMin?: number | null | undefined;
@@ -228,20 +308,46 @@ type RateFieldsInput = {
 };
 
 /**
+ * Whether a rate's bracket is coherent. Shared by the request schemas (one
+ * body) and the API service (the MERGED row of a PATCH), so the rule is written
+ * once.
+ *
+ * FLAT carries no bounds: the selector ignores them for FLAT, so a stored bound
+ * would be a number staff believe does something and which does nothing.
+ */
+export function shippingRateBoundsValid(rate: {
+  readonly strategy: ShippingStrategy;
+  readonly minValue: number | null;
+  readonly maxValue: number | null;
+}): boolean {
+  if (rate.strategy === "FLAT") {
+    return rate.minValue === null && rate.maxValue === null;
+  }
+  return rate.minValue === null || rate.maxValue === null || rate.minValue < rate.maxValue;
+}
+
+/**
  * Rules that hold WITHIN one request body. On a PATCH they check only what the
  * body itself carries; the service re-checks the merged row, since a PATCH of
  * `maxValue` alone can still invert the stored `minValue`.
  */
 function refineRate(rate: RateFieldsInput, ctx: z.RefinementCtx): void {
-  if (
-    typeof rate.minValue === "number" &&
-    typeof rate.maxValue === "number" &&
-    rate.minValue >= rate.maxValue
-  ) {
+  const min = rate.minValue ?? null;
+  const max = rate.maxValue ?? null;
+  // Without a strategy in the body (a PATCH of bounds alone) only the ordering
+  // can be judged here; the FLAT rule needs the merged row.
+  const boundsValid =
+    rate.strategy === undefined
+      ? min === null || max === null || min < max
+      : shippingRateBoundsValid({ strategy: rate.strategy, minValue: min, maxValue: max });
+  if (!boundsValid) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["maxValue"],
-      message: "maxValue must be greater than minValue",
+      message:
+        rate.strategy === "FLAT"
+          ? "A FLAT rate takes no minValue/maxValue"
+          : "maxValue must be greater than minValue",
     });
   }
   if (
@@ -315,6 +421,12 @@ export const sendcloudShippingOptionSchema = z
     carrierName: z.string().max(120),
     /** Sendcloud's `functionalities.last_mile` (`service_point`, `home_delivery`, …). */
     lastMile: z.string().max(64).nullable(),
+    /**
+     * The rate `deliveryType` this option implies — SERVICE_POINT when the
+     * last mile is a point/locker or the option demands one, HOME otherwise.
+     * Pre-fills the editor; staff may still override it.
+     */
+    deliveryType: shippingDeliveryTypeSchema,
     requiresServicePoint: z.boolean(),
     /** Address fields the carrier demands (`to_email`, `to_telephone`, …). */
     requiredFields: z.array(z.string().max(64)),

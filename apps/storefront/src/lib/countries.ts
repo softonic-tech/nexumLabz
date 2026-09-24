@@ -1,4 +1,4 @@
-import type { Locale } from "@nexum/contracts";
+import { DESTINATION_COUNTRY_CODES, type Locale } from "@nexum/contracts";
 
 import { COUNTRY_NAMES, COUNTRY_ORDER } from "./countries.data";
 
@@ -14,43 +14,13 @@ import { COUNTRY_NAMES, COUNTRY_ORDER } from "./countries.data";
  * convenience for the shopper, never a claim — the checkout still cannot proceed
  * without a `shippingMethodId` the server issued.
  *
- * The seeded zones cover ES plus PT/FR/DE/IT/NL/BE/IE; the wider EU/EEA set is
- * listed because adding a zone should not require a storefront deploy.
+ * DEFINED IN @nexum/contracts (`DESTINATION_COUNTRY_CODES`), re-exported here:
+ * the dashboard's shipping-zone editor offers exactly these countries and the
+ * API refuses a zone claiming any other, so the list the shopper picks from and
+ * the list a zone may cover are one list (spec 2026-09-24-sendcloud-shipping
+ * §7a). Adding a zone still needs no storefront deploy; widening THIS list does.
  */
-export const DESTINATION_COUNTRIES: readonly string[] = [
-  "ES",
-  "PT",
-  "FR",
-  "DE",
-  "IT",
-  "NL",
-  "BE",
-  "IE",
-  "AT",
-  "DK",
-  "FI",
-  "SE",
-  "PL",
-  "CZ",
-  "SK",
-  "SI",
-  "HR",
-  "HU",
-  "RO",
-  "BG",
-  "GR",
-  "EE",
-  "LV",
-  "LT",
-  "LU",
-  "MT",
-  "CY",
-  "NO",
-  "IS",
-  "LI",
-  "CH",
-  "GB",
-];
+export const DESTINATION_COUNTRIES: readonly string[] = DESTINATION_COUNTRY_CODES;
 
 /** One row of a country `<select>`: the ISO code and its label in one locale. */
 export interface CountryOption {

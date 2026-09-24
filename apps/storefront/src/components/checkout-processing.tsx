@@ -9,6 +9,7 @@ import {
   fetchOrderPaymentStatus,
   type OrderPaymentStatus,
 } from "@/lib/api/order-status";
+import { readChosenServicePoint, type ChosenServicePoint } from "@/lib/shipping/chosen-point";
 
 /**
  * The screen a customer lands on after the hosted Whop checkout.
@@ -43,6 +44,13 @@ export function CheckoutProcessing({ orderNumber }: CheckoutProcessingProps) {
   const { reset } = useCart();
   const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
   const [outcome, setOutcome] = useState<Outcome>("polling");
+  // The pickup point this tab chose for THIS order, if any. Read after mount:
+  // `sessionStorage` does not exist during the server render.
+  const [servicePoint, setServicePoint] = useState<ChosenServicePoint | null>(null);
+
+  useEffect(() => {
+    setServicePoint(readChosenServicePoint(orderNumber));
+  }, [orderNumber]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -180,6 +188,22 @@ export function CheckoutProcessing({ orderNumber }: CheckoutProcessingProps) {
           </>
         )}
       </div>
+
+      {/* Shown whatever the payment outcome: it is what the customer chose,
+          not a claim about the order's state. Hidden on "not found", where
+          there is no order to attach it to. */}
+      {servicePoint !== null && outcome !== "notFound" && (
+        <section
+          className="mt-8 rounded border border-line bg-surface p-4"
+          data-testid="checkout-service-point"
+        >
+          <h2 className="font-mono text-xs uppercase tracking-widest text-muted2">
+            {t("servicePoint.heading")}
+          </h2>
+          <p className="mt-2 font-semibold text-ink">{servicePoint.name}</p>
+          <p className="text-sm text-muted">{servicePoint.address}</p>
+        </section>
+      )}
 
       <div className="mt-10 flex flex-wrap gap-3">
         <Link

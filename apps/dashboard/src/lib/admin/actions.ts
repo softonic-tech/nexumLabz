@@ -18,6 +18,13 @@ import {
   type OfferEverywhereResult,
   type OrderStatus,
   type UpdateSiteSettings,
+  countryCodeSchema,
+  idSchema,
+  type AdminShippingRate,
+  type AdminShippingZoneDetail,
+  type SendcloudOptionsResponse,
+  type BulkLabelResult,
+  type CancelLabelResult,
 } from "@nexum/contracts";
 import { apiBaseUrl, createApiClient } from "../api/client";
 import { refresh as refreshTokens } from "../api/auth";
@@ -26,6 +33,8 @@ import { applyRefreshedTokens, type SessionPayload } from "@nexum/session";
 import { createAdminHttp } from "./http-adapter";
 import { AdminApiError, type AdminHttp, type AdminHttpRequest } from "./http";
 import * as api from "./api";
+import * as shippingApi from "./shipping-api";
+import * as fulfilmentApi from "./fulfilment-api";
 import {
   mergeBlogTranslations,
   toBlogTranslationTexts,
@@ -1099,5 +1108,222 @@ export async function translateBlogCopyAction(input: unknown): Promise<ActionRes
     const http = await adminHttp();
     const response = await api.translateCopy(http, body.data);
     return mergeBlogTranslations(response.translations);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Shipping zones and rates — Sendcloud spec §7a (decision D8)
+// ---------------------------------------------------------------------------
+
+/**
+ * Nothing on the storefront is revalidated: the quote and the free-shipping
+ * threshold read the rate rows live on every request (spec §7a, "revalidation
+ * of nothing"). Only this screen's own server render is refreshed.
+ *
+ * Every argument is re-parsed — ids with `idSchema`, bodies inside
+ * `shippingApi` with the SAME `.strict()` schema the API applies — because a
+ * server action is a public endpoint whatever its one caller passes.
+ */
+function revalidateShippingSurface(): void {
+  revalidatePath("/admin/shipping");
+}
+
+export async function createShippingZoneAction(
+  input: shippingApi.CreateShippingZoneInput,
+): Promise<ActionResult<AdminShippingZoneDetail>> {
+  return run(async () => {
+    const http = await adminHttp();
+    const zone = await shippingApi.createShippingZone(http, input);
+    revalidateShippingSurface();
+    return zone;
+  });
+}
+
+export async function updateShippingZoneAction(
+  zoneId: string,
+  input: shippingApi.UpdateShippingZoneInput,
+): Promise<ActionResult<AdminShippingZoneDetail>> {
+  return run(async () => {
+    const id = idSchema.parse(zoneId);
+    const http = await adminHttp();
+    const zone = await shippingApi.updateShippingZone(http, id, input);
+    revalidateShippingSurface();
+    return zone;
+  });
+}
+
+/** Soft delete, rates included. Existing orders keep their shipping snapshot. */
+export async function deleteShippingZoneAction(zoneId: string): Promise<ActionResult<null>> {
+  return run(async () => {
+    const id = idSchema.parse(zoneId);
+    const http = await adminHttp();
+    await shippingApi.deleteShippingZone(http, id);
+    revalidateShippingSurface();
+    return null;
+  });
+}
+
+export async function createShippingRateAction(
+  zoneId: string,
+  input: shippingApi.CreateShippingRateInput,
+): Promise<ActionResult<AdminShippingRate>> {
+  return run(async () => {
+    const id = idSchema.parse(zoneId);
+    const http = await adminHttp();
+    const rate = await shippingApi.createShippingRate(http, id, input);
+    revalidateShippingSurface();
+    return rate;
+  });
+}
+
+/** Also deactivation: `{ isActive: false }`. */
+export async function updateShippingRateAction(
+  zoneId: string,
+  rateId: string,
+  input: shippingApi.UpdateShippingRateInput,
+): Promise<ActionResult<AdminShippingRate>> {
+  return run(async () => {
+    const zone = idSchema.parse(zoneId);
+    const rate = idSchema.parse(rateId);
+    const http = await adminHttp();
+    const updated = await shippingApi.updateShippingRate(http, zone, rate, input);
+    revalidateShippingSurface();
+    return updated;
+  });
+}
+
+export async function deleteShippingRateAction(
+  zoneId: string,
+  rateId: string,
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    const zone = idSchema.parse(zoneId);
+    const rate = idSchema.parse(rateId);
+    const http = await adminHttp();
+    await shippingApi.deleteShippingRate(http, zone, rate);
+    revalidateShippingSurface();
+    return null;
+  });
+}
+
+/**
+ * The rate editor's Sendcloud option picker, read on demand from the client —
+ * an action rather than a page-level fetch because it depends on which zone's
+ * editor is open, and only that one is worth a vendor call.
+ */
+export async function listSendcloudOptionsAction(
+  country: string,
+): Promise<ActionResult<SendcloudOptionsResponse>> {
+  return run(async () => {
+    const code = countryCodeSchema.parse(country);
+    const http = await adminHttp();
+    return shippingApi.listSendcloudOptions(http, code);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Fulfilment — Sendcloud labels (spec 2026-09-24-sendcloud-shipping §3.6, §7)
+// ---------------------------------------------------------------------------
+
+/**
+ * The raw (non-JSON) admin transport, with the same single refresh-and-retry
+ * on a 401 that `adminHttp` gives JSON calls. For the two label endpoints that
+ * answer a PDF or a redirect.
+ */
+async function adminRawHttp(): Promise<fulfilmentApi.AdminRawHttp> {
+  const session = await getSession();
+  const raw = fulfilmentApi.createAdminRawHttp(apiBaseUrl(), session?.accessToken ?? null);
+  if (session === null) {
+    return raw;
+  }
+  return {
+    async request(input) {
+      const response = await raw.request(input);
+      if (response.status !== 401) {
+        return response;
+      }
+      const refreshed = await refreshSession(session);
+      if (refreshed === null) {
+        return response;
+      }
+      return fulfilmentApi.createAdminRawHttp(apiBaseUrl(), refreshed.accessToken).request(input);
+    },
+  };
+}
+
+/**
+ * "Generar etiquetas" — one call for one or many orders. Answers at once with
+ * the accepted / skipped split; the labels are bought by the outbox job.
+ * The Idempotency-Key is the CLIENT's (one click = one key across retries).
+ */
+export async function generateLabelsAction(
+  orderIds: readonly string[],
+  idempotencyKey: string,
+): Promise<ActionResult<BulkLabelResult>> {
+  return run(async () => {
+    const ids = fulfilmentApi.parseGenerateOrderIds(orderIds);
+    const key = fulfilmentApi.parseIdempotencyKey(idempotencyKey);
+    const http = await adminHttp();
+    const result = await fulfilmentApi.generateLabels(http, ids, key);
+    revalidatePath("/admin/orders");
+    return result;
+  });
+}
+
+/** What the print action hands the browser: the PDF as base64, plus the tally. */
+export interface PrintedLabelsPayload {
+  readonly pdfBase64: string;
+  readonly count: number;
+  readonly skippedOrderIds: readonly string[];
+}
+
+/**
+ * "Imprimir etiquetas" — the merged PDF of the stored labels, in the order
+ * given. Read-only, so no Idempotency-Key. Base64 because an action's result
+ * crosses the wire as React's serialisation, and a string is the form every
+ * version of it carries intact.
+ */
+export async function printLabelsAction(
+  orderIds: readonly string[],
+): Promise<ActionResult<PrintedLabelsPayload>> {
+  return run(async () => {
+    const ids = fulfilmentApi.parsePrintOrderIds(orderIds);
+    const printed = await fulfilmentApi.printLabels(await adminRawHttp(), ids);
+    return {
+      pdfBase64: Buffer.from(printed.pdf).toString("base64"),
+      count: printed.count,
+      skippedOrderIds: printed.skippedOrderIds,
+    };
+  });
+}
+
+export async function cancelLabelAction(
+  shipmentId: string,
+  orderNumber: string,
+  idempotencyKey: string,
+): Promise<ActionResult<CancelLabelResult>> {
+  return run(async () => {
+    const id = fulfilmentApi.parseShipmentId(shipmentId);
+    const key = fulfilmentApi.parseIdempotencyKey(idempotencyKey);
+    const http = await adminHttp();
+    const result = await fulfilmentApi.cancelLabel(http, id, key);
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    return result;
+  });
+}
+
+export async function retryLabelAction(
+  shipmentId: string,
+  orderNumber: string,
+  idempotencyKey: string,
+): Promise<ActionResult<BulkLabelResult>> {
+  return run(async () => {
+    const id = fulfilmentApi.parseShipmentId(shipmentId);
+    const key = fulfilmentApi.parseIdempotencyKey(idempotencyKey);
+    const http = await adminHttp();
+    const result = await fulfilmentApi.retryLabel(http, id, key);
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    return result;
   });
 }

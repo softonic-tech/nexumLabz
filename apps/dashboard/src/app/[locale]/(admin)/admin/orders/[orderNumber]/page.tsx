@@ -4,6 +4,7 @@ import type { AddressFields, CurrencyCode, Locale, Minor, OrderItem } from "@nex
 import { subtract } from "@nexum/money";
 
 import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { OrderShipments } from "@/components/admin/order-shipments";
 import {
   OrderActions,
   ORDER_REFUND_PANEL_ID,
@@ -14,6 +15,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Money } from "@/components/ui/money";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { DataTable, type Column } from "@/components/ui/table";
 import { Timeline, type TimelineEntry } from "@/components/ui/timeline";
@@ -24,6 +26,7 @@ import { getOrder } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { createServerApiClient } from "@/lib/api/client";
+import { canGenerateLabel, labelErrorKey } from "@/lib/admin/fulfilment-display";
 
 /**
  * One order, in full — and, when it is in PAYMENT_MISMATCH, the decision screen
@@ -55,14 +58,22 @@ import { createServerApiClient } from "@/lib/api/client";
  */
 export default async function AdminOrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; orderNumber: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale: rawLocale, orderNumber } = await params;
+  const query = await searchParams;
   const locale = asLocale(rawLocale);
 
   const t = await getTranslations("admin.orderDetail");
   const tOrders = await getTranslations("admin.orders");
+  const tFulfilment = await getTranslations("admin.fulfilment");
+  const tRoot = await getTranslations();
+  // Set by the label-download route when the API refused; narrowed to OUR copy.
+  const rawLabelError = query["labelError"];
+  const labelError = labelErrorKey(typeof rawLabelError === "string" ? rawLabelError : undefined);
 
   let order: Awaited<ReturnType<typeof getOrder>>;
   try {
@@ -200,6 +211,9 @@ export default async function AdminOrderDetailPage({
       width="admin"
     >
       <div className="grid gap-4">
+        {labelError === null ? null : (
+          <Notice tone="danger">{tFulfilment("labelError", { reason: tRoot(labelError) })}</Notice>
+        )}
         {isMismatch && (
           /*
            * THE ATTENTION TREATMENT, second and last sanctioned appearance on
@@ -306,6 +320,42 @@ export default async function AdminOrderDetailPage({
                 )}
               </div>
             </Card>
+
+            <OrderShipments
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              locale={locale}
+              shipments={order.shipments}
+              canGenerate={canGenerateLabel(order)}
+            />
+
+            {order.servicePoint === null ? null : (
+              /*
+               * The pickup point SNAPSHOTTED at checkout (re-verified then with
+               * Sendcloud) — the one on the label. The ids are what a carrier
+               * desk asks for when a customer cannot find their parcel.
+               */
+              <Card title={tFulfilment("servicePoint.title")} titleId="order-service-point" titleAs="h2">
+                <p className="m-0 text-[13px] font-semibold text-[var(--label)]">{order.servicePoint.name}</p>
+                <p className="m-0 mt-0.5 text-[13px] text-[var(--label)]">{order.servicePoint.address}</p>
+                <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
+                  <dt className="text-[var(--label-secondary)]">{tFulfilment("servicePoint.id")}</dt>
+                  <dd className="m-0 font-mono">{order.servicePoint.id}</dd>
+                  {order.servicePoint.carrierServicePointId === null ? null : (
+                    <>
+                      <dt className="text-[var(--label-secondary)]">{tFulfilment("servicePoint.carrierId")}</dt>
+                      <dd className="m-0 font-mono">{order.servicePoint.carrierServicePointId}</dd>
+                    </>
+                  )}
+                  {order.servicePoint.postNumber === null ? null : (
+                    <>
+                      <dt className="text-[var(--label-secondary)]">{tFulfilment("servicePoint.postNumber")}</dt>
+                      <dd className="m-0 font-mono">{order.servicePoint.postNumber}</dd>
+                    </>
+                  )}
+                </dl>
+              </Card>
+            )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <AddressPanel

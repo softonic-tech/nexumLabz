@@ -2,11 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { ErrorCode, Locale, ShippingOptionDto } from "@nexum/contracts";
+import {
+  fulfilmentFailureReasonSchema,
+  type ErrorCode,
+  type FulfilmentFailureReason,
+  type Locale,
+  type ServicePoint,
+  type ShippingOptionDto,
+} from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { add, formatMoney, subtract, type Minor } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
+import { ServicePointPicker } from "@/components/service-point-picker";
 import { pickLocaleText } from "@/lib/catalog/view";
 import {
   fetchShippingQuote,
@@ -16,6 +24,7 @@ import {
 } from "@/lib/api";
 import { countryOptions } from "@/lib/countries";
 import { TERMS_VERSION } from "@/lib/legal";
+import { rememberChosenServicePoint } from "@/lib/shipping/chosen-point";
 
 /**
  * Checkout: the last page we own before the customer is on the payment
@@ -62,6 +71,25 @@ const CHECKOUT_ERROR_KEY = {
   INTERNAL_ERROR: "generic",
 } as const satisfies Record<ErrorCode, string>;
 
+/**
+ * The envelope's `reason` for a fulfilment refusal (Sendcloud spec §3.3),
+ * mapped to a key under `checkout.form.errors`. A TOTAL record: a new reason in
+ * `fulfilmentFailureReasonSchema` is a compile error here, not a blank alert.
+ * Checked BEFORE the coarse code, which cannot tell "pick a point" from "that
+ * point just closed". The label/cancel reasons never reach checkout; they map
+ * to the generic message rather than to nothing.
+ */
+const FULFILMENT_ERROR_KEY = {
+  SERVICE_POINT_REQUIRED: "servicePointRequired",
+  SERVICE_POINT_NOT_ALLOWED: "servicePointNotAllowed",
+  SERVICE_POINT_UNAVAILABLE: "servicePointUnavailable",
+  FULFILMENT_NOT_CONFIGURED: "servicePointUnavailable",
+  VENDOR_UNAVAILABLE: "servicePointUnavailable",
+  VENDOR_REJECTED: "generic",
+  CANCEL_REJECTED: "generic",
+  LABEL_NOT_AVAILABLE: "generic",
+} as const satisfies Record<FulfilmentFailureReason, string>;
+
 type QuoteState =
   | { readonly kind: "idle" }
   | { readonly kind: "loading" }
@@ -97,6 +125,12 @@ export function CheckoutForm() {
 
   const [quote, setQuote] = useState<QuoteState>({ kind: "idle" });
   const [shippingMethodId, setShippingMethodId] = useState<string | null>(null);
+  /**
+   * The pickup point for a SERVICE_POINT method, or null. The whole point, not
+   * just its id: the processing page shows its name and address after the
+   * payment round trip (`lib/shipping/chosen-point.ts`).
+   */
+  const [servicePoint, setServicePoint] = useState<ServicePoint | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -160,6 +194,14 @@ export function CheckoutForm() {
     };
   }, [countryCode, postalCode]);
 
+  // A point belongs to ONE method and ONE destination: another method is
+  // another carrier's network, and another postcode or city is somewhere the
+  // chosen point may be nowhere near. Dropping it forces a fresh, deliberate
+  // choice from the reloaded list.
+  useEffect(() => {
+    setServicePoint(null);
+  }, [shippingMethodId, countryCode, postalCode, city]);
+
   if (cart === null || cart.items.length === 0) {
     return (
       <div className="mt-10 rounded-lg border border-line bg-surface p-10 text-center">
@@ -180,6 +222,13 @@ export function CheckoutForm() {
   // it were minor units.
   const money = (amount: Minor): string => formatMoney(amount, cart.totals.currency, locale);
 
+  // "1–2 días" / "2 días". Null when the rate states no transit time.
+  const transitLabel = (min: number | null, max: number | null): string | null => {
+    if (min !== null && max !== null && min !== max) return t("transitRange", { min, max });
+    const days = min ?? max;
+    return days === null ? null : t("transitSingle", { days });
+  };
+
   // THE SUMMARY SHOWS WHAT WILL BE CHARGED. The cart knows no destination, so
   // its `shippingTotal` is always zero; the price of delivery is the SELECTED
   // quoted option's. The total is therefore the cart's grand total with its
@@ -190,6 +239,8 @@ export function CheckoutForm() {
     quote.kind === "options"
       ? (quote.options.find((option) => option.rateId === shippingMethodId) ?? null)
       : null;
+  const needsServicePoint = selectedOption?.deliveryType === "SERVICE_POINT";
+  const awaitingServicePoint = needsServicePoint && servicePoint === null;
   const shippingLabel =
     selectedOption === null
       ? t("shippingPending")
@@ -214,6 +265,10 @@ export function CheckoutForm() {
     }
     if (shippingMethodId === null) {
       setErrorKey("shippingMethod");
+      return;
+    }
+    if (awaitingServicePoint) {
+      setErrorKey("servicePointRequired");
       return;
     }
 
@@ -245,6 +300,8 @@ export function CheckoutForm() {
           // identical object would let the two drift apart in the order record.
           billingAddress: null,
           shippingMethodId,
+          // Only for a pickup method; a HOME rate refuses any point.
+          servicePointId: needsServicePoint && servicePoint !== null ? servicePoint.id : null,
           vatNumber: blankToNull(vatNumber),
           locale,
           acceptedTermsVersion: TERMS_VERSION,
@@ -256,11 +313,23 @@ export function CheckoutForm() {
         idempotencyKey.current === null ? {} : { idempotencyKey: idempotencyKey.current },
       );
 
+      if (needsServicePoint && servicePoint !== null) {
+        rememberChosenServicePoint(session.orderNumber, servicePoint);
+      }
+
       // A full navigation, not a router push: the destination is the payment
       // provider's own domain and Next's client router cannot route to it.
       window.location.assign(session.checkoutUrl);
     } catch (error: unknown) {
       setSubmitting(false);
+      const reason = isApiError(error) ? fulfilmentFailureReasonSchema.safeParse(error.reason) : null;
+      if (reason !== null && reason.success) {
+        // The point closed (or Sendcloud blinked) between choosing and paying:
+        // drop it so the customer must choose again from the list.
+        if (reason.data === "SERVICE_POINT_UNAVAILABLE") setServicePoint(null);
+        setErrorKey(FULFILMENT_ERROR_KEY[reason.data]);
+        return;
+      }
       setErrorKey(
         isApiError(error) && error.code !== null ? CHECKOUT_ERROR_KEY[error.code] : "generic",
       );
@@ -455,8 +524,15 @@ export function CheckoutForm() {
                           the API sends; printing one member of it was how a
                           Spanish shopper came to choose "Standard (2-3 days)"
                           on the last page before payment. */}
-                      <span className="flex-1">
-                        {shippingMethodLabel(option, locale, t("shippingUnnamed"))}
+                      <span className="min-w-0 flex-1">
+                        <span className="block">
+                          {shippingMethodLabel(option, locale, t("shippingUnnamed"))}
+                        </span>
+                        {methodSubline(option, transitLabel) !== "" && (
+                          <span className="block text-xs text-muted2">
+                            {methodSubline(option, transitLabel)}
+                          </span>
+                        )}
                       </span>
                       {/* `isFree` is carried by the API rather than inferred
                           from a zero price: "Free shipping" and a genuinely
@@ -465,6 +541,20 @@ export function CheckoutForm() {
                         {option.isFree ? t("shippingFree") : money(option.priceGross)}
                       </span>
                     </label>
+                    {option.deliveryType === "SERVICE_POINT" &&
+                      shippingMethodId === option.rateId && (
+                        <ServicePointPicker
+                          rateId={option.rateId}
+                          countryCode={countryCode}
+                          postalCode={postalCode}
+                          city={city}
+                          selectedId={servicePoint?.id ?? null}
+                          onSelect={(point) => {
+                            setServicePoint(point);
+                            setErrorKey(null);
+                          }}
+                        />
+                      )}
                   </li>
                 ))}
               </ul>
@@ -547,9 +637,16 @@ export function CheckoutForm() {
           </p>
         )}
 
+        {awaitingServicePoint && (
+          <p id="service-point-hint" className="mt-4 text-sm text-muted">
+            {t("servicePoint.submitHint")}
+          </p>
+        )}
+
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || awaitingServicePoint}
+          aria-describedby={awaitingServicePoint ? "service-point-hint" : undefined}
           className="mt-6 w-full rounded bg-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
         >
           {submitting ? t("submitting") : t("submit")}
@@ -635,4 +732,18 @@ function shippingMethodLabel(
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * "InPost · 1–2 días" under a method's name — the carrier and the transit time,
+ * each omitted when the rate does not state it. Empty when neither is known,
+ * which is every rate not yet mapped to Sendcloud.
+ */
+function methodSubline(
+  option: ShippingOptionDto,
+  transitLabel: (min: number | null, max: number | null) => string | null,
+): string {
+  return [option.carrierName, transitLabel(option.transitDaysMin, option.transitDaysMax)]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ");
 }
