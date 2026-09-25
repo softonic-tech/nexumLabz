@@ -41,6 +41,8 @@ export const IRELAND_ZONE_SORT_ORDER = 2;
 /** The seed's stable match keys (the English rate names, as every shipping seed uses). */
 export const INPOST_RATE_EN = "InPost pickup-point shipping";
 export const DHL_RATE_EN = "DHL pickup-point shipping";
+/** 2026-09-25: replaces DHL in every zone (decision D2b) — see `ups-replaces-dhl-plan.ts`. */
+export const UPS_RATE_EN = "UPS pickup-point shipping";
 
 export type SeedDeliveryType = "HOME" | "SERVICE_POINT";
 
@@ -64,6 +66,25 @@ export const INPOST_INTERNATIONAL_MAPPING: RateMapping = {
   deliveryType: "SERVICE_POINT",
   carrierCode: "inpost_es",
   sendcloudOptionCode: "inpost_es:service_point,international_c2c",
+  transitDaysMin: 2,
+  transitDaysMax: 4,
+};
+
+/**
+ * UPS Access Point, the same option code in every served country (spec §11a).
+ * Sendcloud quotes a 72 h lead time from ES everywhere; the ranges below are
+ * the customer-facing promise and are editable in /admin/shipping.
+ */
+export const UPS_NATIONAL_MAPPING: RateMapping = {
+  deliveryType: "SERVICE_POINT",
+  carrierCode: "ups",
+  sendcloudOptionCode: "ups:standard/service_point",
+  transitDaysMin: 1,
+  transitDaysMax: 3,
+};
+
+export const UPS_INTERNATIONAL_MAPPING: RateMapping = {
+  ...UPS_NATIONAL_MAPPING,
   transitDaysMin: 2,
   transitDaysMax: 4,
 };

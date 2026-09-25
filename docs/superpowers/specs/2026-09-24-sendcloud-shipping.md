@@ -3,8 +3,8 @@
 **Status:** 2026-09-24. **Current, not historical** — same carve-out as the other
 non-historical files in `docs/superpowers/**`.
 
-**Progress: ✅ Implemented 2026-09-25 (plan phases 1–6 + 5b), NOT deployed.** Open: D2b
-(the unmapped "DHL pickup-point" rate). Rollout per plan Phase 7.
+**Progress: ✅ Implemented and DEPLOYED 2026-09-25 (plan phases 1–6 + 5b). D2b resolved (UPS
+replaces DHL).**
 
 **Implementation plan:** `docs/superpowers/plans/2026-09-24-sendcloud-shipping.md`.
 
@@ -450,8 +450,9 @@ number required** · D6 **yes, email "ready for pickup"** · D7 delegated → **
 (Sendcloud's native size, what thermal label printers take; the print endpoint can add an
 A4 4-up layout later) · D8 **shipping zones and rates fully editable in the dashboard** (was
 seed-only; now in scope, §7a) · D9 → `labels/` prefix in the private bucket.
-**Still open:** D2b — the "DHL pickup-point" rate (€19.99) has no carrier on the account;
-map it to UPS Access Point (rename) or retire it (§11a).
+**D2b resolved 2026-09-25:** DHL removed from every zone (soft-deleted); "Envío en punto de
+recogida UPS" at €19.99 (`ups:standard/service_point`) replaces it in Spain, EU and
+Ireland; InPost €8.99 stays in Spain and EU. Applied by `seed-shipping-ups-2026-09-25.ts`.
 
 Original questions, kept for the record:
 

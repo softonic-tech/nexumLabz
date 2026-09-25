@@ -30,7 +30,6 @@ import { ScryptPasswordHasher } from "../modules/auth/crypto/scrypt-password-has
 import { CATEGORIES } from "./seed-taxonomy";
 import { FREE_SHIPPING_THRESHOLD_MINOR } from "./free-shipping-threshold";
 import {
-  DHL_RATE_EN,
   EU_ZONE_COUNTRIES,
   EU_ZONE_NAME,
   INPOST_INTERNATIONAL_MAPPING,
@@ -41,8 +40,10 @@ import {
   IRELAND_ZONE_SORT_ORDER,
   type RateMapping,
   SPAIN_ZONE_NAME,
-  UNMAPPED,
+  UPS_INTERNATIONAL_MAPPING,
+  UPS_NATIONAL_MAPPING,
 } from "./sendcloud-shipping-plan";
+import { UPS_RATE_NAME, UPS_RATE_PRICE_GROSS } from "./ups-replaces-dhl-plan";
 import {
   isSeedObjectKey,
   parseSeedMediaEnv,
@@ -417,18 +418,18 @@ async function seedShipping(): Promise<void> {
   // only — InPost cannot ship there. One definition in
   // `sendcloud-shipping-plan.ts`; an existing database gets it from
   // `seed-shipping-sendcloud-2026-09-24.ts`.
-  const dhlRate: SeedRate = {
-    name: {
-      es: "Envío en punto de recogida DHL",
-      en: DHL_RATE_EN,
-    },
+  // 2026-09-25 (D2b): DHL is gone — the account has no DHL — and UPS pickup
+  // point at the same €19.99 replaces it in every zone. An existing database
+  // gets that from `seed-shipping-ups-2026-09-25.ts`.
+  const upsRate = (mapping: RateMapping): SeedRate => ({
+    name: { ...UPS_RATE_NAME },
     strategy: "FLAT",
-    priceGross: 1999,
+    priceGross: UPS_RATE_PRICE_GROSS,
     freeOverSubtotal: FREE_SHIPPING_THRESHOLD_MINOR,
     minValue: null,
     maxValue: null,
-    mapping: UNMAPPED,
-  };
+    mapping,
+  });
   const inpostRate = (mapping: RateMapping): SeedRate => ({
     name: {
       es: "Envío en punto de recogida INPOST",
@@ -446,21 +447,21 @@ async function seedShipping(): Promise<void> {
     name: SPAIN_ZONE_NAME,
     countryCodes: ["ES"],
     sortOrder: 0,
-    rates: [dhlRate, inpostRate(INPOST_NATIONAL_MAPPING)],
+    rates: [upsRate(UPS_NATIONAL_MAPPING), inpostRate(INPOST_NATIONAL_MAPPING)],
   });
 
   await upsertZone({
     name: EU_ZONE_NAME,
     countryCodes: EU_ZONE_COUNTRIES,
     sortOrder: 1,
-    rates: [dhlRate, inpostRate(INPOST_INTERNATIONAL_MAPPING)],
+    rates: [upsRate(UPS_INTERNATIONAL_MAPPING), inpostRate(INPOST_INTERNATIONAL_MAPPING)],
   });
 
   await upsertZone({
     name: IRELAND_ZONE_NAME,
     countryCodes: IRELAND_ZONE_COUNTRIES,
     sortOrder: IRELAND_ZONE_SORT_ORDER,
-    rates: [dhlRate],
+    rates: [upsRate(UPS_INTERNATIONAL_MAPPING)],
   });
 }
 
