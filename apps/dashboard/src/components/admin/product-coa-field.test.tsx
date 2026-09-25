@@ -9,8 +9,8 @@ import esMessages from "../../../messages/es.json";
 /**
  * The PRODUCT's certificate of analysis control: one PDF per product, with
  * upload, replace, view (a signed URL the API minted on this admin read) and
- * remove. Whether the shop SHOWS it is the form's own `showCoa` checkbox,
- * saved with the product — not this control's business.
+ * remove — plus the "show it to customers" choice, which is a FORM value saved
+ * with the product (the control reports changes, it never saves them).
  *
  * `uploadCoaPdf` (presign → PUT → attach) has its own suite; this one pins what
  * reaches the three actions and what the operator sees.
@@ -47,6 +47,37 @@ function pdf(bytes = 64, type = "application/pdf") {
   return new File([new Uint8Array(bytes)], "coa.pdf", { type });
 }
 
+interface Props {
+  readonly uploads?: ProductCoaUploads | undefined;
+  readonly coaUrl?: string | null;
+  readonly showCoa?: boolean;
+  readonly savedShowCoa?: boolean;
+  readonly onShowCoaChange?: (checked: boolean) => void;
+}
+
+function field(props: Props = {}) {
+  // `in`, not a default: `{ uploads: undefined }` means "a product not saved
+  // yet", and a destructuring default would silently replace it.
+  const u = "uploads" in props ? props.uploads : uploads();
+  const { coaUrl = null, showCoa = false, savedShowCoa = false, onShowCoaChange = vi.fn() } = props;
+  return (
+    <ProductCoaField
+      uploads={u}
+      coaUrl={coaUrl}
+      showCoa={showCoa}
+      savedShowCoa={savedShowCoa}
+      onShowCoaChange={onShowCoaChange}
+    />
+  );
+}
+
+/** The single file input behind the drop zone and "Replace". */
+function fileInput(): HTMLInputElement {
+  const input = screen.getByTestId("product-coa-field").querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error("no file input");
+  return input;
+}
+
 function wrap(children: React.ReactNode) {
   render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
@@ -65,21 +96,30 @@ afterEach(() => {
 });
 
 describe("<ProductCoaField /> — no certificate yet", () => {
-  it("says so, offers an upload, and offers nothing to view or remove", () => {
-    wrap(<ProductCoaField uploads={uploads()} coaUrl={null} />);
+  it("says there is none, offers a PDF drop zone, and nothing to view or remove", () => {
+    wrap(field());
 
-    expect(screen.getByText(t.none)).toBeInTheDocument();
-    expect(screen.getByLabelText(t.uploadLabel)).toHaveAttribute("accept", "application/pdf");
-    expect(screen.queryByRole("link", { name: t.viewCurrent })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t.remove })).not.toBeInTheDocument();
+    expect(screen.getByText(t.statusNoFile)).toBeInTheDocument();
+    expect(screen.getByText(t.dropTitle)).toBeInTheDocument();
+    expect(fileInput()).toHaveAttribute("accept", "application/pdf");
+    expect(screen.queryByRole("link", { name: new RegExp(t.view) })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.removeAria })).not.toBeInTheDocument();
+    expect(screen.getByText(t.showHintNoFile)).toBeInTheDocument();
+  });
+
+  it("explains that a product must be saved before its certificate can be uploaded", () => {
+    wrap(field({ uploads: undefined }));
+
+    expect(screen.getByText(t.afterSave)).toBeInTheDocument();
+    expect(fileInput()).toBeDisabled();
   });
 
   it("uploads a PDF against THIS product: presign, PUT, attach, then refresh", async () => {
     const user = userEvent.setup();
     const u = uploads();
-    wrap(<ProductCoaField uploads={u} coaUrl={null} />);
+    wrap(field({ uploads: u }));
 
-    await user.upload(screen.getByLabelText(t.uploadLabel), pdf(2048));
+    await user.upload(fileInput(), pdf(2048));
 
     await waitFor(() => expect(screen.getByText(t.uploadSuccess)).toBeInTheDocument());
     expect(u.onRequestUpload).toHaveBeenCalledWith(PRODUCT_ID, { sizeBytes: 2048 });
@@ -92,9 +132,9 @@ describe("<ProductCoaField /> — no certificate yet", () => {
   it("refuses a file over 10 MB before asking for a URL", async () => {
     const user = userEvent.setup();
     const u = uploads();
-    wrap(<ProductCoaField uploads={u} coaUrl={null} />);
+    wrap(field({ uploads: u }));
 
-    await user.upload(screen.getByLabelText(t.uploadLabel), pdf(11 * 1024 * 1024));
+    await user.upload(fileInput(), pdf(11 * 1024 * 1024));
 
     expect(await screen.findByText(t.uploadError.tooLarge)).toBeInTheDocument();
     expect(u.onRequestUpload).not.toHaveBeenCalled();
@@ -105,9 +145,9 @@ describe("<ProductCoaField /> — no certificate yet", () => {
     const u = uploads({
       onAttach: vi.fn().mockResolvedValue({ ok: false, code: "VALIDATION_FAILED", reason: null, message: "x" }),
     });
-    wrap(<ProductCoaField uploads={u} coaUrl={null} />);
+    wrap(field({ uploads: u }));
 
-    await user.upload(screen.getByLabelText(t.uploadLabel), pdf());
+    await user.upload(fileInput(), pdf());
 
     expect(await screen.findByText(t.uploadError.attachFailed)).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
@@ -116,30 +156,60 @@ describe("<ProductCoaField /> — no certificate yet", () => {
 
 describe("<ProductCoaField /> — a certificate on file", () => {
   it("links to the current file through the freshly signed URL, in a new tab", () => {
-    wrap(<ProductCoaField uploads={uploads()} coaUrl={SIGNED} />);
+    wrap(field({ coaUrl: SIGNED }));
 
-    const link = screen.getByRole("link", { name: t.viewCurrent });
+    const link = screen.getByRole("link", { name: new RegExp(t.view) });
     expect(link).toHaveAttribute("href", SIGNED);
     expect(link).toHaveAttribute("target", "_blank");
-    expect(screen.getByLabelText(t.replaceLabel)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.replace })).toBeInTheDocument();
+  });
+
+  it("says whether the shop shows it, from the SAVED visibility", () => {
+    const { unmount } = render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        {field({ coaUrl: SIGNED, savedShowCoa: false, showCoa: true })}
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(t.statusHidden)).toBeInTheDocument();
+    expect(screen.getByText(t.unsaved)).toBeInTheDocument();
+    unmount();
+
+    wrap(field({ coaUrl: SIGNED, savedShowCoa: true, showCoa: true }));
+    expect(screen.getByText(t.statusVisible)).toBeInTheDocument();
+    expect(screen.queryByText(t.unsaved)).not.toBeInTheDocument();
+  });
+
+  it("reports the visibility choice to the form and saves nothing itself", async () => {
+    const user = userEvent.setup();
+    const onShowCoaChange = vi.fn();
+    const u = uploads();
+    wrap(field({ uploads: u, coaUrl: SIGNED, onShowCoaChange }));
+
+    await user.click(screen.getByRole("checkbox", { name: t.showLabel }));
+
+    expect(onShowCoaChange).toHaveBeenCalledWith(true);
+    expect(u.onAttach).not.toHaveBeenCalled();
+    expect(u.onRemove).not.toHaveBeenCalled();
   });
 
   it("replaces the file through the same upload flow", async () => {
     const user = userEvent.setup();
     const u = uploads();
-    wrap(<ProductCoaField uploads={u} coaUrl={SIGNED} />);
+    wrap(field({ uploads: u, coaUrl: SIGNED }));
 
-    await user.upload(screen.getByLabelText(t.replaceLabel), pdf());
+    await user.upload(fileInput(), pdf());
 
     await waitFor(() => expect(u.onAttach).toHaveBeenCalledTimes(1));
   });
 
-  it("removes it, then refreshes the page's data", async () => {
+  it("removes it only after confirming, then refreshes the page's data", async () => {
     const user = userEvent.setup();
     const u = uploads();
-    wrap(<ProductCoaField uploads={u} coaUrl={SIGNED} />);
+    wrap(field({ uploads: u, coaUrl: SIGNED }));
 
-    await user.click(screen.getByRole("button", { name: t.remove }));
+    await user.click(screen.getByRole("button", { name: t.removeAria }));
+    expect(u.onRemove).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: t.removeConfirm }));
 
     await waitFor(() => expect(u.onRemove).toHaveBeenCalledWith(PRODUCT_ID));
     expect(refresh).toHaveBeenCalled();
@@ -150,9 +220,10 @@ describe("<ProductCoaField /> — a certificate on file", () => {
     const u = uploads({
       onRemove: vi.fn().mockResolvedValue({ ok: false, code: "NOT_FOUND", reason: null, message: "x" }),
     });
-    wrap(<ProductCoaField uploads={u} coaUrl={SIGNED} />);
+    wrap(field({ uploads: u, coaUrl: SIGNED }));
 
-    await user.click(screen.getByRole("button", { name: t.remove }));
+    await user.click(screen.getByRole("button", { name: t.removeAria }));
+    await user.click(await screen.findByRole("button", { name: t.removeConfirm }));
 
     expect(await screen.findByText(t.removeFailed)).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();

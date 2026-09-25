@@ -1944,30 +1944,17 @@ export function ProductForm({
             </div>
           </Panel>
 
-          {/* THE PRODUCT'S CERTIFICATE. The checkbox is a form value saved
-              with the product — a `Switch` would commit on flip, which is not
-              what this Save-button form does. The upload control writes the
-              file immediately and exists only for a saved product. */}
+          {/* THE PRODUCT'S CERTIFICATE — file and shop visibility as one
+              two-step section; see `ProductCoaField`. */}
           <Panel title={t("coaTitle")} description={t("coaHint")} disabled={submitting}>
-            <div className="grid gap-3">
-              <Checkbox
-                label={t("showCoaLabel")}
-                name="show-coa"
-                checked={values.showCoa}
-                onChange={(checked) => setValues((current) => ({ ...current, showCoa: checked }))}
-              />
-              {coaUploads !== undefined ? (
-                <ProductCoaField
-                  uploads={coaUploads}
-                  coaUrl={product?.coaUrl ?? null}
-                  disabled={submitting}
-                />
-              ) : product === undefined ? (
-                <p className="m-0 text-[11px] leading-4 text-[var(--label-secondary)]">
-                  {t("coaAfterSave")}
-                </p>
-              ) : null}
-            </div>
+            <ProductCoaField
+              uploads={coaUploads}
+              coaUrl={product?.coaUrl ?? null}
+              showCoa={values.showCoa}
+              savedShowCoa={product?.showCoa ?? false}
+              onShowCoaChange={(checked) => setValues((current) => ({ ...current, showCoa: checked }))}
+              disabled={submitting}
+            />
           </Panel>
 
           {mediaSlot !== undefined && (
@@ -2265,9 +2252,12 @@ function Panel({ title, description, actions, disabled, children }: PanelProps) 
       disabled={disabled}
       className="relative m-0 min-w-0 rounded-[var(--r-card)] border-0 bg-[var(--bg-grouped-secondary)] p-[var(--card-p)] shadow-[var(--e-0)] disabled:opacity-60"
     >
-      <legend className="float-none inline-flex min-h-[var(--control-h)] items-center p-0 text-[15px] leading-5 font-semibold tracking-[-0.23px] text-[var(--label)]">
+      {/* FLOATED on purpose: an unfloated <legend> is drawn ON the fieldset's
+          top edge, so the title sat across the card border. */}
+      <legend className="float-left inline-flex w-full min-h-[var(--control-h)] items-center p-0 text-[15px] leading-5 font-semibold tracking-[-0.23px] text-[var(--label)]">
         {title}
       </legend>
+      <div className="clear-both" />
       {actions === undefined ? null : (
         <div className="mt-2 flex flex-wrap items-center gap-2 sm:absolute sm:top-[var(--card-p)] sm:right-[var(--card-p)] sm:mt-0">
           {actions}

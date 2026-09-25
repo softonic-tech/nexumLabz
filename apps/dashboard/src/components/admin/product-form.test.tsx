@@ -852,7 +852,7 @@ describe("spec fields — form and the certificate switch", () => {
       screen.getByRole("combobox", { name: form.formLabel }),
       form.formOptions.SOLUTION,
     );
-    const toggle = screen.getByRole("checkbox", { name: form.showCoaLabel });
+    const toggle = screen.getByRole("checkbox", { name: esMessages.admin.productCoa.showLabel });
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
     // Nothing is sent on flip: the switch is a form field like any other.
@@ -865,7 +865,7 @@ describe("spec fields — form and the certificate switch", () => {
     expect(value.showCoa).toBe(true);
   });
 
-  it("renders the certificate upload control only when the caller supplies one", () => {
+  it("offers the certificate upload only when the caller supplies one", () => {
     const { unmount } = renderForm(
       <ProductForm
         product={buildProduct()}
@@ -874,7 +874,9 @@ describe("spec fields — form and the certificate switch", () => {
         submitLabel={form.submitSave}
       />,
     );
-    expect(screen.queryByTestId("product-coa-field")).not.toBeInTheDocument();
+    // The section is always there (visibility is a product field); without
+    // `coaUploads` it explains why no file can be added yet.
+    expect(screen.getByText(esMessages.admin.productCoa.afterSave)).toBeInTheDocument();
     unmount();
 
     renderForm(
@@ -891,7 +893,7 @@ describe("spec fields — form and the certificate switch", () => {
         }}
       />,
     );
-    expect(screen.getByTestId("product-coa-field")).toBeInTheDocument();
+    expect(screen.getByText(esMessages.admin.productCoa.dropTitle)).toBeInTheDocument();
   });
 });
 
