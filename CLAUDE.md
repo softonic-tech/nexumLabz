@@ -370,7 +370,10 @@ payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout redirec
 - **Server components by default.** `"use client"` only where state/effects/browser APIs
   are needed. Current client components: `CartProvider`, `Header`, `ProductGrid`,
   `ProductCatalog`, `ProductPurchasePanel`, `AddToCart`, `CheckoutForm`,
-  `CheckoutProcessing`, `VialRail`, `BestSellersCarousel`, and the cart and contact pages.
+  `CheckoutProcessing`, `VialRail`, `BestSellersCarousel`, `CoaViewer` (the in-page
+  PDF.js certificate dialog — `pdfjs-dist` is imported only when it opens), and the cart
+  and contact pages. Dialog mechanics (focus trap, Escape, inert page, scroll lock) live
+  in ONE hook, `src/lib/dialog/use-modal-dialog.ts`, shared by `CartDrawer` and `CoaViewer`.
   `ProductJsonLd` is deliberately a SERVER component: structured data injected after
   hydration is read inconsistently by crawlers and not at all by the ones that do not run
   JavaScript.

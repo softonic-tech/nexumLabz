@@ -2,6 +2,8 @@ import { useTranslations } from "next-intl";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
 import { productCoaHref } from "@/lib/api/coa";
+import { productName } from "@/lib/catalog/view";
+import { CoaViewer } from "@/components/coa-viewer-dialog";
 import { FreeShippingSpecLine } from "@/components/product-specs-selection";
 
 interface ProductSpecsProps {
@@ -17,8 +19,10 @@ interface ProductSpecsProps {
  * A SYNCHRONOUS SERVER COMPONENT (next-intl's `useTranslations` works in one,
  * as in `Footer`), not an async one: it is rendered as a child of the page's
  * JSX, and an async component nested there cannot be rendered by the page's
- * own test suite, which awaits only the page. The one client leaf is the
- * free-shipping line, whose threshold is fetched in the browser.
+ * own test suite, which awaits only the page. The client leaves are the
+ * free-shipping line, whose threshold is fetched in the browser, and the
+ * certificate viewer (`CoaViewer`): a real link to the 302 below that, with
+ * JavaScript, opens the PDF in an in-page PDF.js dialog instead.
  *
  * EVERY CLAIM IS ONE THE CLIENT DECIDED (spec 2026-09-24 §9):
  *  - PUREZA is FIXED sitewide at "≥99% HPLC" (`product.specs.purityValue`),
@@ -76,15 +80,15 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
       </ul>
 
       {coaHref !== null && (
-        <a
+        <CoaViewer
+          slug={product.slug}
+          productName={productName(product, locale)}
           href={coaHref}
-          target="_blank"
-          rel="noreferrer"
           className="mt-4 inline-flex items-center gap-2 border border-line px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-accent transition-colors hover:border-accent"
         >
           <DocumentIcon />
           {t("specs.coaLink")}
-        </a>
+        </CoaViewer>
       )}
     </section>
   );

@@ -326,7 +326,24 @@
         "sameDayDispatch": "Same-day dispatch",
         "freeShipping": "Free shipping on orders from {amount}"
       },
-      "coaLink": "View certificate of analysis"
+      "coaLink": "View certificate of analysis",
+      "coaViewer": {
+        "title": "Certificate of analysis — {product}",
+        "loading": "Loading the certificate…",
+        "pageIndicator": "Page {current} of {total}",
+        "pageLabel": "Page {page} of {total}",
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in",
+        "zoomFit": "Fit to width",
+        "zoomLevel": "Zoom {percent}%",
+        "download": "Download",
+        "close": "Close",
+        "error": "The certificate could not be loaded.",
+        "notFound": "This certificate is no longer available.",
+        "retry": "Try again",
+        "openInNewTab": "Open in a new tab",
+        "toolbar": "Certificate controls"
+      }
     },
     "relatedHeading": "Related products",
     "decrease": "Remove one unit",

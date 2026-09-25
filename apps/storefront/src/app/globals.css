@@ -781,6 +781,16 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 @keyframes cart-drawer-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cart-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
 
+/* ---------- certificate viewer ---------- */
+/* Same contract as the cart drawer: mounted on open, entry animation only,
+   and ONLY without a reduced-motion preference. It rises as a sheet, which is
+   what it is on a phone (full screen) and reads fine as a panel on desktop. */
+@media (prefers-reduced-motion: no-preference) {
+  .coa-viewer__scrim { animation: cart-drawer-fade .2s ease both; }
+  .coa-viewer__panel { animation: coa-viewer-in .28s cubic-bezier(.2,.7,.2,1) both; }
+}
+@keyframes coa-viewer-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1040px) {
   .hero__grid { grid-template-columns: 1fr; }

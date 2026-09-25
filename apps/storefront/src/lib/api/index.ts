@@ -63,6 +63,8 @@ export {
 
 export { visitPartnerLink } from "./partner-links";
 
+export { fetchProductCoaPdf, productCoaHref } from "./coa";
+
 export {
   addCartItem,
   addPackToCart,

@@ -1,4 +1,4 @@
-import { API_VERSION_PREFIX } from "./http";
+import { API_VERSION_PREFIX, ApiError, apiUrl, readErrorEnvelope } from "./http";
 
 /**
  * The STABLE link to a product's certificate of analysis:
@@ -28,4 +28,46 @@ export function productCoaHref(slug: string): string | null {
     `/${API_VERSION_PREFIX}/products/${encodeURIComponent(slug)}/coa`,
     publicUrl,
   ).toString();
+}
+
+/**
+ * The certificate's BYTES, for the in-page viewer — `GET
+ * /v1/products/:slug/coa/file`, fetched by the BROWSER straight from the API
+ * (the storefront calls the API directly; see `CLAUDE.md`), which serves it
+ * inline with `Cache-Control: private, max-age=300`.
+ *
+ * Why not the 302 above: `fetch` would follow it to a presigned URL on the
+ * private bucket — a third origin whose CORS policy is not ours — and the read
+ * would fail as an opaque network error. The API already answers this origin.
+ *
+ * `credentials: "omit"`: the file is public (visibility is the admin's switch,
+ * not the customer's session), so no cookie has any business on the request,
+ * and a credential-less simple GET needs no preflight.
+ *
+ * VALIDATED AT THE BOUNDARY, as far as a binary body can be: a non-2xx is a
+ * typed `ApiError` carrying the platform envelope, and a 2xx that is not
+ * `application/pdf` (a proxy's HTML error page, a misrouted request) is refused
+ * here rather than handed to the PDF parser to fail on obscurely.
+ */
+export async function fetchProductCoaPdf(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const res = await fetch(apiUrl(`/products/${encodeURIComponent(slug)}/coa/file`), {
+    method: "GET",
+    credentials: "omit",
+    headers: { Accept: "application/pdf" },
+    ...(signal === undefined ? {} : { signal }),
+  });
+
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorEnvelope(res));
+  }
+
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("application/pdf")) {
+    throw new ApiError(res.status, null);
+  }
+
+  return new Uint8Array(await res.arrayBuffer());
 }

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Money } from "@nexum/contracts";
@@ -27,6 +28,17 @@ const { thresholdRef } = vi.hoisted(() => ({
 
 vi.mock("@/lib/cart/use-free-shipping-threshold", () => ({
   useFreeShippingThreshold: () => thresholdRef.current,
+}));
+
+// The in-page viewer's bytes and PDF.js, at their module boundaries: this
+// suite only proves the button opens the viewer for THIS product; the viewer
+// has its own suite.
+const { fetchPdf } = vi.hoisted(() => ({
+  fetchPdf: vi.fn(() => new Promise<Uint8Array>(() => undefined)),
+}));
+vi.mock("@/lib/api/coa", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/coa")>()),
+  fetchProductCoaPdf: fetchPdf,
 }));
 
 import { ProductSpecs } from "./product-specs";
@@ -161,6 +173,29 @@ describe.each(LOCALES)("ProductSpecs — certificate button ($locale)", ({ local
     expect(link).toHaveAttribute("target", "_blank");
     // The small document icon beside the label, decorative only.
     expect(link.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  });
+
+  it("opens the in-page viewer, named for the product, instead of navigating", async () => {
+    renderSpecs(
+      buildProduct({
+        slug: "bpc-157",
+        hasCoa: true,
+        translations: [
+          { locale: "es", name: "BPC-157 5 mg", shortDescription: "", description: "" },
+          { locale: "en", name: "BPC-157 5 mg", shortDescription: "", description: "" },
+        ],
+      }),
+      locale,
+    );
+    const user = userEvent.setup();
+
+    const link = screen.getByRole("link", { name: messages.product.specs.coaLink });
+    expect(link).toHaveAttribute("aria-haspopup", "dialog");
+    await user.click(link);
+
+    const title = messages.product.specs.coaViewer.title.replace("{product}", "BPC-157 5 mg");
+    expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
+    expect(fetchPdf).toHaveBeenCalledWith("bpc-157", expect.any(AbortSignal));
   });
 
   it("is absent when the product offers no certificate (missing or hidden)", () => {

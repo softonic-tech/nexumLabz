@@ -3062,6 +3062,33 @@ describe("ProductsService.coaUrlFor — the stable COA redirect's target", () =>
 
     await expect(service.coaUrlFor("creatina")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
+
+  // `coaObjectKeyFor` is the ONE visibility decision both certificate routes
+  // share — the redirect signs its key, the in-page viewer's `/coa/file` reads
+  // it. Pinned here so "hidden" cannot drift between the two.
+  describe("coaObjectKeyFor — the key the in-page viewer reads", () => {
+    it("returns the product's own key, unsigned", async () => {
+      const { service } = await harnessWith({});
+
+      await expect(service.coaObjectKeyFor("creatina")).resolves.toBe(PRODUCT_KEY);
+    });
+
+    it("follows a historic slug", async () => {
+      const { service } = await harnessWith({ product: null, historic: { productId: PRODUCT_ID } });
+
+      await expect(service.coaObjectKeyFor("creatina-vieja")).resolves.toBe(PRODUCT_KEY);
+    });
+
+    it.each([
+      ["an unknown product", null],
+      ["no certificate uploaded", { id: PRODUCT_ID, coaObjectKey: null, showCoa: true }],
+      ["a certificate the admin has NOT switched on", { id: PRODUCT_ID, coaObjectKey: PRODUCT_KEY, showCoa: false }],
+    ] as const)("404s %s", async (_label, product) => {
+      const { service } = await harnessWith({ product });
+
+      await expect(service.coaObjectKeyFor("creatina")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+  });
 });
 
 describe("ProductsService — the product-level certificate upload", () => {

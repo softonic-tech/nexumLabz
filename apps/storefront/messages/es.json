@@ -326,7 +326,24 @@
         "sameDayDispatch": "Envío el mismo día",
         "freeShipping": "Envío gratis en pedidos desde {amount}"
       },
-      "coaLink": "Ver certificado de análisis"
+      "coaLink": "Ver certificado de análisis",
+      "coaViewer": {
+        "title": "Certificado de análisis — {product}",
+        "loading": "Cargando el certificado…",
+        "pageIndicator": "Página {current} de {total}",
+        "pageLabel": "Página {page} de {total}",
+        "zoomOut": "Reducir",
+        "zoomIn": "Ampliar",
+        "zoomFit": "Ajustar al ancho",
+        "zoomLevel": "Zoom {percent} %",
+        "download": "Descargar",
+        "close": "Cerrar",
+        "error": "No se pudo cargar el certificado.",
+        "notFound": "Este certificado ya no está disponible.",
+        "retry": "Reintentar",
+        "openInNewTab": "Abrir en una pestaña nueva",
+        "toolbar": "Controles del certificado"
+      }
     },
     "relatedHeading": "Productos relacionados",
     "decrease": "Quitar una unidad",

@@ -289,7 +289,7 @@ export async function apiRequest<T>(
  * every failure mode here degrades to `null` rather than throwing a second,
  * more confusing error on top of the first.
  */
-async function readErrorEnvelope(
+export async function readErrorEnvelope(
   res: Response,
 ): Promise<ErrorEnvelopeBody | null> {
   try {

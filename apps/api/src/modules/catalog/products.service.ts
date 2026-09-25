@@ -543,6 +543,18 @@ export class ProductsService {
    * that a hidden file exists.
    */
   async coaUrlFor(slug: string): Promise<string> {
+    return this.signCoaUrl(await this.coaObjectKeyFor(slug), COA_REDIRECT_TTL_SECONDS);
+  }
+
+  /**
+   * The private-bucket key of the product's certificate, under EXACTLY the
+   * rules `coaUrlFor` states above — it is the one place those rules live.
+   * `coaUrlFor` signs the key for the redirect; `GET /v1/products/:slug/coa/file`
+   * reads the bytes server-side for the in-page viewer. Two routes, one
+   * visibility decision, so "hidden" cannot be hidden on one and served on the
+   * other.
+   */
+  async coaObjectKeyFor(slug: string): Promise<string> {
     const select = { id: true, coaObjectKey: true, showCoa: true } as const;
     const product =
       (await this.prisma.product.findFirst({
@@ -554,7 +566,7 @@ export class ProductsService {
       throw CatalogError.notFound("Certificate of analysis");
     }
 
-    return this.signCoaUrl(product.coaObjectKey, COA_REDIRECT_TTL_SECONDS);
+    return product.coaObjectKey;
   }
 
   private async resolveHistoricCoaRow(
