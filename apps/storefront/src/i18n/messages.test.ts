@@ -42,6 +42,7 @@ describe("loadMessages", () => {
   it("returns a catalog for every routed locale", () => {
     expect(Object.keys(loadMessages("es")).length).toBeGreaterThan(0);
     expect(Object.keys(loadMessages("en")).length).toBeGreaterThan(0);
+    expect(Object.keys(loadMessages("fr")).length).toBeGreaterThan(0);
   });
 
   it("returns the SAME object on repeated calls, not a rebuilt copy", () => {
@@ -50,20 +51,21 @@ describe("loadMessages", () => {
     expect(loadMessages("es")).toBe(loadMessages("es"));
   });
 
-  it("keeps the two locales at key parity", () => {
-    // The compile-time `satisfies Record<Locale, MessageCatalog>` proves English
-    // has everything Spanish has. This proves the converse — an English-only key
-    // is a translation nobody will ever see, and points at a rename half-done.
+  it("keeps all locales at key parity", () => {
+    // The compile-time `satisfies Record<Locale, MessageCatalog>` proves every
+    // catalog has the Spanish reference shape and that no locale is missing.
     const spanish = leafPaths(loadMessages("es")).sort();
     const english = leafPaths(loadMessages("en")).sort();
+    const french = leafPaths(loadMessages("fr")).sort();
 
     expect(english).toEqual(spanish);
+    expect(french).toEqual(spanish);
   });
 
   it("carries the compliance and locale-switch strings the layout depends on", () => {
     // The EU food-supplement disclaimer renders from the root layout's <Footer />
     // in both locales; a missing key there is a compliance defect, not a typo.
-    for (const locale of ["es", "en"] as const) {
+    for (const locale of ["es", "en", "fr"] as const) {
       expect(leafPaths(loadMessages(locale))).toContain("footer.disclaimer");
     }
   });

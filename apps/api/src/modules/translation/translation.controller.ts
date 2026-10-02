@@ -13,7 +13,7 @@ import { TranslationService } from "./translation.service";
 
 /**
  * `POST /v1/admin/translations` — machine-translate product copy between the
- * store's two locales.
+ * store's supported locales.
  *
  * THE GUARD AND THE ROLES ARE DECLARED AT CLASS LEVEL, ONCE, for the same
  * reason CatalogModule's admin controller does it: a method added later

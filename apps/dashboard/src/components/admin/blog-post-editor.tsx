@@ -424,7 +424,7 @@ export function toBlogFormValues(post: AdminBlogPost | undefined): BlogFormValue
       slug: "",
       category: "PEPTIDES",
       includeEnglish: false,
-      copy: { es: EMPTY_BLOG_COPY, en: EMPTY_BLOG_COPY },
+      copy: { es: EMPTY_BLOG_COPY, en: EMPTY_BLOG_COPY, fr: EMPTY_BLOG_COPY },
     };
   }
   const es = post.translations.find((entry) => entry.locale === "es");
@@ -433,7 +433,7 @@ export function toBlogFormValues(post: AdminBlogPost | undefined): BlogFormValue
     slug: post.slug,
     category: post.category,
     includeEnglish: en !== undefined,
-    copy: { es: toBlogCopy(es), en: toBlogCopy(en) },
+    copy: { es: toBlogCopy(es), en: toBlogCopy(en), fr: EMPTY_BLOG_COPY },
   };
 }
 

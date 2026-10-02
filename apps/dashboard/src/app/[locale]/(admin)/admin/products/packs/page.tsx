@@ -291,7 +291,7 @@ function asLimit(value: string | undefined): number {
   return PAGE_SIZES.includes(parsed) ? parsed : (PAGE_SIZES[0] ?? 25);
 }
 
-function asLocale(value: string): Locale {
+function asLocale(value: string): Exclude<Locale, "fr"> {
   return value === "en" ? "en" : "es";
 }
 

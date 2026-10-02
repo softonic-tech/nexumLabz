@@ -11,7 +11,7 @@ import {
 
 describe("storefront locale routing constants", () => {
   it("serves exactly the locales the contract vocabulary declares", () => {
-    expect([...STOREFRONT_LOCALES]).toEqual(["es", "en"]);
+    expect([...STOREFRONT_LOCALES]).toEqual(["es", "en", "fr"]);
   });
 
   it("keeps the default locale inside the served set", () => {
@@ -29,6 +29,7 @@ describe("isStorefrontLocale", () => {
   it("accepts served locales", () => {
     expect(isStorefrontLocale("es")).toBe(true);
     expect(isStorefrontLocale("en")).toBe(true);
+    expect(isStorefrontLocale("fr")).toBe(true);
   });
 
   it("rejects anything else, including near-misses", () => {

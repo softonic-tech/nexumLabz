@@ -239,7 +239,8 @@ export function blogLocales(post: {
  * disagree about which day it was.
  */
 export function formatPostDate(iso: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-GB";
+  return new Intl.DateTimeFormat(languageTag, {
     day: "numeric",
     month: "short",
     year: "numeric",

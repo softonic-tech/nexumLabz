@@ -133,8 +133,8 @@ describe("worldCountryOptions", () => {
     expect(english.at(-1)).toEqual({ code: "ZW", name: "Zimbabwe" });
   });
 
-  it("offers every code in ALL_COUNTRY_CODES, once, in both locales", () => {
-    for (const locale of ["es", "en"] as const) {
+  it("offers every code in ALL_COUNTRY_CODES, once, in all locales", () => {
+    for (const locale of ["es", "en", "fr"] as const) {
       expect(worldCountryOptions(locale).map((entry) => entry.code).sort()).toEqual(
         [...ALL_COUNTRY_CODES].sort(),
       );

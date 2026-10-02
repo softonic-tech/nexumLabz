@@ -23,9 +23,9 @@ import { absoluteUrl, localeAlternates } from "@/lib/site";
  * catalog read, and a sitemap with the marketing pages beats a deploy that did
  * not happen.
  *
- * BOTH LOCALES, WITH `alternates.languages`. Spanish is served unprefixed and
- * English at `/en`; declaring them as alternates of one another is what stops a
- * bilingual store being treated as duplicate content.
+ * ALL LOCALES, WITH `alternates.languages`. Spanish is served unprefixed, while
+ * English and French use `/en` and `/fr`; declaring them as alternates of one
+ * another keeps translated pages from being treated as duplicate content.
  */
 export const revalidate = 3600;
 

@@ -104,7 +104,8 @@ function formatDate(iso: string, locale: Locale): string {
   if (Number.isNaN(parsed.getTime())) {
     return iso;
   }
-  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  return new Intl.DateTimeFormat(languageTag, {
     dateStyle: "long",
     timeZone: "UTC",
   }).format(parsed);
@@ -298,15 +299,14 @@ function wrapText(content: TemplateContent, locale: Locale): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Bilingual by construction: `Record<Locale, T>` means a template cannot ship
- * with only English copy. Spec §10 calls an English-only confirmation for a
- * Spanish-default store a launch blocker, so the type system enforces it rather
- * than a review checklist.
+ * Customer emails are authored in Spanish and English. French storefront
+ * orders currently receive the English email copy, while dates and amounts use
+ * the order's locale.
  */
-type Bilingual<T> = Readonly<Record<Locale, T>>;
+type Bilingual<T> = Readonly<Record<"es" | "en", T>>;
 
 function pick<T>(copy: Bilingual<T>, locale: Locale): T {
-  return copy[locale];
+  return locale === "es" ? copy.es : copy.en;
 }
 
 // ---------------------------------------------------------------------------
@@ -778,7 +778,7 @@ const renderReadyForPickup: TemplateRenderer<"ready-for-pickup"> = (payload, loc
   ];
 
   if (payload.openingHours !== undefined) {
-    const labels = WEEKDAY_LABELS[locale];
+    const labels = WEEKDAY_LABELS[locale === "es" ? "es" : "en"];
     blocks.push({ kind: "paragraph", text: copy.hours });
     blocks.push({
       kind: "keyValue",

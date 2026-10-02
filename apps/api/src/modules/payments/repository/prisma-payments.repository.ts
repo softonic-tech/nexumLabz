@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { type CurrencyCode, type Minor, toMinor } from "@nexum/contracts";
+import { type CurrencyCode, type Locale, type Minor, toMinor } from "@nexum/contracts";
 import { Prisma } from "@nexum/db";
 
 import { PrismaService } from "../../prisma/prisma.service";
@@ -600,7 +600,7 @@ class PrismaPaymentsWriter implements PaymentsWriter {
       orderNumber: string;
       status: OrderStatus;
       email: string;
-      locale: "es" | "en";
+      locale: Locale;
       currency: string;
       grandTotal: number;
       discountTotal: number;

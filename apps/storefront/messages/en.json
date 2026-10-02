@@ -30,6 +30,11 @@
     "cart": "Cart",
     "primaryNav": "Primary navigation",
     "switchLanguage": "Switch language",
+    "languages": {
+      "es": "Español",
+      "en": "English",
+      "fr": "Français"
+    },
     "menu": "Menu",
     "addToCart": "Add to cart",
     "checkout": "Proceed to checkout",
@@ -613,7 +618,8 @@
     "languageLabel": "Choose your language",
     "languagePlaceholder": "Select a language",
     "spanish": "Español",
-    "english": "English"
+    "english": "English",
+    "french": "Français"
   },
   "legal": {
     "terms": {

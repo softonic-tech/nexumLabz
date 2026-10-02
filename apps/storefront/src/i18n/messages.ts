@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Locale } from "@nexum/contracts";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
+import fr from "../../messages/fr.json";
 
 /**
  * The storefront's message catalogs, loaded STATICALLY and checked twice.
@@ -37,7 +38,7 @@ import es from "../../messages/es.json";
  *    on disk when tsc ran; this one reasons about the JSON actually in the
  *    bundle, which is the value next-intl will read.
  *
- * Both locales are imported eagerly rather than lazily. There are two, this
+ * All locales are imported eagerly rather than lazily. There are only three, this
  * module is only ever pulled in by `i18n/request.ts` (server-side), and the cost
  * of the alternative was an untyped, unvalidated boundary.
  */
@@ -83,7 +84,7 @@ export type MessageCatalog = typeof es;
  * with it the exact key set of each catalog — survives for callers, while the
  * per-locale parity check still runs.
  */
-const catalogs = { es, en } satisfies Record<Locale, MessageCatalog>;
+const catalogs = { es, en, fr } satisfies Record<Locale, MessageCatalog>;
 
 /**
  * Expand union failures down to the leaf that actually failed.

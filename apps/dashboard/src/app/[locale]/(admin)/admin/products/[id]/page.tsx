@@ -273,7 +273,7 @@ function displayName(
   );
 }
 
-function asLocale(value: string): Locale {
+function asLocale(value: string): Exclude<Locale, "fr"> {
   return value === "en" ? "en" : "es";
 }
 

@@ -31,7 +31,7 @@ export function absoluteUrl(locale: Locale, pathname: string): string {
 /**
  * `hreflang` alternates for one path, keyed by locale, plus `x-default`.
  *
- * A bilingual store that does not emit these gets its two languages treated as
+ * A multilingual store that does not emit these gets its translated pages treated as
  * duplicate content, and the one Google picks is not necessarily the one the
  * visitor reads.
  *

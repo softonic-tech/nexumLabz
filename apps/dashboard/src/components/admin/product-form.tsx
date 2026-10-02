@@ -553,6 +553,7 @@ type FieldErrors = Readonly<Record<string, string>>;
 const LANGUAGE_NAME: Readonly<Record<Locale, string>> = {
   es: "Español",
   en: "English",
+  fr: "Français",
 };
 
 /**
@@ -579,19 +580,19 @@ export type SizeUnit = (typeof SIZE_UNITS)[number];
  * and translating a unit symbol would be a bug wearing a localisation.
  */
 const UNIT_LABEL: Readonly<Record<SizeUnit, Readonly<Record<Locale, string>>>> = {
-  mg: { es: "mg", en: "mg" },
-  g: { es: "g", en: "g" },
-  kg: { es: "kg", en: "kg" },
-  ml: { es: "ml", en: "ml" },
-  l: { es: "l", en: "l" },
-  lb: { es: "lb", en: "lb" },
-  oz: { es: "oz", en: "oz" },
-  capsules: { es: "cápsulas", en: "capsules" },
-  servings: { es: "raciones", en: "servings" },
+  mg: { es: "mg", en: "mg", fr: "mg" },
+  g: { es: "g", en: "g", fr: "g" },
+  kg: { es: "kg", en: "kg", fr: "kg" },
+  ml: { es: "ml", en: "ml", fr: "ml" },
+  l: { es: "l", en: "l", fr: "l" },
+  lb: { es: "lb", en: "lb", fr: "lb" },
+  oz: { es: "oz", en: "oz", fr: "oz" },
+  capsules: { es: "cápsulas", en: "capsules", fr: "gélules" },
+  servings: { es: "raciones", en: "servings", fr: "portions" },
 };
 
 /** Spanish first, because it is the storefront's default and the source copy. */
-const LOCALE_ORDER: readonly Locale[] = ["es", "en"];
+const LOCALE_ORDER: readonly Locale[] = ["es", "en", "fr"];
 
 const DEFAULT_LOCALE: Locale = "es";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
@@ -72,6 +72,38 @@ function IconMenu() {
   );
 }
 
+type SiteLocale = "es" | "en" | "fr";
+
+/** Small, self-contained country flag artwork. The adjacent language name is the accessible label. */
+function LanguageFlag({ locale }: { readonly locale: SiteLocale }) {
+  if (locale === "es") {
+    return (
+      <svg viewBox="0 0 24 16" className="language-flag" aria-hidden="true">
+        <path fill="#AA151B" d="M0 0h24v16H0z" />
+        <path fill="#F1BF00" d="M0 4h24v8H0z" />
+      </svg>
+    );
+  }
+  if (locale === "fr") {
+    return (
+      <svg viewBox="0 0 24 16" className="language-flag" aria-hidden="true">
+        <path fill="#ED2939" d="M16 0h8v16h-8z" />
+        <path fill="#fff" d="M8 0h8v16H8z" />
+        <path fill="#002395" d="M0 0h8v16H0z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 16" className="language-flag" aria-hidden="true">
+      <path fill="#012169" d="M0 0h24v16H0z" />
+      <path stroke="#fff" strokeWidth="4" d="m0 0 24 16M24 0 0 16" />
+      <path stroke="#C8102E" strokeWidth="1.5" d="m0 0 24 16M24 0 0 16" />
+      <path stroke="#fff" strokeWidth="6" d="M12 0v16M0 8h24" />
+      <path stroke="#C8102E" strokeWidth="2.5" d="M12 0v16M0 8h24" />
+    </svg>
+  );
+}
+
 /**
  * The longest search term the products endpoint accepts
  * (`search: z.string().max(120)` in `productListQuerySchema`). Enforced here
@@ -120,6 +152,9 @@ export function Header({ viewer = null }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const languageSwitcherRef = useRef<HTMLDivElement | null>(null);
+  const languageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [searchValue, setSearchValue] = useState("");
 
   // Stable, so the drawer's document-level key listener is registered once
@@ -220,11 +255,25 @@ export function Header({ viewer = null }: HeaderProps) {
   // Null when no dashboard origin is configured, in which case the control is
   // not rendered at all — see `@/lib/account`.
   const account = accountUrl();
-  const other = locale === "es" ? "en" : "es";
-  const otherLocaleUpper = other.toUpperCase();
+  const activeLocale: SiteLocale = locale === "en" || locale === "fr" ? locale : "es";
+  const siteLocales: readonly SiteLocale[] = ["es", "en", "fr"];
 
-  function switchLocale() {
-    router.replace(pathname, { locale: other });
+  useEffect(() => {
+    if (!languageOpen) return;
+
+    function closeOnOutsideClick(event: PointerEvent): void {
+      if (!languageSwitcherRef.current?.contains(event.target as Node)) {
+        setLanguageOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [languageOpen]);
+
+  function switchLocale(nextLocale: SiteLocale) {
+    setLanguageOpen(false);
+    router.replace(pathname, { locale: nextLocale });
   }
 
   function close() {
@@ -286,16 +335,64 @@ export function Header({ viewer = null }: HeaderProps) {
               {tc("nav.contact")}
             </Link>
             <div className="nav__util">
-              <button
-                className="btn btn--ghost btn--sm"
-                aria-label={tc("switchLanguage")}
-                onClick={() => {
-                  switchLocale();
-                  close();
+              <div
+                ref={languageSwitcherRef}
+                className="language-switcher"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setLanguageOpen(false);
+                    languageTriggerRef.current?.focus();
+                  }
                 }}
               >
-                {otherLocaleUpper}
-              </button>
+                <button
+                  ref={languageTriggerRef}
+                  type="button"
+                  className="btn btn--ghost btn--sm language-switcher__trigger"
+                  aria-label={`${tc("switchLanguage")}: ${tc(`languages.${activeLocale}`)}`}
+                  aria-expanded={languageOpen}
+                  aria-controls="language-options"
+                  onClick={() => setLanguageOpen((open) => !open)}
+                >
+                  <LanguageFlag locale={activeLocale} />
+                  <span>{tc(`languages.${activeLocale}`)}</span>
+                  <svg
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                    className="language-switcher__chevron"
+                  >
+                    <path d="m3 6 5 5 5-5" />
+                  </svg>
+                </button>
+                <div
+                  id="language-options"
+                  role="group"
+                  className="language-switcher__options"
+                  aria-label={tc("switchLanguage")}
+                  hidden={!languageOpen}
+                >
+                  {siteLocales.map((option) => (
+                    <button
+                      type="button"
+                      key={option}
+                      className="language-switcher__option"
+                      aria-current={option === activeLocale ? "true" : undefined}
+                      onClick={() => {
+                        switchLocale(option);
+                        close();
+                      }}
+                    >
+                      <LanguageFlag locale={option} />
+                      <span>{tc(`languages.${option}`)}</span>
+                      {option === activeLocale && (
+                        <span className="language-switcher__check" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <AccountControl
                 viewer={resolvedViewer}
                 pending={viewerPending}

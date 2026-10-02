@@ -40,7 +40,7 @@ export const countryCodeSchema = z
 export type CountryCode = z.infer<typeof countryCodeSchema>;
 
 /** The store's supported locales. Mirrors next-intl routing: es is the default. */
-export const localeSchema = z.enum(["es", "en"]);
+export const localeSchema = z.enum(["es", "en", "fr"]);
 export type Locale = z.infer<typeof localeSchema>;
 
 /** Serialised as an ISO-8601 string on the wire; never a Date across JSON. */

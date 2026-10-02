@@ -60,8 +60,8 @@ export function deeplBaseUrl(apiKey: string): string {
  * Both are total `Record<Locale, …>` maps, so adding a locale to the platform
  * is a compile error here rather than a runtime 400 from the vendor.
  */
-const SOURCE_LANG: Readonly<Record<Locale, string>> = { es: "ES", en: "EN" };
-const TARGET_LANG: Readonly<Record<Locale, string>> = { es: "ES", en: "EN-GB" };
+const SOURCE_LANG: Readonly<Record<Locale, string>> = { es: "ES", en: "EN", fr: "FR" };
+const TARGET_LANG: Readonly<Record<Locale, string>> = { es: "ES", en: "EN-GB", fr: "FR" };
 
 /**
  * Only `translations[].text` is load-bearing; everything else DeepL sends

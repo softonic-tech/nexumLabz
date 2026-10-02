@@ -38,7 +38,8 @@ export function formatAmount(
  * visibly changes after the page loads.
  */
 export function formatDate(isoDateTime: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  return new Intl.DateTimeFormat(languageTag, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -47,7 +48,8 @@ export function formatDate(isoDateTime: string, locale: Locale): string {
 }
 
 export function formatDateTime(isoDateTime: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  return new Intl.DateTimeFormat(languageTag, {
     day: "2-digit",
     month: "short",
     year: "numeric",

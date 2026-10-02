@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
-import type { Customer, Role } from "@nexum/contracts";
+import type { Customer, Locale, Role } from "@nexum/contracts";
 import { LOGGER } from "../observability/logger.module";
 import { AUTH_REPOSITORY, type AuthRepository } from "./auth.repository";
 import {
@@ -95,7 +95,7 @@ interface RegisterInput {
   readonly password: string;
   readonly firstName: string;
   readonly lastName: string;
-  readonly preferredLocale: "es" | "en";
+  readonly preferredLocale: Locale;
   readonly marketingConsent: boolean;
 }
 

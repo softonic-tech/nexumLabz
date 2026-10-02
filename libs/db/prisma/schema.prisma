@@ -202,6 +202,7 @@ enum ReturnStatus {
 enum Locale {
   es
   en
+  fr
 }
 
 /// A blog post is either a draft only operators see, or published.

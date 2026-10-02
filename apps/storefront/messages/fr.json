@@ -1,0 +1,782 @@
+{
+  "marquee": {
+    "items": [
+      "Analyses indépendantes · Certificats publiés par lot",
+      "Emballage discret",
+      "Livraison suivie",
+      "Paiement sécurisé",
+      "Livraison offerte dès 250 €"
+    ]
+  },
+  "meta": {
+    "title": "NexumLabs — Peptides de qualité recherche",
+    "description": "Fournisseur européen de peptides pour la recherche. Analyses HPLC et LC-MS indépendantes, certificats par lot et expédition suivie."
+  },
+  "common": {
+    "brand": "NEXUMLABS",
+    "nav": {
+      "products": "Produits",
+      "bundles": "Lots",
+      "faq": "FAQ",
+      "blog": "Blog",
+      "contact": "Contact"
+    },
+    "account": {
+      "signIn": "Connexion",
+      "signOut": "Déconnexion",
+      "greeting": "Bonjour, {name}",
+      "dashboard": "Accéder au compte"
+    },
+    "cart": "Panier",
+    "primaryNav": "Navigation principale",
+    "switchLanguage": "Changer de langue",
+    "languages": {
+      "es": "Español",
+      "en": "English",
+      "fr": "Français"
+    },
+    "menu": "Menu",
+    "addToCart": "Ajouter au panier",
+    "checkout": "Passer au paiement",
+    "allCategories": "Tout",
+    "search": {
+      "label": "Rechercher des produits",
+      "placeholder": "Rechercher des produits…"
+    },
+    "verifyBanner": {
+      "message": "Confirmez votre adresse e-mail pour sécuriser votre compte.",
+      "action": "Confirmer maintenant"
+    }
+  },
+  "footer": {
+    "blurb": "Des peptides de qualité recherche. Analysés par un laboratoire indépendant. Certificats par lot. Fabriqués et expédiés en Europe.",
+    "commerceHeading": "Boutique",
+    "categoriesHeading": "Catégories",
+    "helpHeading": "Aide et communauté",
+    "legalHeading": "Informations légales",
+    "allProducts": "Tous les produits",
+    "bundles": "Lots",
+    "faq": "FAQ",
+    "contact": "Contact",
+    "blog": "Blog",
+    "dashboard": "Compte",
+    "orders": "Commandes",
+    "becomeAffiliate": "Devenir partenaire",
+    "terms": "Conditions générales",
+    "privacy": "Confidentialité",
+    "shipping": "Livraison",
+    "returns": "Retours",
+    "disclaimerLead": "Réservé à la recherche en laboratoire.",
+    "disclaimer": "Les produits présentés sur ce site sont vendus exclusivement à des fins de recherche. Ils ne sont destinés ni à la consommation humaine, ni à un usage médical ou diagnostique, ni à aucune utilisation in vivo. En passant commande, vous confirmez être un chercheur qualifié.",
+    "disclaimerReadFull": "Lire nos",
+    "termsOfService": "Conditions générales de vente",
+    "telegramHeading": "Communauté Telegram",
+    "telegramBody": "Actualités, disponibilités et entraide",
+    "secureHeading": "Paiement sécurisé",
+    "secureBody": "Nous acceptons les principales cartes bancaires et les moyens de paiement en ligne sécurisés. Vos données sont protégées et nous ne conservons jamais vos informations bancaires.",
+    "madeIn": "Fabriqué dans l’UE",
+    "rights": "© 2026 NexumLabs. Tous droits réservés."
+  },
+  "home": {
+    "kicker": "PEPTIDES DE QUALITÉ RECHERCHE",
+    "title": "Analysés en laboratoire. Pureté vérifiée.",
+    "subtitle": "Analyses HPLC et LC-MS indépendantes, vérification par lot et livraison suivie.",
+    "ctaBrowse": "Voir le catalogue",
+    "ctaBundles": "Découvrir les lots",
+    "trust": [
+      {
+        "stat": "Pureté vérifiée",
+        "label": "Plus de 99 % pour chaque lot"
+      },
+      {
+        "stat": "Certificats par lot",
+        "label": "Certificat public pour chaque flacon"
+      },
+      {
+        "stat": "24–48 h",
+        "label": "Livraison suivie"
+      }
+    ],
+    "newArrivals": "Nouveautés",
+    "bestSellers": "Meilleures ventes",
+    "whyHeading": "Pensé pour le laboratoire,",
+    "whyEyebrow": "Pourquoi NexumLabs",
+    "bundlesHeading": "Sélections",
+    "bundlesBody": "Des ensembles de composés conçus pour des objectifs de recherche précis, à prix avantageux.",
+    "bundlesCta": "Découvrir les lots",
+    "faqHeading": "Questions fréquentes",
+    "faqMore": "Consulter toute la FAQ",
+    "ctaHeading": "Votre recherche mérite",
+    "ctaBody": "Parcourez le catalogue et commandez des composés de qualité recherche avec leur documentation par lot.",
+    "ctaButton": "Voir le catalogue",
+    "pill": "Plus de 19 000 commandes de recherche expédiées",
+    "heroTitleEm": "Pureté vérifiée à plus de 99,8 %",
+    "heroLede": "Analyses HPLC et LC-MS indépendantes, endotoxines et métaux lourds contrôlés sur chaque lot. Synthétisés, analysés et expédiés depuis l’Europe.",
+    "heroNote": "Réservé à la recherche en laboratoire",
+    "heroTag": "ANALYSÉ ET VÉRIFIÉ",
+    "giftLogo": "NEXUM",
+    "browseLabel": "Parcourir par catégorie",
+    "restockedEyebrow": "De nouveau disponible",
+    "allProductsLink": "Tous les produits →",
+    "stats": [
+      {
+        "num": "19k+",
+        "label": "Commandes de recherche expédiées — chaque lot accompagné de son certificat d’analyse."
+      },
+      {
+        "num": "99.8%",
+        "label": "Pureté moyenne vérifiée"
+      },
+      {
+        "num": "38+",
+        "label": "Composés au catalogue"
+      },
+      {
+        "num": "24-48 h",
+        "label": "Commande → expédition"
+      }
+    ],
+    "bestSellersEyebrow": "Meilleures ventes",
+    "bestSellersTitle": "Nos composés",
+    "bestSellersTitleEm": "à découvrir.",
+    "verified": "Vérifié",
+    "viewDetails": "Voir les détails →",
+    "carouselPrevious": "Précédent",
+    "carouselNext": "Suivant",
+    "viewAll": "Voir tout le catalogue →",
+    "manifestoEyebrow": "Notre engagement",
+    "manifestoTitle": "Le secteur des peptides de recherche souffre",
+    "manifestoTitleEm": "d’un manque de transparence.",
+    "manifestoLede": "Les chercheurs ont besoin d’une chaîne d’approvisionnement vérifiable, pas de promesses de pureté invérifiables. NexumLabs est né de la conviction que les chercheurs méritent une traçabilité réelle.",
+    "compareBadTag": "La plupart des fournisseurs",
+    "compareBadTitle": "Faites-nous confiance, c’est pur.",
+    "compareBad": [
+      "Aucune analyse indépendante",
+      "Aucune documentation par lot",
+      "Origine de synthèse inconnue",
+      "Aucune chaîne du froid"
+    ],
+    "compareGoodTag": "NexumLabs · Le nouveau standard",
+    "compareGoodTitle": "Voici le certificat.",
+    "compareGoodTitleEm": "Vérifiez chaque flacon.",
+    "compareGood": [
+      "Analyses HPLC et LC-MS indépendantes",
+      "Certificat d’analyse public pour chaque flacon",
+      "Chaîne d’approvisionnement entièrement européenne",
+      "Livraison suivie"
+    ],
+    "whyHeadingEm": "pas un produit de rayon.",
+    "whyLede": "Six critères que tout chercheur devrait attendre d’un fournisseur de peptides — et comment NexumLabs les respecte.",
+    "why": [
+      {
+        "num": "01",
+        "title": "Analyses indépendantes",
+        "body": "Chaque lot est envoyé à un laboratoire indépendant pour vérifier son identité et sa pureté par HPLC et LC-MS."
+      },
+      {
+        "num": "02",
+        "title": "Certificats par lot",
+        "body": "Un certificat d’analyse est publié pour chaque lot et correspond au flacon reçu."
+      },
+      {
+        "num": "03",
+        "title": "Pureté minimale de 99 %",
+        "body": "Une pureté minimale vérifiée pour chaque composé. Tout produit en dessous de ce seuil n’est pas expédié."
+      },
+      {
+        "num": "04",
+        "title": "Livraison dans l’UE",
+        "body": "Les commandes sont expédiées sous 24 à 48 h avec suivi."
+      },
+      {
+        "num": "05",
+        "title": "Chaîne d’approvisionnement 100 % européenne",
+        "body": "La synthèse, les analyses, le stockage et l’expédition sont réalisés dans l’Union européenne."
+      },
+      {
+        "num": "06",
+        "title": "Plus de 38 composés",
+        "body": "Un large catalogue de peptides de recherche, sécrétagogues et cofacteurs — documentés et en stock."
+      }
+    ],
+    "howEyebrow": "Comment ça marche",
+    "howTitle": "Votre première commande en",
+    "howTitleEm": "trois étapes.",
+    "steps": [
+      {
+        "n": "01",
+        "title": "Parcourir le catalogue",
+        "body": "Découvrez des composés de qualité recherche, avec leurs fiches, formats et prix publics."
+      },
+      {
+        "n": "02",
+        "title": "Ajouter au panier",
+        "body": "Choisissez vos composés et quantités. Les offres de flacons bonus s’appliquent automatiquement."
+      },
+      {
+        "n": "03",
+        "title": "Passer commande",
+        "body": "Paiement sécurisé. Expédition sous 24 à 48 h avec suivi et certificat d’analyse correspondant au lot."
+      }
+    ],
+    "bundlesEyebrow": "Sélections",
+    "bundlesTitleEm": "lots.",
+    "bundlesLede": "Des ensembles de composés conçus pour des objectifs de recherche précis. Analysés, documentés et prêts à être expédiés.",
+    "bundlesViewAll": "Voir tous les lots →",
+    "bundleTag": "Lot · Sélection",
+    "bundleExplore": "Découvrir le lot →",
+    "bundlesEmpty": "De nouveaux lots arrivent bientôt. Revenez prochainement.",
+    "faqEyebrow": "Questions fréquentes",
+    "faqTitle": "Les réponses que les chercheurs",
+    "faqTitleEm": "attendent avant de commander.",
+    "faqHelp": "Vous ne trouvez pas votre réponse ?",
+    "faqCta": "Contactez-nous →",
+    "ctaSecondary": "Voir les lots",
+    "ctaNote": "Réservé à la recherche en laboratoire · Conserver au frais",
+    "heroImageAlt": "Flacons de peptides de recherche NexumLabs à côté de leur boîte",
+    "ctaEyebrow": "Commencer",
+    "ctaHeadingEm": "des composés vérifiés.",
+    "ctaChips": [
+      "Expédié sous 24 à 48 h",
+      "Analyses HPLC et LC-MS indépendantes",
+      "Certificat d’analyse par flacon"
+    ]
+  },
+  "products": {
+    "title": "Produits",
+    "heading": "Peptides de recherche",
+    "intro": "Chaque lot est analysé par un laboratoire indépendant (HPLC et LC-MS) afin de vérifier son identité et sa pureté. Un certificat d’analyse est fourni pour chaque lot.",
+    "loadMore": "Voir plus de produits",
+    "loading": "Chargement…",
+    "loadError": "Impossible de charger d’autres produits.",
+    "empty": "Aucun produit disponible pour le moment.",
+    "resultsForQuery": "Résultats pour « {query} »",
+    "noResultsForQuery": "Aucun résultat pour « {query} ».",
+    "notFoundTitle": "Produit introuvable"
+  },
+  "product": {
+    "addToCart": "Ajouter au panier",
+    "verified": "Vérifié",
+    "adding": "Ajout en cours…",
+    "added": "Ajouté ✓",
+    "quantity": "Quantité",
+    "addError": "Impossible d’ajouter au panier.",
+    "usageNote": "Réservé à la recherche en laboratoire. Ne pas utiliser chez l’humain ou l’animal.",
+    "errors": {
+      "outOfStock": "Ce produit vient d’être épuisé. Veuillez réessayer plus tard.",
+      "invalidQuantity": "Quantité invalide. Choisissez entre 1 et 99 unités.",
+      "unavailable": "Ce produit n’est plus disponible.",
+      "priceChanged": "Le prix a changé. Rechargez la page et réessayez.",
+      "rateLimited": "Trop de tentatives. Veuillez patienter quelques secondes.",
+      "generic": "Impossible d’ajouter au panier. Veuillez réessayer."
+    },
+    "variantHeading": "Concentration",
+    "chooseVariant": "Choisissez une concentration avant l’ajout au panier.",
+    "soldOut": "Épuisé",
+    "backorder": "En réapprovisionnement",
+    "inStock": "En stock",
+    "lowStock": "Bientôt épuisé",
+    "descriptionHeading": "Description",
+    "addOns": {
+      "heading": "Compléments",
+      "intro": "Ajoutez-les à votre commande sans quitter cette page.",
+      "variantLabel": "Option pour {name}"
+    },
+    "breadcrumbHome": "Accueil",
+    "tiers": {
+      "stockUpHeading": "Achetez plus, économisez",
+      "stockUpHint": "Touchez pour ajouter",
+      "perUnit": "unité",
+      "bestValue": "Meilleur rapport qualité-prix",
+      "bestPrice": "Meilleur prix",
+      "savingBadge": "Économisez {percent} %",
+      "units": "{count, plural, one {# unité} other {# unités}}"
+    },
+    "addOnsPicker": {
+      "heading": "Complétez votre commande",
+      "optional": "Facultatif",
+      "otherGroup": "Autres compléments",
+      "draftNotice": "",
+      "free": "Offert",
+      "none": "Non merci"
+    },
+    "pack": {
+      "heading": "Ce lot comprend",
+      "quantity": "Nombre de lots",
+      "decrease": "Retirer un lot",
+      "increase": "Ajouter un lot",
+      "addToCart": "Ajouter le lot au panier",
+      "adding": "Ajout en cours…",
+      "added": "Lot ajouté ✓",
+      "lineTotal": "Total",
+      "addOnFailed": "Le lot a été ajouté au panier, mais « {name} » n’a pas pu être ajouté. Vérifiez votre panier.",
+      "componentShort": "{name} : {count, plural, =0 {épuisé} one {plus que # unité} other {plus que # unités}}"
+    },
+    "specs": {
+      "heading": "Caractéristiques",
+      "purity": "Pureté",
+      "form": "Forme",
+      "dispatchLabel": "Expédition",
+      "purityValue": "≥99 % HPLC",
+      "forms": {
+        "LYOPHILIZED": "Lyophilisé",
+        "SOLUTION": "Solution",
+        "CAPSULE": "Gélules",
+        "OTHER": "Autre"
+      },
+      "dispatch": "Le jour même",
+      "checklist": {
+        "thirdPartyTested": "Analysé par un laboratoire indépendant",
+        "coaOnFile": "Certificat d’analyse disponible",
+        "sameDayDispatch": "Expédition le jour même",
+        "freeShipping": "Livraison offerte dès {amount}"
+      },
+      "coaLink": "Voir le certificat d’analyse",
+      "coaViewer": {
+        "title": "Certificat d’analyse — {product}",
+        "loading": "Chargement du certificat…",
+        "pageIndicator": "Page {current} sur {total}",
+        "pageLabel": "Page {page} sur {total}",
+        "zoomOut": "Dézoomer",
+        "zoomIn": "Zoomer",
+        "zoomFit": "Ajuster à la largeur",
+        "zoomLevel": "Zoom {percent} %",
+        "download": "Télécharger",
+        "close": "Fermer",
+        "error": "Impossible de charger le certificat.",
+        "notFound": "Ce certificat n’est plus disponible.",
+        "retry": "Réessayer",
+        "openInNewTab": "Ouvrir dans un nouvel onglet",
+        "toolbar": "Commandes du certificat"
+      }
+    },
+    "relatedHeading": "Produits associés",
+    "decrease": "Retirer une unité",
+    "increase": "Ajouter une unité",
+    "addSelected": "Ajouter au panier",
+    "lineTotal": "Total"
+  },
+  "cart": {
+    "heading": "Panier",
+    "empty": "Votre panier est vide.",
+    "browse": "Voir le catalogue",
+    "total": "Total",
+    "checkout": "Passer au paiement",
+    "remove": "Retirer",
+    "increase": "Augmenter la quantité",
+    "decrease": "Diminuer la quantité",
+    "secureNote": "Le paiement est effectué en toute sécurité sur notre portail de paiement.",
+    "close": "Fermer",
+    "loading": "Mise à jour du panier…",
+    "viewFullCart": "Voir le panier",
+    "pack": {
+      "label": "Lot",
+      "remove": "Retirer le lot"
+    },
+    "discount": {
+      "label": "Code de réduction",
+      "placeholder": "Saisissez votre code",
+      "apply": "Appliquer",
+      "remove": "Retirer",
+      "applied": "Code {code} appliqué",
+      "invalidCode": "Ce code de réduction est invalide.",
+      "notActive": "Ce code n’est pas encore actif.",
+      "expired": "Ce code a expiré.",
+      "currencyMismatch": "Ce code ne peut pas être utilisé dans cette devise.",
+      "belowMinimum": "Le montant minimum requis pour ce code n’est pas atteint.",
+      "usageLimitReached": "La limite d’utilisation de ce code est atteinte.",
+      "generic": "Impossible d’appliquer ce code. Veuillez réessayer.",
+      "noSubtotalReduction": "Code appliqué. Il ne réduit pas le sous-total.",
+      "volumeDiscountActive": "Une remise sur volume ne peut pas être cumulée avec un code promo."
+    },
+    "problems": {
+      "heading": "Vérifiez votre panier avant de continuer",
+      "blocked": "Corrigez les problèmes ci-dessus pour finaliser votre achat.",
+      "outOfStock": "{name} : épuisé. Retirez cet article du panier pour continuer.",
+      "insufficientStock": "{name} : seulement {count} unités disponibles.",
+      "productUnavailable": "{name} : ce produit n’est plus en vente.",
+      "priceChanged": "{name} : le prix a changé depuis son ajout au panier.",
+      "quantityExceedsMax": "{name} : la quantité maximale par commande est dépassée.",
+      "countryRestricted": "{name} : nous ne pouvons pas livrer dans le pays de destination.",
+      "unknownItem": "Un article de votre panier"
+    },
+    "freeShipping": {
+      "remaining": "Il vous manque {amount} pour bénéficier de la livraison offerte",
+      "qualified": "Livraison offerte"
+    }
+  },
+  "checkout": {
+    "processing": {
+      "reference": "Commande",
+      "waiting": {
+        "title": "Confirmation du paiement",
+        "body": "Votre paiement est en cours de vérification auprès de notre prestataire. Cela prend généralement quelques secondes. Cette page sera mise à jour dès confirmation.",
+        "doNotClose": "Ne fermez pas et ne rechargez pas cette fenêtre."
+      },
+      "paid": {
+        "title": "Paiement confirmé",
+        "body": "Nous avons reçu votre paiement et préparons votre commande. Vous recevrez un e-mail de confirmation avec les informations de suivi."
+      },
+      "mismatch": {
+        "title": "Votre paiement nécessite une vérification manuelle",
+        "body": "Le montant indiqué par la passerelle de paiement ne correspond pas au total de votre commande. Nous l’avons donc mise en attente. Rien ne sera expédié avant vérification. Si vous avez été débité, écrivez-nous en indiquant votre numéro de commande ; nous réglerons la situation et vous rembourserons intégralement si nécessaire."
+      },
+      "failed": {
+        "title": "Le paiement n’a pas abouti",
+        "body": "Nous n’avons pas pu confirmer le paiement de cette commande. Vous n’avez pas été débité. Réessayez depuis votre panier ou contactez-nous si cela vous semble anormal."
+      },
+      "timedOut": {
+        "title": "Paiement toujours en cours",
+        "body": "La confirmation prend plus de temps que prévu. Votre commande est enregistrée : nous vous écrirons dès que le paiement sera confirmé. Ne payez pas une seconde fois ; contactez-nous en cas de doute."
+      },
+      "notFound": {
+        "title": "Commande introuvable",
+        "body": "Aucune commande ne correspond à cette référence. Vérifiez le lien ou contactez-nous pour que nous la retrouvions."
+      },
+      "missing": {
+        "title": "Référence de commande manquante",
+        "body": "Ce lien ne contient pas de numéro de commande ; nous ne pouvons donc pas en vérifier le statut.",
+        "action": "Accéder à mon panier"
+      },
+      "continueShopping": "Continuer mes achats",
+      "contactSupport": "Contacter l’assistance",
+      "servicePoint": {
+        "heading": "Point relais"
+      }
+    },
+    "form": {
+      "title": "Paiement",
+      "heading": "Paiement",
+      "contactHeading": "Coordonnées",
+      "email": "E-mail",
+      "addressHeading": "Adresse de livraison",
+      "firstName": "Prénom",
+      "lastName": "Nom",
+      "company": "Entreprise",
+      "line1": "Adresse",
+      "houseNumber": "Numéro",
+      "line2": "Appartement, bâtiment, etc.",
+      "city": "Ville",
+      "region": "Région",
+      "postalCode": "Code postal",
+      "country": "Pays",
+      "countryPlaceholder": "Sélectionner un pays",
+      "phone": "Téléphone",
+      "optional": "facultatif",
+      "vatNumber": "Numéro de TVA",
+      "shippingHeading": "Mode de livraison",
+      "shippingPrompt": "Indiquez votre pays et votre code postal pour voir les options de livraison.",
+      "shippingLoading": "Calcul des frais de livraison…",
+      "shippingUnserved": "Nous ne livrons pas encore dans ce pays.",
+      "shippingNone": "Aucun mode de livraison ne couvre cette commande. Contactez-nous et nous trouverons une solution.",
+      "shippingFree": "Offert",
+      "shippingUnnamed": "Mode de livraison",
+      "termsLabel": "J’ai lu et j’accepte les conditions générales.",
+      "termsLink": "Lire les conditions",
+      "submit": "Continuer vers le paiement",
+      "submitting": "Redirection vers le paiement…",
+      "emptyHeading": "Votre panier est vide",
+      "emptyBody": "Ajoutez un produit avant de passer commande.",
+      "backToCart": "Retour au panier",
+      "summaryHeading": "Récapitulatif de la commande",
+      "subtotal": "Sous-total",
+      "shipping": "Livraison",
+      "shippingPending": "Choisissez un mode de livraison",
+      "discount": "Réduction",
+      "total": "Total",
+      "taxNote": "TVA incluse dans le total.",
+      "errors": {
+        "generic": "Impossible de démarrer le paiement. Veuillez réessayer.",
+        "validation": "Vérifiez le formulaire : un champ est invalide.",
+        "outOfStock": "Un article est en rupture de stock. Retournez au panier pour vérifier votre commande.",
+        "priceChanged": "Les prix ont été mis à jour. Retournez au panier pour confirmer le total.",
+        "rateLimited": "Trop de tentatives. Veuillez patienter quelques minutes.",
+        "payment": "La passerelle de paiement a refusé la demande. Vous n’avez pas été débité.",
+        "conflict": "Votre panier a changé. Retournez-y pour vérifier votre commande.",
+        "terms": "Vous devez accepter les conditions générales pour continuer.",
+        "shippingMethod": "Sélectionnez un mode de livraison.",
+        "servicePointRequired": "Choisissez un point relais pour continuer.",
+        "servicePointNotAllowed": "Ce mode de livraison livre à votre adresse. Sélectionnez à nouveau le mode de livraison.",
+        "servicePointUnavailable": "Le point relais choisi n’est plus disponible. Choisissez-en un autre."
+      },
+      "servicePoint": {
+        "heading": "Point relais",
+        "helper": "Choisissez un point relais pour confirmer la commande",
+        "needPostcode": "Indiquez votre pays et votre code postal pour afficher les points relais.",
+        "loading": "Recherche de points relais…",
+        "noneNearby": "Ce transporteur n’a pas de point relais près de ce code postal. Essayez un autre code ou un autre mode de livraison.",
+        "addressNotFound": "Adresse introuvable : vérifiez le code postal.",
+        "unavailable": "Impossible de charger les points relais pour le moment. Veuillez réessayer.",
+        "retry": "Réessayer",
+        "distance": "{km} km",
+        "submitHint": "Choisissez un point relais pour continuer.",
+        "shopType": {
+          "servicepoint": "Point relais",
+          "locker": "Consigne automatique",
+          "post_office": "Bureau de poste",
+          "other": "Point relais"
+        },
+        "days": {
+          "monday": "Lun.",
+          "tuesday": "Mar.",
+          "wednesday": "Mer.",
+          "thursday": "Jeu.",
+          "friday": "Ven.",
+          "saturday": "Sam.",
+          "sunday": "Dim."
+        }
+      },
+      "transitRange": "{min}–{max} jours",
+      "transitSingle": "{days, plural, one {# jour} other {# jours}}"
+    }
+  },
+  "bundles": {
+    "title": "Lots",
+    "heading": "Lots sélectionnés",
+    "intro": "Des ensembles de composés conçus pour des objectifs de recherche précis, avec documentation par lot.",
+    "empty": "De nouveaux lots seront bientôt disponibles. Revenez bientôt."
+  },
+  "faq": {
+    "title": "Questions fréquentes",
+    "items": [
+      {
+        "question": "Vos produits sont-ils réellement fabriqués dans l’UE ?",
+        "answer": "Oui. La synthèse, les analyses, le stockage et l’expédition ont lieu dans l’Union européenne."
+      },
+      {
+        "question": "Comment la pureté est-elle vérifiée ?",
+        "answer": "Chaque lot est analysé par HPLC et LC-MS par un laboratoire indépendant avant expédition."
+      },
+      {
+        "question": "Quelle documentation accompagne ma commande ?",
+        "answer": "Chaque commande inclut le numéro de lot et l’accès au certificat d’analyse correspondant."
+      },
+      {
+        "question": "Sous quel délai les commandes sont-elles expédiées ?",
+        "answer": "Les commandes passées avant 14 h CET sont expédiées sous 24 à 48 heures."
+      },
+      {
+        "question": "Quels composés proposez-vous ?",
+        "answer": "Plus de 38 peptides de recherche, sécrétagogues, neuropeptides et cofacteurs métaboliques. Consultez le catalogue."
+      },
+      {
+        "question": "Ces produits sont-ils destinés à être utilisés chez l’humain ?",
+        "answer": "Non. Tous les produits sont réservés à la recherche en laboratoire et ne sont destinés ni à l’humain ni aux animaux."
+      }
+    ]
+  },
+  "contact": {
+    "title": "Contact",
+    "heading": "Nous contacter",
+    "intro": "Une question sur un composé, une commande ou un certificat d’analyse ? Nous vous répondrons rapidement.",
+    "name": "Nom",
+    "email": "E-mail",
+    "message": "Votre message",
+    "send": "Envoyer le message",
+    "sending": "Envoi en cours…",
+    "sent": "Message envoyé. Nous vous répondrons rapidement.",
+    "error": "Impossible d’envoyer votre message. Veuillez réessayer."
+  },
+  "affiliate": {
+    "title": "Programme partenaire",
+    "heading": "Programme partenaire",
+    "intro": "Devenez partenaire de NexumLabs et gagnez une commission en recommandant nos peptides de qualité recherche.",
+    "tiers": [
+      {
+        "title": "Gagnez sur chaque commande",
+        "body": "Une commission avantageuse sur chaque vente générée par votre lien."
+      },
+      {
+        "title": "Votre espace personnel",
+        "body": "Un lien de parrainage et un code de réduction personnalisés"
+      },
+      {
+        "title": "Paiements mensuels",
+        "body": "Sans limite"
+      }
+    ],
+    "apply": "Postuler",
+    "form": {
+      "name": "Nom",
+      "country": "Pays",
+      "countryPlaceholder": "Sélectionner un pays",
+      "socialHandle": "Compte sur les réseaux sociaux",
+      "socialHandlePlaceholder": "@votre_compte ou lien vers votre profil",
+      "email": "E-mail",
+      "sending": "Envoi en cours…",
+      "sent": "Votre candidature a bien été reçue. Notre équipe l’examinera et vous répondra sous quelques jours.",
+      "error": "Impossible d’envoyer votre candidature. Veuillez réessayer."
+    }
+  },
+  "ageGate": {
+    "eyebrow": "Réservé à la recherche en laboratoire",
+    "heading": "Vous devez avoir au moins 18 ans pour continuer",
+    "body": "Les produits de ce site sont exclusivement destinés à la recherche en laboratoire. Ils ne sont pas destinés à la consommation humaine, à un usage médical ou vétérinaire. En continuant, vous confirmez avoir au moins 18 ans et être un chercheur qualifié, et acceptez nos",
+    "termsLink": "Conditions générales",
+    "enter": "J’ai 18 ans ou plus — Continuer",
+    "exit": "Quitter",
+    "languageLabel": "Choisissez votre langue",
+    "languagePlaceholder": "Sélectionner une langue",
+    "spanish": "Español",
+    "english": "English",
+    "french": "Français"
+  },
+  "legal": {
+    "terms": {
+      "title": "Conditions générales de vente",
+      "sections": [
+        {
+          "heading": "Conditions d’éligibilité",
+          "text": "Vous devez avoir au moins 18 ans pour acheter sur NexumLabs. En passant commande, vous confirmez remplir cette condition. Nos produits sont exclusivement destinés à la recherche en laboratoire ; ils ne sont destinés ni à un usage humain ou vétérinaire, ni à la consommation humaine, et ne visent pas à diagnostiquer, traiter, guérir ou prévenir une maladie."
+        },
+        {
+          "heading": "Commandes et paiement",
+          "text": "Les commandes sont traitées après confirmation du paiement. Nous acceptons les moyens de paiement proposés au moment du règlement. Toutes les transactions sont chiffrées et traitées de manière sécurisée par notre prestataire de paiement. Sauf indication contraire, les prix incluent les taxes applicables."
+        },
+        {
+          "heading": "Prix et disponibilité",
+          "text": "Les prix et la disponibilité des produits peuvent changer sans préavis. Nous nous réservons le droit d’annuler ou de refuser une commande en cas d’erreur de prix ou d’indisponibilité du stock. Nous vous en informerons et procéderons à un remboursement intégral."
+        },
+        {
+          "heading": "Limitation de responsabilité",
+          "text": "Dans toute la mesure permise par la loi, NexumLabs ne saurait être tenue responsable des dommages indirects, accessoires ou consécutifs résultant de l’utilisation de ses produits ou services. Notre responsabilité totale ne dépassera pas le montant payé pour la commande concernée. Les produits sont vendus exclusivement pour la recherche en laboratoire ; vous assumez l’entière responsabilité de leur manipulation et de leur stockage en toute sécurité, ainsi que du respect des réglementations applicables."
+        }
+      ]
+    },
+    "privacy": {
+      "title": "Politique de confidentialité",
+      "sections": [
+        {
+          "heading": "Données collectées",
+          "text": "Nous collectons les informations que vous fournissez lors de la création d’un compte ou d’une commande (nom, adresse e-mail, adresse de livraison et numéro de téléphone). Nous conservons également l’historique des commandes et les données de navigation nécessaires au fonctionnement de la boutique, recueillies par le biais de cookies."
+        },
+        {
+          "heading": "Utilisation de vos données",
+          "text": "Vos données servent à traiter vos commandes, à communiquer à leur sujet et à vous fournir une assistance. Nous ne vendons pas vos données personnelles à des tiers. Les informations de paiement sont traitées exclusivement par notre prestataire sécurisé et ne sont jamais stockées sur nos serveurs."
+        },
+        {
+          "heading": "Cookies",
+          "text": "Nous utilisons les cookies strictement nécessaires au fonctionnement de votre panier. Si vous arrivez depuis le lien d’un partenaire, un cookie mémorise son code de réduction pendant 30 jours et l’applique automatiquement. Ce cookie de parrainage agit uniquement sur le prix affiché : il ne sert pas au suivi publicitaire et n’est jamais partagé avec des tiers. Nous n’utilisons pas de cookies publicitaires. Vous pouvez supprimer les cookies à tout moment dans les paramètres de votre navigateur."
+        },
+        {
+          "heading": "Vos droits",
+          "text": "Conformément à la législation applicable sur la protection des données, vous pouvez accéder à vos données personnelles, les rectifier ou en demander la suppression. Pour exercer ces droits, contactez-nous à l’adresse indiquée sur ce site. Nous répondrons sous 30 jours."
+        }
+      ]
+    },
+    "shipping": {
+      "title": "Livraison et retours",
+      "sections": [
+        {
+          "heading": "Livraison",
+          "text": "Les commandes passées les jours ouvrés sont expédiées sous 24 à 48 heures avec suivi. Vous recevrez un numéro de suivi par e-mail après l’expédition. Les délais de livraison varient selon la destination ; les estimations sont indiquées au moment du paiement."
+        },
+        {
+          "heading": "Retours",
+          "text": "Conformément au droit européen de la consommation, vous disposez de 14 jours après réception pour vous rétracter, à condition que le produit soit non ouvert et dans son état d’origine. Pour effectuer un retour, contactez-nous dans ce délai ; nous vous transmettrons les instructions. Les frais de retour sont à votre charge, sauf accord contraire."
+        },
+        {
+          "heading": "Articles endommagés ou incorrects",
+          "text": "Si votre commande arrive endommagée ou si vous recevez un article incorrect, contactez-nous dans les 48 heures suivant la livraison et joignez des photos. Nous organiserons gratuitement un remplacement ou un remboursement intégral."
+        }
+      ]
+    }
+  },
+  "signIn": {
+    "title": "Connexion",
+    "lede": "Connectez-vous pour consulter vos commandes.",
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "busy": "Connexion…",
+    "twoFactorLede": "Saisissez le code de votre application d’authentification.",
+    "totpLabel": "Code de vérification",
+    "errors": {
+      "credentials": "Adresse e-mail ou mot de passe incorrect.",
+      "code": "Ce code est invalide. Demandez-en un nouveau.",
+      "captcha": "Nous n’avons pas pu vérifier que vous êtes une personne. Rechargez la page et réessayez.",
+      "forbidden": "Ce compte ne peut pas se connecter à la boutique.",
+      "rateLimited": "Trop de tentatives. Réessayez dans quelques minutes.",
+      "generic": "Impossible de vous connecter. Veuillez réessayer."
+    },
+    "continue": "Continuer",
+    "emailLede": "Saisissez votre adresse e-mail pour continuer.",
+    "usingEmail": "Connexion avec {email}.",
+    "changeEmail": "Modifier",
+    "emailCode": "Recevoir un code par e-mail",
+    "codeLede": "Si cette adresse est associée à un compte, nous lui avons envoyé un code à six chiffres. Il expire dans quelques minutes.",
+    "codeLabel": "Code de connexion",
+    "resendCode": "Envoyer un autre code",
+    "usePassword": "Utiliser mon mot de passe",
+    "sendingCode": "Envoi…",
+    "noAccount": "Vous n’avez pas de compte ?",
+    "createAccount": "Créer un compte"
+  },
+  "signUp": {
+    "title": "Créer votre compte",
+    "lede": "Enregistrez vos adresses et suivez vos commandes.",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "passwordHint": "12 caractères minimum. Une phrase longue est plus sûre qu’une suite de symboles.",
+    "marketing": "Recevoir les actualités et offres par e-mail.",
+    "submit": "Créer un compte",
+    "busy": "Création du compte…",
+    "haveAccount": "Vous avez déjà un compte ?",
+    "signInLink": "Se connecter",
+    "successTitle": "Consultez votre boîte de réception",
+    "successBody": "Si cette adresse peut être enregistrée, nous vous avons envoyé un lien de confirmation.",
+    "errors": {
+      "validation": "Vérifiez les informations du formulaire et réessayez.",
+      "captcha": "Nous n’avons pas pu vérifier que vous êtes une personne. Rechargez la page et réessayez.",
+      "rateLimited": "Trop de tentatives. Réessayez dans quelques minutes.",
+      "generic": "Impossible de créer votre compte. Veuillez réessayer."
+    }
+  },
+  "verifyEmail": {
+    "title": "Vérification de votre adresse e-mail",
+    "verifying": "Un instant, nous vérifions votre adresse…",
+    "successTitle": "Adresse e-mail confirmée",
+    "successBody": "Votre adresse est confirmée. Vous pouvez maintenant vous connecter.",
+    "failureTitle": "Vérification impossible",
+    "failureBody": "Le lien a peut-être expiré ou a déjà été utilisé. Demandez-en un nouveau ci-dessous.",
+    "missingToken": "Le lien ne contient pas le code de vérification.",
+    "goToSignIn": "Se connecter",
+    "resendTitle": "Besoin d’un nouveau lien ?",
+    "resendLede": "Nous vous enverrons un nouveau lien de confirmation.",
+    "resendEmail": "Adresse e-mail",
+    "resend": "Envoyer un autre lien",
+    "resendBusy": "Envoi en cours…",
+    "resendDone": "Si cette adresse doit être confirmée, nous lui avons envoyé un nouveau lien.",
+    "resendError": "Impossible d’envoyer le lien. Veuillez réessayer."
+  },
+  "errorBoundary": {
+    "title": "Une erreur est survenue",
+    "body": "Une erreur inattendue s’est produite au chargement de cette page. Vous pouvez réessayer ou revenir à l’accueil.",
+    "retry": "Réessayer",
+    "home": "Accueil",
+    "showDetails": "Afficher les détails techniques",
+    "copyDetails": "Copier les détails",
+    "copied": "Copié ✓",
+    "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le manuellement."
+  },
+  "blog": {
+    "homeEyebrow": "Blog",
+    "homeTitle": "Nos derniers",
+    "homeTitleEm": "articles",
+    "homeLede": "Guides de recherche, actualités du laboratoire et informations sur les peptides.",
+    "viewAll": "Voir tous les articles",
+    "carouselLabel": "Derniers articles",
+    "indexTitle": "Blog",
+    "indexLede": "Guides de recherche, actualités du laboratoire et informations sur les peptides.",
+    "empty": "Aucun article publié pour le moment.",
+    "backToBlog": "Retour au blog",
+    "notFoundTitle": "Article introuvable",
+    "categories": {
+      "PEPTIDES": "Peptides",
+      "RESEARCH_GUIDES": "Guides de recherche",
+      "NEWS": "Actualités"
+    }
+  }
+}

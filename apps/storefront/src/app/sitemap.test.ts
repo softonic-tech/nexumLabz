@@ -53,7 +53,7 @@ describe("sitemap", () => {
     expect(urls).toContain("https://shop.test/en/products/omega-3");
   });
 
-  it("declares hreflang alternates on every entry", async () => {
+  it("declares hreflang alternates in all storefront locales", async () => {
     fetchAllProducts.mockResolvedValue([{ slug: "creatine" }]);
     const entry = (await sitemap()).find(
       (row) => row.url === "https://shop.test/products/creatine",
@@ -62,6 +62,7 @@ describe("sitemap", () => {
     expect(entry?.alternates?.languages).toEqual({
       es: "https://shop.test/products/creatine",
       en: "https://shop.test/en/products/creatine",
+      fr: "https://shop.test/fr/products/creatine",
     });
   });
 
@@ -96,11 +97,12 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
     };
   }
 
-  it("lists /blog in both locales", async () => {
+  it("lists /blog in all storefront locales", async () => {
     const urls = (await sitemap()).map((entry) => entry.url);
 
     expect(urls).toContain("https://shop.test/blog");
     expect(urls).toContain("https://shop.test/en/blog");
+    expect(urls).toContain("https://shop.test/fr/blog");
   });
 
   it("lists a bilingual post in both locales, with both as alternates", async () => {
@@ -144,7 +146,7 @@ describe("robots", () => {
     expect(robots().sitemap).toBe("https://shop.test/sitemap.xml");
   });
 
-  it("keeps per-visitor pages out of the index, in both locales", () => {
+  it("keeps per-visitor pages out of the index, in every locale", () => {
     // An indexed checkout URL turns up in search results as a broken page for
     // everyone but the person whose session created it.
     const { rules } = robots();
@@ -154,6 +156,7 @@ describe("robots", () => {
     expect(disallow).toContain("/cart");
     expect(disallow).toContain("/checkout");
     expect(disallow).toContain("/en/checkout");
+    expect(disallow).toContain("/fr/checkout");
     expect(disallow).toContain("/api/");
   });
 });

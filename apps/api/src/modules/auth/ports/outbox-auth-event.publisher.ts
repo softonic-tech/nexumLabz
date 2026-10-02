@@ -210,7 +210,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     const base = baseUrl(
       origin === "storefront" ? this.config.STOREFRONT_URL : this.config.DASHBOARD_URL,
     );
-    return locale === "en" ? `${base}/en` : base;
+    return locale === "es" ? base : `${base}/${locale}`;
   }
 
   /**

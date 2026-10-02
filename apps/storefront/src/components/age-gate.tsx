@@ -229,6 +229,7 @@ export function AgeGate() {
           </option>
           <option value="es">{t("spanish")}</option>
           <option value="en">{t("english")}</option>
+          <option value="fr">{t("french")}</option>
         </select>
 
         <button

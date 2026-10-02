@@ -21,7 +21,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/cart", "/checkout", "/en/cart", "/en/checkout"],
+        disallow: ["/api/", "/cart", "/checkout", "/en/cart", "/en/checkout", "/fr/cart", "/fr/checkout"],
       },
     ],
     sitemap: `${origin}/sitemap.xml`,

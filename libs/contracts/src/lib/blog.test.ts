@@ -95,7 +95,7 @@ describe("list and detail queries", () => {
   });
 
   it("rejects an unknown locale and an unknown key", () => {
-    expect(blogPostDetailQuerySchema.safeParse({ locale: "fr" }).success).toBe(false);
+    expect(blogPostDetailQuerySchema.safeParse({ locale: "de" }).success).toBe(false);
     expect(blogPostListQuerySchema.safeParse({ status: "DRAFT" }).success).toBe(false);
   });
 });
