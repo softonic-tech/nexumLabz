@@ -15,7 +15,7 @@ import {
 } from "./nav-items";
 
 /**
- * The dashboard's primary navigation: a 220pt macOS source list.
+ * The dashboard's primary navigation: a light, compact source list.
  *
  * WHAT THIS REPLACES. A flat column of underlined links whose group headings
  * were hidden below 860px, collapsing the whole thing into one chip row. Two of
@@ -32,12 +32,10 @@ import {
  * is what keeps the admin hrefs out of a customer's HTML instead of shipping
  * them and hiding them with CSS.
  *
- * THE SURFACE, NOT THE COLUMN. This paints its own background, hairline and
- * sticky offset, exactly as the artboard draws them on the `<nav>` itself. The
- * 220px grid track it sits in, and the decision to render that track at all,
- * belong to `DashboardShell` — which is also where the sidebar-hidden cookie is
- * read, because a component that can be hidden must not be the thing that
- * decides it is hidden.
+ * THE SURFACE, NOT THE COLUMN. The nav paints a white surface and quiet edge
+ * separator against the grouped canvas. Its 220px grid track and the decision
+ * to render that track at all belong to `DashboardShell`, which reads the
+ * sidebar-hidden cookie on the server.
  */
 
 export interface SideNavProps {
@@ -70,27 +68,22 @@ const COUNTER_TONE: Readonly<Record<NavCountTone, CounterTone>> = {
 };
 
 /**
- * 28pt rows, 6px corners and 13px labels in BOTH areas — the customer artboards
- * draw the identical source list beside their comfortable 44pt content.
- *
- * Declaring the density here rather than inheriting the shell's is the point: a
- * sidebar is chrome, and chrome does not change size because the page it frames
- * did. Done through the same `data-density` attribute the token layer already
- * switches on, so `--control-h`, `--r-control`, `--font-body` and the counter
- * all move together instead of being pinned one literal at a time.
+ * 36px rows and 9px corners keep the dense desktop menu readable without
+ * letting its nineteen destinations dominate the page. The operator sheet
+ * uses larger touch rows on small screens.
  */
 const NAV_CLASS =
-  "sticky top-[var(--toolbar-h)] grid w-full content-start gap-[14px] self-start border-r border-[var(--dark-line)] bg-[var(--dark)] p-2 text-[var(--font-body)] text-[var(--on-dark)]";
+  "sticky top-[var(--toolbar-h)] grid min-h-[calc(100dvh-var(--toolbar-h))] max-h-[calc(100dvh-var(--toolbar-h))] w-full content-start gap-5 self-start overflow-y-auto overscroll-contain border-r border-[var(--separator-weak)] bg-[var(--card)] px-3 py-5 text-[13px] text-[var(--label)]";
 
 /**
- * `--accent-tint-strong` and weight 600, with no leading rail (HIG › Sidebars).
- * The earlier cut drew a 2px accent bar as well; tint plus weight already
- * carries it, and the rail was the thing that made a 28pt row feel cramped.
+ * A quiet border slot is reserved on every row so the active accent rail does
+ * not shift labels. Hover stays neutral; the selected row gets the brand tint.
  */
 const ROW_BASE =
-  "flex h-[var(--control-h)] items-center gap-2 rounded-[var(--r-control)] px-2 no-underline transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:shadow-[0_0_0_4px_var(--focus-ring)]";
-const ROW_SELECTED = "bg-white/15 font-semibold text-white";
-const ROW_IDLE = "hover:bg-white/10";
+  "group flex min-h-[36px] items-center gap-2.5 rounded-[9px] border-s-2 border-transparent px-2.5 text-[13px] font-medium no-underline transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:shadow-[0_0_0_4px_var(--focus-ring)]";
+const ROW_SELECTED =
+  "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]";
+const ROW_IDLE = "text-[var(--label-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)]";
 
 export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
   const t = useTranslations("nav");
@@ -99,11 +92,18 @@ export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
 
   function renderGroup(group: NavGroup) {
     return (
-      <div key={group.id} className="grid gap-px">
+      <div
+        key={group.id}
+        className={`grid gap-[3px] ${
+          group.id === "adminGroup"
+            ? "border-t border-[var(--separator-weak)] pt-4"
+            : ""
+        }`}
+      >
         {/* A real heading, not a styled span: it is the only thing separating
             the two rows labelled "Pedidos", so it has to be reachable by
             heading navigation and not merely visible. */}
-        <h2 className="mb-[3px] ms-2 text-[11px] font-semibold text-[var(--on-dark-muted)]">
+        <h2 className="mb-1 ms-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--label-secondary)]">
           {t(group.id)}
         </h2>
 
@@ -122,10 +122,16 @@ export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
               // says one thing and an aria attribute that says another.
               {...(current ? { "aria-current": "page" as const } : {})}
             >
-              {/* Accent glyphs, per HIG › Sidebars. `aria-hidden` by default:
-                  the icon repeats the label beside it and announcing both is
-                  noise. */}
-              <Icon name={item.icon} className="text-white" />
+              {/* The glyph repeats the label, so it stays hidden from the
+                  accessibility tree and follows the row's interaction state. */}
+              <Icon
+                name={item.icon}
+                className={
+                  current
+                    ? "text-[var(--accent-ink)]"
+                    : "text-[var(--label-secondary)] group-hover:text-[var(--label)]"
+                }
+              />
               <span className="min-w-0 truncate">{t(item.id)}</span>
               {count === undefined ? null : (
                 // `ms-auto` rather than a spacer: the counter is the only thing

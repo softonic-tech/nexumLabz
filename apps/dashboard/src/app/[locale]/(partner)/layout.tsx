@@ -53,7 +53,7 @@ export default async function PartnerLayout({ children }: { readonly children: R
         </span>
         <SignOutButton className="text-[13px] font-medium text-[var(--label-secondary)] hover:text-[var(--label)]" />
       </header>
-      <main id="content" className="mx-auto w-full max-w-[var(--w-reading)] flex-1 px-4 py-8 sm:px-6">
+      <main id="content" className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {children}
       </main>
     </div>

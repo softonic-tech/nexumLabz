@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { AccountErrorPanel } from "@/components/account/account-error-panel";
 import { PageTemplate } from "@/components/shell/page-template";
 import { Card } from "@/components/ui/card";
-import { MetricTile } from "@/components/ui/metric-tile";
+import { Icon } from "@/components/ui/icon";
 import { AggregateMoney } from "@/components/ui/money";
 import { createServerApiClient } from "@/lib/api/client";
 import { getPartnerStats } from "@/lib/partner/partner-api";
@@ -32,66 +32,159 @@ export default async function PartnerPage() {
   }
 
   return (
-    <PageTemplate title={t("title")} description={t("description")} width="reading">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <MetricTile
-          label={t("codeLabel")}
-          value={{
-            kind: "text",
-            value:
-              stats.data.discountCodes.length === 0
-                ? t("noCode")
-                : stats.data.discountCodes.join(", "),
-          }}
-        />
-        <MetricTile
-          label={t("usageLabel")}
-          value={{ kind: "text", value: String(stats.data.redemptionCount) }}
-        />
-        <MetricTile
-          label={t("salesLabel")}
-          value={{
-            kind: "money",
-            amountMinor: stats.data.revenueMinor,
-            currency: DEFAULT_CURRENCY,
-            locale,
-          }}
-        />
-      </div>
-      <Card>
-        <h2 className="m-0 mb-4 text-base font-semibold text-[var(--label)]">{t("ordersTitle")}</h2>
-        {stats.data.sales.length === 0 ? (
-          <p className="m-0 text-sm text-[var(--label-secondary)]">{t("noSales")}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--separator-weak)] text-[var(--label-secondary)]">
-                  <th className="py-2 pe-4 font-medium">{t("orderNumber")}</th>
-                  <th className="py-2 pe-4 font-medium">{t("codeLabel")}</th>
-                  <th className="py-2 pe-4 text-right font-medium">{t("salesLabel")}</th>
-                  <th className="py-2 text-right font-medium">{t("dateLabel")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.data.sales.map((sale) => (
-                  <tr key={`${sale.orderNumber}-${sale.discountCode}`} className="border-b border-[var(--separator-weak)] last:border-0">
-                    <td className="py-3 pe-4 font-mono text-[var(--label)]">{sale.orderNumber}</td>
-                    <td className="py-3 pe-4 font-mono text-[var(--label)]">{sale.discountCode}</td>
-                    <td className="py-3 pe-4 text-right"><AggregateMoney amountMinor={sale.revenueMinor} currency={DEFAULT_CURRENCY} locale={locale} /></td>
-                    <td className="py-3 text-right text-[var(--label-secondary)]">
-                      {new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", { dateStyle: "medium" }).format(new Date(sale.placedAt))}
-                    </td>
-                  </tr>
+    <PageTemplate
+      title={t("title")}
+      description={t("description")}
+      width="table"
+      className="gap-6 py-6 sm:py-8"
+    >
+      <div className="grid gap-4">
+        <section
+          aria-label={t("overviewTitle")}
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        >
+          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)] sm:col-span-2 xl:col-span-1">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
+                {t("codeLabel")}
+              </h2>
+              <span className="grid size-9 place-items-center rounded-[var(--r-control)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+                <Icon name="tag" size={18} />
+              </span>
+            </div>
+            {stats.data.discountCodes.length === 0 ? (
+              <p className="m-0 max-w-sm text-lg font-semibold leading-6 tracking-[-0.2px] text-[var(--label)]">
+                {t("noCode")}
+              </p>
+            ) : (
+              <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={t("codeLabel")}>
+                {stats.data.discountCodes.map((code) => (
+                  <li
+                    key={code}
+                    className="rounded-[var(--r-control)] border border-[var(--separator-weak)] bg-[var(--bg-base)] px-3 py-2 font-mono text-sm font-semibold tracking-wide text-[var(--label)]"
+                  >
+                    {code}
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+            )}
+            <p className="mb-0 mt-4 text-[13px] leading-5 text-[var(--label-secondary)]">
+              {t("codeHint")}
+            </p>
+          </article>
+
+          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
+                {t("usageLabel")}
+              </h2>
+              <span className="grid size-9 place-items-center rounded-[var(--r-control)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+                <Icon name="users" size={18} />
+              </span>
+            </div>
+            <p className="m-0 text-[34px] font-semibold leading-none tracking-[-1px] tabular-nums text-[var(--label)]">
+              {new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-IE").format(
+                stats.data.redemptionCount,
+              )}
+            </p>
+            <p className="mb-0 mt-3 text-[13px] leading-5 text-[var(--label-secondary)]">
+              {t("usageHint")}
+            </p>
+          </article>
+
+          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
+                {t("salesLabel")}
+              </h2>
+              <span className="grid size-9 place-items-center rounded-[var(--r-control)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+                <Icon name="chart-line" size={18} />
+              </span>
+            </div>
+            <p className="m-0 text-[30px] font-semibold leading-none tracking-[-0.8px] text-[var(--label)]">
+              <AggregateMoney
+                amountMinor={stats.data.revenueMinor}
+                currency={DEFAULT_CURRENCY}
+                locale={locale}
+              />
+            </p>
+            <p className="mb-0 mt-3 text-[13px] leading-5 text-[var(--label-secondary)]">
+              {t("salesHint")}
+            </p>
+          </article>
+        </section>
+
+        <Card title={t("ordersTitle")} className="overflow-hidden">
+          {stats.data.sales.length === 0 ? (
+            <div className="flex min-h-48 flex-col items-center justify-center rounded-[var(--r-control)] bg-[var(--bg-grouped)] px-5 py-8 text-center">
+              <span className="mb-3 grid size-11 place-items-center rounded-full bg-[var(--bg-grouped-secondary)] text-[var(--label-secondary)] shadow-[var(--e-0)]">
+                <Icon name="shopping-bag" size={20} />
+              </span>
+              <p className="m-0 max-w-md text-sm font-medium leading-5 text-[var(--label)]">
+                {t("noSales")}
+              </p>
+              <p className="mb-0 mt-1 max-w-md text-[13px] leading-5 text-[var(--label-secondary)]">
+                {t("ordersEmptyHint")}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--separator-weak)] text-[var(--label-secondary)]">
+                    <th className="py-2 pe-4 font-medium">{t("orderNumber")}</th>
+                    <th className="py-2 pe-4 font-medium">{t("codeLabel")}</th>
+                    <th className="py-2 pe-4 text-right font-medium">{t("salesLabel")}</th>
+                    <th className="py-2 text-right font-medium">{t("dateLabel")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.data.sales.map((sale) => (
+                    <tr
+                      key={`${sale.orderNumber}-${sale.discountCode}`}
+                      className="border-b border-[var(--separator-weak)] last:border-0"
+                    >
+                      <td className="py-3 pe-4 font-mono text-[var(--label)]">
+                        {sale.orderNumber}
+                      </td>
+                      <td className="py-3 pe-4 font-mono text-[var(--label)]">
+                        {sale.discountCode}
+                      </td>
+                      <td className="py-3 pe-4 text-right">
+                        <AggregateMoney
+                          amountMinor={sale.revenueMinor}
+                          currency={DEFAULT_CURRENCY}
+                          locale={locale}
+                        />
+                      </td>
+                      <td className="py-3 text-right text-[var(--label-secondary)]">
+                        {new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+                          dateStyle: "medium",
+                        }).format(new Date(sale.placedAt))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <aside
+          className="flex items-start gap-3 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped-secondary)] px-4 py-3.5"
+          aria-label={t("attributionTitle")}
+        >
+          <Icon name="info" size={17} className="mt-0.5 text-[var(--accent-ink)]" />
+          <div>
+            <h2 className="m-0 text-[13px] font-semibold text-[var(--label)]">
+              {t("attributionTitle")}
+            </h2>
+            <p className="mb-0 mt-1 text-[13px] leading-5 text-[var(--label-secondary)]">
+              {t("explainer")}
+            </p>
           </div>
-        )}
-      </Card>
-      <Card>
-        <p className="m-0 text-[13px] text-[var(--label-secondary)]">{t("explainer")}</p>
-      </Card>
+        </aside>
+      </div>
     </PageTemplate>
   );
 }

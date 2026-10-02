@@ -1,0 +1,1689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexum Dashboard Specimens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+
+<style>
+/* ============================================================
+   ARTIFACT CHROME — the catalogue frame.
+   Deliberately NOT the product palette: petrol-teal on ice, so
+   nothing in the frame can be mistaken for the UI on the stages.
+   ============================================================ */
+:root{
+  --ground:#eaeef0;
+  --sheet:#ffffff;
+  --sheet-2:#f4f7f8;
+  --ink:#131a1d;
+  --ink-2:#3a4549;
+  --dim:#6d787d;
+  --rule:rgba(19,26,29,.14);
+  --rule-soft:rgba(19,26,29,.07);
+  --mark:#0c6b6f;
+  --mark-soft:rgba(12,107,111,.10);
+  --mark-line:rgba(12,107,111,.28);
+  --flag:#a2521c;
+  --flag-soft:rgba(162,82,28,.10);
+  --flag-line:rgba(162,82,28,.30);
+  --shadow:0 1px 2px rgba(19,26,29,.05), 0 8px 24px -18px rgba(19,26,29,.35);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#0b1114;
+    --sheet:#111a1e;
+    --sheet-2:#162126;
+    --ink:#e4eef0;
+    --ink-2:#b3c3c7;
+    --dim:#7f9297;
+    --rule:rgba(228,238,240,.15);
+    --rule-soft:rgba(228,238,240,.07);
+    --mark:#54ced1;
+    --mark-soft:rgba(84,206,209,.13);
+    --mark-line:rgba(84,206,209,.34);
+    --flag:#e3a66d;
+    --flag-soft:rgba(227,166,109,.13);
+    --flag-line:rgba(227,166,109,.34);
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -18px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0b1114;
+  --sheet:#111a1e;
+  --sheet-2:#162126;
+  --ink:#e4eef0;
+  --ink-2:#b3c3c7;
+  --dim:#7f9297;
+  --rule:rgba(228,238,240,.15);
+  --rule-soft:rgba(228,238,240,.07);
+  --mark:#54ced1;
+  --mark-soft:rgba(84,206,209,.13);
+  --mark-line:rgba(84,206,209,.34);
+  --flag:#e3a66d;
+  --flag-soft:rgba(227,166,109,.13);
+  --flag-line:rgba(227,166,109,.34);
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -18px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box;}
+body{
+  background:var(--ground);
+  color:var(--ink);
+  font-family:"Archivo","Helvetica Neue",Arial,sans-serif;
+  font-size:15px;
+  line-height:1.5;
+  margin:0;
+}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:20px;padding-block:0 72px;}
+
+h1,h2,h3,h4{margin:0;text-wrap:balance;}
+a{color:inherit;}
+:focus-visible{outline:2px solid var(--mark);outline-offset:3px;border-radius:3px;}
+
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;}
+
+/* ---------- masthead ---------- */
+.mast{padding-block:56px 34px;border-bottom:1px solid var(--rule);}
+.mast__kicker{
+  font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--mark);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.mast__kicker::before{content:"";width:22px;height:1px;background:var(--mark);flex:none;}
+.mast h1{
+  font-size:clamp(38px,6.4vw,68px);
+  font-weight:700;
+  font-stretch:118%;
+  letter-spacing:-.035em;
+  line-height:.96;
+  margin-block:20px 18px;
+}
+.mast__sub{
+  font-size:16.5px;color:var(--ink-2);max-width:62ch;margin:0;
+}
+.mast__meta{
+  display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:26px;
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
+}
+.mast__meta b{color:var(--ink);font-weight:600;}
+
+/* ---------- the finding ---------- */
+.finding{
+  margin-top:30px;display:grid;gap:0;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  border:1px solid var(--rule);border-radius:4px;overflow:hidden;background:var(--sheet);
+}
+.finding__cell{padding:18px 20px;border-right:1px solid var(--rule-soft);}
+.finding__cell:last-child{border-right:0;}
+.finding__n{
+  font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:600;
+  color:var(--mark);letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+}
+.finding__cell--flag .finding__n{color:var(--flag);}
+.finding__l{font-size:13px;color:var(--ink-2);margin-top:6px;line-height:1.4;}
+
+/* ---------- layout ---------- */
+.cols{display:grid;grid-template-columns:210px minmax(0,1fr);gap:44px;align-items:start;margin-top:44px;}
+@media (max-width:940px){.cols{grid-template-columns:1fr;gap:26px;}}
+
+.index{position:sticky;top:20px;display:flex;flex-direction:column;gap:20px;}
+@media (max-width:940px){
+  .index{position:static;flex-direction:row;flex-wrap:wrap;gap:8px;
+    border:1px solid var(--rule);border-radius:4px;padding:14px;background:var(--sheet);}
+}
+.index__g{display:flex;flex-direction:column;gap:1px;}
+@media (max-width:940px){.index__g{flex-direction:row;flex-wrap:wrap;gap:6px;}}
+.index__t{
+  font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--dim);margin-bottom:7px;
+}
+@media (max-width:940px){.index__t{display:none;}}
+.index a{
+  display:flex;align-items:baseline;gap:8px;padding:5px 8px;border-radius:3px;
+  font-size:13.5px;color:var(--ink-2);text-decoration:none;line-height:1.3;
+}
+.index a:hover{background:var(--mark-soft);color:var(--ink);}
+.index a span{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--dim);margin-left:auto;font-variant-numeric:tabular-nums;}
+@media (max-width:940px){
+  .index a{border:1px solid var(--rule);}
+}
+
+/* ---------- sections ---------- */
+.sec{margin-bottom:64px;scroll-margin-top:20px;}
+.sec__head{
+  display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+  padding-bottom:12px;margin-bottom:22px;border-bottom:2px solid var(--ink);
+}
+.sec__ref{
+  font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;
+  letter-spacing:.14em;color:var(--mark);
+}
+.sec__head h2{font-size:26px;font-weight:700;font-stretch:112%;letter-spacing:-.028em;}
+.sec__head p{margin:0 0 0 auto;font-size:13px;color:var(--dim);max-width:44ch;}
+
+.wells{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;}
+
+/* ---------- specimen well ---------- */
+.spec{
+  background:var(--sheet);border:1px solid var(--rule);border-radius:4px;
+  overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow);
+}
+.spec--w{grid-column:1/-1;}
+@media (min-width:940px){.spec--h{grid-column:span 2;}}
+.spec__bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:9px 12px;border-bottom:1px solid var(--rule);background:var(--sheet-2);
+}
+.spec__ref{
+  font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;
+  letter-spacing:.08em;color:var(--mark);flex:none;
+}
+.spec__name{font-size:13.5px;font-weight:600;letter-spacing:-.01em;}
+.spec__path{
+  margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:10px;
+  color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.chip{
+  font-family:"IBM Plex Mono",monospace;font-size:9px;font-weight:600;
+  letter-spacing:.11em;text-transform:uppercase;padding:2.5px 6px;border-radius:2px;
+  border:1px solid;flex:none;
+}
+.chip--tok{color:var(--mark);border-color:var(--mark-line);background:var(--mark-soft);}
+.chip--zinc{color:var(--flag);border-color:var(--flag-line);background:var(--flag-soft);}
+.chip--none{color:var(--dim);border-color:var(--rule);background:transparent;}
+.spec__note{
+  margin:0;padding:9px 12px;border-top:1px solid var(--rule-soft);
+  font-size:12.5px;color:var(--dim);line-height:1.45;background:var(--sheet);
+}
+.spec__note b{color:var(--flag);font-weight:600;}
+
+/* ============================================================
+   STAGE — the product itself, reproduced at its real values.
+   The dashboard has no dark mode, so stages stay light in both
+   themes rather than inventing a palette that does not exist.
+   ============================================================ */
+.stage{
+  --paper:#ffffff; --paper-2:#f3f4f8; --card:#ffffff;
+  --pink:#0d0f15; --ink:#0d0f15; --ink-2:#21242e;
+  --muted:#565b67; --muted-2:#878d9a;
+  --line:rgba(13,15,21,.11); --line-soft:rgba(13,15,21,.06);
+  --dark:#0a0b12; --dark-line:rgba(255,255,255,.12);
+  --on-dark:#f3f4f8; --on-dark-muted:#9aa0b0;
+  --accent:#2b2fd9; --accent-bright:#5256ff;
+  --accent-soft:rgba(43,47,217,.09); --accent-ink:#2326c0;
+  --warn:#c2442f; --ok:#1f7a4d;
+  --radius:14px; --radius-lg:22px; --radius-sm:9px;
+  --z50:#fafafa; --z100:#f4f4f5; --z200:#e4e4e7; --z300:#d4d4d8;
+  --z500:#71717a; --z600:#52525b; --z700:#3f3f46; --z900:#18181b;
+
+  font-family:"Schibsted Grotesk",system-ui,sans-serif;
+  font-size:15px;line-height:1.5;letter-spacing:-.01em;
+  color:var(--ink);background:var(--paper-2);
+  padding:18px;overflow-x:auto;
+}
+.stage--paper{background:var(--paper);}
+.stage--flush{padding:0;}
+.stage *{box-sizing:border-box;}
+.stage h1,.stage h2,.stage h3{font-weight:600;letter-spacing:-.03em;line-height:1.08;margin:0;}
+.stage p{margin:0;}
+.stage a{color:inherit;text-decoration:none;}
+.stage button{font:inherit;cursor:default;}
+.stage table{border-collapse:collapse;}
+.stage ul,.stage ol{margin:0;padding:0;list-style:none;}
+
+/* --- product type helpers --- */
+.stage .eyebrow{
+  font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--accent-ink);
+  display:inline-flex;align-items:center;gap:9px;font-weight:500;
+}
+.stage .eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);}
+.stage .lede{font-size:15px;color:var(--muted);line-height:1.5;max-width:56ch;letter-spacing:-.012em;}
+.stage .mono{font-family:"JetBrains Mono",monospace;}
+
+/* --- product buttons --- */
+.stage .btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  padding:13px 22px;border-radius:100px;font-weight:500;font-size:15px;
+  letter-spacing:-.01em;border:1px solid transparent;white-space:nowrap;
+}
+.stage .btn--primary{background:var(--accent);color:#fff;}
+.stage .btn--ghost{background:transparent;color:var(--ink);border-color:var(--line);}
+.stage .btn--sm{padding:9px 15px;font-size:14px;}
+.stage .btn--block{width:100%;}
+.stage .btn[disabled]{opacity:.55;}
+.stage .link-accent{color:var(--accent-ink);font-weight:500;}
+
+/* --- product fields --- */
+.stage .field{display:flex;flex-direction:column;gap:7px;margin-bottom:16px;}
+.stage .field__label{font-size:13.5px;font-weight:500;color:var(--ink-2);}
+.stage .field__hint{font-size:12.5px;color:var(--muted-2);}
+.stage .field__error{font-size:12.5px;color:var(--warn);font-weight:500;}
+.stage .input{
+  width:100%;padding:12px 14px;font-size:15.5px;font-family:inherit;
+  color:var(--ink);background:var(--card);
+  border:1px solid var(--line);border-radius:var(--radius-sm);
+}
+.stage .input::placeholder{color:var(--muted-2);}
+.stage .input--focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.stage .input--bad{border-color:var(--warn);}
+.stage .input--code{font-family:"JetBrains Mono",monospace;letter-spacing:.42em;text-align:center;font-size:20px;}
+.stage .check{display:flex;align-items:flex-start;gap:10px;margin-bottom:18px;font-size:14px;color:var(--ink-2);}
+.stage .check input{margin-top:3px;accent-color:var(--accent);width:16px;height:16px;}
+.stage .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;}
+
+/* --- product alerts --- */
+.stage .alert{border-radius:var(--radius-sm);padding:13px 15px;font-size:14.5px;border:1px solid;margin-bottom:12px;line-height:1.45;}
+.stage .alert--error{background:rgba(194,68,47,.07);border-color:rgba(194,68,47,.28);color:#8c2f1f;}
+.stage .alert--ok{background:rgba(31,122,77,.08);border-color:rgba(31,122,77,.26);color:#17603c;}
+.stage .alert--info{background:var(--accent-soft);border-color:rgba(43,47,217,.22);color:var(--accent-ink);}
+.stage .alert__ref{display:block;margin-top:6px;font-family:"JetBrains Mono",monospace;font-size:11px;opacity:.75;}
+
+/* --- product card / page head --- */
+.stage .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:0 1px 2px rgba(13,15,21,.04);}
+.stage .card__title{font-size:17px;font-weight:600;margin-bottom:6px;letter-spacing:-.02em;}
+.stage .card__body{font-size:14.5px;color:var(--muted);margin:0 0 14px;}
+.stage .page-head h1{font-size:26px;margin:10px 0 8px;}
+
+/* --- shell --- */
+.stage .shell__top{background:rgba(255,255,255,.86);border-bottom:1px solid var(--line-soft);}
+.stage .shell__top-row{display:flex;align-items:center;gap:18px;height:64px;padding-inline:22px;}
+.stage .shell__brand{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink);font-weight:500;}
+.stage .shell__badge{
+  font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent-ink);background:var(--accent-soft);border:1px solid rgba(43,47,217,.22);
+  padding:3px 8px;border-radius:100px;
+}
+.stage .shell__spacer{margin-left:auto;}
+.stage .shell__identity{font-size:13.5px;color:var(--muted);}
+
+/* --- sidenav --- */
+.stage .sidenav{display:flex;flex-direction:column;gap:22px;width:232px;}
+.stage .sidenav__group{display:flex;flex-direction:column;gap:2px;}
+.stage .sidenav__title{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted-2);margin:0 0 8px;}
+.stage .sidenav__link{display:block;padding:8px 12px;border-radius:var(--radius-sm);font-size:14.5px;color:var(--ink-2);}
+.stage .sidenav__link[aria-current="page"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:500;}
+.stage .sidenav--mobile{flex-direction:row;flex-wrap:wrap;gap:10px;width:auto;}
+.stage .sidenav--mobile .sidenav__group{flex-direction:row;flex-wrap:wrap;gap:6px;}
+.stage .sidenav--mobile .sidenav__link{border:1px solid var(--line);background:var(--card);}
+
+/* --- auth frame --- */
+.stage .auth{display:grid;grid-template-columns:.9fr 1.1fr;min-height:340px;background:var(--paper-2);}
+.stage .auth__brand{
+  display:flex;flex-direction:column;justify-content:space-between;padding:28px;
+  background:radial-gradient(120% 90% at 20% 10%,#1c2034 0%,var(--dark) 62%);
+  color:var(--on-dark);position:relative;overflow:hidden;
+}
+.stage .auth__brand::before{
+  content:"";position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:38px 38px;
+  -webkit-mask-image:radial-gradient(80% 80% at 40% 30%,#000,transparent 78%);
+  mask-image:radial-gradient(80% 80% at 40% 30%,#000,transparent 78%);
+}
+.stage .auth__brand-inner{position:relative;z-index:1;}
+.stage .auth__brand-mark{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.34em;text-transform:uppercase;color:rgba(255,255,255,.62);}
+.stage .auth__brand-line{margin:22px 0 0;font-size:28px;font-weight:500;letter-spacing:-.035em;line-height:1.1;max-width:18ch;}
+.stage .auth__brand-foot{position:relative;z-index:1;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--on-dark-muted);}
+.stage .auth__panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;}
+.stage .auth__card{width:100%;max-width:360px;}
+.stage .auth__head{margin-bottom:22px;}
+.stage .auth__head h1{font-size:28px;margin:12px 0 8px;}
+.stage .auth__foot{margin-top:22px;font-size:14.5px;color:var(--muted);text-align:center;}
+
+/* --- account tables / lists --- */
+.stage .acct-table{width:100%;text-align:left;font-size:14px;}
+.stage .acct-table thead tr{border-bottom:1px solid var(--line);}
+.stage .acct-table th{padding:10px 16px 10px 0;font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2);}
+.stage .acct-table td{padding:12px 16px 12px 0;border-bottom:1px solid var(--line);}
+.stage .acct-table tr:last-child td{border-bottom:0;}
+.stage .num{text-align:right;font-variant-numeric:tabular-nums;}
+.stage .sbadge{display:inline-flex;align-items:center;border-radius:100px;padding:2px 10px;font-size:12px;font-weight:500;box-shadow:inset 0 0 0 1px currentColor;}
+.stage .sb-neutral{background:var(--paper-2);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line);}
+.stage .sb-info{background:rgba(43,47,217,.06);color:var(--accent-ink);box-shadow:inset 0 0 0 1px rgba(43,47,217,.18);}
+.stage .sb-progress{background:var(--accent-soft);color:var(--accent-ink);box-shadow:inset 0 0 0 1px rgba(43,47,217,.22);}
+.stage .sb-success{background:rgba(31,122,77,.08);color:#17603c;box-shadow:inset 0 0 0 1px rgba(31,122,77,.26);}
+.stage .sb-warning{background:rgba(176,120,19,.09);color:#8a5d0c;box-shadow:inset 0 0 0 1px rgba(176,120,19,.26);}
+.stage .sb-danger{background:rgba(194,68,47,.07);color:#8c2f1f;box-shadow:inset 0 0 0 1px rgba(194,68,47,.28);}
+.stage .empty-acct{border:1px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;}
+.stage .skel{height:56px;border-radius:var(--radius-sm);background:var(--paper-2);}
+
+/* ============================================================
+   ADMIN SURFACE — raw Tailwind zinc utilities, reproduced 1:1.
+   ============================================================ */
+.stage .zh1{font-size:24px;font-weight:600;letter-spacing:-.025em;}
+.stage .zdesc{margin-top:4px;font-size:14px;color:var(--z600);}
+.stage .zsub{font-size:14px;font-weight:600;}
+.stage .zcaps{font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--z500);}
+.stage .zbox{border:1px solid var(--z200);border-radius:8px;padding:16px;background:#fff;}
+.stage .zdash{border:1px dashed var(--z300);border-radius:8px;padding:40px 20px;text-align:center;}
+.stage .zbtn{background:var(--z900);color:#fff;border-radius:4px;padding:6px 12px;font-size:14px;font-weight:500;border:1px solid transparent;}
+.stage .zbtn-lg{padding:8px 16px;}
+.stage .zbtn-out{background:#fff;color:var(--pink);border:1px solid var(--z300);border-radius:4px;padding:6px 12px;font-size:14px;}
+.stage .zbtn-red{background:#b91c1c;color:#fff;border:1px solid transparent;border-radius:4px;padding:6px 12px;font-size:14px;font-weight:500;}
+.stage .zbtn-red-out{background:transparent;color:#b91c1c;border:1px solid #fca5a5;border-radius:4px;padding:6px 12px;font-size:14px;}
+.stage .zbtn-em{background:#047857;color:#fff;border:1px solid transparent;border-radius:4px;padding:6px 12px;font-size:14px;font-weight:500;}
+.stage .zinput{border:1px solid var(--z300);border-radius:4px;padding:6px 8px;font-size:14px;font-family:inherit;background:#fff;color:var(--pink);width:100%;}
+.stage .zlabel{display:block;font-size:12px;font-weight:500;color:var(--z600);margin-bottom:4px;}
+.stage .zhint{font-size:12px;color:var(--z500);margin-top:4px;}
+.stage .zerr{font-size:12px;color:#b91c1c;margin-top:4px;}
+.stage .ztable{width:100%;min-width:0;font-size:14px;}
+.stage .ztable-wrap{border:1px solid var(--z200);border-radius:8px;overflow-x:auto;}
+.stage .ztable th{background:var(--z50);border-bottom:1px solid var(--z200);padding:8px 12px;text-align:left;font-weight:500;color:var(--z700);white-space:nowrap;}
+.stage .ztable td{border-bottom:1px solid var(--z100);padding:8px 12px;white-space:nowrap;}
+.stage .ztable tr:last-child td{border-bottom:0;}
+.stage .znum{text-align:right;font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;}
+.stage .zbadge{display:inline-flex;align-items:center;gap:4px;border-radius:100px;padding:2px 8px;font-size:12px;font-weight:500;box-shadow:inset 0 0 0 1px currentColor;}
+.stage .zb-neutral{background:var(--z100);color:#3f3f46;box-shadow:inset 0 0 0 1px var(--z300);}
+.stage .zb-progress{background:#f0f9ff;color:#075985;box-shadow:inset 0 0 0 1px #7dd3fc;}
+.stage .zb-positive{background:#ecfdf5;color:#065f46;box-shadow:inset 0 0 0 1px #6ee7b7;}
+.stage .zb-warning{background:#fffbeb;color:#78350f;box-shadow:inset 0 0 0 1px #fcd34d;}
+.stage .zb-danger{background:#fef2f2;color:#991b1b;box-shadow:inset 0 0 0 1px #fca5a5;}
+.stage .zalert-red{border:1px solid #fecaca;background:#fef2f2;border-radius:8px;padding:16px;font-size:14px;color:#7f1d1d;}
+.stage .zalert-amber{border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:16px;font-size:14px;color:#78350f;}
+.stage .zdanger-box{border:1px solid #fca5a5;background:#fef2f2;border-radius:8px;padding:16px;}
+.stage .zfieldset{border:1px solid var(--z200);border-radius:8px;background:#fff;padding:18px;}
+.stage .zlegend{padding:0 4px;font-size:14px;font-weight:600;}
+.stage .zthumb{width:150px;border:1px solid var(--z200);border-radius:4px;padding:8px;}
+.stage .zswatch{height:88px;border-radius:4px;border:1px solid var(--line);}
+
+/* --- layout helpers used on stages --- */
+.stage .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+.stage .row-end{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;}
+.stage .stack{display:flex;flex-direction:column;gap:12px;}
+.stage .stack-sm{display:flex;flex-direction:column;gap:6px;}
+.stage .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.stage .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.stage .g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
+.stage .sep{border-top:1px solid var(--line);margin:12px 0;}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+</style>
+<style>
+img{max-width:100%;}
+[hidden]{display:none !important;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="mast">
+  <div class="mast__kicker">Nexum Labs · Dashboard · Design audit · 2026-09-09</div>
+  <h1>Dashboard Specimens</h1>
+  <p class="mast__sub">Every page, component, form and state currently shipping in <span class="mono">apps/dashboard</span>, rendered at its real values. This is the “before” sheet — nothing here is a proposal.</p>
+  <div class="mast__meta">
+    <span><b>66</b> specimens</span>
+    <span><b>4</b> surfaces</span>
+    <span><b>22</b> screens</span>
+    <span><b>2</b> design languages</span>
+    <span>es / en throughout</span>
+    <span>light only — no dark mode</span>
+  </div>
+
+  <div class="finding">
+    <div class="finding__cell">
+      <div class="finding__n">01</div>
+      <p class="finding__l">Auth and the customer account run on the brand token set — indigo <span class="mono">#2b2fd9</span>, pill buttons, 14px radius, Schibsted Grotesk.</p>
+    </div>
+    <div class="finding__cell finding__cell--flag">
+      <div class="finding__n">02</div>
+      <p class="finding__l">Admin runs on raw Tailwind zinc — black square buttons, 4px radius, <span class="mono">zinc-200</span> rules. It touches almost none of the brand tokens.</p>
+    </div>
+    <div class="finding__cell finding__cell--flag">
+      <div class="finding__n">03</div>
+      <p class="finding__l">Three separate form-field implementations, two empty states, two error states, two badge scales — same job, different look.</p>
+    </div>
+  </div>
+</header>
+
+<div class="cols">
+
+<nav class="index" aria-label="Specimen index">
+  <div class="index__g">
+    <h2 class="index__t">Sections</h2>
+    <a href="#f">Foundations <span>11</span></a>
+    <a href="#s">Shell &amp; nav <span>4</span></a>
+    <a href="#a">Auth <span>7</span></a>
+    <a href="#c">Account <span>14</span></a>
+    <a href="#p">Admin parts <span>7</span></a>
+    <a href="#x">Admin screens <span>23</span></a>
+  </div>
+  <div class="index__g">
+    <h2 class="index__t">Legend</h2>
+    <a href="#f" style="cursor:default"><span class="chip chip--tok">tokens</span></a>
+    <a href="#x" style="cursor:default"><span class="chip chip--zinc">raw zinc</span></a>
+    <a href="#c" style="cursor:default"><span class="chip chip--none">unstyled</span></a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ==================== F — FOUNDATIONS ==================== -->
+<section class="sec" id="f">
+  <div class="sec__head">
+    <span class="sec__ref">REF F</span>
+    <h2>Foundations</h2>
+    <p>Declared once in <span class="mono">app/globals.css</span>, copied verbatim from the storefront.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">F-01</span><h3 class="spec__name">Colour tokens</h3><span class="chip chip--tok">tokens</span><span class="spec__path">app/globals.css @theme</span></header>
+      <div class="stage stage--paper">
+        <div class="g4">
+          <div><div class="zswatch" style="background:#ffffff"></div><div class="mono" style="font-size:11px;margin-top:6px">paper<br>#ffffff</div></div>
+          <div><div class="zswatch" style="background:#f3f4f8"></div><div class="mono" style="font-size:11px;margin-top:6px">surface<br>#f3f4f8</div></div>
+          <div><div class="zswatch" style="background:#0d0f15"></div><div class="mono" style="font-size:11px;margin-top:6px">ink<br>#0d0f15</div></div>
+          <div><div class="zswatch" style="background:#21242e"></div><div class="mono" style="font-size:11px;margin-top:6px">ink2<br>#21242e</div></div>
+          <div><div class="zswatch" style="background:#565b67"></div><div class="mono" style="font-size:11px;margin-top:6px">muted<br>#565b67</div></div>
+          <div><div class="zswatch" style="background:#878d9a"></div><div class="mono" style="font-size:11px;margin-top:6px">muted2<br>#878d9a</div></div>
+          <div><div class="zswatch" style="background:#2b2fd9"></div><div class="mono" style="font-size:11px;margin-top:6px">accent<br>#2b2fd9</div></div>
+          <div><div class="zswatch" style="background:#5256ff"></div><div class="mono" style="font-size:11px;margin-top:6px">accent-bright<br>#5256ff</div></div>
+          <div><div class="zswatch" style="background:#2326c0"></div><div class="mono" style="font-size:11px;margin-top:6px">accent-ink<br>#2326c0</div></div>
+          <div><div class="zswatch" style="background:#0a0b12"></div><div class="mono" style="font-size:11px;margin-top:6px">dark<br>#0a0b12</div></div>
+          <div><div class="zswatch" style="background:#c2442f"></div><div class="mono" style="font-size:11px;margin-top:6px">warn<br>#c2442f</div></div>
+          <div><div class="zswatch" style="background:#1f7a4d"></div><div class="mono" style="font-size:11px;margin-top:6px">ok<br>#1f7a4d</div></div>
+        </div>
+        <div class="sep"></div>
+        <div class="row" style="font-size:12.5px;color:var(--muted)">
+          <span>Radius</span>
+          <span style="width:52px;height:32px;border:1px solid var(--line);border-radius:9px;background:#fff"></span><span class="mono">sm 9</span>
+          <span style="width:52px;height:32px;border:1px solid var(--line);border-radius:14px;background:#fff"></span><span class="mono">base 14</span>
+          <span style="width:52px;height:32px;border:1px solid var(--line);border-radius:22px;background:#fff"></span><span class="mono">lg 22</span>
+          <span style="width:52px;height:32px;border:1px solid var(--line);border-radius:100px;background:#fff"></span><span class="mono">pill</span>
+        </div>
+      </div>
+      <p class="spec__note">Admin ignores this scale and hardcodes Tailwind <span class="mono">zinc</span> plus a flat 4px radius. <b>Two palettes, one product.</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">F-02</span><h3 class="spec__name">Typefaces</h3><span class="chip chip--tok">tokens</span><span class="spec__path">[locale]/layout.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="stack">
+          <div>
+            <div class="mono" style="font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2)">Schibsted Grotesk — sans, all UI</div>
+            <div style="font-size:30px;font-weight:600;letter-spacing:-.03em;margin-top:4px">Pedidos y devoluciones</div>
+            <div style="font-size:15px;color:var(--muted)">Aa Bb Cc 0123456789 — 400 · 500 · 600 · 700</div>
+          </div>
+          <div>
+            <div class="mono" style="font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2)">Instrument Serif — display</div>
+            <div style="font-family:'Instrument Serif',Georgia,serif;font-size:34px;line-height:1.05;margin-top:4px">Precision, documented</div>
+          </div>
+          <div>
+            <div class="mono" style="font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2)">JetBrains Mono — REF, batch, prices, wordmark</div>
+            <div class="mono" style="font-size:17px;margin-top:4px">NX-2026-000123 · LOT B-4471 · 49,90&nbsp;€</div>
+          </div>
+        </div>
+      </div>
+      <p class="spec__note">Mono is reserved for identifiers and money — the one convention both surfaces honour.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-03</span><h3 class="spec__name">Buttons — token set</h3><span class="chip chip--tok">tokens</span><span class="spec__path">globals.css .btn</span></header>
+      <div class="stage stage--paper">
+        <div class="stack">
+          <div class="row">
+            <button class="btn btn--primary">Guardar cambios</button>
+            <button class="btn btn--ghost">Cancelar</button>
+          </div>
+          <div class="row">
+            <button class="btn btn--primary btn--sm">Añadir</button>
+            <button class="btn btn--ghost btn--sm">Cerrar sesión</button>
+            <button class="btn btn--primary btn--sm" disabled>Guardando…</button>
+          </div>
+          <button class="btn btn--primary btn--block">Iniciar sesión</button>
+          <a class="link-accent" href="#f">¿Has olvidado tu contraseña?</a>
+        </div>
+      </div>
+      <p class="spec__note">Pill, 100px radius, indigo fill, −1px lift on hover.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-04</span><h3 class="spec__name">Buttons — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">inline utilities, ~14 files</span></header>
+      <div class="stage stage--paper">
+        <div class="stack">
+          <div class="row">
+            <button class="zbtn zbtn-lg">Save product</button>
+            <button class="zbtn-out">Apply</button>
+          </div>
+          <div class="row">
+            <button class="zbtn">New product</button>
+            <button class="zbtn-em">Publish</button>
+            <button class="zbtn-red">Delete permanently</button>
+            <button class="zbtn-red-out">Delete…</button>
+          </div>
+          <div class="row">
+            <button class="zbtn" style="opacity:.4">Saving…</button>
+            <span class="zhint">disabled:opacity-40 / 50, inconsistent</span>
+          </div>
+        </div>
+      </div>
+      <p class="spec__note"><b>No shared button component.</b> Every screen re-types the class string; four different fills appear.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-05</span><h3 class="spec__name">Form controls — token set</h3><span class="chip chip--tok">tokens</span><span class="spec__path">globals.css .field / .input</span></header>
+      <div class="stage stage--paper">
+        <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value="ana@example.es"></div>
+        <div class="field"><label class="field__label">Contraseña</label><input class="input input--focus" type="password" value="················"><span class="field__hint">Mínimo 12 caracteres.</span></div>
+        <div class="field"><label class="field__label">Teléfono</label><input class="input input--bad" value="+34 6"><span class="field__error">Introduce un número válido.</span></div>
+        <div class="field"><label class="field__label">Código de verificación</label><input class="input input--code" value="481902"></div>
+        <label class="check"><input type="checkbox" checked><span>Quiero recibir novedades y ofertas.</span></label>
+      </div>
+      <p class="spec__note">Focus ring is a 3px indigo halo; invalid switches the border to <span class="mono">--warn</span>.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-06</span><h3 class="spec__name">Form controls — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx Field</span></header>
+      <div class="stage stage--paper">
+        <div style="margin-bottom:16px"><label class="zlabel">Slug</label><input class="zinput" value="creatina-monohidrato-500g"><p class="zhint">Lower-case, hyphenated. Changing it breaks existing links.</p></div>
+        <div style="margin-bottom:16px"><label class="zlabel">Price (incl. VAT)</label><input class="zinput" style="width:160px;font-family:'JetBrains Mono',monospace" value="49.90"></div>
+        <div style="margin-bottom:16px"><label class="zlabel">Status</label><br><select class="zinput" style="width:auto"><option>Draft</option><option selected>Active</option><option>Archived</option></select></div>
+        <div><label class="zlabel">SKU</label><input class="zinput" value=""><p class="zerr">SKU is required.</p></div>
+      </div>
+      <p class="spec__note"><b>Third field implementation.</b> 12px labels, 4px radius, no focus ring beyond the browser default.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">F-07</span><h3 class="spec__name">Alert</h3><span class="chip chip--tok">tokens</span><span class="spec__path">components/ui/alert.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="alert alert--error">No hemos podido iniciar sesión con esos datos.<span class="alert__ref">Referencia: req_8f21c04ab7</span></div>
+        <div class="alert alert--ok"><strong style="display:block;margin-bottom:4px">Revisa tu correo</strong>Te hemos enviado un enlace para verificar tu cuenta.</div>
+        <div class="alert alert--info" style="margin-bottom:0">Verificando tu dirección de correo…</div>
+      </div>
+      <p class="spec__note">Copy is looked up by error code, never taken from the API message. <span class="mono">role=alert</span> on failures only.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-08</span><h3 class="spec__name">Badge — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx Badge</span></header>
+      <div class="stage stage--paper">
+        <div class="row">
+          <span class="zbadge zb-neutral">DRAFT</span>
+          <span class="zbadge zb-progress">FULFILLING</span>
+          <span class="zbadge zb-positive">ACTIVE</span>
+          <span class="zbadge zb-warning">Erased</span>
+          <span class="zbadge zb-danger">Deleted</span>
+        </div>
+        <p class="zhint" style="margin-top:12px">5 tones · sky / emerald / amber / red / zinc · label is the raw enum</p>
+      </div>
+      <p class="spec__note"><b>Raw enum names leak to the operator</b> — <span class="mono">PARTIALLY_REFUNDED</span>, untranslated.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">F-09</span><h3 class="spec__name">Status badge — account</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/status-badge.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="stack-sm">
+          <div class="row"><span class="mono" style="font-size:10px;color:var(--muted-2);width:64px">ORDER</span>
+            <span class="sbadge sb-neutral">Pendiente</span><span class="sbadge sb-warning">Esperando pago</span><span class="sbadge sb-success">Pagado</span><span class="sbadge sb-danger">Importe no coincide</span><span class="sbadge sb-progress">Preparando</span><span class="sbadge sb-info">Enviado</span><span class="sbadge sb-success">Entregado</span><span class="sbadge sb-danger">Reembolsado</span></div>
+          <div class="row"><span class="mono" style="font-size:10px;color:var(--muted-2);width:64px">PAYMENT</span>
+            <span class="sbadge sb-warning">Requiere acción</span><span class="sbadge sb-progress">Procesando</span><span class="sbadge sb-success">Completado</span><span class="sbadge sb-danger">Fallido</span></div>
+          <div class="row"><span class="mono" style="font-size:10px;color:var(--muted-2);width:64px">SHIPMENT</span>
+            <span class="sbadge sb-neutral">Pendiente</span><span class="sbadge sb-info">En tránsito</span><span class="sbadge sb-success">Entregado</span><span class="sbadge sb-warning">Devuelto</span><span class="sbadge sb-danger">Extraviado</span></div>
+        </div>
+      </div>
+      <p class="spec__note">22 states across three enums, translated, tones drawn from the alert palette. <b>A second, better badge than F-08.</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">F-10</span><h3 class="spec__name">TableShell / Th / Td</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap">
+          <table class="ztable">
+            <thead><tr><th>SKU</th><th>Product</th><th class="znum">Available</th><th class="znum">Threshold</th></tr></thead>
+            <tbody>
+              <tr><td class="mono" style="font-size:12px">NX-CRE-500</td><td>Creatina monohidrato 500&nbsp;g</td><td class="znum">142</td><td class="znum">40</td></tr>
+              <tr><td class="mono" style="font-size:12px">NX-BCA-300</td><td>BCAA 2:1:1 300&nbsp;g</td><td class="znum">8</td><td class="znum">25</td></tr>
+              <tr><td class="mono" style="font-size:12px">NX-WHE-1K</td><td>Whey isolate 1&nbsp;kg</td><td class="znum">0</td><td class="znum">30</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="spec__note">Min-width 48rem, scrolls in its own container. Numeric columns are mono + right-aligned.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">F-11</span><h3 class="spec__name">Card &amp; page head</h3><span class="chip chip--tok">tokens</span><span class="spec__path">globals.css .card / .page-head</span></header>
+      <div class="stage">
+        <header class="page-head" style="margin-bottom:16px"><span class="eyebrow">Cuenta</span><h1>Seguridad</h1><p class="lede">Contraseña y verificación en dos pasos.</p></header>
+        <div class="card"><h2 class="card__title">Contraseña</h2><p class="card__body">Última actualización hace 4 meses.</p><button class="btn btn--ghost btn--sm">Cambiar contraseña</button></div>
+      </div>
+      <p class="spec__note">The only container the customer surface uses. Admin has no card — it uses bare <span class="mono">border-zinc-200</span> boxes.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- ==================== S — SHELL ==================== -->
+<section class="sec" id="s">
+  <div class="sec__head">
+    <span class="sec__ref">REF S</span>
+    <h2>Shell &amp; navigation</h2>
+    <p>One frame wraps both the customer account and admin. Only the badge changes.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">S-01</span><h3 class="spec__name">DashboardShell — top bar</h3><span class="chip chip--tok">tokens</span><span class="spec__path">shell/dashboard-shell.tsx</span></header>
+      <div class="stage stage--flush">
+        <div class="shell__top">
+          <div class="shell__top-row">
+            <span class="shell__brand">Nexum Labs</span>
+            <span class="shell__badge">Cuenta</span>
+            <span class="shell__spacer"></span>
+            <span class="shell__identity">ana.mestra@example.es</span>
+            <button class="btn btn--ghost btn--sm">Cerrar sesión</button>
+          </div>
+        </div>
+        <div class="shell__top" style="border-top:1px solid var(--line-soft)">
+          <div class="shell__top-row">
+            <span class="shell__brand">Nexum Labs</span>
+            <span class="shell__badge">Administración</span>
+            <span class="shell__spacer"></span>
+            <span class="shell__identity">ops@nexumlabs.eu</span>
+            <button class="btn btn--ghost btn--sm">Cerrar sesión</button>
+          </div>
+        </div>
+      </div>
+      <p class="spec__note">64px, sticky, 14px blur. The signed-in address is hidden below 700px — <b>on a phone you cannot tell whose account you are in.</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">S-02</span><h3 class="spec__name">SideNav — desktop</h3><span class="chip chip--tok">tokens</span><span class="spec__path">shell/side-nav.tsx</span></header>
+      <div class="stage stage--paper">
+        <nav class="sidenav">
+          <div class="sidenav__group">
+            <h2 class="sidenav__title">Mi cuenta</h2>
+            <a class="sidenav__link" aria-current="page">Resumen</a>
+            <a class="sidenav__link">Pedidos</a>
+            <a class="sidenav__link">Direcciones</a>
+            <a class="sidenav__link">Perfil</a>
+            <a class="sidenav__link">Seguridad</a>
+            <a class="sidenav__link">Devoluciones</a>
+          </div>
+          <div class="sidenav__group">
+            <h2 class="sidenav__title">Administración</h2>
+            <a class="sidenav__link">Métricas</a>
+            <a class="sidenav__link">Productos</a>
+            <a class="sidenav__link">Descuentos</a>
+            <a class="sidenav__link">Pedidos</a>
+            <a class="sidenav__link">Clientes</a>
+            <a class="sidenav__link">Inventario</a>
+            <a class="sidenav__link">Correos</a>
+            <a class="sidenav__link">Trabajos</a>
+          </div>
+        </nav>
+      </div>
+      <p class="spec__note">232px, sticky at 88px. 14 flat links, no icons, no counts. The admin group renders only for staff.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">S-03</span><h3 class="spec__name">SideNav — under 860px</h3><span class="chip chip--tok">tokens</span><span class="spec__path">globals.css @media</span></header>
+      <div class="stage stage--paper">
+        <nav class="sidenav sidenav--mobile">
+          <div class="sidenav__group">
+            <a class="sidenav__link" aria-current="page">Resumen</a><a class="sidenav__link">Pedidos</a><a class="sidenav__link">Direcciones</a><a class="sidenav__link">Perfil</a><a class="sidenav__link">Seguridad</a><a class="sidenav__link">Devoluciones</a>
+          </div>
+          <div class="sidenav__group">
+            <a class="sidenav__link">Métricas</a><a class="sidenav__link">Productos</a><a class="sidenav__link">Descuentos</a><a class="sidenav__link">Pedidos</a><a class="sidenav__link">Clientes</a><a class="sidenav__link">Inventario</a><a class="sidenav__link">Correos</a><a class="sidenav__link">Trabajos</a>
+        </div>
+        </nav>
+      </div>
+      <p class="spec__note"><b>The group headings disappear</b>, so 14 chips run together and “Pedidos” appears twice with nothing to distinguish them.</p>
+    </article>
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">S-04</span><h3 class="spec__name">AuthShell</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/auth-shell.tsx</span></header>
+      <div class="stage stage--flush">
+        <div class="auth">
+          <aside class="auth__brand">
+            <div class="auth__brand-inner">
+              <div class="auth__brand-mark">Nexum Labs</div>
+              <p class="auth__brand-line">Cada lote, analizado y documentado.</p>
+            </div>
+            <div class="auth__brand-foot">ISO 9001 · HPLC ≥ 99% · EU</div>
+          </aside>
+          <main class="auth__panel">
+            <div class="auth__card">
+              <header class="auth__head">
+                <span class="eyebrow">Acceso</span>
+                <h1>Inicia sesión</h1>
+                <p class="lede">Entra para ver tus pedidos y facturas.</p>
+              </header>
+              <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value="ana@example.es"></div>
+              <div class="field"><label class="field__label">Contraseña</label><input class="input" type="password" value="············"></div>
+              <button class="btn btn--primary btn--block">Entrar</button>
+              <div class="auth__foot">¿No tienes cuenta? <a class="link-accent">Crear una</a></div>
+            </div>
+          </main>
+        </div>
+      </div>
+      <p class="spec__note">Dark panel with a masked graph-paper grid; removed entirely below 900px so the form stays above the fold.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- ==================== A — AUTH ==================== -->
+<section class="sec" id="a">
+  <div class="sec__head">
+    <span class="sec__ref">REF A</span>
+    <h2>Auth</h2>
+    <p>Five screens. All post through the BFF; tokens never reach the browser.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-01</span><h3 class="spec__name">SignInForm — credentials</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/sign-in-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="alert alert--error">El correo o la contraseña no son correctos.<span class="alert__ref">Referencia: req_2c98e11f</span></div>
+        <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value="ana@example.es"></div>
+        <div class="field" style="margin-bottom:8px"><label class="field__label">Contraseña</label><input class="input" type="password" value="············"></div>
+        <p style="margin:0 0 18px;font-size:14px"><a class="link-accent">¿Has olvidado tu contraseña?</a></p>
+        <button class="btn btn--primary btn--block">Entrar</button>
+      </div>
+      <p class="spec__note">Two-stage. Autofocus on the first field only.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-02</span><h3 class="spec__name">SignInForm — 2FA stage</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/sign-in-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <h2 style="font-size:18px;margin-bottom:6px">Verificación en dos pasos</h2>
+        <p class="lede" style="margin-bottom:18px;font-size:14.5px">Introduce el código de tu aplicación de autenticación.</p>
+        <div class="field"><label class="field__label">Código</label><input class="input input--code" value="481902"></div>
+        <p style="margin:-4px 0 18px;font-size:14px"><button class="link-accent" style="background:none;border:0;padding:0">Usar un código de recuperación</button></p>
+        <button class="btn btn--primary btn--block">Verificar</button>
+      </div>
+      <p class="spec__note">Same shell, form swapped in place. Recovery-code mode toggles the field.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-03</span><h3 class="spec__name">SignUpForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/sign-up-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="grid-2">
+          <div class="field"><label class="field__label">Nombre</label><input class="input" value="Ana"></div>
+          <div class="field"><label class="field__label">Apellidos</label><input class="input" value="Mestra"></div>
+        </div>
+        <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value="ana@example.es"></div>
+        <div class="field"><label class="field__label">Contraseña</label><input class="input" type="password" value="············"><span class="field__hint">Mínimo 12 caracteres.</span></div>
+        <label class="check"><input type="checkbox"><span>Quiero recibir novedades y ofertas por correo.</span></label>
+        <div style="border:1px dashed var(--line);border-radius:var(--radius-sm);padding:14px;text-align:center;font-size:12.5px;color:var(--muted-2);margin-bottom:16px">Cloudflare Turnstile</div>
+        <button class="btn btn--primary btn--block">Crear cuenta</button>
+      </div>
+      <p class="spec__note">Names sit in <span class="mono">.grid-2</span>, which stacks below 520px.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-04</span><h3 class="spec__name">ForgotPasswordForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/forgot-password-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value=""></div>
+        <div style="border:1px dashed var(--line);border-radius:var(--radius-sm);padding:14px;text-align:center;font-size:12.5px;color:var(--muted-2);margin-bottom:16px">Cloudflare Turnstile</div>
+        <button class="btn btn--primary btn--block">Enviar enlace</button>
+        <div class="sep"></div>
+        <div class="alert alert--ok" style="margin-bottom:0"><strong style="display:block;margin-bottom:4px">Revisa tu correo</strong>Si existe una cuenta con esa dirección, te hemos enviado un enlace.</div>
+      </div>
+      <p class="spec__note">Success replaces the form. Wording never confirms whether the account exists.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-05</span><h3 class="spec__name">ResetPasswordForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/reset-password-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="field"><label class="field__label">Nueva contraseña</label><input class="input" type="password" value="············"></div>
+        <div class="field"><label class="field__label">Repite la contraseña</label><input class="input input--bad" type="password" value="·········"><span class="field__error">Las contraseñas no coinciden.</span></div>
+        <button class="btn btn--primary btn--block">Guardar contraseña</button>
+        <div class="sep"></div>
+        <div class="alert alert--error">Este enlace no es válido o ha caducado.</div>
+        <button class="btn btn--ghost btn--block">Pedir otro enlace</button>
+      </div>
+      <p class="spec__note">Three states in one component: form, missing token, success.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-06</span><h3 class="spec__name">VerifyEmailPanel</h3><span class="chip chip--tok">tokens</span><span class="spec__path">auth/verify-email-panel.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="alert alert--info">Verificando tu dirección de correo…</div>
+        <div class="alert alert--ok"><strong style="display:block;margin-bottom:4px">Correo verificado</strong>Ya puedes iniciar sesión.</div>
+        <div class="alert alert--error"><strong style="display:block;margin-bottom:4px">No hemos podido verificarlo</strong>El enlace no es válido o ya se ha usado.</div>
+        <button class="btn btn--ghost btn--block">Volver a iniciar sesión</button>
+      </div>
+      <p class="spec__note">Runs on mount. All four states are alert banners — <b>no illustration, no progress affordance.</b></p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">A-07</span><h3 class="spec__name">TurnstileWidget</h3><span class="chip chip--none">3rd party</span><span class="spec__path">auth/turnstile.tsx</span></header>
+      <div class="stage stage--paper">
+        <div style="border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;align-items:center;gap:12px;max-width:300px;background:#fafafa">
+          <span style="width:22px;height:22px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);display:inline-block"></span>
+          <span style="font-size:14px;color:var(--ink-2)">Comprobando…</span>
+          <span class="mono" style="margin-left:auto;font-size:9px;color:var(--muted-2)">CF</span>
+        </div>
+      </div>
+      <p class="spec__note">Vendor-rendered. Sits on sign-up and forgot-password; sizing and theme are outside our control.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- ==================== C — CUSTOMER ACCOUNT ==================== -->
+<section class="sec" id="c">
+  <div class="sec__head">
+    <span class="sec__ref">REF C</span>
+    <h2>Customer account</h2>
+    <p>Six screens. The only surface a paying customer ever sees after checkout.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">C-01</span><h3 class="spec__name">AccountOverview</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/account-overview.tsx</span></header>
+      <div class="stage stage--paper">
+        <h1 style="font-size:20px">Hola, Ana Mestra</h1>
+        <p style="margin-top:12px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:8px;padding:10px 16px;font-size:14px">Verifica tu dirección de correo para recibir facturas.</p>
+        <div style="margin-top:26px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:12px">
+            <h2 style="font-size:16px">Pedidos recientes</h2>
+            <a class="link-accent" style="font-size:14px">Ver todos</a>
+          </div>
+          <ul style="border:1px solid var(--line);border-radius:8px">
+            <li style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px 16px;border-bottom:1px solid var(--line)"><a class="mono link-accent" style="font-size:14px">NX-2026-000412</a><time style="font-size:14px;color:var(--muted)">28 ago 2026</time><span class="sbadge sb-info">Enviado</span><span style="margin-left:auto;font-size:14px;font-weight:500" class="num">89,80&nbsp;€</span></li>
+            <li style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px 16px;border-bottom:1px solid var(--line)"><a class="mono link-accent" style="font-size:14px">NX-2026-000388</a><time style="font-size:14px;color:var(--muted)">14 ago 2026</time><span class="sbadge sb-success">Entregado</span><span style="margin-left:auto;font-size:14px;font-weight:500" class="num">49,90&nbsp;€</span></li>
+            <li style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:14px 16px"><a class="mono link-accent" style="font-size:14px">NX-2026-000301</a><time style="font-size:14px;color:var(--muted)">02 jul 2026</time><span class="sbadge sb-warning">Reembolso parcial</span><span style="margin-left:auto;font-size:14px;font-weight:500" class="num">129,70&nbsp;€</span></li>
+          </ul>
+        </div>
+        <div style="margin-top:26px">
+          <h2 style="font-size:16px;margin-bottom:12px">Dirección predeterminada</h2>
+          <div style="border:1px solid var(--line);border-radius:8px;padding:16px">
+            <address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Ana Mestra</span><span style="display:block">Carrer de Mallorca 214, 3r 1a</span><span style="display:block">08008 Barcelona</span><span style="display:block">ES</span></address>
+          </div>
+        </div>
+        <div class="row" style="margin-top:26px">
+          <a style="border:1px solid var(--line);border-radius:6px;padding:8px 16px;font-size:14px;font-weight:500;color:var(--ink-2)">Editar perfil</a>
+          <a style="border:1px solid var(--line);border-radius:6px;padding:8px 16px;font-size:14px;font-weight:500;color:var(--ink-2)">Direcciones</a>
+          <a style="border:1px solid var(--line);border-radius:6px;padding:8px 16px;font-size:14px;font-weight:500;color:var(--ink-2)">Seguridad</a>
+        </div>
+      </div>
+      <p class="spec__note">Four stacked sections, no summary tiles. <b>The unverified-email notice uses amber Tailwind, not the token alert</b> — a fourth notice style.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">C-02</span><h3 class="spec__name">OrderList</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/order-list.tsx</span></header>
+      <div class="stage stage--paper">
+        <table class="acct-table">
+          <thead><tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th>Artículos</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            <tr><td><a class="mono link-accent">NX-2026-000412</a></td><td style="color:var(--ink-2)">28 ago 2026</td><td><span class="sbadge sb-info">Enviado</span></td><td style="color:var(--ink-2)">3 artículos</td><td class="num" style="font-weight:500">89,80&nbsp;€</td></tr>
+            <tr><td><a class="mono link-accent">NX-2026-000388</a></td><td style="color:var(--ink-2)">14 ago 2026</td><td><span class="sbadge sb-success">Entregado</span></td><td style="color:var(--ink-2)">1 artículo</td><td class="num" style="font-weight:500">49,90&nbsp;€</td></tr>
+            <tr><td><a class="mono link-accent">NX-2026-000301</a></td><td style="color:var(--ink-2)">02 jul 2026</td><td><span class="sbadge sb-warning">Reembolso parcial</span></td><td style="color:var(--ink-2)">4 artículos</td><td class="num" style="font-weight:500">129,70&nbsp;€</td></tr>
+          </tbody>
+        </table>
+        <button style="width:100%;margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:14px;font-weight:500;color:var(--ink-2);background:transparent">Cargar más</button>
+      </div>
+      <p class="spec__note">Cursor pagination, appends in place. Row hover fills with <span class="mono">--surface</span>.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">C-03</span><h3 class="spec__name">Loading &amp; retry</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/states.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="stack" style="gap:12px">
+          <div class="skel"></div><div class="skel"></div>
+        </div>
+        <div style="height:16px"></div>
+        <div class="alert alert--error" style="margin-bottom:0">
+          <strong style="display:block">No hemos podido cargar tus pedidos</strong>
+          <span style="display:block;margin-top:2px">The request failed.</span>
+          <span class="alert__ref">Referencia: req_71ab04ce</span>
+          <button class="btn btn--ghost btn--sm" style="margin-top:12px">Reintentar</button>
+        </div>
+      </div>
+      <p class="spec__note">Skeletons are <span class="mono">aria-hidden</span> with a polite live region behind them. <b>Error body is the raw English API string.</b></p>
+    </article>
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">C-04</span><h3 class="spec__name">OrderDetailView — items &amp; totals</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/order-detail.tsx</span></header>
+      <div class="stage stage--paper">
+        <a class="link-accent" style="font-size:14px">&larr; Volver a pedidos</a>
+        <div class="row" style="margin:12px 0 6px"><h1 class="mono" style="font-size:20px">Pedido NX-2026-000412</h1><span class="sbadge sb-info">Enviado</span></div>
+        <p style="font-size:14px;color:var(--muted)">Realizado el 28 ago 2026, 14:32</p>
+        <h2 style="font-size:16px;margin:24px 0 12px">Artículos</h2>
+        <table class="acct-table">
+          <thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            <tr><td><span style="display:block;font-weight:500">Creatina monohidrato</span><span style="display:block;color:var(--muted)">500 g</span><span class="mono" style="display:block;font-size:12px;color:var(--muted-2);margin-top:2px">SKU NX-CRE-500</span><span class="mono" style="display:block;font-size:12px;color:var(--muted-2)">Lote B-4471</span></td><td class="num">1</td><td class="num">29,90&nbsp;€</td><td class="num" style="font-weight:500">29,90&nbsp;€</td></tr>
+            <tr><td><span style="display:block;font-weight:500">BCAA 2:1:1</span><span style="display:block;color:var(--muted)">300 g</span><span class="mono" style="display:block;font-size:12px;color:var(--muted-2);margin-top:2px">SKU NX-BCA-300</span><span class="mono" style="display:block;font-size:12px;color:var(--muted-2)">Lote B-4402</span></td><td class="num">2</td><td class="num">24,95&nbsp;€</td><td class="num" style="font-weight:500">49,90&nbsp;€</td></tr>
+          </tbody>
+        </table>
+        <div class="g2" style="margin-top:26px;gap:32px">
+          <section>
+            <h2 style="font-size:16px;margin-bottom:12px">Totales</h2>
+            <dl style="font-size:14px;display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;justify-content:space-between"><dt style="color:var(--muted)">Subtotal</dt><dd class="num" style="margin:0">79,80&nbsp;€</dd></div>
+              <div style="display:flex;justify-content:space-between"><dt style="color:var(--muted)">Descuento</dt><dd class="num" style="margin:0">-5,00&nbsp;€</dd></div>
+              <div style="display:flex;justify-content:space-between"><dt style="color:var(--muted)">Envío</dt><dd class="num" style="margin:0">4,95&nbsp;€</dd></div>
+              <div style="display:flex;justify-content:space-between"><dt style="color:var(--muted-2)">IVA incluido</dt><dd class="num" style="margin:0;color:var(--muted-2)">15,58&nbsp;€</dd></div>
+              <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px"><dt style="font-size:16px;font-weight:600">Total</dt><dd class="num" style="margin:0;font-size:16px;font-weight:600">89,80&nbsp;€</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h2 style="font-size:16px;margin-bottom:12px">Pago</h2>
+            <div class="stack-sm" style="font-size:14px">
+              <span class="sbadge sb-success" style="align-self:flex-start">Completado</span>
+              <p style="color:var(--ink-2)">VISA ···· 4242</p>
+              <p style="color:var(--muted)">28 ago 2026, 14:33</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <p class="spec__note">Lot codes are surfaced deliberately — traceability is promised in the public FAQ.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">C-05</span><h3 class="spec__name">Shipments, invoice &amp; addresses</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/order-detail.tsx</span></header>
+      <div class="stage stage--paper">
+        <h2 style="font-size:16px;margin-bottom:12px">Envíos</h2>
+        <ul class="stack" style="gap:12px">
+          <li style="border:1px solid var(--line);border-radius:8px;padding:16px;font-size:14px">
+            <div class="row"><span class="sbadge sb-info">En tránsito</span><span style="color:var(--ink-2)">Transportista: <b>SEUR</b></span></div>
+            <p class="mono" style="margin-top:8px;font-size:12px;color:var(--muted)">Seguimiento: 8471203994</p>
+            <a class="link-accent" style="display:inline-block;margin-top:8px">Seguir envío</a>
+            <p style="margin-top:8px;color:var(--muted)">Enviado el 29 ago 2026</p>
+          </li>
+        </ul>
+        <h2 style="font-size:16px;margin:24px 0 12px">Factura</h2>
+        <p class="mono" style="font-size:14px;color:var(--ink-2)">Factura n.º NX-F-2026-00187</p>
+        <a style="display:inline-block;margin-top:8px;border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:14px;font-weight:500;color:var(--ink-2)">Descargar PDF</a>
+        <h2 style="font-size:16px;margin:24px 0 12px">Direcciones</h2>
+        <div class="g2" style="gap:24px">
+          <div><h3 style="font-size:14px;font-weight:500;color:var(--ink-2);margin-bottom:6px">Envío</h3><address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Ana Mestra</span><span style="display:block">Carrer de Mallorca 214</span><span style="display:block">08008 Barcelona</span><span style="display:block">ES</span></address></div>
+          <div><h3 style="font-size:14px;font-weight:500;color:var(--ink-2);margin-bottom:6px">Facturación</h3><address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Ana Mestra</span><span style="display:block">Carrer de Mallorca 214</span><span style="display:block">08008 Barcelona</span><span style="display:block">ES</span></address></div>
+        </div>
+      </div>
+      <p class="spec__note">Partial shipment is representable — tracking lives on the shipment, not the order.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-06</span><h3 class="spec__name">AddressBook</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/address-book.tsx</span></header>
+      <div class="stage stage--paper">
+        <ul class="g2" style="gap:16px">
+          <li style="border:1px solid var(--line);border-radius:8px;padding:16px">
+            <div class="row" style="gap:8px;margin-bottom:8px"><span style="font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2)">Envío</span><span class="sbadge sb-progress">Predeterminada</span></div>
+            <address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Ana Mestra</span><span style="display:block">Carrer de Mallorca 214</span><span style="display:block">08008 Barcelona</span></address>
+            <div class="row" style="gap:8px;margin-top:12px"><button class="btn btn--ghost btn--sm">Editar</button><button class="btn btn--ghost btn--sm">Eliminar</button></div>
+          </li>
+          <li style="border:1px solid var(--line);border-radius:8px;padding:16px">
+            <div class="row" style="gap:8px;margin-bottom:8px"><span style="font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2)">Facturación</span></div>
+            <address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Mestra Consulting SL</span><span style="display:block">Gran Via 631, 4a</span><span style="display:block">08010 Barcelona</span></address>
+            <div class="row" style="gap:8px;margin-top:12px"><button class="btn btn--ghost btn--sm">Editar</button><button class="btn btn--ghost btn--sm">Eliminar</button></div>
+          </li>
+        </ul>
+      </div>
+      <p class="spec__note">Two-up cards. Setting one default silently clears the other of the same type.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-07</span><h3 class="spec__name">Delete confirmation</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/address-book.tsx</span></header>
+      <div class="stage stage--paper">
+        <div style="border:1px solid var(--line);border-radius:8px;padding:16px;max-width:340px">
+          <address style="font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)"><span style="display:block">Ana Mestra</span><span style="display:block">Carrer de Mallorca 214</span><span style="display:block">08008 Barcelona</span></address>
+          <div style="margin-top:12px;border-radius:var(--radius-sm);background:rgba(194,68,47,.07);padding:12px">
+            <p style="font-size:14px;font-weight:500;color:var(--warn)">¿Eliminar esta dirección?</p>
+            <p style="font-size:12.5px;color:var(--muted);margin-top:2px">No se puede deshacer.</p>
+            <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn--sm" style="background:var(--warn);color:#fff">Eliminar</button><button class="btn btn--ghost btn--sm">Cancelar</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="spec__note">Inline, not a modal. <b>Different destructive pattern from admin’s type-to-confirm (X-12).</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">C-08</span><h3 class="spec__name">AddressForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/address-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <form style="border:1px solid var(--line);border-radius:8px;padding:20px">
+          <h3 style="font-size:16px;margin-bottom:16px">Nueva dirección</h3>
+          <div class="field"><label class="field__label">Tipo</label><select class="input"><option>Envío</option><option>Facturación</option></select></div>
+          <div class="grid-2"><div class="field"><label class="field__label">Nombre</label><input class="input" value="Ana"></div><div class="field"><label class="field__label">Apellidos</label><input class="input" value="Mestra"></div></div>
+          <div class="field"><label class="field__label">Empresa</label><input class="input" value=""></div>
+          <div class="field"><label class="field__label">Dirección</label><input class="input" value="Carrer de Mallorca 214"></div>
+          <div class="field"><label class="field__label">Dirección (línea 2)</label><input class="input" value="3r 1a"></div>
+          <div class="g3" style="gap:0 14px"><div class="field"><label class="field__label">Código postal</label><input class="input" value="08008"></div><div class="field"><label class="field__label">Ciudad</label><input class="input" value="Barcelona"></div><div class="field"><label class="field__label">Provincia</label><input class="input" value="Barcelona"></div></div>
+          <div class="grid-2"><div class="field"><label class="field__label">País</label><input class="input" value="ES"></div><div class="field"><label class="field__label">Teléfono</label><input class="input" value="+34 600 000 000"></div></div>
+          <label class="check"><input type="checkbox" checked><span>Usar como dirección predeterminada</span></label>
+          <div class="row" style="gap:12px"><button class="btn btn--primary">Guardar</button><button class="btn btn--ghost">Cancelar</button></div>
+        </form>
+      </div>
+      <p class="spec__note">11 fields. Replaces the list entirely rather than opening beside it — the other addresses vanish while editing.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-09</span><h3 class="spec__name">ProfileForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/profile-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <p class="alert alert--ok">Cambios guardados.</p>
+        <div class="grid-2"><div class="field"><label class="field__label">Nombre</label><input class="input" value="Ana"></div><div class="field"><label class="field__label">Apellidos</label><input class="input" value="Mestra"></div></div>
+        <div class="field"><label class="field__label">Teléfono</label><input class="input" value="+34 600 000 000"></div>
+        <div class="field"><label class="field__label">Correo electrónico</label><input class="input" value="ana@example.es"></div>
+        <div class="field"><label class="field__label">Idioma</label><select class="input"><option>Español</option><option>English</option></select></div>
+        <div class="row" style="gap:12px;padding-top:4px"><button class="btn btn--primary">Guardar cambios</button></div>
+      </div>
+      <p class="spec__note">Changing the email silently starts a re-verification — the form doesn’t say so.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-10</span><h3 class="spec__name">PasswordForm</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/password-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="field"><label class="field__label">Contraseña actual</label><input class="input" type="password" value="············"></div>
+        <div class="field"><label class="field__label">Nueva contraseña</label><input class="input" type="password" value="················"></div>
+        <div class="field"><label class="field__label">Repite la nueva contraseña</label><input class="input" type="password" value="················"></div>
+        <div class="row" style="padding-top:4px"><button class="btn btn--primary">Cambiar contraseña</button></div>
+      </div>
+      <p class="spec__note">The whole of <span class="mono">/security</span>. <b>No 2FA enrolment UI exists</b>, though the API and sign-in support it.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-11</span><h3 class="spec__name">ReturnRequestForm</h3><span class="chip chip--none">unstyled</span><span class="spec__path">account/return-request-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <form style="display:flex;flex-direction:column;gap:8px;max-width:360px;font-family:system-ui">
+          <label for="c11-order" style="font-size:16px">Número de pedido</label>
+          <input id="c11-order" placeholder="NX-2026-000123" style="font:inherit;padding:1px 2px;border:1px solid #767676">
+          <label for="c11-reason" style="font-size:16px">Motivo</label>
+          <textarea id="c11-reason" rows="3" style="font:inherit;padding:1px 2px;border:1px solid #767676">El envase llegó abierto.</textarea>
+          <button type="button" style="font:inherit;align-self:flex-start;padding:2px 8px">Enviar solicitud</button>
+        </form>
+      </div>
+      <p class="spec__note"><b>Genuinely unstyled — browser defaults.</b> It uses a <span class="mono">.stack</span> class that globals.css never defines. Highest-contrast gap in the app.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-12</span><h3 class="spec__name">Returns list</h3><span class="chip chip--none">unstyled</span><span class="spec__path">(customer)/returns/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <ul style="display:flex;flex-direction:column;gap:12px;font-family:system-ui">
+          <li><p style="font-size:16px">Pedido NX-2026-000301 — Solicitada</p><p class="lede" style="font-family:inherit">Uno de los botes llegó con el precinto roto.</p><p class="lede" style="font-family:inherit">Nota: recogida programada para el 3 sep.</p></li>
+          <li><p style="font-size:16px">Pedido NX-2026-000254 — Rechazada</p><p class="lede" style="font-family:inherit">Fuera del plazo de 30 días.</p></li>
+        </ul>
+      </div>
+      <p class="spec__note">Bare list items, no status badge, no dates, no card. Same page as C-11.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-13</span><h3 class="spec__name">EmptyState &amp; SuccessNotice</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/states.tsx</span></header>
+      <div class="stage stage--paper">
+        <p class="alert alert--ok">Dirección guardada.</p>
+        <div class="empty-acct">
+          <h3 style="font-size:16px">Todavía no tienes pedidos</h3>
+          <p style="margin:6px auto 0;max-width:38ch;font-size:14px;color:var(--muted)">Cuando compres algo aparecerá aquí, con su factura y su lote.</p>
+          <div style="margin-top:20px"><button class="btn btn--primary btn--sm">Ver la tienda</button></div>
+        </div>
+      </div>
+      <p class="spec__note">Dashed 14px-radius frame. <b>Admin has its own, differently-shaped empty state (P-02).</b></p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">C-14</span><h3 class="spec__name">AccountErrorPanel</h3><span class="chip chip--tok">tokens</span><span class="spec__path">account/account-error-panel.tsx</span></header>
+      <div class="stage stage--paper">
+        <header class="page-head" style="margin-bottom:12px"><h1 style="font-size:22px">Pedidos</h1></header>
+        <div class="alert alert--error" style="margin-bottom:0">
+          <strong style="display:block">Tu sesión ha caducado</strong>
+          <span style="display:block;margin-top:2px">Vuelve a iniciar sesión para continuar.</span>
+          <span class="alert__ref">Referencia: req_04b2ce77</span>
+        </div>
+      </div>
+      <p class="spec__note">Whole-page failure. Keeps the heading so the reader still knows where they are.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- ==================== P — ADMIN PRIMITIVES ==================== -->
+<section class="sec" id="p">
+  <div class="sec__head">
+    <span class="sec__ref">REF P</span>
+    <h2>Admin primitives</h2>
+    <p>Five components carry every admin screen. English only — no translation on the older ones.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">P-01</span><h3 class="spec__name">PageHeader</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx</span></header>
+      <div class="stage stage--paper">
+        <header style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px">
+          <div><h1 class="zh1">Products</h1><p class="zdesc">The catalogue. Prices are shown VAT-inclusive, as the customer sees them.</p></div>
+          <div class="row" style="gap:8px"><button class="zbtn">New product</button></div>
+        </header>
+        <header style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px">
+          <div><h1 class="zh1 mono">NX-2026-000412</h1><p class="zdesc">ana@example.es · placed 2026-08-28</p></div>
+          <div class="row" style="gap:8px"><span class="zbadge zb-progress">FULFILLING</span></div>
+        </header>
+      </div>
+      <p class="spec__note">No eyebrow, no breadcrumb. 24px semibold with a zinc-600 line under it.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">P-02</span><h3 class="spec__name">EmptyState — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zdash">
+          <p style="font-size:14px;font-weight:500">No products match these filters.</p>
+          <p style="font-size:14px;color:var(--z600);margin-top:4px">Try clearing the search or status filter.</p>
+          <div style="margin-top:16px"><button class="zbtn">New product</button></div>
+        </div>
+      </div>
+      <p class="spec__note"><b>Second empty state.</b> Same job as C-13, 8px radius instead of 14, zinc instead of tokens.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">P-03</span><h3 class="spec__name">ErrorState — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zalert-red">
+          <p style="font-weight:500">Products could not be loaded</p>
+          <p style="margin-top:4px">Upstream request failed with 503 after 3 attempts.</p>
+          <p class="mono" style="margin-top:8px;font-size:12px;color:#b91c1c">Request ID: req_9f0c31de</p>
+        </div>
+      </div>
+      <p class="spec__note"><b>Second error state.</b> Renders the raw API message — acceptable for operators, unlike C-03.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">P-04</span><h3 class="spec__name">AdminErrorState</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/admin-error-state.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zalert-amber" style="margin-bottom:12px">
+          <p style="font-weight:500">Your admin session needs re-verifying</p>
+          <p style="margin-top:4px">Step-up authentication expired. Re-enter your second factor to continue.</p>
+          <a style="display:inline-block;margin-top:12px;border-radius:4px;background:#78350f;color:#fff;padding:8px 16px;font-size:12px;font-weight:500">Re-verify now</a>
+        </div>
+        <div class="zalert-amber">
+          <p style="font-weight:500">This account has no second factor enrolled</p>
+          <p style="margin-top:4px">Admin actions require 2FA. Enrol an authenticator to continue.</p>
+          <a style="display:inline-block;margin-top:12px;border-radius:4px;background:#78350f;color:#fff;padding:8px 16px;font-size:12px;font-weight:500">Enrol 2FA</a>
+        </div>
+      </div>
+      <p class="spec__note">Two auth-specific interrupts, distinct from P-03. <b>The “Enrol 2FA” link has no destination screen (see C-10).</b></p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">P-05</span><h3 class="spec__name">Field — admin</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/primitives.tsx Field</span></header>
+      <div class="stage stage--paper">
+        <div style="margin-bottom:16px"><label class="zlabel">Name (Español)</label><input class="zinput" value="Creatina monohidrato"></div>
+        <div style="margin-bottom:16px"><label class="zlabel">Summary</label><textarea class="zinput" rows="2">Creatina micronizada de grado farmacéutico.</textarea><p class="zhint">Shown on the catalogue card, max 160 characters.</p></div>
+        <div><label class="zlabel">Slug</label><input class="zinput" value=""><p class="zerr">Slug is required.</p></div>
+      </div>
+      <p class="spec__note">Third field implementation in the app, after <span class="mono">ui/text-field</span> and <span class="mono">account/form-field</span>.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">P-06</span><h3 class="spec__name">Filter bar</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">6 list pages, re-typed each time</span></header>
+      <div class="stage stage--paper">
+        <form class="row-end" style="gap:12px">
+          <div><label class="zlabel">Search</label><input class="zinput" style="width:180px" placeholder="Name or SKU"></div>
+          <div><label class="zlabel">Status</label><br><select class="zinput" style="width:auto"><option>All</option><option>Draft</option><option selected>Active</option><option>Archived</option></select></div>
+          <label class="row" style="gap:8px;font-size:14px;padding-bottom:6px"><input type="checkbox"> Include deleted</label>
+          <button class="zbtn-out">Apply</button>
+        </form>
+      </div>
+      <p class="spec__note">A plain GET form — filters live in the URL, so a filtered view is linkable and survives reload. <b>No component; six copies.</b></p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">P-07</span><h3 class="spec__name">Cursor pagination</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">6 list pages</span></header>
+      <div class="stage stage--paper">
+        <a class="zbtn-out" style="display:inline-block">Next page</a>
+        <p class="zhint" style="margin-top:10px">No page numbers, no total, no “previous”. Cursor-based, so offsets can’t drift.</p>
+      </div>
+      <p class="spec__note"><b>One-way only.</b> An operator three pages deep cannot go back without restarting the filter.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- ==================== X — ADMIN SCREENS ==================== -->
+<section class="sec" id="x">
+  <div class="sec__head">
+    <span class="sec__ref">REF X</span>
+    <h2>Admin screens</h2>
+    <p>Eleven routes. Operator-facing, English only, no dark mode, no density control.</p>
+  </div>
+  <div class="wells">
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">X-01</span><h3 class="spec__name">Overview</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <h1 class="zh1">Overview</h1><p class="zdesc" style="margin-bottom:20px">Revenue and operations for the last 30 days.</p>
+        <div class="g4" style="margin-bottom:26px">
+          <div class="zbox"><p style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--z500)">Net revenue</p><p class="mono" style="font-size:24px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums">48.214,90&nbsp;€</p><p class="zhint">Gross minus refunds — the figure that matches the bank.</p></div>
+          <div class="zbox"><p style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--z500)">Gross revenue</p><p class="mono" style="font-size:24px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums">51.902,40&nbsp;€</p></div>
+          <div class="zbox"><p style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--z500)">Orders</p><p class="mono" style="font-size:24px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums">614</p><p class="zhint">Captured payments only.</p></div>
+          <div class="zbox"><p style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--z500)">Average order</p><p class="mono" style="font-size:24px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums">84,54&nbsp;€</p></div>
+        </div>
+        <h2 class="zcaps" style="margin-bottom:12px">Orders by status</h2>
+        <div class="row" style="margin-bottom:26px">
+          <div style="border:1px solid var(--z200);border-radius:8px;padding:8px 12px;font-size:14px"><span style="color:var(--z600)">PAID</span> <span class="mono" style="font-weight:500">412</span></div>
+          <div style="border:1px solid var(--z200);border-radius:8px;padding:8px 12px;font-size:14px"><span style="color:var(--z600)">FULFILLING</span> <span class="mono" style="font-weight:500">96</span></div>
+          <div style="border:1px solid var(--z200);border-radius:8px;padding:8px 12px;font-size:14px"><span style="color:var(--z600)">SHIPPED</span> <span class="mono" style="font-weight:500">71</span></div>
+          <div style="border:1px solid var(--z200);border-radius:8px;padding:8px 12px;font-size:14px"><span style="color:var(--z600)">PAYMENT_MISMATCH</span> <span class="mono" style="font-weight:500">2</span></div>
+        </div>
+        <h2 class="zcaps" style="margin-bottom:12px">Best sellers</h2>
+        <div class="ztable-wrap">
+          <table class="ztable">
+            <thead><tr><th>Product</th><th>SKU</th><th class="znum">Units</th><th class="znum">Revenue</th></tr></thead>
+            <tbody>
+              <tr><td>Creatina monohidrato 500 g</td><td class="mono" style="font-size:12px">NX-CRE-500</td><td class="znum">418</td><td class="znum">12.498,20&nbsp;€</td></tr>
+              <tr><td>Whey isolate 1 kg</td><td class="mono" style="font-size:12px">NX-WHE-1K</td><td class="znum">204</td><td class="znum">10.996,00&nbsp;€</td></tr>
+              <tr><td>BCAA 2:1:1 300 g</td><td class="mono" style="font-size:12px">NX-BCA-300</td><td class="znum">187</td><td class="znum">4.665,65&nbsp;€</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="spec__note">Four panels load and fail independently. <b>No chart anywhere in the dashboard</b> — every figure is a number in a box, including a 30-day revenue trend.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-02</span><h3 class="spec__name">Metrics</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/metrics/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <h1 class="zh1">Métricas</h1><p class="zdesc" style="margin-bottom:16px">Últimos 30 días.</p>
+        <dl class="g4" style="margin-bottom:20px">
+          <div class="zbox"><dt class="zhint" style="margin:0">Neto</dt><dd class="mono" style="margin:4px 0 0;font-size:20px">48.214,90&nbsp;€</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Bruto</dt><dd class="mono" style="margin:4px 0 0;font-size:20px">51.902,40&nbsp;€</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Reembolsado</dt><dd class="mono" style="margin:4px 0 0;font-size:20px">3.687,50&nbsp;€</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Pedidos</dt><dd class="mono" style="margin:4px 0 0;font-size:20px">614</dd></div>
+        </dl>
+        <p style="font-size:14px;color:var(--z500);margin-bottom:20px">Valor medio del pedido: 84,54&nbsp;€</p>
+        <h2 class="zsub" style="margin-bottom:10px">Stock bajo</h2>
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>SKU</th><th class="znum">Disponible</th><th class="znum">Umbral</th></tr></thead>
+          <tbody><tr><td class="mono" style="font-size:12px">NX-BCA-300</td><td class="znum">8</td><td class="znum">25</td></tr><tr><td class="mono" style="font-size:12px">NX-WHE-1K</td><td class="znum">0</td><td class="znum">30</td></tr></tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">The one admin page that <i>is</i> translated. <b>It duplicates X-01 almost exactly</b> — two routes, one dataset.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-03</span><h3 class="spec__name">Products list</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/products/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Name</th><th>Slug</th><th>Status</th><th class="znum">Variants</th><th class="znum">Price from</th><th class="znum">Stock</th><th>Sync</th></tr></thead>
+          <tbody>
+            <tr><td><a style="font-weight:500;text-decoration:underline">Creatina monohidrato</a></td><td class="mono" style="font-size:12px">creatina-monohidrato</td><td><span class="zbadge zb-positive">ACTIVE</span></td><td class="znum">2</td><td class="znum">29,90&nbsp;€</td><td class="znum">142</td><td><span class="zbadge zb-positive">Synced</span></td></tr>
+            <tr><td><a style="font-weight:500;text-decoration:underline">Whey isolate</a></td><td class="mono" style="font-size:12px">whey-isolate</td><td><span class="zbadge zb-positive">ACTIVE</span></td><td class="znum">3</td><td class="znum">54,90&nbsp;€</td><td class="znum">0</td><td><span class="zbadge zb-danger">Failed <span class="mono">(3)</span></span></td></tr>
+            <tr><td><a style="font-weight:500;text-decoration:underline">Beta-alanina</a> <span class="zbadge zb-danger">Deleted</span></td><td class="mono" style="font-size:12px">beta-alanina</td><td><span class="zbadge zb-neutral">DRAFT</span></td><td class="znum">1</td><td class="znum">19,90&nbsp;€</td><td class="znum">64</td><td><span class="zbadge zb-neutral">Unknown</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">7 columns, 25 rows a page. Status is the raw enum. Stock is availability, not on-hand.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">X-04</span><h3 class="spec__name">ProviderSyncBadge</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/provider-sync-badge.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="stack-sm">
+          <div class="row"><span class="zbadge zb-positive">Synced</span><span class="zhint">mirrored to TagadaPay</span></div>
+          <div class="row"><span class="zbadge zb-progress">Pending</span><span class="zhint">queued in the outbox</span></div>
+          <div class="row"><span class="zbadge zb-danger">Failed <span class="mono">(3)</span></span><span class="zhint">dead-lettered, reason in the tooltip</span></div>
+          <div class="row"><span class="zbadge zb-neutral">Unknown</span><span class="zhint">projection unavailable — never shown as green</span></div>
+        </div>
+      </div>
+      <p class="spec__note">A variant that hasn’t synced cannot be sold. <b>The failure reason is a native <span class="mono">title</span> tooltip only</b> — invisible on touch.</p>
+    </article>
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">X-05</span><h3 class="spec__name">ProductForm — content column</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/product-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:24px">
+          <div class="stack" style="gap:24px">
+            <fieldset class="zfieldset"><legend class="zlegend">Español</legend>
+              <div style="margin-bottom:16px"><label class="zlabel">Name</label><input class="zinput" value="Creatina monohidrato"></div>
+              <div style="margin-bottom:16px"><label class="zlabel">Summary</label><input class="zinput" value="Creatina micronizada de grado farmacéutico."></div>
+              <div><label class="zlabel">Description</label><textarea class="zinput" rows="3">Monohidrato de creatina micronizado, analizado por HPLC en cada lote.</textarea></div>
+            </fieldset>
+            <fieldset class="zfieldset"><legend class="zlegend">Variants</legend>
+              <p class="zhint" style="margin:4px 0 16px">At least one. A product with two sizes has no single price, so each is priced on its own.</p>
+              <div style="border:1px solid var(--z200);border-radius:8px;padding:16px;margin-bottom:16px">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 class="zsub">Variant 1</h3><button style="background:none;border:0;font-size:12px;color:#b91c1c;text-decoration:underline">Remove</button></div>
+                <div style="margin-bottom:12px"><label class="zlabel">SKU</label><input class="zinput" value="NX-CRE-500"></div>
+                <div class="row" style="gap:12px;align-items:flex-start">
+                  <div><label class="zlabel">Price (incl. VAT)</label><input class="zinput mono" style="width:150px" value="29.90"></div>
+                  <div><label class="zlabel">Compare at</label><input class="zinput mono" style="width:150px" value=""></div>
+                  <div><label class="zlabel">On hand</label><input class="zinput mono" style="width:110px" value="142"></div>
+                  <div><label class="zlabel">Threshold</label><input class="zinput mono" style="width:110px" value="40"></div>
+                </div>
+                <label class="row" style="gap:8px;font-size:14px;margin-top:12px"><input type="checkbox" checked> Active</label>
+              </div>
+              <button class="zbtn-out">Add variant</button>
+            </fieldset>
+          </div>
+          <aside class="stack" style="gap:24px">
+            <fieldset class="zfieldset"><legend class="zlegend">Product</legend>
+              <div style="margin-bottom:16px"><label class="zlabel">Slug</label><input class="zinput" value="creatina-monohidrato"></div>
+              <div style="margin-bottom:16px"><label class="zlabel">Status</label><br><select class="zinput"><option>Draft</option><option selected>Active</option><option>Archived</option></select></div>
+              <div><label class="zlabel">Tax class</label><br><select class="zinput"><option selected>Standard</option><option>Reduced</option><option>Zero-rated</option></select></div>
+            </fieldset>
+          </aside>
+        </div>
+      </div>
+      <p class="spec__note">Prices are typed as decimals and converted to integer minor units on submit. <b>Only one locale panel renders at a time</b> — the second language is easy to forget.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-06</span><h3 class="spec__name">ProductForm — sticky action bar</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/product-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zalert-red" style="margin-bottom:16px">Fix the highlighted fields before saving.</div>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;border-top:1px solid var(--z200);background:rgba(255,255,255,.95);padding:12px 4px">
+          <span class="zhint" style="margin-right:auto;margin-top:0">2 variants · prices include VAT</span>
+          <button class="zbtn zbtn-lg">Save product</button>
+        </div>
+      </div>
+      <p class="spec__note">Sticks to the viewport bottom. <b>No cancel, no unsaved-changes guard</b> on a form this long.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-07</span><h3 class="spec__name">ProductEditor toolbar</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/product-editor.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="row" style="gap:12px;margin-bottom:16px">
+          <button class="zbtn-em">Publish</button>
+          <button class="zbtn-out">Unpublish</button>
+          <button class="zbtn-red-out">Delete…</button>
+          <span class="zhint" style="margin-top:0">Last saved 2026-09-08 17:42</span>
+        </div>
+        <div class="zalert-red">Publish failed: 2 variants are not mirrored to the payment provider.</div>
+      </div>
+      <p class="spec__note">Emerald appears here and nowhere else in the app — <b>a fifth button fill.</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-08</span><h3 class="spec__name">ProductMediaManager</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/product-media-manager.tsx</span></header>
+      <div class="stage stage--paper">
+        <ul class="row" style="gap:12px;margin-bottom:16px">
+          <li class="zthumb"><div style="height:100px;border-radius:4px;background:linear-gradient(135deg,#e4e4e7,#f4f4f5);display:flex;align-items:center;justify-content:center;color:var(--z500);font-size:11px" class="mono">IMG</div><p class="zhint" style="margin-top:4px">creatina-front.jpg</p><button style="background:none;border:0;font-size:12px;text-decoration:underline;margin-top:4px;padding:0">Remove</button></li>
+          <li class="zthumb"><div style="height:100px;border-radius:4px;background:linear-gradient(135deg,#e4e4e7,#f4f4f5);display:flex;align-items:center;justify-content:center;color:var(--z500);font-size:11px" class="mono">IMG</div><p class="zhint" style="margin-top:4px">creatina-label.jpg</p><button style="background:none;border:0;font-size:12px;text-decoration:underline;margin-top:4px;padding:0">Remove</button></li>
+        </ul>
+        <div class="row-end" style="gap:12px">
+          <label class="stack-sm" style="font-size:14px">Alt (es)<input class="zinput" style="width:170px" value="Bote de creatina"></label>
+          <label class="stack-sm" style="font-size:14px">Alt (en)<input class="zinput" style="width:170px" value="Creatine tub"></label>
+        </div>
+      </div>
+      <p class="spec__note">No reordering, no primary-image marker, no crop. Deletion is immediate with no confirm.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">X-09</span><h3 class="spec__name">ImageDropzone</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/image-dropzone.tsx</span></header>
+      <div class="stage stage--paper">
+        <label style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--z300);border-radius:8px;padding:28px;text-align:center;background:#fff">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="1.5" style="width:26px;height:26px"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L8 8m4-4 4 4"></path><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
+          <span style="font-size:14px;font-weight:500">Drop an image, or choose a file</span>
+          <span class="zhint" style="margin-top:0">JPEG, PNG or WebP · up to 5 MB</span>
+        </label>
+      </div>
+      <p class="spec__note">Border brightens on drag-over. No progress bar during upload.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">X-10</span><h3 class="spec__name">StagedImagePicker</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/staged-image-picker.tsx</span></header>
+      <div class="stage stage--paper">
+        <p class="zhint" style="margin:0 0 12px">Images are uploaded after the product is created.</p>
+        <ul class="row" style="gap:12px">
+          <li class="zthumb" style="width:180px"><div style="height:100px;border-radius:4px;background:linear-gradient(135deg,#e4e4e7,#f4f4f5);display:flex;align-items:center;justify-content:center;color:var(--z500);font-size:11px" class="mono">IMG</div><p class="zhint" style="margin-top:4px">nuevo-bote.jpg</p><input class="zinput" style="font-size:12px;padding:2px 4px;margin-top:4px" placeholder="Alt (es)"><input class="zinput" style="font-size:12px;padding:2px 4px;margin-top:4px" placeholder="Alt (en)"><button style="background:none;border:0;font-size:12px;text-decoration:underline;margin-top:4px;padding:0">Remove</button></li>
+        </ul>
+      </div>
+      <p class="spec__note">The “new product” twin of X-08 — <b>a second media UI</b> for the same job.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-11</span><h3 class="spec__name">TypeToConfirmButton</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/type-to-confirm-button.tsx</span></header>
+      <div class="stage stage--paper">
+        <button class="zbtn-red-out" style="margin-bottom:16px">Delete…</button>
+        <div class="zdanger-box">
+          <h2 style="font-size:14px;font-weight:600;color:#7f1d1d">Delete this product?</h2>
+          <p style="font-size:14px;color:#7f1d1d;margin-top:4px">This soft-deletes the product and unpublishes every variant. Orders keep their history.</p>
+          <label style="display:block;font-size:14px;color:#7f1d1d;margin-top:12px">Type <span class="mono" style="font-weight:600">creatina-monohidrato</span> to confirm</label>
+          <input class="mono" style="margin-top:4px;width:100%;border:1px solid #fca5a5;border-radius:4px;padding:6px 8px;font-size:14px;background:#fff" value="creatina-mono">
+          <p style="margin-top:8px;font-size:14px;font-weight:500;color:#991b1b">The text does not match.</p>
+          <div class="row" style="gap:8px;margin-top:12px"><button class="zbtn-red" style="opacity:.4">Delete permanently</button><button class="zbtn-out">Cancel</button></div>
+        </div>
+      </div>
+      <p class="spec__note">Used for product and discount deletion. <b>Third destructive pattern</b>, alongside C-07 and X-08’s no-confirm remove.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-12</span><h3 class="spec__name">Orders list</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/orders/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <form class="row-end" style="gap:12px;margin-bottom:16px">
+          <div><label class="zlabel">Order number</label><input class="zinput mono" style="width:170px" placeholder="NX-2026-000123"></div>
+          <div><label class="zlabel">Email</label><input class="zinput" style="width:160px"></div>
+          <div><label class="zlabel">Status</label><br><select class="zinput" style="width:auto"><option>All</option><option>PAID</option><option>FULFILLING</option></select></div>
+          <button class="zbtn-out">Apply</button>
+        </form>
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Order</th><th>Status</th><th class="znum">Items</th><th>Placed</th><th class="znum">Total</th></tr></thead>
+          <tbody>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">NX-2026-000412</a></td><td><span class="zbadge zb-progress">FULFILLING</span></td><td class="znum">3</td><td>2026-08-28</td><td class="znum">89,80&nbsp;€</td></tr>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">NX-2026-000411</a></td><td><span class="zbadge zb-danger">PAYMENT_MISMATCH</span></td><td class="znum">1</td><td>2026-08-28</td><td class="znum">54,90&nbsp;€</td></tr>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">NX-2026-000410</a></td><td><span class="zbadge zb-positive">PAID</span></td><td class="znum">2</td><td>2026-08-27</td><td class="znum">74,85&nbsp;€</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note"><b><span class="mono">PAYMENT_MISMATCH</span> needs a human decision about money that may already have moved</b> — it looks like any other row.</p>
+    </article>
+
+    <article class="spec spec--w">
+      <header class="spec__bar"><span class="spec__ref">X-13</span><h3 class="spec__name">Order detail</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/orders/[orderNumber]/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <header style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px">
+          <div><h1 class="zh1 mono">NX-2026-000412</h1><p class="zdesc">ana@example.es · placed 2026-08-28</p></div>
+          <span class="zbadge zb-progress">FULFILLING</span>
+        </header>
+        <div class="ztable-wrap" style="margin-bottom:24px"><table class="ztable">
+          <thead><tr><th>Item</th><th>SKU</th><th>Batch</th><th class="znum">Qty</th><th class="znum">Unit (incl. VAT)</th><th class="znum">Tax</th><th class="znum">Line total</th></tr></thead>
+          <tbody>
+            <tr><td>Creatina monohidrato 500 g</td><td class="mono" style="font-size:12px">NX-CRE-500</td><td class="mono" style="font-size:12px">B-4471</td><td class="znum">1</td><td class="znum">29,90&nbsp;€</td><td class="znum">5,19&nbsp;€</td><td class="znum">29,90&nbsp;€</td></tr>
+            <tr><td>BCAA 2:1:1 300 g</td><td class="mono" style="font-size:12px">NX-BCA-300</td><td class="mono" style="font-size:12px">B-4402</td><td class="znum">2</td><td class="znum">24,95&nbsp;€</td><td class="znum">8,66&nbsp;€</td><td class="znum">49,90&nbsp;€</td></tr>
+          </tbody>
+        </table></div>
+        <section class="g3" style="gap:24px;margin-bottom:24px">
+          <div class="zbox"><h2 class="zsub" style="margin-bottom:8px">Totals</h2><dl style="font-size:14px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between"><dt style="color:var(--z600)">Subtotal</dt><dd class="znum mono" style="margin:0">79,80&nbsp;€</dd></div><div style="display:flex;justify-content:space-between"><dt style="color:var(--z600)">Shipping</dt><dd class="znum mono" style="margin:0">4,95&nbsp;€</dd></div><div style="display:flex;justify-content:space-between"><dt style="color:var(--z600)">Tax</dt><dd class="znum mono" style="margin:0">15,58&nbsp;€</dd></div><div style="display:flex;justify-content:space-between;border-top:1px solid var(--z200);padding-top:4px;margin-top:4px"><dt style="font-weight:600">Grand total</dt><dd class="znum mono" style="margin:0;font-weight:600">89,80&nbsp;€</dd></div></dl></div>
+          <div class="zbox"><h2 class="zsub" style="margin-bottom:8px">Shipping address</h2><p style="font-size:14px;color:var(--z600);line-height:1.6">Ana Mestra<br>Carrer de Mallorca 214<br>08008 Barcelona<br>ES</p></div>
+          <div class="zbox"><h2 class="zsub" style="margin-bottom:8px">Billing address</h2><p style="font-size:14px;color:var(--z600);line-height:1.6">Ana Mestra<br>Carrer de Mallorca 214<br>08008 Barcelona<br>ES</p></div>
+        </section>
+        <h2 class="zcaps" style="margin-bottom:12px">Timeline</h2>
+        <div class="stack" style="gap:8px">
+          <div style="border:1px solid var(--z200);border-radius:4px;padding:8px 12px;font-size:14px">2026-08-29 09:14 — SHIPPED via SEUR <span class="zbadge zb-warning" style="margin-left:6px">Internal</span></div>
+          <div style="border:1px solid var(--z200);border-radius:4px;padding:8px 12px;font-size:14px">2026-08-28 14:33 — Payment captured, 89,80&nbsp;€</div>
+          <div style="border:1px solid var(--z200);border-radius:4px;padding:8px 12px;font-size:14px">2026-08-28 14:32 — Order placed</div>
+        </div>
+      </div>
+      <p class="spec__note">The densest screen in the app. <b>Timeline entries are flat boxes with no rail, icon or grouping</b>, and internal notes look like customer-visible events.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">X-14</span><h3 class="spec__name">OrderStatusControl</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/order-status-control.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zbox">
+          <label class="zlabel" style="font-size:14px">Move to status</label>
+          <select class="zinput" style="width:auto;margin-top:4px"><option>Select a status…</option><option>SHIPPED</option><option>DELIVERED</option><option>CANCELLED</option></select>
+          <label class="zlabel" style="font-size:14px;margin-top:12px">Internal note</label>
+          <textarea class="zinput" rows="2" placeholder="Recorded on the order timeline, not shown to the customer"></textarea>
+          <p class="zerr">Select a status first.</p>
+          <button class="zbtn" style="margin-top:12px">Apply transition</button>
+        </div>
+      </div>
+      <p class="spec__note">Only legal transitions are listed. <b>No confirmation</b> — a mis-click ships an order.</p>
+    </article>
+
+    <article class="spec">
+      <header class="spec__bar"><span class="spec__ref">X-15</span><h3 class="spec__name">RefundForm</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/refund-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zbox">
+          <h2 class="zsub">Refund</h2>
+          <p style="font-size:14px;color:var(--z600);margin-top:4px">Captured <span class="mono">89,80&nbsp;€</span>, already refunded <span class="mono">0,00&nbsp;€</span>.</p>
+          <label class="zlabel" style="font-size:14px;margin-top:12px">Amount</label>
+          <input class="zinput mono" style="width:160px" placeholder="89.80">
+          <p class="zhint">Leave blank to refund the full remaining amount.</p>
+          <label class="zlabel" style="font-size:14px;margin-top:12px">Reason</label>
+          <select class="zinput" style="width:auto"><option>Requested by customer</option><option>Damaged in transit</option><option>Duplicate order</option></select>
+          <label class="zlabel" style="font-size:14px;margin-top:12px">Internal note</label>
+          <textarea class="zinput" rows="2"></textarea>
+          <button class="zbtn" style="margin-top:12px">Issue refund</button>
+        </div>
+      </div>
+      <p class="spec__note">Moves real money. <b>Styled identically to the status control beside it</b>, with no elevated confirm.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-16</span><h3 class="spec__name">Customers list</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/customers/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Email</th><th>Name</th><th>Role</th><th class="znum">Orders</th><th class="znum">Lifetime value</th><th>Last order</th></tr></thead>
+          <tbody>
+            <tr><td><a style="text-decoration:underline">ana@example.es</a></td><td>Ana Mestra</td><td><span class="zbadge zb-neutral">CUSTOMER</span></td><td class="znum">12</td><td class="znum">964,20&nbsp;€</td><td>2026-08-28</td></tr>
+            <tr><td><a style="text-decoration:underline">ops@nexumlabs.eu</a></td><td>Operations</td><td><span class="zbadge zb-progress">ADMIN</span></td><td class="znum">0</td><td class="znum">0,00&nbsp;€</td><td>—</td></tr>
+            <tr><td><a style="text-decoration:underline">deleted-8841@…</a> <span class="zbadge zb-warning">Erased</span></td><td>—</td><td><span class="zbadge zb-neutral">CUSTOMER</span></td><td class="znum">3</td><td class="znum">184,70&nbsp;€</td><td>2025-11-02</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">Filters by email, role and erasure state. GDPR-erased accounts stay in the list with their order history.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-17</span><h3 class="spec__name">Customer detail</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/customers/[customerId]/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <header style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px">
+          <div><h1 class="zh1">ana@example.es</h1></div>
+          <div class="row" style="gap:8px"><span class="zbadge zb-neutral">CUSTOMER</span><span class="zbadge zb-positive">2FA</span></div>
+        </header>
+        <section class="g4" style="margin-bottom:20px">
+          <div class="zbox"><dt class="zhint" style="margin:0">Orders</dt><dd class="mono" style="margin:4px 0 0;font-size:18px">12</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Lifetime value</dt><dd class="mono" style="margin:4px 0 0;font-size:18px">964,20&nbsp;€</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Average order</dt><dd class="mono" style="margin:4px 0 0;font-size:18px">80,35&nbsp;€</dd></div>
+          <div class="zbox"><dt class="zhint" style="margin:0">Refunded</dt><dd class="mono" style="margin:4px 0 0;font-size:18px">42,00&nbsp;€</dd></div>
+        </section>
+        <section class="zbox"><h2 class="zsub" style="margin-bottom:8px">Account</h2>
+          <dl class="g2" style="gap:2px 24px;font-size:14px">
+            <div style="display:flex;gap:8px"><dt style="color:var(--z600)">Registered</dt><dd style="margin:0">2025-03-14</dd></div>
+            <div style="display:flex;gap:8px"><dt style="color:var(--z600)">Email verified</dt><dd style="margin:0">2025-03-14</dd></div>
+            <div style="display:flex;gap:8px"><dt style="color:var(--z600)">Locale</dt><dd style="margin:0">es</dd></div>
+            <div style="display:flex;gap:8px"><dt style="color:var(--z600)">Marketing</dt><dd style="margin:0">Opted in</dd></div>
+          </dl>
+        </section>
+      </div>
+      <p class="spec__note">Order history follows below. <b>Read-only</b> — there is no way to act on a customer from here.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-18</span><h3 class="spec__name">Inventory</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/inventory/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>SKU</th><th>Product</th><th>State</th><th class="znum">On hand</th><th class="znum">Reserved</th><th class="znum">Available</th><th class="znum">Threshold</th></tr></thead>
+          <tbody>
+            <tr><td class="mono" style="font-size:12px">NX-CRE-500</td><td>Creatina monohidrato</td><td><span class="zbadge zb-positive">In stock</span></td><td class="znum">160</td><td class="znum">18</td><td class="znum">142</td><td class="znum">40</td></tr>
+            <tr><td class="mono" style="font-size:12px">NX-BCA-300</td><td>BCAA 2:1:1</td><td><span class="zbadge zb-warning">Low</span></td><td class="znum">14</td><td class="znum">6</td><td class="znum">8</td><td class="znum">25</td></tr>
+            <tr><td class="mono" style="font-size:12px">NX-WHE-1K</td><td>Whey isolate</td><td><span class="zbadge zb-danger">Out of stock</span></td><td class="znum">0</td><td class="znum">0</td><td class="znum">0</td><td class="znum">30</td></tr>
+            <tr><td class="mono" style="font-size:12px">NX-SHK-01</td><td>Shaker 700 ml</td><td><span class="zbadge zb-neutral">Untracked</span></td><td class="znum">—</td><td class="znum">—</td><td class="znum">—</td><td class="znum">—</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note"><b>Read-only.</b> Stock is edited one variant at a time inside the product form (X-05) — there is no adjustment here.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-19</span><h3 class="spec__name">Emails</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/emails/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Sent</th><th>Recipient</th><th>Template</th><th>Status</th><th class="znum">Attempts</th><th>Error</th></tr></thead>
+          <tbody>
+            <tr><td>2026-08-28 14:33</td><td>ana@example.es</td><td>order-confirmation</td><td><span class="zbadge zb-positive">Delivered</span></td><td class="znum">1</td><td>—</td></tr>
+            <tr><td>2026-08-28 14:35</td><td>ana@example.es</td><td>invoice-ready</td><td><span class="zbadge zb-progress">Queued</span></td><td class="znum">0</td><td>—</td></tr>
+            <tr><td>2026-08-27 10:02</td><td>bad@invalid</td><td>shipment-dispatched</td><td><span class="zbadge zb-danger">Failed</span></td><td class="znum">3</td><td>550 5.1.1 mailbox unavailable…</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">No preview, no resend. <b>The full error is a native tooltip on truncated text.</b></p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-20</span><h3 class="spec__name">Jobs</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/jobs/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="zalert-amber" style="margin-bottom:16px">No worker is running. Jobs are being enqueued but nothing is draining the queue.</div>
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Created</th><th>Topic</th><th>State</th><th class="znum">Attempts</th><th>Error</th></tr></thead>
+          <tbody>
+            <tr><td>2026-08-28 14:33</td><td class="mono" style="font-size:12px">storefront.revalidate <span class="zbadge zb-danger">No handler</span></td><td><span class="zbadge zb-neutral">created</span></td><td class="znum">0</td><td>—</td></tr>
+            <tr><td>2026-08-28 14:33</td><td class="mono" style="font-size:12px">email.send <span class="zbadge zb-danger">No handler</span></td><td><span class="zbadge zb-neutral">created</span></td><td class="znum">0</td><td>—</td></tr>
+            <tr><td>2026-08-28 14:35</td><td class="mono" style="font-size:12px">invoice.render <span class="zbadge zb-danger">No handler</span></td><td><span class="zbadge zb-neutral">created</span></td><td class="znum">0</td><td>—</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">Honest about the platform’s biggest gap. <b>Every row carries the same “No handler” badge</b>, so the badge stops meaning anything.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-21</span><h3 class="spec__name">Discounts list</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/discounts/page.tsx</span></header>
+      <div class="stage stage--paper">
+        <div class="ztable-wrap"><table class="ztable">
+          <thead><tr><th>Code</th><th>Type</th><th class="znum">Value</th><th class="znum">Minimum</th><th class="znum">Usage</th><th>Window</th><th>State</th></tr></thead>
+          <tbody>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">VERANO26</a></td><td>Porcentaje</td><td class="znum">15 %</td><td class="znum">50,00&nbsp;€</td><td class="znum">184 / 500</td><td>hasta 30 sep 2026</td><td><span class="zbadge zb-positive">Activo</span></td></tr>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">ENVIOGRATIS</a></td><td>Envío gratis</td><td class="znum">—</td><td class="znum">35,00&nbsp;€</td><td class="znum">1.042 / ∞</td><td>siempre</td><td><span class="zbadge zb-positive">Activo</span></td></tr>
+            <tr><td class="mono" style="font-size:12px"><a style="text-decoration:underline">BLACKFRIDAY25</a></td><td>Importe fijo</td><td class="znum">10,00&nbsp;€</td><td class="znum">—</td><td class="znum">2.310 / 2.500</td><td>caducado 02 dic 2025</td><td><span class="zbadge zb-neutral">Caducado</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <p class="spec__note">Translated, unlike its neighbours. Usage is a bare ratio — <b>no progress bar</b> for a code nearing its cap.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-22</span><h3 class="spec__name">DiscountForm</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/discount-form.tsx</span></header>
+      <div class="stage stage--paper">
+        <fieldset style="border:0;padding:0;margin:0 0 24px">
+          <legend class="zcaps" style="margin-bottom:12px">Código</legend>
+          <div style="margin-bottom:16px"><label class="zlabel">Código</label><input class="zinput mono" style="width:220px;text-transform:uppercase" value="VERANO26"></div>
+          <div style="margin-bottom:16px"><label class="zlabel">Tipo</label><br><select class="zinput" style="width:auto"><option selected>Porcentaje</option><option>Importe fijo</option><option>Envío gratis</option></select></div>
+          <div><label class="zlabel">Valor (%)</label><input class="zinput mono" style="width:160px" value="15"></div>
+        </fieldset>
+        <fieldset style="border:0;padding:0;margin:0 0 24px">
+          <legend class="zcaps" style="margin-bottom:12px">Condiciones</legend>
+          <div class="row-end" style="gap:12px">
+            <div><label class="zlabel">Moneda</label><input class="zinput mono" style="width:90px;text-transform:uppercase" value="EUR"></div>
+            <div><label class="zlabel">Subtotal mínimo (EUR)</label><input class="zinput mono" style="width:160px" value="50.00"></div>
+            <div><label class="zlabel">Usos máx.</label><input class="zinput mono" style="width:120px" value="500"></div>
+            <div><label class="zlabel">Por cliente</label><input class="zinput mono" style="width:120px" value="1"></div>
+          </div>
+          <label class="row" style="gap:8px;font-size:14px;margin-top:12px"><input type="checkbox" checked> Combinable con otras ofertas</label>
+        </fieldset>
+        <fieldset style="border:0;padding:0;margin:0">
+          <legend class="zcaps" style="margin-bottom:12px">Vigencia</legend>
+          <div class="row-end" style="gap:12px">
+            <div><label class="zlabel">Empieza</label><input class="zinput" type="date" style="width:170px" value="2026-06-01"></div>
+            <div><label class="zlabel">Termina</label><input class="zinput" type="date" style="width:170px" value="2026-09-30"></div>
+          </div>
+        </fieldset>
+        <button class="zbtn zbtn-lg" style="margin-top:20px">Guardar descuento</button>
+      </div>
+      <p class="spec__note">Three fieldsets with caps legends — <b>a grouping idiom used nowhere else</b>, including in the product form beside it.</p>
+    </article>
+
+    <article class="spec spec--h">
+      <header class="spec__bar"><span class="spec__ref">X-23</span><h3 class="spec__name">DiscountEditor — danger zone</h3><span class="chip chip--zinc">raw zinc</span><span class="spec__path">admin/discount-editor.tsx</span></header>
+      <div class="stage stage--paper">
+        <div style="border-top:1px solid var(--z200);padding-top:24px">
+          <div class="zdanger-box">
+            <h2 style="font-size:14px;font-weight:600;color:#7f1d1d">Eliminar este descuento</h2>
+            <p style="font-size:14px;color:#7f1d1d;margin-top:4px">Escribe <span class="mono" style="font-weight:600">VERANO26</span> para confirmar. Los pedidos que ya lo usaron no cambian.</p>
+            <input class="mono" style="margin-top:12px;width:100%;border:1px solid #fca5a5;border-radius:4px;padding:6px 8px;font-size:14px;background:#fff" value="">
+            <div class="row" style="gap:8px;margin-top:12px"><button class="zbtn-red" style="opacity:.4">Eliminar</button><button class="zbtn-out">Cancelar</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="spec__note">Reuses X-11 at the foot of the edit page — the only screen that separates a danger zone with a rule.</p>
+    </article>
+
+  </div>
+</section>
+
+</main>
+</div>
+</div>
+
+<footer style="max-width:1280px;margin:0 auto;padding:0 20px 56px">
+  <p style="border-top:1px solid var(--rule);padding-top:16px;margin:0;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)">
+    Drawn from apps/dashboard @ feat/storefront-v1 · Stages render the product’s real light palette; the dashboard ships no dark mode.
+  </p>
+</footer>
+</body>
+</html>

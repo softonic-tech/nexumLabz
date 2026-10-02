@@ -719,6 +719,9 @@ export function ProductForm({
   const [offerEverywhere, setOfferEverywhere] = useState(false);
   /** A translate press held back because the target already has copy in it. */
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  /** One-shot bulk translation control and its overwrite confirmation. */
+  const [translateAllChecked, setTranslateAllChecked] = useState(false);
+  const [confirmTranslateAllOverwrite, setConfirmTranslateAllOverwrite] = useState(false);
 
   const messages: ProductFormMessages = {
     // Spelled out rather than derived from a key map, because a total `Record`
@@ -1032,6 +1035,77 @@ export function ProductForm({
     setConfirmOverwrite(true);
   }
 
+  function requestTranslateAll(checked: boolean): void {
+    setTranslateAllChecked(checked);
+    setConfirmTranslateAllOverwrite(false);
+    setTranslateError(null);
+    if (!checked) {
+      return;
+    }
+
+    const hasExistingCopy = LOCALE_ORDER.some(
+      (locale) => locale !== activeLocale && !isBlankCopy(translationFor(values, locale)),
+    );
+    if (hasExistingCopy) {
+      setConfirmTranslateAllOverwrite(true);
+      return;
+    }
+    void handleTranslateAll();
+  }
+
+  async function handleTranslateAll(): Promise<void> {
+    if (onTranslate === undefined || translating) {
+      return;
+    }
+
+    setConfirmTranslateAllOverwrite(false);
+    setTranslateError(null);
+    setTranslating(true);
+    const targets = LOCALE_ORDER.filter((locale) => locale !== activeLocale);
+    const source = translationFor(values, activeLocale);
+    const copiedSource = {
+      name: source.name,
+      shortDescription: source.shortDescription,
+      description: source.description,
+    };
+    const failed: Locale[] = [];
+    let firstError: string | null = null;
+
+    try {
+      // Keep calls sequential so a bulk request respects the translation
+      // service's rate limit. Successful locales are retained if one fails.
+      for (const locale of targets) {
+        try {
+          const parsed = productCopySchema.safeParse(
+            await onTranslate({ from: activeLocale, to: locale, copy: copiedSource }),
+          );
+          if (!parsed.success) {
+            failed.push(locale);
+            continue;
+          }
+          updateTranslation(locale, parsed.data);
+          setMachineFilled((current) => (current.includes(locale) ? current : [...current, locale]));
+        } catch (cause) {
+          failed.push(locale);
+          if (firstError === null && cause instanceof TranslateCopyError) {
+            firstError = cause.message;
+          }
+        }
+      }
+
+      if (failed.length > 0) {
+        setTranslateError(
+          failed.length === targets.length
+            ? (firstError ?? t("translateFailed"))
+            : t("translateAllPartial"),
+        );
+      }
+    } finally {
+      setTranslating(false);
+      setTranslateAllChecked(false);
+    }
+  }
+
   async function handleTranslate(): Promise<void> {
     if (onTranslate === undefined || translating) {
       return;
@@ -1204,6 +1278,23 @@ export function ProductForm({
             }
           >
             <div className="grid gap-2">
+              {onTranslate === undefined ? null : (
+                <div className="grid gap-1 rounded-[var(--r-control)] bg-[var(--bg-grouped)] p-2">
+                  <Checkbox
+                    label={translating ? t("translateAllPending") : t("translateAll")}
+                    checked={translateAllChecked}
+                    onChange={requestTranslateAll}
+                    disabled={
+                      translating ||
+                      translateUnavailable !== undefined ||
+                      isBlankCopy(activeCopy)
+                    }
+                  />
+                  <p className="m-0 pl-[22px] text-[11px] leading-[1.35] text-[var(--label-secondary)]">
+                    {t("translateAllHint")}
+                  </p>
+                </div>
+              )}
               {/* DEGRADED, NOT BROKEN. `translateUnavailable` outranks the
                   failure notice because it arrives WITH one: the press that
                   discovered the missing key also rejected, and saying "it did
@@ -1238,6 +1329,35 @@ export function ProductForm({
                   }
                 >
                   {t("translateOverwrite", { language: LANGUAGE_NAME[activeLocale] })}
+                </Notice>
+              )}
+              {confirmTranslateAllOverwrite && (
+                <Notice
+                  tone="warning"
+                  placement="inline"
+                  action={
+                    <>
+                      <Button
+                        variant="standard"
+                        size="compact"
+                        onClick={() => void handleTranslateAll()}
+                      >
+                        {t("translateAllOverwriteConfirm")}
+                      </Button>
+                      <Button
+                        variant="plain"
+                        size="compact"
+                        onClick={() => {
+                          setConfirmTranslateAllOverwrite(false);
+                          setTranslateAllChecked(false);
+                        }}
+                      >
+                        {tUi("cancel")}
+                      </Button>
+                    </>
+                  }
+                >
+                  {t("translateAllOverwrite")}
                 </Notice>
               )}
               {machineFilled.includes(activeLocale) && (

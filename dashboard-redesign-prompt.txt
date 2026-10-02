@@ -1,0 +1,592 @@
+================================================================================
+NEXUM LABS — DASHBOARD REDESIGN BRIEF
+Prompt for Claude Design. Paste the whole file.
+================================================================================
+
+# Redesign the Nexum Labs dashboard
+
+## Reference — the current state
+
+Every existing screen, component, form and state is catalogued here, rendered at
+its real values:
+
+    https://claude.ai/code/artifact/bb66e46f-003f-45c0-8106-07fba30fbb83
+
+66 specimens across 6 sections, each labelled with a REF code (F-01, C-11, X-13…).
+Use those codes when you propose a replacement, so the mapping from old to new is
+unambiguous and nothing is silently dropped.
+
+
+## The product
+
+Nexum Labs sells precision sports supplements in the EU — creatine, whey isolate,
+BCAA — with per-batch HPLC purity testing and lot traceability printed on every
+order. The brand voice is analytical, not aspirational: a "specimen label"
+aesthetic, closer to lab documentation than gym marketing. Spanish is the default
+language at `/`, English at `/en`; every user-facing string ships in both.
+
+One application serves two audiences that currently look like two different
+products:
+
+  CUSTOMER ACCOUNT — order history, invoices with lot codes, addresses, profile,
+  password, returns. Low frequency, high stakes, frequently on a phone. A person
+  arrives here because something needs checking or something went wrong.
+
+  ADMIN — catalogue, orders, refunds, customers, inventory, discounts, email log,
+  job queue. All day, every day, on a desktop, by two to five operators who need
+  speed and who must not misread a number. Money moves from these screens.
+
+
+## The problem to solve
+
+The dashboard has drifted into TWO UNRELATED DESIGN LANGUAGES.
+
+  1. Auth and the customer account run on the brand token set — indigo #2b2fd9,
+     pill buttons, 14px radius, Schibsted Grotesk, a coherent alert system.
+
+  2. Admin runs on raw Tailwind `zinc` utilities — black square buttons, 4px
+     radius, zinc-200 hairlines — and touches almost none of the brand tokens.
+
+That split has produced real duplication of the same job:
+
+  - THREE form-field implementations (ui/text-field, account/form-field,
+    admin/primitives Field)
+  - TWO empty states (C-13 vs P-02), TWO error states (C-03 vs P-03)
+  - TWO badge scales (F-08 raw enums in English vs F-09 translated, 22 states)
+  - TWO media pickers for the same job (X-08 vs X-10)
+  - THREE destructive-confirm patterns (C-07 inline, X-11 type-to-confirm,
+    X-08 no confirm at all)
+  - TWO admin routes rendering the same dataset (X-01 Overview vs X-02 Metrics)
+
+Your job is ONE coherent system serving both audiences. Not by flattening admin
+into the customer palette, and not by leaving admin as unstyled scaffolding.
+Density, tone and information design should differ between the two areas; tokens,
+components and behaviour should not.
+
+
+## Deliver in this order
+
+1. TOKEN SYSTEM
+   Colour (surfaces, text, lines, accent, and a SEPARATE semantic set for
+   success / warning / danger / in-progress), type scale, spacing scale, radius
+   scale, elevation, focus treatment, and two densities — comfortable for the
+   customer area, compact for admin tables. Show the tokens applied, not just
+   swatched.
+
+2. PRIMITIVES
+   One button set (all fills, sizes, states, including disabled and pending).
+   One field set: text, textarea, select, checkbox, money, date — with label,
+   hint, error, required and invalid states drawn once. One badge component
+   covering all 22 status values. One table. One empty state. One error state.
+   One destructive-confirm pattern. One pagination control. One alert.
+   Each of these currently exists two or three times; each must come back as one.
+
+3. SHELL AND NAVIGATION
+   14 nav links across two groups (customer + admin). Currently a flat list with
+   no icons and no counts; below 860px the group headings vanish entirely and
+   "Pedidos" appears twice with nothing distinguishing them. Solve the collapsed
+   state properly. The signed-in email is currently hidden below 700px — on a
+   shared machine a person cannot tell whose account they are in.
+
+4. SCREENS
+   Customer: overview, orders list, order detail, addresses, profile, security,
+   returns. Admin: overview/metrics, products list, product form, orders list,
+   order detail, customers, inventory, discounts, emails, jobs.
+   Show each at desktop and at ~400px.
+
+
+## Hard constraints — these come from the code, not from taste
+
+  - BILINGUAL. Spanish default. Design for Spanish string lengths, which run
+    ~20% longer than English. No text baked into an image. No label that only
+    fits in English.
+
+  - NEVER SHOW A RAW ENUM. The admin surface currently prints PAYMENT_MISMATCH
+    and PARTIALLY_REFUNDED straight to the operator. Every status needs a human
+    label in both languages.
+
+  - COLOUR IS NEVER THE ONLY SIGNAL. Every status carries a text label. Must
+    survive greyscale and colour-blind viewers (WCAG 1.4.1). AA contrast minimum
+    throughout; AAA for anything numeric.
+
+  - MONEY IS INTEGER MINOR UNITS, formatted per locale — "89,80 €" in Spanish,
+    "€89.80" in English. Always tabular figures, always right-aligned in columns.
+    Same rule for quantities, SKUs, order numbers and lot codes, which are
+    monospace by convention and should stay that way.
+
+  - ACCESSIBILITY IS ALREADY WIRED and must not regress: label/input pairing,
+    aria-describedby onto hint AND error, aria-invalid, aria-current on the
+    active nav link, role="alert" on failures only (role="status" on
+    confirmations), skeletons announced to screen readers. Design states that
+    map onto this, and give keyboard focus a visible treatment you actually draw.
+
+  - CURSOR PAGINATION, NOT PAGE NUMBERS. There is no total count available and
+    there cannot be one. Currently this is a lone "Next page" link with no way
+    back — design a control that works honestly within that constraint.
+
+  - CURRENTLY LIGHT-ONLY. Propose dark mode if you believe it earns its place for
+    operators who live in this tool, but treat it as an explicit, costed
+    recommendation, not an assumption.
+
+
+## Specific failures to fix — flagged in orange in the reference
+
+  C-11, C-12  The returns form and returns list are genuinely UNSTYLED browser
+              defaults. They reference a `.stack` class that the stylesheet never
+              defines. This is the single worst thing a customer can see.
+
+  X-01        No chart exists anywhere in the dashboard, including on a 30-day
+              revenue view. Every figure is a number in a box.
+
+  X-15        The refund form — which moves real money — is styled identically to
+              the status dropdown next to it, with no elevated confirmation.
+
+  X-12        PAYMENT_MISMATCH means money may already have moved and a human must
+              decide. It renders as an ordinary table row.
+
+  X-20        Every job row carries the same "No handler" badge, so the badge has
+              stopped carrying information.
+
+  X-04        Sync failure reasons live in a native `title` tooltip — invisible on
+              touch, invisible to keyboard.
+
+  X-19        Email errors are truncated with the full text in a tooltip. No
+              preview, no resend.
+
+  P-04        An "Enrol 2FA" prompt links to a screen that does not exist; the
+              security page contains only a password form.
+
+  C-01        The unverified-email notice uses its own amber styling — a fourth
+              notice treatment on top of the three in the alert system.
+
+
+## What good looks like
+
+  - An operator can scan a 200-row order table and spot the two rows that need a
+    human decision without reading a single word.
+  - A customer on a phone can find an invoice for a specific lot number in under
+    fifteen seconds.
+  - A new status value added to the system has exactly one place to be styled.
+  - The account area and the admin area are visibly the same product, at
+    different densities and with different information density — not the same
+    screens with a different amount of care spent on them.
+
+Anti-goals: do not make admin "pretty" at the cost of density. Do not add
+decoration that carries no information — the accent colour is for data
+highlights, never ornament. Do not introduce a component that exists to be used
+once. Do not design a state you cannot name.
+
+
+## Output
+
+A design-system project: tokens, then a component library with every state drawn,
+then the screens assembled from those components. Annotate each artboard with the
+REF code(s) it replaces. Where you deliberately drop or merge something from the
+current inventory, say so and say why.
+
+================================================================================
+
+
+================================================================================
+PART TWO — THE DESIGN SYSTEM TO BUILD FROM
+================================================================================
+
+Everything above is the brief. Everything below is the system: concrete values,
+already reasoned against this product's constraints. Treat it as the starting
+position, not a suggestion. Where you improve on it, say what you changed and why.
+
+IMPORTANT CONSTRAINT ON TOKEN CHANGES
+The dashboard's token block is copied verbatim from the storefront
+(apps/storefront/src/app/globals.css). The shop and the account area must render
+identically — a customer signs in on one and lands on the other. Any change to a
+SHARED token forces a mirrored change in the storefront in the same commit.
+Tokens marked [SHARED] below already exist and are kept deliberately. Tokens
+marked [NEW] are additive and dashboard-only until the storefront adopts them.
+
+
+--------------------------------------------------------------------------------
+1. TYPEFACES
+--------------------------------------------------------------------------------
+
+KEEP the brand sans. It is already the right choice and changing it breaks
+parity with the shop.
+
+  SCHIBSTED GROTESK — everything. UI, headings, body, data.            [SHARED]
+    Bold Monday, drawn for dense editorial interfaces. Tight apertures and a
+    large x-height keep it legible at 13px, which is where an admin table lives.
+    Ships a real tabular figure set — use it.
+    Weights: 400 regular · 500 medium · 600 semibold · 700 bold.
+    Fallback: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif
+
+  JETBRAINS MONO — identifiers only.                                   [SHARED]
+    Order numbers, SKUs, lot codes, invoice numbers, request IDs, job topics,
+    API codes. These are strings a person reads character by character, compares
+    against a label or a support ticket, and reads aloud on the phone. A mono
+    face is doing real work there.
+    Weights: 400 · 500. Fallback: ui-monospace, "SF Mono", Menlo, monospace
+
+  INSTRUMENT SERIF — the auth brand panel and nothing else.            [SHARED]
+    It belongs to the marketing voice. It has no place on a working screen.
+
+MONEY IS NOT MONOSPACE — this is a deliberate correction.
+The current admin tables set money in JetBrains Mono. In a seven-column table
+that is too wide and too loud, and it makes prices shout louder than product
+names. Set money, quantities and percentages in Schibsted Grotesk with:
+
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+
+You get perfect column alignment without the width penalty or the visual noise.
+Mono stays for identifiers, where character-by-character reading is the point.
+
+OPTIONAL UPGRADE — only if the storefront changes with it
+If the team is willing to re-cut the brand face across both apps, the two worth
+evaluating for a data-dense product are ABC Diatype (commercial; the cleanest
+neutral grotesque for interfaces at small sizes) and Söhne (commercial; slightly
+warmer, excellent tabular set). Do NOT propose Inter or Space Grotesk — Inter is
+the default everyone reaches for, and neither improves on Schibsted Grotesk here.
+
+
+--------------------------------------------------------------------------------
+2. TYPE SCALE
+--------------------------------------------------------------------------------
+
+Two densities from one scale. Sizes in px, line-height unitless, tracking in em.
+
+ROLE                SIZE / LH / TRACK      WEIGHT   USED FOR
+display-1           38 / 1.05 / -0.035     600      auth headline only
+title-1             28 / 1.10 / -0.030     600      page title, customer area
+title-2             22 / 1.15 / -0.025     600      page title, admin
+title-3             17 / 1.25 / -0.020     600      card and panel headings
+title-4             15 / 1.30 / -0.015     600      table group headings
+body                15 / 1.50 / -0.010     400      customer body copy
+body-sm             13.5 / 1.45 / -0.005   400      admin body, table cells
+label               13 / 1.30 /  0.000     500      form labels
+caption             12 / 1.40 /  0.005     400      hints, helper text
+overline            10.5 / 1.20 / 0.160    600      section eyebrows, UPPERCASE
+mono-sm             12 / 1.35 /  0.000     400      SKU, lot, order number
+mono-xs             11 / 1.30 /  0.000     400      request IDs, timestamps
+
+  - Running prose caps at 68ch. Table cells never wrap mid-identifier.
+  - Headings get `text-wrap: balance`.
+  - Spanish runs roughly 20% longer than English. Every label in a fixed-width
+    control must be drawn with the Spanish string, not the English one.
+  - The `overline` role replaces the current `.eyebrow` dot-prefix, which reads
+    as decoration in a working UI. Keep the dot in the auth panel only.
+
+
+--------------------------------------------------------------------------------
+3. COLOUR
+--------------------------------------------------------------------------------
+
+Three independent families. The accent means INTERACTIVE. The semantic set means
+STATE. They must never be the same hue — the current UI uses indigo for both
+"button" and "in progress", so an operator cannot tell a control from a status.
+
+NEUTRAL — cool, biased toward the accent hue (~232°) so greys read as chosen
+rather than inherited. Never use a pure grey.
+
+  --n-000   #ffffff    page ground (light), card fill
+  --n-025   #fafbfd    subtle fill, striped row
+  --n-050   #f4f5f9    app ground, table header fill              [SHARED surface]
+  --n-100   #eceef4    hover fill, disabled fill
+  --n-200   #dfe2eb    borders on filled surfaces
+  --n-300   #c8ccd9    strong border, input border on dark fill
+  --n-400   #9aa0b3    placeholder, disabled text, icon idle      [~SHARED muted2]
+  --n-500   #6f7689    secondary icon
+  --n-600   #545a6b    secondary text, table meta                 [~SHARED muted]
+  --n-700   #3d4250    body text on light
+  --n-800   #272b36    strong body                                [~SHARED ink2]
+  --n-900   #171a22    headings
+  --n-950   #0d0f15    maximum ink                                [SHARED ink]
+
+  Hairline rule:  rgba(13, 15, 21, 0.11)                          [SHARED line]
+  Soft rule:      rgba(13, 15, 21, 0.06)                          [SHARED]
+
+ACCENT — indigo. Interactive only: buttons, links, focus, selected nav, active
+tab, checked control. Never a decorative fill, never a status.
+
+  --a-050   #eeefff    selected row, soft chip fill
+  --a-100   #dfe0ff    hover on soft fill
+  --a-200   #c2c4ff    border on soft chip
+  --a-300   #9b9dff    disabled accent
+  --a-400   #7376ff    accent on dark ground
+  --a-500   #5256ff    hover / bright                             [SHARED bright]
+  --a-600   #2b2fd9    PRIMARY — button fill, focus ring          [SHARED accent]
+  --a-700   #2326c0    pressed, link text on light                [SHARED ink]
+  --a-800   #1c1e99    text on --a-050 (7.1:1, AAA)
+  --a-900   #171a73    maximum
+
+SEMANTIC — state only. Four families, each with fill / border / text, all
+verified AA or better on their own fill.
+
+  SUCCESS   paid, delivered, in stock, synced, active
+    --ok-050 #e9f7ef   --ok-200 #b9e2cb   --ok-600 #1f7a4d [SHARED]  --ok-800 #0f4a2e
+
+  WARNING   awaiting payment, low stock, partially refunded, erased, returned
+    --wa-050 #fdf4e3   --wa-200 #f2dcb0   --wa-600 #b07813            --wa-800 #6b4708
+
+  DANGER    failed, payment mismatch, lost, deleted, dead-lettered
+    --da-050 #fdeeeb   --da-200 #f6cfc6   --da-600 #c2442f [SHARED]   --da-800 #8c2f1f
+
+  PROGRESS  fulfilling, processing, in transit, queued, pending sync
+    --pr-050 #e6f6f8   --pr-200 #b6dfe6   --pr-600 #0e7c8c           --pr-800 #084d5a
+
+  PROGRESS is TEAL, deliberately — not indigo. "In flight" and "clickable" are
+  different ideas and must not share a colour. This is the single most valuable
+  colour decision in the system.
+
+DARK MODE — recommended for admin, optional for the customer area
+Operators spend eight hours here; customers spend ninety seconds. If you build
+it: invert the neutral ramp (ground --n-950, surface #171a22, card #1e2129),
+lift the accent to --a-400 so it holds on a dark ground, and lift every semantic
+600 to its 400-equivalent. Do NOT simply invert — re-verify contrast on the
+semantic fills, which are the first thing to break.
+
+
+--------------------------------------------------------------------------------
+4. RADIUS — resolving the pill-versus-square conflict
+--------------------------------------------------------------------------------
+
+The two current languages disagree: 100px pills in the customer area, 4px squares
+in admin. The resolution is not a compromise value. It is a RULE:
+
+    SHAPE ENCODES AFFORDANCE.
+    Pill  = a state you read.
+    Rect  = a thing you operate.
+
+  --r-1    4px    inline code, table-cell chips, progress track
+  --r-2    8px    ALL buttons, inputs, selects, checkboxes(3px), small cards
+  --r-3    12px   cards, panels, popovers, dropdown menus
+  --r-4    16px   modals, sheets, the empty-state frame
+  --r-full 999px  status badges, avatars, counters — and nothing else
+
+So the customer area loses its pill buttons. That is intentional: a pill button
+reads as a marketing CTA, wastes horizontal space in a toolbar, and cannot align
+cleanly with an 8px input beside it. Status badges keep the pill, and now the
+pill means something.
+
+
+--------------------------------------------------------------------------------
+5. SPACING, DENSITY AND ELEVATION
+--------------------------------------------------------------------------------
+
+SPACING — 4px base. 2 · 4 · 6 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 · 80
+Lay out sibling groups with flex/grid `gap`, never per-element margins.
+
+DENSITY — one set of components, two densities, switched by a data attribute on
+the shell. Customer area is comfortable; admin is compact.
+
+                          COMFORTABLE        COMPACT
+  base font               15                 13.5
+  control height          40                 32
+  control padding-x       14                 10
+  table row height        56                 36
+  table cell padding      14 / 16            7 / 12
+  card padding            24                 16
+  section gap             32                 20
+  icon size               20                 16
+
+ELEVATION — borders first, shadows sparingly. A dense table with a shadow on
+every row is unreadable.
+
+  e-0   none                                        table rows, list items
+  e-1   0 1px 2px rgba(13,15,21,.05)                cards, panels
+  e-2   0 4px 12px -4px rgba(13,15,21,.12)          dropdowns, popovers
+  e-3   0 16px 40px -12px rgba(13,15,21,.22)        modals, sheets
+  Every elevated surface also carries a 1px --n-200 border. Shadow alone is not
+  enough separation on an --n-050 ground.
+
+FOCUS — one treatment everywhere, drawn, never `outline: none`.
+  2px solid --a-600, 2px offset, radius matched to the element.
+  On an accent fill, switch the ring to --n-000 so it stays visible.
+
+MOTION — 120ms micro (hover, checkbox), 180ms standard (dropdown, toast),
+240ms large (sheet, modal). Ease-out on entry, ease-in on exit. Honour
+`prefers-reduced-motion` by cutting duration to 0.01ms, not by removing state.
+
+
+--------------------------------------------------------------------------------
+6. BADGES — one component, 22 states
+--------------------------------------------------------------------------------
+
+SHAPE     --r-full · 1px inset ring in the family's 200 · fill in 050 ·
+          text in 800 · optional 6px leading dot in 600
+SIZE      compact: h20, 11px/500, padding 0 8px, dot 5px
+          comfortable: h24, 12px/500, padding 0 10px, dot 6px
+LABEL     always translated, never the raw enum. Colour is never the only
+          signal — the label carries the meaning on its own.
+
+  ORDER (11)
+    PENDING             neutral     Pendiente / Pending
+    AWAITING_PAYMENT    warning     Esperando pago / Awaiting payment
+    PAID                success     Pagado / Paid
+    PAYMENT_MISMATCH    danger★     Importe no coincide / Amount mismatch
+    FULFILLING          progress    Preparando / Fulfilling
+    SHIPPED             progress    Enviado / Shipped
+    DELIVERED           success     Entregado / Delivered
+    CANCELLED           neutral     Cancelado / Cancelled
+    REFUNDED            danger      Reembolsado / Refunded
+    PARTIALLY_REFUNDED  warning     Reembolso parcial / Partially refunded
+    FAILED              danger      Fallido / Failed
+
+  PAYMENT (6)   REQUIRES_PAYMENT_METHOD warning · REQUIRES_ACTION warning ·
+                PROCESSING progress · SUCCEEDED success · FAILED danger ·
+                CANCELLED neutral
+
+  SHIPMENT (5)  PENDING neutral · IN_TRANSIT progress · DELIVERED success ·
+                RETURNED warning · LOST danger
+
+★ THE ATTENTION VARIANT — for states where a human must act now
+PAYMENT_MISMATCH means money may already have moved and our ledger disagrees with
+the provider's. A pale badge in a row of pale badges cannot carry that. Give it
+a solid --da-600 fill with white text, AND a 3px --da-600 stripe down the left
+edge of its table row. Reserve this treatment for exactly two things: order
+PAYMENT_MISMATCH, and inventory at zero available on an ACTIVE product. If a
+third case appears, the treatment has been diluted and should be re-argued.
+
+COUNTER BADGE — small pill, --n-100 fill, --n-700 text, tabular figures.
+For nav item counts and attempt counts. Never coloured unless the count is a
+problem, in which case it takes the danger family.
+
+
+--------------------------------------------------------------------------------
+7. LAYOUT
+--------------------------------------------------------------------------------
+
+BREAKPOINTS   400 · 640 · 900 · 1200 · 1560
+
+APP SHELL
+  Top bar        64px, sticky, --n-000 at 86% with a 14px backdrop blur,
+                 1px soft rule beneath. Holds: wordmark · area badge · global
+                 search (admin only) · signed-in identity · account menu.
+                 THE IDENTITY NEVER DISAPPEARS. At narrow widths it collapses to
+                 an avatar with the address in the menu — never to nothing.
+  Sidebar        248px, sticky at top+24. Two groups with persistent headings.
+                 Icons at 16px (compact), 20px (comfortable). Active item:
+                 --a-050 fill, --a-800 text, 2px --a-600 rail on the leading
+                 edge, plus aria-current.
+  Below 900px    Sidebar becomes a slide-over sheet from a menu button, NOT a
+                 row of chips. The chip row loses the group headings and prints
+                 "Pedidos" twice with nothing to tell them apart. Keep the
+                 headings; a sheet has room for them.
+
+CONTENT WIDTH
+  Admin          max 1560px. Tables need the width; a 7-column table squeezed to
+                 1240 is why the current one scrolls sideways.
+  Customer       max 880px for reading columns, 1240 for the orders table.
+  Gutter         24px desktop · 20px tablet · 16px phone. Never below 16.
+
+PAGE TEMPLATE — every screen, in this order
+  1. Header       overline (section) · title · one-line description · actions
+                  right-aligned. Breadcrumb on any detail screen.
+  2. Filter bar   a GET form, values in the URL. Fields inline, "Apply" last,
+                  active filters shown as removable chips beneath. One component,
+                  used by all six list screens.
+  3. Content      table, cards, or form.
+  4. Footer       pagination left, result summary right.
+
+TABLE
+  Header          --n-050 fill, 1px --n-200 beneath, sticky under the top bar.
+                  Labels in `label` role, sentence case, never uppercase-mono.
+  Row             1px --n-100 rule beneath, hover --n-025, selected --a-050.
+  Numeric column  right-aligned, tabular figures.
+  First column    the identifier, monospace, accent link.
+  Last column     row actions, right-aligned, revealed on hover AND always
+                  present for keyboard users.
+  Empty           the empty-state component inside the table frame, not
+                  replacing it — the column headings stay so the reader still
+                  knows what is missing.
+
+FORM
+  Single column at 560px max. Two columns only for genuinely paired fields
+  (first/last name, postal code/city). Labels above inputs, always. Required
+  marked on the label. Errors below the field, and a summary at the top of a
+  form longer than eight fields. Actions in a sticky footer bar with the
+  primary action right, cancel beside it, and an unsaved-changes guard.
+
+CHARTS — there are none today and the revenue view needs one
+  Line or area for a time series, horizontal bars for a ranked comparison.
+  One accent series per chart in --a-600, comparison series in --n-400.
+  Faint --n-100 gridlines, horizontal only. Axis labels in `caption`.
+  Emphasise the final point with a filled dot and its value. Semantic colour in
+  a chart means state, never series identity.
+
+
+--------------------------------------------------------------------------------
+8. COMPONENT INVENTORY TO DRAW
+--------------------------------------------------------------------------------
+
+Every state of every one of these. If a state cannot be named, it should not
+exist.
+
+  BUTTON        primary · secondary · ghost · danger · danger-ghost
+                3 sizes × { idle, hover, active, focus, disabled, pending }
+                Icon-only variant with an accessible name.
+  FIELD         text · textarea · select · combobox · checkbox · radio ·
+                switch · money · date · file
+                × { idle, hover, focus, filled, invalid, disabled, readonly }
+                with label, required marker, hint and error.
+  BADGE         4 semantic families + neutral + the attention variant + counter.
+  TABLE         header, row, hover, selected, expanded, loading skeleton,
+                empty, error, sticky header, horizontal overflow.
+  PAGINATION    cursor-based. Forward AND backward — hold a cursor stack so
+                "previous" works. Page size selector. Result summary.
+  ALERT         inline (in a form) and page-level, 4 tones, dismissible variant.
+  TOAST         4 tones, with an undo action slot.
+  CONFIRM       ONE destructive pattern, replacing the three that exist now.
+                A modal: danger icon, plain-language consequence, the affected
+                item named, type-to-confirm ONLY where the action is
+                irreversible or moves money. Otherwise a plain confirm with undo.
+  EMPTY STATE   ONE component. Title, one-line body, one primary action.
+                Two variants: "nothing here yet" and "nothing matches".
+  ERROR STATE   ONE component. Title, cause, retry, quotable request ID.
+                Customer variant shows a translated message; admin variant shows
+                the raw API message — operators need it.
+  SKELETON      table row, card, tile. Announced politely to screen readers.
+  NAV           sidebar item, group heading, active state, count, collapsed
+                sheet.
+  TILE          the metric tile: label, value in tabular figures, delta with
+                direction, optional sparkline, optional footnote.
+  MEDIA         ONE uploader replacing the two that exist. Drop target, upload
+                progress, thumbnail grid, drag-to-reorder, primary-image marker,
+                per-locale alt text, remove with undo.
+  TIMELINE      order events on a rail. Internal notes visibly distinct from
+                customer-visible events — currently they look identical.
+
+
+--------------------------------------------------------------------------------
+9. TOKEN NAMING — implement exactly this shape
+--------------------------------------------------------------------------------
+
+Two layers. Primitives hold values; semantic aliases hold meaning. Components
+reference ONLY the semantic layer, so a re-theme touches one block.
+
+  /* primitives */
+  --n-050: #f4f5f9;  --a-600: #2b2fd9;  --da-600: #c2442f;  ...
+
+  /* semantic aliases — what components actually use */
+  --surface-page:        var(--n-050);
+  --surface-card:        var(--n-000);
+  --surface-raised:      var(--n-000);
+  --surface-sunken:      var(--n-025);
+  --text-primary:        var(--n-900);
+  --text-secondary:      var(--n-600);
+  --text-placeholder:    var(--n-400);
+  --text-on-accent:      #ffffff;
+  --border-subtle:       rgba(13,15,21,.06);
+  --border-default:      rgba(13,15,21,.11);
+  --border-strong:       var(--n-300);
+  --action-primary:      var(--a-600);
+  --action-primary-hover:var(--a-700);
+  --focus-ring:          var(--a-600);
+  --state-success-fill:  var(--ok-050);   --state-success-text: var(--ok-800);
+  --state-warning-fill:  var(--wa-050);   --state-warning-text: var(--wa-800);
+  --state-danger-fill:   var(--da-050);   --state-danger-text:  var(--da-800);
+  --state-progress-fill: var(--pr-050);   --state-progress-text:var(--pr-800);
+
+Declare every token in the base `:root`. A colour whose only definition sits
+inside a media query or a `[data-theme]` block will not apply in the default
+state — that is the classic unreadable-UI bug.
+
+================================================================================
