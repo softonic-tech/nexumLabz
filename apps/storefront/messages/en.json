@@ -10,7 +10,7 @@
   },
   "meta": {
     "title": "NexumLabs — Research-Grade Peptides",
-    "description": "EU research peptide supplier. Third-party HPLC & LC-MS testing, batch-level COAs, insulated 24-hour shipping."
+    "description": "EU research peptide supplier. Third-party HPLC & LC-MS testing, batch-level COAs, tracked shipping."
   },
   "common": {
     "brand": "NEXUMLABS",
@@ -74,8 +74,8 @@
   },
   "home": {
     "kicker": "RESEARCH-GRADE PEPTIDES",
-    "title": "Shipped cold. Verified pure.",
-    "subtitle": "Third-party HPLC & LC-MS testing, batch verification, and insulated tracked shipping.",
+    "title": "Lab tested. Verified purity.",
+    "subtitle": "Third-party HPLC & LC-MS testing, batch verification, and tracked shipping.",
     "ctaBrowse": "Browse catalog",
     "ctaBundles": "View bundles",
     "trust": [
@@ -89,7 +89,7 @@
       },
       {
         "stat": "24-48 h",
-        "label": "Insulated, tracked shipping"
+        "label": "Tracked shipping"
       }
     ],
     "newArrivals": "New arrivals",
@@ -106,9 +106,9 @@
     "ctaButton": "Browse catalog",
     "pill": "19K+ research orders shipped",
     "heroTitleEm": "Verified purity +99.8%",
-    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Synthesized, tested, and shipped entirely from Europe. Insulated, tracked.",
+    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Synthesized, tested, and shipped entirely from Europe.",
     "heroNote": "For laboratory research use",
-    "heroTag": "Express shipping, fully tracked",
+    "heroTag": "TESTED AND VERIFIED",
     "giftLogo": "NEXUM",
     "browseLabel": "Browse by category",
     "restockedEyebrow": "Recently restocked",
@@ -158,7 +158,7 @@
       "Independent HPLC and LC-MS testing",
       "Public certificate of analysis per vial",
       "Full EU domestic supply chain",
-      "Insulated, temperature-controlled shipping"
+      "Tracked shipping"
     ],
     "whyHeadingEm": "not the shelf.",
     "whyLede": "Six things every researcher should expect from a peptide supplier — and how NexumLabs delivers on all of them.",
@@ -180,8 +180,8 @@
       },
       {
         "num": "04",
-        "title": "Express EU shipping",
-        "body": "Orders dispatched within 24-48 h, fully tracked, insulated and temperature-controlled."
+        "title": "EU shipping",
+        "body": "Orders dispatched within 24-48 h with tracking."
       },
       {
         "num": "05",
@@ -381,7 +381,8 @@
       "belowMinimum": "Your order does not reach the minimum amount for that code.",
       "usageLimitReached": "That code has reached its usage limit.",
       "generic": "We could not apply that code. Please try again.",
-      "noSubtotalReduction": "Applied. It does not reduce the subtotal."
+      "noSubtotalReduction": "Applied. It does not reduce the subtotal.",
+      "volumeDiscountActive": "A volume discount cannot be combined with a coupon."
     },
     "problems": {
       "heading": "Check your cart before continuing",
@@ -581,12 +582,12 @@
         "body": "Competitive commission on each sale referred through your link."
       },
       {
-        "title": "30-day cookie",
-        "body": "Referrals are credited for 30 days after the first click."
+        "title": "Control panel",
+        "body": "Personalized referral link and discount code"
       },
       {
-        "title": "Monthly payouts",
-        "body": "Reliable payouts once you cross the minimum threshold."
+        "title": "Monthly payments",
+        "body": "No limits"
       }
     ],
     "apply": "Apply now",
@@ -658,7 +659,7 @@
       "sections": [
         {
           "heading": "Shipping",
-          "text": "Orders placed on business days are dispatched within 24-48 hours, insulated and temperature-controlled. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
+          "text": "Orders placed on business days are dispatched within 24-48 hours, with tracking. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
         },
         {
           "heading": "Returns",

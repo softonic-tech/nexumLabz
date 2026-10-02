@@ -70,4 +70,11 @@ export class DiscountError extends HttpException {
       "That discount code has reached its usage limit.",
     );
   }
+
+  static volumeDiscountActive(): DiscountError {
+    return new DiscountError(
+      "VOLUME_DISCOUNT_ACTIVE",
+      "A volume discount is already active on this basket.",
+    );
+  }
 }

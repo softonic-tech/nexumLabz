@@ -50,6 +50,7 @@ const REASON_MESSAGE_KEY = {
   CURRENCY_MISMATCH: "currencyMismatch",
   BELOW_MINIMUM: "belowMinimum",
   USAGE_LIMIT_REACHED: "usageLimitReached",
+  VOLUME_DISCOUNT_ACTIVE: "volumeDiscountActive",
 } as const satisfies Record<DiscountFailureReason, string>;
 
 export function CartDiscountForm() {

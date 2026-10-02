@@ -10,7 +10,7 @@
   },
   "meta": {
     "title": "NexumLabs — Péptidos de Grado Investigación",
-    "description": "Proveedor de péptidos de investigación en la UE. Análisis de terceros HPLC y LC-MS, COA por lote, envío aislado en 24-48 h."
+    "description": "Proveedor de péptidos de investigación en la UE. Análisis de terceros HPLC y LC-MS, COA por lote y envío con seguimiento."
   },
   "common": {
     "brand": "NEXUMLABS",
@@ -74,8 +74,8 @@
   },
   "home": {
     "kicker": "PÉPTIDOS DE GRADO INVESTIGACIÓN",
-    "title": "Enviado en frío. Pureza verificada.",
-    "subtitle": "Análisis de terceros HPLC y LC-MS, verificación por lote y envío aislado con seguimiento.",
+    "title": "Analizado en laboratorio. Pureza verificada.",
+    "subtitle": "Análisis de terceros HPLC y LC-MS, verificación por lote y envío con seguimiento.",
     "ctaBrowse": "Ver catálogo",
     "ctaBundles": "Ver packs",
     "trust": [
@@ -89,7 +89,7 @@
       },
       {
         "stat": "24-48 h",
-        "label": "Envío aislado y con seguimiento"
+        "label": "Envío con seguimiento"
       }
     ],
     "newArrivals": "Novedades",
@@ -106,9 +106,9 @@
     "ctaButton": "Ver catálogo",
     "pill": "19K+ pedidos de investigación enviados",
     "heroTitleEm": "Pureza verificada +99,8%",
-    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Sintetizado, analizado y enviado íntegramente desde Europa. Aislado, con seguimiento.",
+    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Sintetizado, analizado y enviado íntegramente desde Europa.",
     "heroNote": "Solo para uso en investigación de laboratorio",
-    "heroTag": "Envío exprés, con seguimiento",
+    "heroTag": "ANALIZADO Y VERIFICADO",
     "giftLogo": "NEXUM",
     "browseLabel": "Explorar por categoría",
     "restockedEyebrow": "Repuestos recientemente",
@@ -158,7 +158,7 @@
       "Análisis independiente HPLC y LC-MS",
       "Certificado de análisis público por vial",
       "Cadena de suministro 100% en la UE",
-      "Envío aislado y a temperatura controlada"
+      "Envío con seguimiento"
     ],
     "whyHeadingEm": "no para la estantería.",
     "whyLede": "Seis cosas que todo investigador debería exigir a un proveedor de péptidos — y cómo NexumLabs las cumple.",
@@ -180,8 +180,8 @@
       },
       {
         "num": "04",
-        "title": "Envío exprés en la UE",
-        "body": "Pedidos despachados en 24-48 h, con seguimiento, aislados y a temperatura controlada."
+        "title": "Envío en la UE",
+        "body": "Pedidos despachados en 24-48 h, con seguimiento."
       },
       {
         "num": "05",
@@ -381,7 +381,8 @@
       "belowMinimum": "Tu pedido no alcanza el importe mínimo para ese código.",
       "usageLimitReached": "Ese código ha alcanzado su límite de usos.",
       "generic": "No hemos podido aplicar ese código. Inténtalo de nuevo.",
-      "noSubtotalReduction": "Aplicado. No reduce el subtotal."
+      "noSubtotalReduction": "Aplicado. No reduce el subtotal.",
+      "volumeDiscountActive": "No puedes combinar un descuento por cantidad con un cupón."
     },
     "problems": {
       "heading": "Revisa tu carrito antes de continuar",
@@ -581,12 +582,12 @@
         "body": "Comisión competitiva por cada venta referida con tu enlace."
       },
       {
-        "title": "Cookie de 30 días",
-        "body": "Las referencias se atribuyen durante 30 días tras el primer clic."
+        "title": "Panel de Control",
+        "body": "Enlace y código de descuento personalizado para tus referidos"
       },
       {
         "title": "Pagos mensuales",
-        "body": "Pagos fiables al superar el umbral mínimo."
+        "body": "Sin límites"
       }
     ],
     "apply": "Solicitar ahora",
@@ -658,7 +659,7 @@
       "sections": [
         {
           "heading": "Envíos",
-          "text": "Los pedidos realizados en días laborables se despachan en un plazo de 24-48 horas, aislados y a temperatura controlada. Recibirás un número de seguimiento por correo electrónico una vez despachado tu pedido. Los plazos de entrega varían según el destino; los tiempos estimados se muestran al finalizar la compra."
+          "text": "Los pedidos realizados en días laborables se despachan en un plazo de 24-48 horas, con seguimiento. Recibirás un número de seguimiento por correo electrónico una vez despachado tu pedido. Los plazos de entrega varían según el destino; los tiempos estimados se muestran al finalizar la compra."
         },
         {
           "heading": "Devoluciones",

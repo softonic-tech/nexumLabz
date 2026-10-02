@@ -80,7 +80,7 @@ const COUNTER_TONE: Readonly<Record<NavCountTone, CounterTone>> = {
  * all move together instead of being pinned one literal at a time.
  */
 const NAV_CLASS =
-  "sticky top-[var(--toolbar-h)] grid w-full content-start gap-[14px] self-start border-r border-[var(--separator-weak)] bg-[var(--bg-grouped)] p-2 text-[var(--font-body)] text-[var(--label)]";
+  "sticky top-[var(--toolbar-h)] grid w-full content-start gap-[14px] self-start border-r border-[var(--dark-line)] bg-[var(--dark)] p-2 text-[var(--font-body)] text-[var(--on-dark)]";
 
 /**
  * `--accent-tint-strong` and weight 600, with no leading rail (HIG › Sidebars).
@@ -89,8 +89,8 @@ const NAV_CLASS =
  */
 const ROW_BASE =
   "flex h-[var(--control-h)] items-center gap-2 rounded-[var(--r-control)] px-2 no-underline transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:shadow-[0_0_0_4px_var(--focus-ring)]";
-const ROW_SELECTED = "bg-[var(--accent-tint-strong)] font-semibold";
-const ROW_IDLE = "hover:bg-[var(--fill-tertiary)]";
+const ROW_SELECTED = "bg-white/15 font-semibold text-white";
+const ROW_IDLE = "hover:bg-white/10";
 
 export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
   const t = useTranslations("nav");
@@ -103,7 +103,7 @@ export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
         {/* A real heading, not a styled span: it is the only thing separating
             the two rows labelled "Pedidos", so it has to be reachable by
             heading navigation and not merely visible. */}
-        <h2 className="mb-[3px] ms-2 text-[11px] font-semibold text-[var(--label-secondary)]">
+        <h2 className="mb-[3px] ms-2 text-[11px] font-semibold text-[var(--on-dark-muted)]">
           {t(group.id)}
         </h2>
 
@@ -125,7 +125,7 @@ export function SideNav({ showAdmin, counts = {} }: SideNavProps) {
               {/* Accent glyphs, per HIG › Sidebars. `aria-hidden` by default:
                   the icon repeats the label beside it and announcing both is
                   noise. */}
-              <Icon name={item.icon} className="text-[var(--accent)]" />
+              <Icon name={item.icon} className="text-white" />
               <span className="min-w-0 truncate">{t(item.id)}</span>
               {count === undefined ? null : (
                 // `ms-auto` rather than a spacer: the counter is the only thing

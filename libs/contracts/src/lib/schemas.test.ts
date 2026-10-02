@@ -161,6 +161,7 @@ describe("error envelope", () => {
       "CURRENCY_MISMATCH",
       "BELOW_MINIMUM",
       "USAGE_LIMIT_REACHED",
+      "VOLUME_DISCOUNT_ACTIVE",
     ]);
   });
 

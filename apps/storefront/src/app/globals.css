@@ -828,6 +828,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   .stacks { grid-template-columns: 1fr; }
   .stats__grid { grid-template-columns: 1fr; }
   .faq__grid { grid-template-columns: 1fr; }
+  .faq__list { margin-top: 28px; }
   /* In one column the aside's sticky range is the whole grid, so it pinned
      under the header and slid over the questions while scrolling. */
   .faq__aside { position: static; }
