@@ -1302,6 +1302,14 @@
         "deleteBusy": "Deleting…",
         "deleteCancel": "Cancel",
         "deleteFailed": "The link was not deleted."
+      },
+      "sales": {
+        "title": "Attributed orders",
+        "empty": "There are no paid orders attributed to this affiliate yet.",
+        "orderNumber": "Order number",
+        "code": "Code",
+        "amount": "Net sale",
+        "date": "Date"
       }
     },
     "blog": {
@@ -1955,7 +1963,12 @@
     "codeLabel": "Your discount code",
     "usageLabel": "Times used",
     "noCode": "No code assigned yet",
-    "explainer": "This figure updates as soon as an order using your code is placed — it does not wait for the order to ship."
+    "explainer": "This figure updates as soon as an order using your code is placed — it does not wait for the order to ship.",
+    "salesLabel": "Sales generated",
+    "ordersTitle": "Orders placed with your codes",
+    "orderNumber": "Order number",
+    "dateLabel": "Date",
+    "noSales": "There are no paid orders attributed to your codes yet."
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

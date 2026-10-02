@@ -7,6 +7,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuthService } from "../auth/auth.service";
 import {
   type AdminAffiliate,
+  type AffiliateSale,
   type CreateAffiliateDto,
   type ListAffiliatesQuery,
   type PartnerLoginStatus,
@@ -111,16 +112,20 @@ export class AffiliateAdminService {
       throw new NotFoundException("Affiliate not found");
     }
 
-    const [discounts, stats] = await Promise.all([
+    const [discounts, stats, sales] = await Promise.all([
       this.discountCodesFor([id]),
       this.statsFor([id]),
+      this.salesFor([id]),
     ]);
 
-    return this.toAdminAffiliate(
+    return {
+      ...this.toAdminAffiliate(
       row,
       discounts.get(id) ?? [],
       stats.get(id) ?? { redemptionCount: 0, revenueMinor: 0 },
-    );
+      ),
+      sales: sales.get(id) ?? [],
+    };
   }
 
   async update(id: string, input: UpdateAffiliateDto): Promise<AdminAffiliate> {
@@ -293,16 +298,57 @@ export class AffiliateAdminService {
       throw new NotFoundException("No partner profile is linked to this account.");
     }
 
-    const [discounts, stats] = await Promise.all([
+    const [discounts, stats, sales] = await Promise.all([
       this.discountCodesFor([affiliate.id]),
       this.statsFor([affiliate.id]),
+      this.salesFor([affiliate.id]),
     ]);
+    const affiliateStats = stats.get(affiliate.id) ?? { redemptionCount: 0, revenueMinor: 0 };
 
     return {
       discountCodes: discounts.get(affiliate.id) ?? [],
-      redemptionCount: (stats.get(affiliate.id) ?? { redemptionCount: 0, revenueMinor: 0 })
-        .redemptionCount,
+      redemptionCount: affiliateStats.redemptionCount,
+      revenueMinor: affiliateStats.revenueMinor,
+      sales: sales.get(affiliate.id) ?? [],
     };
+  }
+
+  private async salesFor(
+    affiliateIds: readonly string[],
+  ): Promise<Map<string, readonly AffiliateSale[]>> {
+    if (affiliateIds.length === 0) return new Map();
+
+    const rows: unknown = await this.prisma.$queryRaw(Prisma.sql`
+      SELECT
+        d."affiliateId"::text AS "affiliateId",
+        o."orderNumber" AS "orderNumber",
+        d.code AS "discountCode",
+        (o."grandTotal" - o."refundedTotal")::bigint AS "revenueMinor",
+        o."placedAt" AS "placedAt"
+      FROM "discount" d
+      JOIN "discount_redemption" dr ON dr."discountId" = d.id
+      JOIN "order" o ON o.id = dr."orderId"
+      WHERE d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
+        AND d."deletedAt" IS NULL
+        AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
+      ORDER BY o."placedAt" DESC, o."orderNumber" DESC
+    `);
+
+    const parsed = salesRowsSchema.safeParse(rows);
+    if (!parsed.success) throw new Error("Affiliate sales query returned an unexpected row shape.");
+
+    const byAffiliate = new Map<string, AffiliateSale[]>();
+    for (const row of parsed.data) {
+      const sales = byAffiliate.get(row.affiliateId) ?? [];
+      sales.push({
+        orderNumber: row.orderNumber,
+        discountCode: row.discountCode,
+        revenueMinor: row.revenueMinor,
+        placedAt: row.placedAt.toISOString(),
+      });
+      byAffiliate.set(row.affiliateId, sales);
+    }
+    return byAffiliate;
   }
 
   /** Every LIVE coupon code currently assigned to each of the given affiliates. */
@@ -435,5 +481,15 @@ const statsRowsSchema = z.array(
     affiliateId: z.string(),
     redemptionCount: z.coerce.number().int().min(0),
     revenueMinor: z.coerce.number().int().min(0),
+  }),
+);
+
+const salesRowsSchema = z.array(
+  z.object({
+    affiliateId: z.string(),
+    orderNumber: z.string(),
+    discountCode: z.string(),
+    revenueMinor: z.coerce.number().int().min(0),
+    placedAt: z.coerce.date(),
   }),
 );

@@ -516,6 +516,16 @@ export const adminAffiliateSchema = z
     discountCodes: z.array(z.string()),
     redemptionCount: z.number().int().min(0),
     revenueMinor: z.number().int().min(0),
+    sales: z
+      .array(
+        z.object({
+          orderNumber: z.string(),
+          discountCode: z.string(),
+          revenueMinor: z.number().int().min(0),
+          placedAt: isoDateTimeSchema,
+        }).strict(),
+      )
+      .optional(),
     hasLogin: z.boolean(),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,

@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { STOREFRONT_LOCALES } from "@nexum/i18n";
 
 /**
  * The mandatory age + terms gate, shown once per browser before anything else
@@ -33,12 +34,12 @@ import { Link } from "@/i18n/navigation";
  * the Escape-to-close branch removed rather than reused.
  */
 
-const STORAGE_KEY = "nexum_age_gate_ok";
+const STORAGE_KEY = "nexum_age_gate_ok_v2";
 
 /** Where "Salir" sends a visitor who declines. Off this site, deliberately. */
 const EXIT_URL = "https://www.google.com";
 
-const FOCUSABLE_SELECTOR = ["a[href]", "button:not([disabled])"].join(",");
+const FOCUSABLE_SELECTOR = ["a[href]", "button:not([disabled])", "select:not([disabled])"].join(",");
 
 function focusableWithin(panel: HTMLElement): readonly HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
@@ -57,10 +58,14 @@ function readAccepted(): boolean {
 
 export function AgeGate() {
   const t = useTranslations("ageGate");
+  const locale = useLocale();
+  const pathname = usePathname();
+  const router = useRouter();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const [accepted, setAccepted] = useState<boolean | undefined>(undefined);
+  const [selectedLocale, setSelectedLocale] = useState<string>("");
 
   useEffect(() => {
     setAccepted(readAccepted());
@@ -157,6 +162,8 @@ export function AgeGate() {
   if (!open) return null;
 
   function handleEnter(): void {
+    const nextLocale = STOREFRONT_LOCALES.find((supported) => supported === selectedLocale);
+    if (nextLocale === undefined) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, "1");
     } catch {
@@ -164,6 +171,9 @@ export function AgeGate() {
       // let this visitor through now; that failure is not theirs to carry.
     }
     setAccepted(true);
+    if (nextLocale !== locale) {
+      router.replace(pathname, { locale: nextLocale });
+    }
   }
 
   function handleExit(): void {
@@ -204,10 +214,28 @@ export function AgeGate() {
           {t("body")} <Link href="/terms">{t("termsLink")}</Link>.
         </p>
 
+        <label htmlFor="site-language" className="mt-7 block text-left text-sm font-medium">
+          {t("languageLabel")}
+        </label>
+        <select
+          id="site-language"
+          required
+          value={selectedLocale}
+          onChange={(event) => setSelectedLocale(event.currentTarget.value)}
+          className="mt-2 block w-full rounded border border-[var(--dark-line)] bg-[var(--dark)] px-4 py-3 text-sm text-[var(--on-dark)] outline-none focus:border-[var(--accent-bright)] focus:ring-2 focus:ring-[var(--accent-bright)]"
+        >
+          <option value="" disabled>
+            {t("languagePlaceholder")}
+          </option>
+          <option value="es">{t("spanish")}</option>
+          <option value="en">{t("english")}</option>
+        </select>
+
         <button
           type="button"
           onClick={handleEnter}
-          className="mt-8 block w-full rounded bg-white px-6 py-3 text-sm font-medium text-[var(--dark)] transition hover:opacity-90"
+          disabled={!STOREFRONT_LOCALES.some((supported) => supported === selectedLocale)}
+          className="mt-8 block w-full rounded bg-white px-6 py-3 text-sm font-medium text-[var(--dark)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("enter")}
         </button>

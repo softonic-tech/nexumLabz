@@ -1302,6 +1302,14 @@
         "deleteBusy": "Eliminando…",
         "deleteCancel": "Cancelar",
         "deleteFailed": "El enlace no se ha eliminado."
+      },
+      "sales": {
+        "title": "Pedidos atribuidos",
+        "empty": "Todavía no hay pedidos pagados atribuidos a este afiliado.",
+        "orderNumber": "Número de pedido",
+        "code": "Código",
+        "amount": "Venta neta",
+        "date": "Fecha"
       }
     },
     "blog": {
@@ -1955,7 +1963,12 @@
     "codeLabel": "Tu código de descuento",
     "usageLabel": "Veces usado",
     "noCode": "Todavía no tienes un código asignado",
-    "explainer": "Esta cifra se actualiza en cuanto se realiza un pedido con tu código: no espera a que el pedido se envíe."
+    "explainer": "Esta cifra se actualiza en cuanto se realiza un pedido con tu código: no espera a que el pedido se envíe.",
+    "salesLabel": "Ventas generadas",
+    "ordersTitle": "Pedidos realizados con tus códigos",
+    "orderNumber": "Número de pedido",
+    "dateLabel": "Fecha",
+    "noSales": "Todavía no hay pedidos pagados atribuidos a tus códigos."
   },
   "errors": {
     "generic": "Algo ha ido mal. Inténtalo de nuevo.",

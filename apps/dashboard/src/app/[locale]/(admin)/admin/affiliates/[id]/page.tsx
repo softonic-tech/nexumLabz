@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { MetricTile } from "@/components/ui/metric-tile";
+import { AggregateMoney } from "@/components/ui/money";
 import { Notice } from "@/components/ui/notice";
 import { Link } from "@/i18n/navigation";
 import { getAffiliate, listAffiliateLinks } from "@/lib/admin/api";
@@ -124,6 +125,40 @@ export default async function EditAffiliatePage({
             value={{ kind: "text", value: formatDate(affiliate.createdAt, locale) }}
           />
         </div>
+
+        <Card>
+          <h2 className="m-0 mb-4 text-base font-semibold text-[var(--label)]">{t("sales.title")}</h2>
+          {(affiliate.sales ?? []).length === 0 ? (
+            <p className="m-0 text-sm text-[var(--label-secondary)]">{t("sales.empty")}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--separator-weak)] text-[var(--label-secondary)]">
+                    <th className="py-2 pe-4 font-medium">{t("sales.orderNumber")}</th>
+                    <th className="py-2 pe-4 font-medium">{t("sales.code")}</th>
+                    <th className="py-2 pe-4 text-right font-medium">{t("sales.amount")}</th>
+                    <th className="py-2 text-right font-medium">{t("sales.date")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {affiliate.sales?.map((sale) => (
+                    <tr key={`${sale.orderNumber}-${sale.discountCode}`} className="border-b border-[var(--separator-weak)] last:border-0">
+                      <td className="py-3 pe-4 font-mono text-[var(--label)]">{sale.orderNumber}</td>
+                      <td className="py-3 pe-4 font-mono text-[var(--label)]">{sale.discountCode}</td>
+                      <td className="py-3 pe-4 text-right">
+                        <AggregateMoney amountMinor={sale.revenueMinor} currency={DEFAULT_CURRENCY} locale={locale} />
+                      </td>
+                      <td className="py-3 text-right text-[var(--label-secondary)]">
+                        {formatDate(sale.placedAt, locale)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
         <Card>
           <AffiliateEditor affiliate={affiliate} />

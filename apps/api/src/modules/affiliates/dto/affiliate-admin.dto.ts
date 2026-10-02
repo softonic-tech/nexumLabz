@@ -67,10 +67,19 @@ export interface AdminAffiliate {
   readonly redemptionCount: number;
   /** Minor units, the store's currency. Summed across every counted order — see the service's own doc comment. */
   readonly revenueMinor: number;
+  /** Per-order attribution is included only on the detail response. */
+  readonly sales?: readonly AffiliateSale[];
   readonly hasLogin: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly deletedAt: string | null;
+}
+
+export interface AffiliateSale {
+  readonly orderNumber: string;
+  readonly discountCode: string;
+  readonly revenueMinor: number;
+  readonly placedAt: string;
 }
 
 /** Response from activating (or re-notifying) a partner's dashboard login. */
@@ -80,12 +89,11 @@ export interface PartnerLoginStatus {
 }
 
 /**
- * The PARTNER's own view of their stats — deliberately NARROWER than
- * `AdminAffiliate`. No `revenueMinor`: a partner sees how many times their
- * code has been used, never the store's revenue figures, so the field is
- * omitted from the TYPE rather than merely left unrendered.
+ * The partner sees only their own codes and attributed order-level sales.
  */
 export interface PartnerStats {
   readonly discountCodes: readonly string[];
   readonly redemptionCount: number;
+  readonly revenueMinor: number;
+  readonly sales: readonly AffiliateSale[];
 }

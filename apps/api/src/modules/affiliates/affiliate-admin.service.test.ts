@@ -49,6 +49,7 @@ async function buildService(
     discount: Partial<Fakes["discount"]>;
     customer: Partial<Fakes["customer"]>;
     statsRows: readonly Record<string, unknown>[];
+    salesRows: readonly Record<string, unknown>[];
   }> = {},
 ): Promise<{ service: AffiliateAdminService; fakes: Fakes }> {
   const affiliate: Fakes["affiliate"] = {
@@ -69,7 +70,9 @@ async function buildService(
     update: vi.fn(async () => ({ id: CUSTOMER_ID })),
     ...overrides.customer,
   };
-  const queryRaw = vi.fn(async () => overrides.statsRows ?? []);
+  const queryRaw = vi.fn(async (query: Prisma.Sql) =>
+    query.sql.includes('"orderNumber"') ? (overrides.salesRows ?? []) : (overrides.statsRows ?? []),
+  );
   const auth: Fakes["auth"] = { requestPasswordReset: vi.fn(async () => ({ status: "accepted" })) };
 
   // A faithful-enough fake of Prisma's interactive `$transaction`: run the
@@ -404,18 +407,36 @@ describe("AffiliateAdminService.statsForPartnerByCustomerId", () => {
     const stats = await service.statsForPartnerByCustomerId(CUSTOMER_ID);
 
     expect(fakes.affiliate.findUnique).toHaveBeenCalledWith({ where: { customerId: CUSTOMER_ID } });
-    expect(stats).toEqual({ discountCodes: ["AMIGO10"], redemptionCount: 7 });
+    expect(stats).toEqual({
+      discountCodes: ["AMIGO10"],
+      redemptionCount: 7,
+      revenueMinor: 123_00,
+      sales: [],
+    });
   });
 
-  it("never includes revenue — the partner view is a narrower TYPE, not just a hidden field", async () => {
+  it("includes the partner's attributed revenue and order references", async () => {
     const { service } = await buildService({
       affiliate: { findUnique: vi.fn(async () => row({ customerId: CUSTOMER_ID })) },
       statsRows: [{ affiliateId: AFFILIATE_ID, redemptionCount: 3, revenueMinor: 999_99 }],
+      salesRows: [{
+        affiliateId: AFFILIATE_ID,
+        orderNumber: "NX-2026-000123",
+        discountCode: "AMIGO10",
+        revenueMinor: 999_99,
+        placedAt: new Date("2026-06-01T12:00:00.000Z"),
+      }],
     });
 
     const stats = await service.statsForPartnerByCustomerId(CUSTOMER_ID);
 
-    expect(stats).not.toHaveProperty("revenueMinor");
+    expect(stats.revenueMinor).toBe(999_99);
+    expect(stats.sales).toEqual([{
+      orderNumber: "NX-2026-000123",
+      discountCode: "AMIGO10",
+      revenueMinor: 999_99,
+      placedAt: "2026-06-01T12:00:00.000Z",
+    }]);
   });
 
   it("404s a customer with no linked affiliate row", async () => {

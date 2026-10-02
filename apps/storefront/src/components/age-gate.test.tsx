@@ -10,9 +10,11 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
     <a href={href}>{children}</a>
   ),
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 
-const STORAGE_KEY = "nexum_age_gate_ok";
+const STORAGE_KEY = "nexum_age_gate_ok_v2";
 
 /**
  * jsdom implements neither `URL.createObjectURL` nor (in this Node/jsdom
@@ -126,6 +128,7 @@ describe("<AgeGate />", () => {
     renderGate();
     await screen.findByRole("dialog");
 
+    await user.selectOptions(screen.getByRole("combobox"), "es");
     await user.click(screen.getByRole("button", { name: /Entrar/ }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -609,7 +609,11 @@
     "body": "Los productos de este sitio se suministran exclusivamente para uso en investigación de laboratorio: no son aptos para consumo humano, uso médico ni veterinario. Al continuar, confirmas que tienes al menos 18 años y que eres investigador cualificado, y aceptas nuestros",
     "termsLink": "Términos y condiciones",
     "enter": "Tengo 18 años o más — Entrar",
-    "exit": "Salir"
+    "exit": "Salir",
+    "languageLabel": "Selecciona el idioma",
+    "languagePlaceholder": "Elige un idioma",
+    "spanish": "Español",
+    "english": "English"
   },
   "legal": {
     "terms": {

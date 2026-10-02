@@ -3,15 +3,22 @@ import type { ServerApiClient } from "@/lib/api/client";
 import type { ApiResult } from "@/lib/api/errors";
 
 /**
- * Mirrors the API's `PartnerStats` — a PARTNER's own restricted view. No
- * `revenueMinor`: this is the whole point of the type being narrower than
- * `AdminAffiliate`, not merely a field left unrendered. See
- * `AffiliateAdminService.statsForPartnerByCustomerId`'s own doc comment.
+ * Mirrors the API's `PartnerStats`: only the signed-in partner's own codes,
+ * attributed totals, and order references.
  */
+const affiliateSaleSchema = z.object({
+  orderNumber: z.string(),
+  discountCode: z.string(),
+  revenueMinor: z.number().int().min(0),
+  placedAt: z.string().datetime(),
+}).strict();
+
 export const partnerStatsSchema = z
   .object({
     discountCodes: z.array(z.string()),
     redemptionCount: z.number().int().min(0),
+    revenueMinor: z.number().int().min(0),
+    sales: z.array(affiliateSaleSchema),
   })
   .strict();
 
