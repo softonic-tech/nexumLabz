@@ -715,9 +715,11 @@
       "slugHint": "Lowercase letters, digits and hyphens only. Cannot be changed after creation.",
       "nameEsLabel": "Name (es)",
       "nameEnLabel": "Name (en)",
+      "nameFrLabel": "Name (fr)",
+      "autoTranslateHint": "English and French names are translated automatically from Spanish when you save.",
       "create": "Create category",
       "creating": "Creating…",
-      "createFailed": "We couldn't create the category.",
+      "createFailed": "We couldn't create the category or generate its translations. Nothing was saved.",
       "duplicateSlug": "A category with that slug already exists.",
       "hint": "Use the arrows to change the order. The shop will show categories in exactly this order.",
       "moveUp": "Move {name} up",
@@ -726,7 +728,7 @@
       "saveRename": "Save",
       "savingRename": "Saving…",
       "cancelRename": "Cancel",
-      "renameFailed": "We couldn't save the name.",
+      "renameFailed": "We couldn't save the name or generate its translations. Nothing was changed.",
       "productCount": "{count, plural, =0 {No products} one {# product} other {# products}}",
       "empty": "There are no categories yet.",
       "saveOrder": "Save order",
@@ -1370,14 +1372,18 @@
         "slugHint": "Lowercase and hyphens. It is the post's URL: /blog/slug.",
         "categoryLabel": "Category",
         "coverAfterCreate": "The cover is added after the post is created.",
-        "includeEnglish": "Include an English version (otherwise the post only appears in the Spanish store)",
+        "includeEnglish": "Include an English version (translated from Spanish when you save)",
+        "includeFrench": "Include a French version (translated from Spanish when you save)",
+        "autoTranslateNote": "Missing translations are generated when you save. Review machine-translated copy before publishing.",
         "locales": {
           "es": "Spanish",
-          "en": "English"
+          "en": "English",
+          "fr": "French"
         },
         "languageNames": {
           "es": "Spanish",
-          "en": "English"
+          "en": "English",
+          "fr": "French"
         },
         "titleLabel": "Title",
         "excerptLabel": "Summary",

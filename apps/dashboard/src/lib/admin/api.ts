@@ -166,7 +166,7 @@ export async function listCategories(http: AdminHttp): Promise<CategoryListRespo
 
 export interface CreateCategoryInput {
   readonly slug: string;
-  readonly name: { readonly es: string; readonly en: string };
+  readonly name: { readonly es: string; readonly en: string; readonly fr?: string };
 }
 
 export async function createCategory(
@@ -182,7 +182,7 @@ export async function createCategory(
 }
 
 export interface UpdateCategoryInput {
-  readonly name: { readonly es: string; readonly en: string };
+  readonly name: { readonly es: string; readonly en: string; readonly fr?: string };
 }
 
 /** Rename only — slug and manual order each have their own route. */

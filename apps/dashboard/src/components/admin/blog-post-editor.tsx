@@ -44,14 +44,13 @@ import { ConfirmActionError, TypeToConfirmButton } from "./type-to-confirm-butto
  * The blog post editor — create and edit (spec 2026-09-24 §8).
  *
  * Spanish is always present (the default-locale page is the canonical one);
- * English is opt-in, because decision D8c allows a Spanish-only post, and an
- * English section left half-written must not silently publish. The body is the
+ * English and French are opt-in, and are generated from Spanish when the post
+ * is saved. The body is the
  * same raw-HTML textarea + live `RichTextPreview` the product description
  * uses, sanitised by the same allow-list the API applies on save.
  *
- * The DeepL helper PREFILLS the other locale and never saves — the operator
- * reads, edits and saves deliberately, and the section is flagged as machine
- * translated until they do.
+ * Selected translations are generated from Spanish on save. Posts are created
+ * as drafts, so generated copy can be reviewed before an operator publishes it.
  *
  * The cover can only be set once the post exists: its storage key is scoped to
  * the post's id (`blog/{postId}/…`).
@@ -67,8 +66,10 @@ export type BlogFieldErrors = Readonly<Record<string, BlogFormError>>;
 export interface BlogFormValues {
   readonly slug: string;
   readonly category: BlogCategory;
-  /** English is opt-in (D8c). */
+  /** Include the English translation, generated from Spanish on save. */
   readonly includeEnglish: boolean;
+  /** Include the French translation, generated from Spanish on save. */
+  readonly includeFrench: boolean;
   readonly copy: Readonly<Record<Locale, BlogCopy>>;
 }
 
@@ -96,7 +97,7 @@ const TRANSLATE_ERROR_KEYS = {
   EMPTY_SOURCE: "translateErrors.EMPTY_SOURCE",
 } as const;
 
-const LOCALES: readonly Locale[] = ["es", "en"];
+const LOCALES: readonly Locale[] = ["es", "en", "fr"];
 
 const LEGEND_CLASS =
   "mb-2 p-0 text-[11px] font-semibold tracking-[0.06em] text-[var(--label-secondary)] uppercase";
@@ -163,17 +164,70 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    const built = buildBlogPostPayload(values, mode);
-    if (!built.ok) {
-      setErrors(built.errors);
+    const sourceBuilt = buildBlogPostPayload(
+      { ...values, includeEnglish: false, includeFrench: false },
+      mode,
+    );
+    if (!sourceBuilt.ok) {
+      setErrors(sourceBuilt.errors);
       setFormError(t("form.fixErrors"));
       return;
     }
 
     setErrors({});
     setFormError(null);
+    setTranslateError(null);
     setSubmitting(true);
     try {
+      let nextValues = values;
+      const generatedLocales: Locale[] = [];
+      const targets = LOCALES.filter(
+        (locale) =>
+          (locale === "en" && values.includeEnglish) ||
+          (locale === "fr" && values.includeFrench),
+      );
+
+      for (const target of targets) {
+        const current = nextValues.copy[target];
+        if (hasRequiredBlogCopy(current)) continue;
+
+        setTranslating(target);
+        const translated = await translateBlogCopyAction({
+          from: "es",
+          to: target,
+          copy: nextValues.copy.es,
+        });
+        setTranslating(null);
+        if (!translated.ok) {
+          const reason = translateCopyReasonOf(translated.reason);
+          setTranslateError(
+            t(reason === null ? "translateFailed" : TRANSLATE_ERROR_KEYS[reason]),
+          );
+          return;
+        }
+
+        nextValues = {
+          ...nextValues,
+          copy: {
+            ...nextValues.copy,
+            [target]: fillBlankBlogCopy(current, translated.data),
+          },
+        };
+        generatedLocales.push(target);
+      }
+
+      if (generatedLocales.length > 0) {
+        setValues(nextValues);
+        setMachineTranslated((current) => new Set([...current, ...generatedLocales]));
+      }
+
+      const built = buildBlogPostPayload(nextValues, mode);
+      if (!built.ok) {
+        setErrors(built.errors);
+        setFormError(t("form.fixErrors"));
+        return;
+      }
+
       if (built.mode === "create") {
         const created = await createBlogPostAction(built.value);
         if (!created.ok) {
@@ -193,6 +247,7 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
     } catch {
       setFormError(t("errors.UNKNOWN"));
     } finally {
+      setTranslating(null);
       setSubmitting(false);
     }
   }
@@ -250,6 +305,19 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
         onChange={(checked) => setValues((current) => ({ ...current, includeEnglish: checked }))}
         disabled={submitting}
       />
+      <Checkbox
+        label={t("form.includeFrench")}
+        name="includeFrench"
+        checked={values.includeFrench}
+        onChange={(checked) => setValues((current) => ({ ...current, includeFrench: checked }))}
+        disabled={submitting}
+      />
+
+      {values.includeEnglish || values.includeFrench ? (
+        <Notice tone="warning" placement="inline">
+          {t("form.autoTranslateNote")}
+        </Notice>
+      ) : null}
 
       {translateError === null ? null : (
         <Notice tone="danger" placement="inline">
@@ -257,10 +325,15 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
         </Notice>
       )}
 
-      {LOCALES.filter((locale) => locale === "es" || values.includeEnglish).map((locale) => {
+      {LOCALES.filter(
+        (locale) =>
+          locale === "es" ||
+          (locale === "en" && values.includeEnglish) ||
+          (locale === "fr" && values.includeFrench),
+      ).map((locale) => {
         const copy = values.copy[locale];
-        const other: Locale = locale === "es" ? "en" : "es";
-        const canTranslate = locale === "es" ? values.includeEnglish : true;
+        const other: Locale = "es";
+        const canTranslate = locale !== "es";
         return (
           <fieldset
             key={locale}
@@ -424,16 +497,19 @@ export function toBlogFormValues(post: AdminBlogPost | undefined): BlogFormValue
       slug: "",
       category: "PEPTIDES",
       includeEnglish: false,
+      includeFrench: false,
       copy: { es: EMPTY_BLOG_COPY, en: EMPTY_BLOG_COPY, fr: EMPTY_BLOG_COPY },
     };
   }
   const es = post.translations.find((entry) => entry.locale === "es");
   const en = post.translations.find((entry) => entry.locale === "en");
+  const fr = post.translations.find((entry) => entry.locale === "fr");
   return {
     slug: post.slug,
     category: post.category,
     includeEnglish: en !== undefined,
-    copy: { es: toBlogCopy(es), en: toBlogCopy(en), fr: EMPTY_BLOG_COPY },
+    includeFrench: fr !== undefined,
+    copy: { es: toBlogCopy(es), en: toBlogCopy(en), fr: toBlogCopy(fr) },
   };
 }
 
@@ -468,7 +544,11 @@ export function buildBlogPostPayload(
     errors["slug"] = "INVALID_SLUG";
   }
 
-  const locales: readonly Locale[] = values.includeEnglish ? ["es", "en"] : ["es"];
+  const locales: readonly Locale[] = [
+    "es",
+    ...(values.includeEnglish ? (["en"] as const) : []),
+    ...(values.includeFrench ? (["fr"] as const) : []),
+  ];
   const translations: BlogPostTranslationInput[] = [];
 
   for (const locale of locales) {
@@ -509,6 +589,21 @@ export function buildBlogPostPayload(
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
+}
+
+function hasRequiredBlogCopy(copy: BlogCopy): boolean {
+  return REQUIRED_FIELDS.every((field) => copy[field].trim().length > 0);
+}
+
+function fillBlankBlogCopy(current: BlogCopy, generated: BlogCopy): BlogCopy {
+  return {
+    title: current.title.trim() || generated.title,
+    excerpt: current.excerpt.trim() || generated.excerpt,
+    bodyHtml: current.bodyHtml.trim() || generated.bodyHtml,
+    metaTitle: current.metaTitle.trim() || generated.metaTitle,
+    metaDescription: current.metaDescription.trim() || generated.metaDescription,
+    coverAlt: current.coverAlt.trim() || generated.coverAlt,
+  };
 }
 
 function collectIssues(issues: readonly z.ZodIssue[]): BlogFieldErrors {

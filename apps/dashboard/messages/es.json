@@ -715,9 +715,11 @@
       "slugHint": "Solo minúsculas, números y guiones. No se puede cambiar después de crearla.",
       "nameEsLabel": "Nombre (es)",
       "nameEnLabel": "Nombre (en)",
+      "nameFrLabel": "Nombre (fr)",
+      "autoTranslateHint": "Los nombres en inglés y francés se traducen automáticamente desde el español al guardar.",
       "create": "Crear categoría",
       "creating": "Creando…",
-      "createFailed": "No hemos podido crear la categoría.",
+      "createFailed": "No hemos podido crear la categoría o generar sus traducciones. No se ha guardado nada.",
       "duplicateSlug": "Ya existe una categoría con ese slug.",
       "hint": "Usa las flechas para cambiar el orden. La tienda mostrará las categorías exactamente en este orden.",
       "moveUp": "Subir {name}",
@@ -726,7 +728,7 @@
       "saveRename": "Guardar",
       "savingRename": "Guardando…",
       "cancelRename": "Cancelar",
-      "renameFailed": "No hemos podido guardar el nombre.",
+      "renameFailed": "No hemos podido guardar el nombre o generar sus traducciones. No se ha cambiado nada.",
       "productCount": "{count, plural, =0 {Sin productos} one {# producto} other {# productos}}",
       "empty": "No hay categorías todavía.",
       "saveOrder": "Guardar orden",
@@ -1370,14 +1372,18 @@
         "slugHint": "Minúsculas y guiones. Es la URL del artículo: /blog/slug.",
         "categoryLabel": "Categoría",
         "coverAfterCreate": "La portada se añade después de crear el artículo.",
-        "includeEnglish": "Incluir versión en inglés (si no, el artículo solo aparece en la tienda en español)",
+        "includeEnglish": "Incluir versión en inglés (se traduce desde el español al guardar)",
+        "includeFrench": "Incluir versión en francés (se traduce desde el español al guardar)",
+        "autoTranslateNote": "Las traducciones que falten se generan al guardar. Revisa el contenido automático antes de publicar.",
         "locales": {
           "es": "Español",
-          "en": "Inglés"
+          "en": "Inglés",
+          "fr": "Francés"
         },
         "languageNames": {
           "es": "español",
-          "en": "inglés"
+          "en": "inglés",
+          "fr": "francés"
         },
         "titleLabel": "Título",
         "excerptLabel": "Resumen",

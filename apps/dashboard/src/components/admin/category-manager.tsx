@@ -39,25 +39,25 @@ import type { ActionResult } from "@/lib/admin/actions";
 export interface CategoryRow {
   readonly id: string;
   readonly slug: string;
-  readonly name: { readonly es?: string; readonly en?: string };
+  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string };
   readonly productCount: number;
 }
 
 interface CreatedCategory {
   readonly id: string;
   readonly slug: string;
-  readonly name: { readonly es?: string; readonly en?: string };
+  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string };
 }
 
 interface CategoryManagerProps {
   readonly initial: readonly CategoryRow[];
   readonly onCreate: (input: {
     slug: string;
-    name: { es: string; en: string };
+    name: { es: string };
   }) => Promise<ActionResult<CreatedCategory>>;
   readonly onRename: (
     id: string,
-    input: { name: { es: string; en: string } },
+    input: { name: { es: string } },
   ) => Promise<ActionResult<CreatedCategory>>;
   readonly onReorder: (
     categoryIds: readonly string[],
@@ -77,13 +77,11 @@ export function CategoryManager({
 
   const [slug, setSlug] = useState("");
   const [nameEs, setNameEs] = useState("");
-  const [nameEn, setNameEn] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftEs, setDraftEs] = useState("");
-  const [draftEn, setDraftEn] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | undefined>(undefined);
 
@@ -98,7 +96,7 @@ export function CategoryManager({
     try {
       const result = await onCreate({
         slug: slug.trim(),
-        name: { es: nameEs.trim(), en: nameEn.trim() },
+        name: { es: nameEs.trim() },
       });
       if (!result.ok) {
         setCreateError(result.code === "CONFLICT" ? t("duplicateSlug") : t("createFailed"));
@@ -110,7 +108,6 @@ export function CategoryManager({
       ]);
       setSlug("");
       setNameEs("");
-      setNameEn("");
     } finally {
       setCreating(false);
     }
@@ -119,7 +116,6 @@ export function CategoryManager({
   function startEditing(row: CategoryRow): void {
     setEditingId(row.id);
     setDraftEs(row.name.es ?? "");
-    setDraftEn(row.name.en ?? "");
     setRenameError(undefined);
   }
 
@@ -127,7 +123,7 @@ export function CategoryManager({
     setRenameError(undefined);
     setRenaming(true);
     try {
-      const result = await onRename(id, { name: { es: draftEs.trim(), en: draftEn.trim() } });
+      const result = await onRename(id, { name: { es: draftEs.trim() } });
       if (!result.ok) {
         setRenameError(t("renameFailed"));
         return;
@@ -183,7 +179,7 @@ export function CategoryManager({
         className="grid gap-3 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-[var(--card-p)]"
       >
         <h2 className="m-0 text-[13px] font-semibold text-[var(--label)]">{t("createTitle")}</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <TextField
             label={t("slugLabel")}
             name="slug"
@@ -203,16 +199,10 @@ export function CategoryManager({
             required
             disabled={creating}
           />
-          <TextField
-            label={t("nameEnLabel")}
-            name="nameEn"
-            id="category-name-en"
-            value={nameEn}
-            onChange={setNameEn}
-            required
-            disabled={creating}
-          />
         </div>
+        <p className="m-0 text-[13px] leading-5 text-[var(--label-secondary)]">
+          {t("autoTranslateHint")}
+        </p>
         {createError !== undefined && <Notice tone="danger">{createError}</Notice>}
         <div className="justify-self-start">
           <Button type="submit" variant="prominent" size="compact" disabled={creating}>
@@ -239,7 +229,7 @@ export function CategoryManager({
                   </span>
 
                   {editingId === row.id ? (
-                    <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                    <div className="min-w-0 flex-1">
                       <TextField
                         label={t("nameEsLabel")}
                         name={`rename-es-${row.id}`}
@@ -248,22 +238,22 @@ export function CategoryManager({
                         onChange={setDraftEs}
                         disabled={renaming}
                       />
-                      <TextField
-                        label={t("nameEnLabel")}
-                        name={`rename-en-${row.id}`}
-                        id={`rename-en-${row.id}`}
-                        value={draftEn}
-                        onChange={setDraftEn}
-                        disabled={renaming}
-                      />
+                      <p className="mb-0 mt-1 text-[12px] leading-4 text-[var(--label-secondary)]">
+                        {t("autoTranslateHint")}
+                      </p>
                     </div>
                   ) : (
                     <div className="min-w-0 flex-1">
                       <p className="m-0 truncate text-[13px] font-medium text-[var(--label)]">
                         {categoryName(row)}
-                        {row.name.en !== undefined && row.name.es !== undefined ? (
+                        {row.name.en !== undefined ? (
                           <span className="ml-1.5 font-normal text-[var(--label-secondary)]">
                             · {row.name.en}
+                          </span>
+                        ) : null}
+                        {row.name.fr !== undefined ? (
+                          <span className="ml-1.5 font-normal text-[var(--label-secondary)]">
+                            · {row.name.fr}
                           </span>
                         ) : null}
                       </p>

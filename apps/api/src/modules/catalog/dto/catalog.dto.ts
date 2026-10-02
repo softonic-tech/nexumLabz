@@ -208,19 +208,20 @@ export const setCategoriesSchema = z
 export type SetCategories = z.infer<typeof setCategoriesSchema>;
 
 /**
- * Both locale names, required, for a category admin CRUD write.
+ * Spanish and English are required for a category admin CRUD write. French is
+ * optional for older clients, but is stored when present.
  *
  * STRICTER than `categorySchema.name` (a `z.record` in @nexum/contracts, which
  * tolerates a partial or malformed blob on READ so one bad row degrades rather
  * than takes the whole nav down). A WRITE has no such excuse: the two locales
- * this store serves are a closed set, and an admin creating or renaming a
- * category with only one filled in would ship a storefront that switches
- * languages mid-navigation.
+ * the default and English is the legacy minimum; French is now supported by
+ * the category manager and may be populated by its automatic translation.
  */
 export const categoryNameSchema = z
   .object({
     es: z.string().min(1).max(120),
     en: z.string().min(1).max(120),
+    fr: z.string().min(1).max(120).optional(),
   })
   .strict();
 

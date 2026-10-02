@@ -919,11 +919,12 @@ function revalidateCategorySurfaces(): void {
 }
 
 export async function createCategoryAction(
-  input: api.CreateCategoryInput,
+  input: { readonly slug: string; readonly name: { readonly es: string } },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.createCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    return api.createCategory(http, input);
+    const names = await translateCategoryName(http, input.name.es);
+    return api.createCategory(http, { slug: input.slug, name: names });
   });
 
   if (result.ok) {
@@ -934,17 +935,43 @@ export async function createCategoryAction(
 
 export async function updateCategoryAction(
   id: string,
-  input: api.UpdateCategoryInput,
+  input: { readonly name: { readonly es: string } },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.updateCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    return api.updateCategory(http, id, input);
+    const names = await translateCategoryName(http, input.name.es);
+    return api.updateCategory(http, id, { name: names });
   });
 
   if (result.ok) {
     revalidateCategorySurfaces();
   }
   return result;
+}
+
+/** Translate one Spanish category name into every other storefront locale. */
+async function translateCategoryName(
+  http: AdminHttp,
+  sourceName: string,
+): Promise<{ readonly es: string; readonly en: string; readonly fr: string }> {
+  const es = sourceName.trim();
+  const translateTo = async (target: Locale): Promise<string> => {
+    const body = translateRequestSchema.parse({
+      source: "es",
+      target,
+      texts: [{ key: "name", text: es }],
+    });
+    const result = await api.translateCopy(http, body);
+    const translated = result.translations.find((entry) => entry.key === "name")?.text.trim();
+    if (translated === undefined || translated.length === 0) {
+      throw new Error(`The translation service returned no category name for ${target}.`);
+    }
+    return translated;
+  };
+
+  const en = await translateTo("en");
+  const fr = await translateTo("fr");
+  return { es, en, fr };
 }
 
 export async function reorderCategoriesAction(
