@@ -658,34 +658,71 @@
       "title": "Política de privacidad",
       "sections": [
         {
-          "heading": "Responsable y datos recopilados",
-          "text": "Nexum Labs LLC, constituida en el Estado de Nuevo México, Estados Unidos, determina los fines y medios del tratamiento. Según tu uso del Sitio, podemos recopilar nombre, empresa, direcciones de facturación y envío, correo electrónico, teléfono, detalles del pedido, pruebas de aceptación, seguimiento, datos antifraude, información de pago limitada facilitada por el proveedor y dirección IP cuando sea necesaria y esté justificada legalmente."
+          "heading": "1. Responsable del tratamiento",
+          "text": "Nexum Labs LLC, sociedad constituida en el Estado de Nuevo México (Estados Unidos), determina los fines y medios de los tratamientos descritos en esta Política."
         },
         {
-          "heading": "Origen y fines",
-          "text": "Los datos proceden de ti mediante formularios de pedido y contacto y de proveedores, como el estado del pago y el seguimiento del transportista. Se utilizan para tramitar y entregar pedidos, atenderte, registrar la aceptación de condiciones y advertencias, gestionar la elegibilidad declarada, prevenir fraude, cumplir obligaciones legales, fiscales y contables, gestionar logística, devoluciones y disputas, y proteger el Sitio. No recopilamos datos para perfiles publicitarios."
+          "heading": "2. Datos recopilados",
+          "text": "Según cómo utilices el Sitio, podemos recopilar: nombre y apellidos; razón social, si corresponde; direcciones de facturación y entrega; correo electrónico y teléfono; información de pedidos; constancias de aceptación de documentos contractuales; información de seguimiento del envío; datos necesarios para prevenir el fraude; información de pago limitada facilitada por el proveedor de pagos; y dirección IP cuando su recopilación sea necesaria y esté justificada legalmente."
         },
         {
-          "heading": "Bases jurídicas y destinatarios",
-          "text": "El tratamiento se basa, según corresponda, en la ejecución contractual, obligaciones legales, intereses legítimos de prevención del fraude y seguridad del Sitio, o consentimiento para comunicaciones comerciales opcionales. Los datos solo se comparten cuando es necesario con personal autorizado, proveedores de pagos y bancos, transportistas, logística, alojamiento, proveedores técnicos y de seguridad, y autoridades cuando la ley lo exija. No vendemos ni alquilamos datos personales."
+          "heading": "3. Origen de los datos",
+          "text": "Los datos proceden directamente de ti, a través de los formularios de pedido y contacto, o de nuestros proveedores: el proveedor de pagos nos comunica el estado del pago y el transportista proporciona la información de seguimiento."
         },
         {
-          "heading": "Pagos y conservación",
-          "text": "El proveedor elegido al finalizar la compra procesa los datos de pago bajo sus propias condiciones y puede actuar como responsable o encargado. Nexum Labs no almacena datos completos de tarjetas en sus servidores. Conservamos los datos el tiempo necesario para gestionar pedidos, obligaciones legales, fiscales y contables, prevención del fraude, disputas y pruebas de aceptación; después se eliminan o anonimizan cuando no haya motivo para conservarlos."
+          "heading": "4. Finalidades",
+          "text": "Los datos pueden utilizarse para tramitar y enviar pedidos; gestionar la atención al cliente; registrar la aceptación de las condiciones de venta y los avisos; gestionar la elegibilidad declarada por los compradores; prevenir el fraude y las transacciones sospechosas; cumplir obligaciones legales, fiscales y contables; realizar el seguimiento logístico; gestionar disputas o solicitudes de devolución; y proteger el Sitio. No recopilamos datos para crear perfiles publicitarios."
         },
         {
-          "heading": "Cookies y almacenamiento del navegador",
-          "text": "El Sitio no utiliza cookies de medición de audiencia, píxeles publicitarios ni rastreadores de marketing. Utiliza una instancia de Umami autoalojada para medir la audiencia de forma anónima y mejorar contenidos, recorridos y rendimiento técnico. Puede tratar la ruta de la página, el sitio de referencia, parámetros UTM de campaña, país estimado, tipo de dispositivo, sistema operativo, navegador e indicadores LCP, INP, CLS, FCP y TTFB. Umami nunca registra correos ni direcciones postales, referencias de pedido, identificadores de cliente, contenido de formularios ni direcciones IP sin procesar. Se eliminan los parámetros URL distintos de los cinco UTM autorizados y todos los fragmentos antes del envío. Umami no realiza reproducción de sesiones, mapas de calor ni identificación individual. Los datos se alojan en nuestra infraestructura, se conservan como máximo 25 meses y después se eliminan. Se respeta la señal «Do Not Track» del navegador y puedes excluirte activándola. El almacenamiento local del navegador se usa solo con fines funcionales: recordar la confirmación de edad, el carrito, un código promocional aplicado y el cierre del aviso. Puedes borrar estos datos desde los ajustes del navegador."
+          "heading": "5. Bases jurídicas",
+          "text": "Según el tratamiento, nos basamos en la ejecución del contrato (tramitación y envío de pedidos, atención al cliente relacionada con pedidos y gestión de devoluciones); el cumplimiento de obligaciones legales (obligaciones contables y fiscales y conservación de constancias de aceptación); nuestro interés legítimo (prevención del fraude, seguridad del Sitio y prueba de aceptación de las condiciones); o tu consentimiento para posibles comunicaciones comerciales, que es independiente de la aceptación de las condiciones de venta y puede retirarse en cualquier momento."
         },
         {
-          "heading": "Transferencias internacionales y derechos",
-          "text": "Nexum Labs LLC está establecida en Estados Unidos. Si datos protegidos por el RGPD se transfieren fuera del EEE, se aplicará un mecanismo del capítulo V del RGPD, como una decisión de adecuación, cláusulas contractuales tipo o una excepción. Sujeto a la ley aplicable, puedes tener derecho de acceso, rectificación, supresión, limitación, oposición, portabilidad cuando proceda y retirada del consentimiento. También puedes reclamar ante una autoridad de control competente."
+          "heading": "6. Destinatarios",
+          "text": "En la medida estrictamente necesaria, los datos pueden comunicarse al personal autorizado de Nexum Labs LLC y a proveedores de pagos, entidades bancarias, proveedores de pagos en criptomonedas, transportistas y servicios logísticos, proveedor de alojamiento del Sitio, proveedores técnicos necesarios para el funcionamiento del Sitio, proveedores de seguridad y prevención del fraude, y autoridades competentes cuando la ley lo exija. Los datos personales no se venden ni alquilan a terceros."
         },
         {
-          "heading": "Contacto y cambios",
-          "text": "Para consultas o solicitudes de privacidad, utiliza el formulario de contacto del Sitio. Nexum Labs puede actualizar esta Política; la fecha de actualización aparece en la página publicada y los cambios surten efecto al publicarse, sujeto a la ley aplicable."
+          "heading": "7. Proveedores",
+          "text": "Seleccionamos proveedores que ofrecen garantías suficientes en materia de protección de datos. Actúan siguiendo nuestras instrucciones y, cuando corresponde, en virtud de acuerdos de tratamiento de datos."
+        },
+        {
+          "heading": "8. Pagos",
+          "text": "El proveedor seleccionado al realizar la transacción procesa los datos de pago conforme a sus propias condiciones. Según el servicio, puede actuar como responsable o encargado del tratamiento. Nexum Labs LLC no almacena datos completos de tarjetas bancarias en sus servidores."
+        },
+        {
+          "heading": "9. Plazos de conservación",
+          "text": "Los datos se conservan durante el tiempo necesario para tramitar pedidos, cumplir obligaciones legales, fiscales y contables, prevenir el fraude, gestionar disputas y acreditar la aceptación de las condiciones. Una vez transcurridos los plazos aplicables, se eliminan o anonimizan si ninguna obligación exige conservarlos."
+        },
+        {
+          "heading": "10. Seguridad",
+          "text": "Aplicamos medidas técnicas y organizativas razonables para proteger los datos frente al acceso no autorizado, la divulgación, modificación, pérdida y destrucción."
+        },
+        {
+          "heading": "11. Cookies y almacenamiento local",
+          "text": "El Sitio no utiliza cookies de medición de audiencia, píxeles publicitarios ni rastreadores de marketing. Utiliza una instancia de Umami autoalojada para medir la audiencia de forma anónima y mejorar los contenidos, los recorridos y el rendimiento técnico. Esta medición puede tratar la ruta de la página visitada, el sitio de referencia, parámetros UTM de campaña, país estimado, tipo de dispositivo, sistema operativo, navegador e indicadores LCP, INP, CLS, FCP y TTFB. Umami nunca registra correos ni direcciones postales, referencias de pedido, identificadores de cliente, contenidos de formularios ni direcciones IP sin procesar. Antes del envío se eliminan los parámetros URL distintos de los cinco parámetros UTM permitidos y todos los fragmentos URL. Umami no utiliza reproducción de sesiones, mapas de calor ni identificación individual. Los datos se alojan en nuestra infraestructura, se conservan como máximo 25 meses y después se eliminan. Se respeta la señal «Do Not Track» del navegador; también puedes oponerte a esta medición activándola en los ajustes del navegador. El almacenamiento local solo se utiliza para recordar la confirmación de edad, el contenido del carrito, un código promocional aplicado y el cierre del aviso. Estos datos permanecen en el navegador y puedes borrarlos desde sus ajustes. La confirmación de edad no constituye consentimiento para medir la audiencia. Si llegaran a utilizarse cookies no estrictamente necesarias, se habilitará un mecanismo para obtener consentimiento."
+        },
+        {
+          "heading": "12. Transferencias internacionales",
+          "text": "Nexum Labs LLC está establecida en Estados Unidos, en el Estado de Nuevo México. Por ello, algunos datos pueden tratarse o consultarse desde Estados Unidos y desde los países donde operan nuestros proveedores, por ejemplo, para alojamiento, pagos y logística. Si se transfieren fuera del Espacio Económico Europeo datos sujetos al Reglamento General de Protección de Datos, la transferencia debe utilizar un mecanismo del capítulo V de dicho Reglamento, como una decisión de adecuación, cláusulas contractuales tipo o una excepción aplicable. Puedes solicitar información sobre las garantías aplicables a través del contacto indicado en la sección 15."
+        },
+        {
+          "heading": "13. Derechos de las personas",
+          "text": "Sujeto a la legislación aplicable, puedes tener derecho a acceder, rectificar, suprimir y limitar el tratamiento de tus datos, oponerte a él, solicitar su portabilidad cuando corresponda y retirar en cualquier momento tu consentimiento cuando el tratamiento se base en él. Antes de atender una solicitud, podemos pedir una comprobación razonable de tu identidad."
+        },
+        {
+          "heading": "14. Reclamaciones ante una autoridad",
+          "text": "Puedes presentar una reclamación ante la autoridad de control competente, incluida la de tu Estado miembro de residencia si te encuentras en la Unión Europea."
+        },
+        {
+          "heading": "15. Contacto",
+          "text": "Para consultas o solicitudes relacionadas con la privacidad, utiliza el formulario de contacto del Sitio."
+        },
+        {
+          "heading": "16. Modificaciones",
+          "text": "Nexum Labs LLC puede modificar esta Política. La fecha de última actualización aparece al principio de la página. Los cambios entran en vigor cuando se publican, sujeto a la normativa aplicable."
         }
-      ]
+      ],
+      "updatedAt": "Última actualización: 4 de octubre de 2026"
     },
     "shipping": {
       "title": "Envíos",

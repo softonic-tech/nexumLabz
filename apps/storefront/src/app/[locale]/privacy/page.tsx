@@ -21,6 +21,7 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
   const t = await getTranslations({ locale, namespace: "legal" });
 
   const sections = asArray(sectionSchema, t.raw("privacy.sections"));
+  const updatedAt = t("privacy.updatedAt");
 
   return (
     <div className="min-h-screen bg-base">
@@ -31,6 +32,8 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
         >
           {t("privacy.title")}
         </h1>
+
+        <p className="-mt-6 mb-10 text-sm text-muted">{updatedAt}</p>
 
         <div className="reveal space-y-8" style={{ animationDelay: "0.1s" }}>
           {sections.map((section) => (
