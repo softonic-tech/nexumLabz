@@ -95,7 +95,7 @@ export function EmailOfferPopup() {
   return createPortal(
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-[#080d1a]/65 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-[#080d1a]/65 p-3 pt-4 backdrop-blur-sm sm:items-center sm:p-6"
       onMouseDown={(event) => { if (event.target === overlayRef.current) close(); }}
     >
       <div
@@ -104,39 +104,39 @@ export function EmailOfferPopup() {
         aria-modal="true"
         aria-labelledby={headingId}
         tabIndex={-1}
-        className="relative my-auto grid w-full max-w-[760px] overflow-hidden rounded-3xl bg-paper shadow-2xl outline-none md:grid-cols-[0.9fr_1.1fr]"
+        className="relative my-auto grid max-h-[calc(100dvh-2rem)] w-full max-w-[760px] grid-cols-1 overflow-y-auto rounded-2xl bg-paper shadow-2xl outline-none sm:rounded-3xl md:grid-cols-[0.9fr_1.1fr]"
       >
-        <button type="button" onClick={close} aria-label={t("close")} className="absolute right-4 top-4 z-10 flex size-11 items-center justify-center rounded-full border border-line bg-paper text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <button type="button" onClick={close} aria-label={t("close")} className="absolute right-3 top-3 z-10 flex size-11 items-center justify-center rounded-full border border-line bg-paper text-ink transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:right-4 sm:top-4">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-5"><path d="M5 5 19 19M19 5 5 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         </button>
-        <div className="flex min-h-44 flex-col justify-between bg-[#202ad5] p-7 text-white sm:p-9 md:min-h-[440px]">
-          <div className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-white/75">NEXUMLABS · {t("eyebrow")}</div>
-          <div className="py-6"><span className="font-serif text-[6rem] leading-none sm:text-[7.5rem]">10%</span><p className="mt-2 max-w-48 text-base leading-relaxed text-white/85">{t("sideNote")}</p></div>
-          <span className="font-mono text-xs uppercase tracking-widest text-white/65">{t("firstPurchase")}</span>
+        <div className="flex items-center justify-between gap-3 bg-[#202ad5] py-4 pl-5 pr-16 text-white md:min-h-[440px] md:flex-col md:items-stretch md:justify-between md:p-9">
+          <div className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75 sm:text-xs sm:tracking-[0.22em] md:tracking-[0.22em]">NEXUMLABS · {t("eyebrow")}</div>
+          <div className="shrink-0 md:py-6"><span className="font-serif text-5xl leading-none sm:text-6xl md:text-[7.5rem]">10%</span><p className="mt-2 hidden max-w-48 text-base leading-relaxed text-white/85 md:block">{t("sideNote")}</p></div>
+          <span className="hidden font-mono text-xs uppercase tracking-widest text-white/65 md:block">{t("firstPurchase")}</span>
         </div>
-        <div className="flex flex-col justify-center p-7 sm:p-10 md:p-12">
+        <div className="flex flex-col justify-center p-5 sm:p-8 md:p-12">
           {sent ? (
             <div role="status" aria-live="polite">
               <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-accent/10 text-accent">✓</span>
-              <h2 id={headingId} className="text-3xl font-semibold tracking-tight text-ink">{t("successHeading")}</h2>
-              <p className="mt-3 leading-relaxed text-muted">{t("successBody")}</p>
-              <button type="button" onClick={close} className="mt-7 min-h-11 rounded-full bg-accent px-6 font-medium text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{t("done")}</button>
+              <h2 id={headingId} className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{t("successHeading")}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">{t("successBody")}</p>
+              <button type="button" onClick={close} className="mt-6 min-h-11 rounded-full bg-accent px-6 font-medium text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{t("done")}</button>
             </div>
           ) : (
             <>
-              <h2 id={headingId} className="max-w-sm text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">{t("heading")}</h2>
-              <p className="mt-4 max-w-sm leading-relaxed text-muted">{t("body")}</p>
-              <form onSubmit={(event) => void submit(event)} className="mt-7 space-y-4">
+              <h2 id={headingId} className="max-w-sm text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">{t("heading")}</h2>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted sm:mt-4 sm:text-base">{t("body")}</p>
+              <form onSubmit={(event) => void submit(event)} className="mt-5 space-y-3 sm:mt-7 sm:space-y-4">
                 <div>
                   <label htmlFor="offer-email" className="mb-2 block text-sm font-medium text-ink">{t("emailLabel")}</label>
-                  <input id="offer-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t("placeholder")} className="min-h-12 w-full rounded-xl border border-line bg-paper px-4 text-base text-ink placeholder:text-muted2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+                  <input id="offer-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t("placeholder")} className="min-h-11 w-full rounded-xl border border-line bg-paper px-4 text-base text-ink placeholder:text-muted2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-12" />
                 </div>
                 <TurnstileWidget />
                 {error && <p role="alert" className="text-sm text-red-600">{t("error")}</p>}
-                <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-accent px-5 font-semibold text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50">{busy ? t("sending") : t("submit")}</button>
+                <button type="submit" disabled={busy} className="min-h-11 w-full rounded-xl bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 sm:min-h-12 sm:text-base">{busy ? t("sending") : t("submit")}</button>
               </form>
-              <p className="mt-4 text-xs leading-relaxed text-muted">{t("finePrint")} <Link href="/privacy" onClick={close} className="underline underline-offset-2 hover:text-ink">{t("privacy")}</Link></p>
-              <p className="mt-3 text-xs leading-relaxed text-muted2">{t("codeRule")}</p>
+              <p className="mt-3 text-xs leading-relaxed text-muted">{t("finePrint")} <Link href="/privacy" onClick={close} className="underline underline-offset-2 hover:text-ink">{t("privacy")}</Link></p>
+              <p className="mt-2 text-xs leading-relaxed text-muted2">{t("codeRule")}</p>
             </>
           )}
         </div>

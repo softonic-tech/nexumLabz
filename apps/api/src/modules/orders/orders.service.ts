@@ -18,6 +18,7 @@ import type {
   Shipment,
   TaxClass,
 } from "@nexum/contracts";
+import { resolveUnitPrice } from "@nexum/contracts";
 import { RecordNotFoundError, assertFound, ownedByOrderNumber } from "@nexum/db";
 import type { Prisma } from "@nexum/db";
 import { ZERO, allocate, multiply, sum, toMinor } from "@nexum/money";
@@ -246,6 +247,7 @@ export class OrdersService {
               include: {
                 variant: {
                   include: {
+                    priceTiers: { orderBy: { minQuantity: "asc" } },
                     product: {
                       include: {
                         translations: true,
@@ -400,7 +402,7 @@ export class OrdersService {
         });
       };
 
-      // STANDALONE LINES — one draft per cart item, exactly as before.
+      // STANDALONE LINES — resolve quantity pricing from the live tier schedule.
       for (const item of cart.items) {
         if (item.packInstanceId !== null) {
           continue;
@@ -408,7 +410,15 @@ export class OrdersService {
         // THE RE-PRICE. `item.unitPriceGross` is the snapshot taken when the
         // line was added to the cart and is deliberately ignored here: an
         // order must charge the live price or refuse, never the stale one.
-        await draftLine(item.variant, item.quantity, toMinor(item.variant.priceGross), null, null);
+        const unitPriceGross = resolveUnitPrice(
+          toMinor(item.variant.priceGross),
+          item.variant.priceTiers.map((tier) => ({
+            minQuantity: tier.minQuantity,
+            unitPriceGross: toMinor(tier.unitPriceGross),
+          })),
+          item.quantity,
+        );
+        await draftLine(item.variant, item.quantity, unitPriceGross, null, null);
       }
 
       // PACK LINES — regrouped by (packInstanceId, variantId) first, since a
@@ -464,11 +474,9 @@ export class OrdersService {
             const variant = referenceVariantByVariantId.get(component.variantId);
             return {
               lineId: component.variantId,
-              // SAME PRICE BASIS the rest of this function already uses for
-              // every line — this function never resolves volume tiers here
-              // (see the surrounding lines' own `toMinor(variant.priceGross)`),
-              // so the pack allocation ratio must not introduce a different
-              // basis for its components alone.
+              // Pack components keep the base-price allocation basis: volume
+              // tiers apply to standalone quantities, while pack pricing is
+              // already fixed by the pack's own flat price.
               liveUnitPrice: variant === undefined ? toMinor(0) : toMinor(variant.priceGross),
               quantity: component.quantity,
             };

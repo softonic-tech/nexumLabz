@@ -40,7 +40,6 @@ import {
   type VariantSnapshot,
 } from "./cart.repository";
 import { demandByVariant } from "./cart-demand";
-import { DiscountError } from "../discounts/discounts.errors";
 import { qualifyingSubtotal } from "../shipping/free-shipping";
 import { allocatePackComponents, maxPacksPerLine, recoverPackQuantity } from "./pack-pricing";
 
@@ -470,17 +469,11 @@ export class CartService {
     const submittedCodes = typeof codes === "string" ? [codes] : [...codes];
     const record = await this.requireCart(actor);
 
-    // The undiscounted gross subtotal the discount minimum is measured against.
-    // `present`'s `totals.subtotal` is the sum of live line gross, before any
-    // discount, regardless of what code (if any) the cart currently carries.
+    // The pre-coupon gross subtotal the discount minimum is measured against.
+    // `present` has already applied any eligible quantity price to each line;
+    // this subtotal is before coupon discount, regardless of what code (if any)
+    // the cart currently carries.
     const current = await this.present(record);
-
-    const variants = await this.repository.loadVariants(
-      record.items.map((item) => item.variantId),
-    );
-    if (hasVolumeDiscount(record.items, variants)) {
-      throw DiscountError.volumeDiscountActive();
-    }
 
     const candidates = await Promise.all(submittedCodes.map((code) => this.discounts.validate({
       cartId: record.id,
@@ -1286,8 +1279,7 @@ export class CartService {
       shippingTotal: ZERO,
     });
 
-    const volumeDiscountActive = hasVolumeDiscount(record.items, variants);
-    const discountTotal = volumeDiscountActive ? ZERO : await this.discounts.resolveDiscount({
+    const discountTotal = await this.discounts.resolveDiscount({
       cartId: record.id,
       customerId: record.customerId,
       currency: record.currency,
@@ -1312,8 +1304,8 @@ export class CartService {
       items,
       itemCount: items.reduce((count, item) => count + item.quantity, 0),
       totals,
-      discountCode: volumeDiscountActive ? null : record.discountCode,
-      discountCodes: volumeDiscountActive ? [] : [...record.discountCodes],
+      discountCode: record.discountCode,
+      discountCodes: [...record.discountCodes],
       problems,
       expiresAt: record.expiresAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
@@ -1463,22 +1455,6 @@ export class CartService {
       },
     };
   }
-}
-
-function hasVolumeDiscount(
-  items: readonly CartItemRecord[],
-  variants: ReadonlyMap<string, VariantSnapshot>,
-): boolean {
-  return items.some((item) => {
-    const variant = variants.get(item.variantId);
-    return (
-      variant !== undefined &&
-      variant.priceTiers.some(
-        (tier) =>
-          item.quantity >= tier.minQuantity && tier.unitPriceGross < variant.priceGross,
-      )
-    );
-  });
 }
 
 /** One sub-line of a pack's LIVE split, already scaled by the pack quantity. */
