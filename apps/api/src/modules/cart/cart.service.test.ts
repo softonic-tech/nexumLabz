@@ -45,6 +45,7 @@ interface StoredCart {
   tokenHash: string;
   currency: string;
   discountCode: string | null;
+  discountCodes: string[];
   expiresAt: Date;
   updatedAt: Date;
   items: StoredItem[];
@@ -72,6 +73,7 @@ class InMemoryCartRepository implements CartRepository {
       customerId: cart.customerId,
       currency: cart.currency,
       discountCode: cart.discountCode,
+      discountCodes: [...cart.discountCodes],
       expiresAt: new Date(cart.expiresAt),
       updatedAt: new Date(cart.updatedAt),
       items: cart.items.map((item) => ({ ...item })),
@@ -116,6 +118,7 @@ class InMemoryCartRepository implements CartRepository {
       tokenHash: input.tokenHash,
       currency: input.currency,
       discountCode: null,
+      discountCodes: [],
       expiresAt: input.expiresAt,
       updatedAt: new Date(),
       items: [],
@@ -252,8 +255,10 @@ class InMemoryCartRepository implements CartRepository {
     cart.updatedAt = new Date();
   }
 
-  async setDiscountCode(cartId: string, code: string | null): Promise<void> {
-    this.require(cartId).discountCode = code;
+  async setDiscountCodes(cartId: string, codes: readonly string[], selectedCode: string | null): Promise<void> {
+    const cart = this.require(cartId);
+    cart.discountCodes = [...codes];
+    cart.discountCode = selectedCode;
   }
 
   async assignCustomer(cartId: string, customerId: string): Promise<void> {
@@ -2059,7 +2064,7 @@ describe("CartService", () => {
       });
       const token = created.issuedToken ?? "";
 
-      const applied = await coupons.applyDiscountCode(anonymous(token), "SAVE15");
+      const applied = await coupons.applyDiscountCode(anonymous(token), ["SAVE15"]);
 
       expect(applied.discountCode).toBe("SAVE15");
       expect(applied.totals.discountTotal).toBe(1500);
@@ -2076,7 +2081,7 @@ describe("CartService", () => {
         quantity: 1,
       });
       const token = created.issuedToken ?? "";
-      await coupons.applyDiscountCode(anonymous(token), "SAVE15");
+      await coupons.applyDiscountCode(anonymous(token), ["SAVE15"]);
 
       const removed = await coupons.removeDiscountCode(anonymous(token));
 

@@ -27,6 +27,7 @@ export interface CartRecord {
   readonly customerId: string | null;
   readonly currency: string;
   readonly discountCode: string | null;
+  readonly discountCodes: readonly string[];
   readonly expiresAt: Date;
   readonly updatedAt: Date;
   readonly items: readonly CartItemRecord[];
@@ -292,7 +293,7 @@ export interface CartRepository {
    * validated here — that is CartService's job, before it calls this — so the
    * adapter stays a dumb write.
    */
-  setDiscountCode(cartId: string, code: string | null): Promise<void>;
+  setDiscountCodes(cartId: string, codes: readonly string[], selectedCode: string | null): Promise<void>;
 
   /** Claims an anonymous cart for a customer. */
   assignCustomer(cartId: string, customerId: string): Promise<void>;

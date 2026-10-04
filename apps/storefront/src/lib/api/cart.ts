@@ -229,13 +229,15 @@ export async function validateCart(
 }
 
 export async function applyDiscountCode(
-  code: string,
+  codes: string | readonly string[],
   options: CartRequestOptions = {},
 ): Promise<CartResult> {
-  return cartRequest(
-    { method: "PUT", path: "/cart/discount", body: { code: discountCodeSchema.parse(code) } },
-    options,
-  );
+  const submitted = typeof codes === "string" ? [codes] : [...codes];
+  const parsed = submitted.map((code) => discountCodeSchema.parse(code));
+  const body = parsed.length === 1 && parsed[0] !== undefined
+    ? { code: parsed[0] }
+    : { codes: parsed };
+  return cartRequest({ method: "PUT", path: "/cart/discount", body }, options);
 }
 
 export async function removeDiscountCode(

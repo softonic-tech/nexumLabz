@@ -110,6 +110,8 @@ export const cartSchema = z
     itemCount: z.number().int().min(0),
     totals: cartTotalsSchema,
     discountCode: z.string().nullable(),
+    /** Submitted coupon codes; discountCode is the sole selected winner. */
+    discountCodes: z.array(z.string()),
     problems: z.array(cartProblemSchema),
     expiresAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,

@@ -43,7 +43,7 @@ export default async function PartnerPage() {
           aria-label={t("overviewTitle")}
           className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
         >
-          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)] sm:col-span-2 xl:col-span-1">
+          <article className="min-w-0 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)] sm:col-span-2 xl:col-span-1">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
                 {t("codeLabel")}
@@ -73,7 +73,7 @@ export default async function PartnerPage() {
             </p>
           </article>
 
-          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
+          <article className="min-w-0 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
                 {t("usageLabel")}
@@ -92,7 +92,7 @@ export default async function PartnerPage() {
             </p>
           </article>
 
-          <article className="min-w-0 rounded-[var(--r-card)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
+          <article className="min-w-0 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
                 {t("salesLabel")}

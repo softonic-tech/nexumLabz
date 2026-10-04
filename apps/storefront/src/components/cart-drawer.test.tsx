@@ -98,6 +98,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
       grandTotal: toMinor(6900),
     },
     discountCode: null,
+  discountCodes: [],
     problems: [...problems],
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

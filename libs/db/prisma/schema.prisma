@@ -987,6 +987,8 @@ model Cart {
 
   currency     String  @db.Char(3)
   discountCode String? @db.VarChar(64)
+  /// Submitted coupon codes for checkout audit; only discountCode is applied.
+  discountCodes String[] @default([]) @db.VarChar(64)
 
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -1352,6 +1354,8 @@ model Order {
   taxTotal      Int @default(0)
   grandTotal    Int
   refundedTotal Int @default(0)
+  /// Every entered coupon; the single redemption relation records the applied winner.
+  discountCodes String[] @default([]) @db.VarChar(64)
 
   /// SNAPSHOTTED addresses — deliberately columns, not FKs to the address book.
   shipFirstName   String  @db.VarChar(80)

@@ -67,6 +67,7 @@ function orderRow(overrides: Partial<OrderWithDetail> = {}): OrderWithDetail {
     taxTotal: 1735,
     grandTotal: 9998,
     refundedTotal: 0,
+    discountCodes: [],
     shipFirstName: "Ana",
     shipLastName: "García",
     shipCompany: null,

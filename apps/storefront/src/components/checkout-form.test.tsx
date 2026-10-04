@@ -116,6 +116,7 @@ function cart(overrides: Partial<Cart> = {}): Cart {
       grandTotal: toMinor(6900),
     },
     discountCode: null,
+  discountCodes: [],
     problems: [],
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
@@ -296,6 +297,7 @@ describe("CheckoutForm", () => {
     it("adds the selected shipping to the DISCOUNTED grand total", async () => {
       cartState.current = cart({
         discountCode: "SAVE10",
+  discountCodes: ["SAVE10"],
         totals: {
           currency: "EUR",
           subtotal: toMinor(6900),
@@ -456,6 +458,7 @@ describe("CheckoutForm", () => {
           grandTotal: toMinor(6400),
         },
         discountCode: "SUMMER10",
+  discountCodes: ["SUMMER10"],
       });
       renderForm();
 

@@ -389,7 +389,8 @@
       "usageLimitReached": "La limite d’utilisation de ce code est atteinte.",
       "generic": "Impossible d’appliquer ce code. Veuillez réessayer.",
       "noSubtotalReduction": "Code appliqué. Il ne réduit pas le sous-total.",
-      "volumeDiscountActive": "Une remise sur volume ne peut pas être cumulée avec un code promo."
+      "volumeDiscountActive": "Une remise sur volume ne peut pas être cumulée avec un code promo.",
+      "twoCodeHint": "Saisissez jusqu’à deux codes. Seule la réduction la plus avantageuse est appliquée."
     },
     "problems": {
       "heading": "Vérifiez votre panier avant de continuer",

@@ -389,7 +389,8 @@
       "usageLimitReached": "Ese código ha alcanzado su límite de usos.",
       "generic": "No hemos podido aplicar ese código. Inténtalo de nuevo.",
       "noSubtotalReduction": "Aplicado. No reduce el subtotal.",
-      "volumeDiscountActive": "No puedes combinar un descuento por cantidad con un cupón."
+      "volumeDiscountActive": "No puedes combinar un descuento por cantidad con un cupón.",
+      "twoCodeHint": "Introduce hasta dos códigos. Solo se aplica el descuento mayor."
     },
     "problems": {
       "heading": "Revisa tu carrito antes de continuar",

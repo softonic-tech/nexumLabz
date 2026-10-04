@@ -60,6 +60,7 @@ export function CartDiscountForm() {
   const { cart, applyDiscount, removeDiscount } = useCart();
 
   const [code, setCode] = useState("");
+  const [secondCode, setSecondCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -70,17 +71,20 @@ export function CartDiscountForm() {
     // an empty box or a pasted paragraph never becomes a round trip. The
     // failure is reported as `invalidCode` because that is precisely the answer
     // the server would give: a code it cannot parse is a code it does not have.
-    const parsed = discountCodeSchema.safeParse(code);
-    if (!parsed.success) {
+    const rawCodes = [code, secondCode].map((value) => value.trim()).filter(Boolean);
+    const parsed = rawCodes.map((value) => discountCodeSchema.safeParse(value));
+    if (rawCodes.length === 0 || parsed.some((value) => !value.success)) {
       setErrorKey("invalidCode");
       return;
     }
+    const codes = parsed.flatMap((value) => value.success ? [value.data] : []);
 
     setBusy(true);
     setErrorKey(null);
     try {
-      await applyDiscount(parsed.data);
+      await applyDiscount(codes.length === 1 && codes[0] !== undefined ? codes[0] : codes);
       setCode("");
+      setSecondCode("");
     } catch (error: unknown) {
       setErrorKey(messageKeyFor(error));
     } finally {
@@ -94,6 +98,7 @@ export function CartDiscountForm() {
     try {
       await removeDiscount();
       setCode("");
+      setSecondCode("");
     } catch (error: unknown) {
       setErrorKey(messageKeyFor(error));
     } finally {
@@ -118,6 +123,7 @@ export function CartDiscountForm() {
             <p className="text-sm text-muted">{t("label")}</p>
             <p className="truncate font-mono text-ink">
               {t("applied", { code: cart.discountCode })}
+              {cart.discountCodes.length > 1 ? <span className="block text-xs text-muted2">{cart.discountCodes.filter((code) => code !== cart.discountCode).join(", ")}</span> : null}
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -160,23 +166,12 @@ export function CartDiscountForm() {
       <label htmlFor="discount-code" className="block text-sm text-muted">
         {t("label")}
       </label>
+      <p className="mt-1 text-xs text-muted2">{t("twoCodeHint")}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <input
-          id="discount-code"
-          name="discountCode"
-          type="text"
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value);
-            setErrorKey(null);
-          }}
-          placeholder={t("placeholder")}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={64}
-          className="min-w-0 flex-1 rounded border border-line bg-paper px-3 py-2 font-mono text-sm text-ink placeholder:text-muted2 focus:border-accent focus:outline-none"
-        />
+        <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+          <input id="discount-code" name="discountCode" type="text" value={code} onChange={(e) => { setCode(e.target.value); setErrorKey(null); }} placeholder={t("placeholder")} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} className="min-w-0 rounded border border-line bg-paper px-3 py-2 font-mono text-sm text-ink placeholder:text-muted2 focus:border-accent focus:outline-none" />
+          <input id="discount-code-2" name="discountCode2" type="text" aria-label={`${t("label")} 2`} value={secondCode} onChange={(e) => { setSecondCode(e.target.value); setErrorKey(null); }} placeholder={t("placeholder")} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} className="min-w-0 rounded border border-line bg-paper px-3 py-2 font-mono text-sm text-ink placeholder:text-muted2 focus:border-accent focus:outline-none" />
+        </div>
         <button
           type="submit"
           disabled={busy}

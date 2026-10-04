@@ -311,8 +311,8 @@ export class PrismaCartRepository implements CartRepository {
     await this.prisma.cart.update({ where: { id: cartId }, data: { expiresAt } });
   }
 
-  async setDiscountCode(cartId: string, code: string | null): Promise<void> {
-    await this.prisma.cart.update({ where: { id: cartId }, data: { discountCode: code } });
+  async setDiscountCodes(cartId: string, codes: readonly string[], selectedCode: string | null): Promise<void> {
+    await this.prisma.cart.update({ where: { id: cartId }, data: { discountCodes: [...codes], discountCode: selectedCode } });
   }
 
   async assignCustomer(cartId: string, customerId: string): Promise<void> {
@@ -448,6 +448,7 @@ interface CartRowLike {
   readonly customerId: string | null;
   readonly currency: string;
   readonly discountCode: string | null;
+  readonly discountCodes: readonly string[];
   readonly expiresAt: Date;
   readonly updatedAt: Date;
   readonly items: readonly {
@@ -475,6 +476,7 @@ function toCartRecord(row: CartRowLike): CartRecord {
     customerId: row.customerId,
     currency: row.currency,
     discountCode: row.discountCode,
+    discountCodes: row.discountCodes.length > 0 ? row.discountCodes : row.discountCode === null ? [] : [row.discountCode],
     expiresAt: row.expiresAt,
     updatedAt: row.updatedAt,
     items: row.items.map((item) => ({

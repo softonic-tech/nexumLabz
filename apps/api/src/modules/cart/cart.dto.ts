@@ -95,8 +95,11 @@ export type CartLocaleQueryDto = z.infer<typeof cartLocaleQuerySchema>;
  */
 export const applyDiscountSchema = z
   .object({
-    code: z.string().trim().min(1).max(64),
+    code: z.string().trim().min(1).max(64).optional(),
+    codes: z.array(z.string().trim().min(1).max(64)).min(1).max(2).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.code !== undefined || value.codes !== undefined, "Provide at least one code")
+  .transform((value) => ({ codes: value.codes ?? (value.code === undefined ? [] : [value.code]) }));
 
 export type ApplyDiscountDto = z.infer<typeof applyDiscountSchema>;

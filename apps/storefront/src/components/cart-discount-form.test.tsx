@@ -61,6 +61,7 @@ function cart(discountCode: string | null = null, discountTotal = 0): Cart {
       grandTotal: toMinor(6900 - discountTotal),
     },
     discountCode,
+    discountCodes: discountCode === null ? [] : [discountCode],
     problems: [],
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

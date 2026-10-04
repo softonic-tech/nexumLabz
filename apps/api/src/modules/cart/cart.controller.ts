@@ -247,7 +247,7 @@ export class CartController {
     @Query(new ZodValidationPipe(cartLocaleQuerySchema)) query: CartLocaleQueryDto,
     @Body(new ZodValidationPipe(applyDiscountSchema)) body: ApplyDiscountDto,
   ): Promise<Cart> {
-    return this.cart.applyDiscountCode(actor, body.code, query.locale);
+    return this.cart.applyDiscountCode(actor, body.codes, query.locale);
   }
 
   @Public()

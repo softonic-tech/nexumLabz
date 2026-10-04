@@ -85,6 +85,7 @@ function buildCart(overrides: Partial<Cart> = {}): Cart {
       grandTotal,
     },
     discountCode: null,
+    discountCodes: [],
     problems: overrides.problems ?? [],
     expiresAt: "2026-07-20T11:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",

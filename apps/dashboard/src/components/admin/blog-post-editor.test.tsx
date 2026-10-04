@@ -94,9 +94,11 @@ describe("buildBlogPostPayload", () => {
     slug: "que-es-bpc-157",
     category: "PEPTIDES" as const,
     includeEnglish: false,
+    includeFrench: false,
     copy: {
       es: { ...EMPTY_BLOG_COPY, title: " Título ", excerpt: "Resumen", bodyHtml: "<p>x</p>" },
       en: EMPTY_BLOG_COPY,
+      fr: EMPTY_BLOG_COPY,
     },
   };
 

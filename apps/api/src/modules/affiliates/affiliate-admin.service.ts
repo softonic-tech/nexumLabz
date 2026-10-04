@@ -46,7 +46,7 @@ const UNIQUE_VIOLATION = "P2002";
  * DELIVERED or PARTIALLY_REFUNDED are counted. A fully REFUNDED order is
  * excluded outright — its net revenue is back to zero, and counting it as
  * "a sale" this affiliate drove would overstate what actually happened.
- * `revenueMinor` sums `grandTotal - refundedTotal` for exactly those orders,
+ * `revenueMinor` sums the paid order amount excluding shipping and refunds for exactly those orders,
  * so a partial refund reduces the counted revenue without dropping the
  * order from the count entirely. This is a genuinely new calculation — see
  * the spec's own note that no revenue-per-code figure exists anywhere else
@@ -323,7 +323,7 @@ export class AffiliateAdminService {
         d."affiliateId"::text AS "affiliateId",
         o."orderNumber" AS "orderNumber",
         d.code AS "discountCode",
-        (o."grandTotal" - o."refundedTotal")::bigint AS "revenueMinor",
+        GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor",
         o."placedAt" AS "placedAt"
       FROM "discount" d
       JOIN "discount_redemption" dr ON dr."discountId" = d.id
@@ -400,7 +400,7 @@ export class AffiliateAdminService {
       SELECT
         d."affiliateId"                                             AS "affiliateId",
         COUNT(dr.id)::int                                            AS "redemptionCount",
-        COALESCE(SUM(o."grandTotal" - o."refundedTotal"), 0)::bigint AS "revenueMinor"
+        COALESCE(SUM(GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)), 0)::bigint AS "revenueMinor"
       FROM "discount" d
       JOIN "discount_redemption" dr ON dr."discountId" = d.id
       JOIN "order" o ON o.id = dr."orderId"

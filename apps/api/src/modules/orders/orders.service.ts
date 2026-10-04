@@ -528,6 +528,7 @@ export class OrdersService {
 
           subtotal: priced.totals.subtotal,
           discountTotal: priced.totals.discountTotal,
+          discountCodes: cart.discountCodes,
           shippingTotal: priced.totals.shippingTotal,
           taxTotal: priced.totals.taxTotal,
           grandTotal: priced.totals.grandTotal,

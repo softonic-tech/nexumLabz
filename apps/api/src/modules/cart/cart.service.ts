@@ -452,20 +452,22 @@ export class CartService {
   // -------------------------------------------------------------------------
 
   /**
-   * Apply a coupon code to the caller's cart (issue SEV4 — the discount engine
-   * was built but nothing let a customer reach it).
+   * Apply up to two coupon codes to the caller's cart. Both are validated and
+   * retained for audit; only the code giving the larger basket reduction prices
+   * the cart and is redeemed at checkout.
    *
    * The code is VALIDATED against the live, undiscounted subtotal before it is
    * stored: an unknown, expired, below-minimum or exhausted code throws (surfaced
-   * as 422 with a reason) rather than being silently ignored, which is the whole
-   * point of an "apply" action. On success the stored code makes every subsequent
-   * cart read reflect the discount through the same pricing path.
+   * as 422 with a reason) rather than being silently ignored. On success the
+   * chosen code drives pricing, while all submitted codes remain on the cart and
+   * are snapshotted to the order.
    */
   async applyDiscountCode(
     actor: CartActor,
-    code: string,
+    codes: string | readonly string[],
     locale: string = DEFAULT_CART_LOCALE,
   ): Promise<Cart> {
+    const submittedCodes = typeof codes === "string" ? [codes] : [...codes];
     const record = await this.requireCart(actor);
 
     // The undiscounted gross subtotal the discount minimum is measured against.
@@ -480,15 +482,17 @@ export class CartService {
       throw DiscountError.volumeDiscountActive();
     }
 
-    const validated = await this.discounts.validate({
+    const candidates = await Promise.all(submittedCodes.map((code) => this.discounts.validate({
       cartId: record.id,
       customerId: record.customerId,
       currency: record.currency,
       discountCode: code,
       subtotal: current.totals.subtotal,
-    });
+    })));
+    const winner = candidates.reduce((best, candidate) => candidate.amount > best.amount ? candidate : best);
+    const normalizedCodes = [...new Set(candidates.map((candidate) => candidate.code))];
 
-    await this.repository.setDiscountCode(record.id, validated.code);
+    await this.repository.setDiscountCodes(record.id, normalizedCodes, winner.code);
     await this.touch(record.id);
     return this.presentById(record.id, locale);
   }
@@ -499,7 +503,7 @@ export class CartService {
     locale: string = DEFAULT_CART_LOCALE,
   ): Promise<Cart> {
     const record = await this.requireCart(actor);
-    await this.repository.setDiscountCode(record.id, null);
+    await this.repository.setDiscountCodes(record.id, [], null);
     await this.touch(record.id);
     return this.presentById(record.id, locale);
   }
@@ -1309,6 +1313,7 @@ export class CartService {
       itemCount: items.reduce((count, item) => count + item.quantity, 0),
       totals,
       discountCode: volumeDiscountActive ? null : record.discountCode,
+      discountCodes: volumeDiscountActive ? [] : [...record.discountCodes],
       problems,
       expiresAt: record.expiresAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),

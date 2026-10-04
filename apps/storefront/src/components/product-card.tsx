@@ -11,7 +11,6 @@ import {
   primaryMedia,
   productName,
   productPrice,
-  productRef,
 } from "@/lib/catalog/view";
 
 interface ProductCardProps {
@@ -25,7 +24,7 @@ interface ProductCardProps {
 }
 
 /**
- * Specimen-label product card: mono metadata strip (category + REF),
+ * Specimen-label product card: mono category metadata strip,
  * dashed rule, price; accent border-sweep on hover.
  *
  * Everything it renders is RESOLVED, not read: `name` comes from a
@@ -41,7 +40,6 @@ export function ProductCard({ product, locale }: ProductCardProps) {
   const image = primaryMedia(product);
   const category = product.categories.at(0);
   const price = productPrice(product, locale);
-  const ref = productRef(product);
 
   return (
     // A DIV, NOT THE LINK, owns `group`/`relative` now. `QuickAddButton` below
@@ -81,8 +79,6 @@ export function ProductCard({ product, locale }: ProductCardProps) {
         <div className="border-t border-line p-4">
           <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest text-muted2">
             <span>{category ? categoryName(category, locale) : ""}</span>
-            {/* The SKU, not the id: ids are UUIDs now and "REF 3f1a5f4e-…" is noise. */}
-            <span>{ref === null ? "" : `REF ${ref}`}</span>
           </div>
           <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
           <div className="mt-2 border-t border-dashed border-line pt-2">

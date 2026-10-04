@@ -3,9 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import { STOREFRONT_LOCALES } from "@nexum/i18n";
+import { STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
+import fr from "../../messages/fr.json";
 
 /**
  * The mandatory age + terms gate, shown once per browser before anything else
@@ -57,15 +60,18 @@ function readAccepted(): boolean {
 }
 
 export function AgeGate() {
-  const t = useTranslations("ageGate");
   const locale = useLocale();
+  const messages = { es, en, fr } as const;
+  const initialLocale = isStorefrontLocale(locale) ? locale : "es";
   const pathname = usePathname();
   const router = useRouter();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const [accepted, setAccepted] = useState<boolean | undefined>(undefined);
-  const [selectedLocale, setSelectedLocale] = useState<string>("");
+  const [selectedLocale, setSelectedLocale] = useState<string>(initialLocale);
+  const language = isStorefrontLocale(selectedLocale) ? selectedLocale : initialLocale;
+  const copy = messages[language].ageGate;
 
   useEffect(() => {
     setAccepted(readAccepted());
@@ -203,19 +209,19 @@ export function AgeGate() {
         />
 
         <p className="mt-6 text-xs font-medium uppercase tracking-widest text-[var(--on-dark-muted)]">
-          {t("eyebrow")}
+          {copy.eyebrow}
         </p>
 
         <h1 id={titleId} className="mt-3 text-2xl font-semibold">
-          {t("heading")}
+          {copy.heading}
         </h1>
 
         <p className="mt-4 text-sm leading-relaxed text-[var(--on-dark-muted)]">
-          {t("body")} <Link href="/terms">{t("termsLink")}</Link>.
+          {copy.body} <Link href="/terms" locale={language}>{copy.termsLink}</Link>.
         </p>
 
         <label htmlFor="site-language" className="mt-7 block text-left text-sm font-medium">
-          {t("languageLabel")}
+          {copy.languageLabel}
         </label>
         <select
           id="site-language"
@@ -225,11 +231,11 @@ export function AgeGate() {
           className="mt-2 block w-full rounded border border-[var(--dark-line)] bg-[var(--dark)] px-4 py-3 text-sm text-[var(--on-dark)] outline-none focus:border-[var(--accent-bright)] focus:ring-2 focus:ring-[var(--accent-bright)]"
         >
           <option value="" disabled>
-            {t("languagePlaceholder")}
+            {copy.languagePlaceholder}
           </option>
-          <option value="es">{t("spanish")}</option>
-          <option value="en">{t("english")}</option>
-          <option value="fr">{t("french")}</option>
+          <option value="es">{copy.spanish}</option>
+          <option value="en">{copy.english}</option>
+          <option value="fr">{copy.french}</option>
         </select>
 
         <button
@@ -238,7 +244,7 @@ export function AgeGate() {
           disabled={!STOREFRONT_LOCALES.some((supported) => supported === selectedLocale)}
           className="mt-8 block w-full rounded bg-white px-6 py-3 text-sm font-medium text-[var(--dark)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {t("enter")}
+          {copy.enter}
         </button>
 
         <button
@@ -246,7 +252,7 @@ export function AgeGate() {
           onClick={handleExit}
           className="mt-3 block w-full rounded border border-[var(--dark-line)] px-6 py-3 text-sm font-medium text-[var(--on-dark)] transition hover:border-[var(--on-dark-muted)]"
         >
-          {t("exit")}
+          {copy.exit}
         </button>
       </div>
     </div>,

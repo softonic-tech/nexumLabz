@@ -919,11 +919,11 @@ function revalidateCategorySurfaces(): void {
 }
 
 export async function createCategoryAction(
-  input: { readonly slug: string; readonly name: { readonly es: string } },
+  input: { readonly slug: string; readonly name: { readonly es: string; readonly en?: string; readonly fr?: string } },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.createCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    const names = await translateCategoryName(http, input.name.es);
+    const names = await translateCategoryName(http, input.name.es, input.name);
     return api.createCategory(http, { slug: input.slug, name: names });
   });
 
@@ -935,11 +935,11 @@ export async function createCategoryAction(
 
 export async function updateCategoryAction(
   id: string,
-  input: { readonly name: { readonly es: string } },
+  input: { readonly name: { readonly es: string; readonly en?: string; readonly fr?: string } },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.updateCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    const names = await translateCategoryName(http, input.name.es);
+    const names = await translateCategoryName(http, input.name.es, input.name);
     return api.updateCategory(http, id, { name: names });
   });
 
@@ -953,6 +953,7 @@ export async function updateCategoryAction(
 async function translateCategoryName(
   http: AdminHttp,
   sourceName: string,
+  overrides: { readonly en?: string; readonly fr?: string } = {},
 ): Promise<{ readonly es: string; readonly en: string; readonly fr: string }> {
   const es = sourceName.trim();
   const translateTo = async (target: Locale): Promise<string> => {
@@ -969,8 +970,8 @@ async function translateCategoryName(
     return translated;
   };
 
-  const en = await translateTo("en");
-  const fr = await translateTo("fr");
+  const en = overrides.en?.trim() || await translateTo("en");
+  const fr = overrides.fr?.trim() || await translateTo("fr");
   return { es, en, fr };
 }
 

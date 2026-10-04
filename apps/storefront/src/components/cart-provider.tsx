@@ -81,7 +81,7 @@ export interface CartContextValue {
    * and only one of those is worth trying again. The coupon panel is the single
    * surface that can say which, so the error has to reach it.
    */
-  readonly applyDiscount: (code: string) => Promise<void>;
+  readonly applyDiscount: (codes: string | readonly string[]) => Promise<void>;
   /** Detach the current code. Rejects for the same reason `applyDiscount` does. */
   readonly removeDiscount: () => Promise<void>;
   readonly refresh: () => Promise<void>;
@@ -251,10 +251,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const applyDiscount = useCallback(
-    async (code: string) => {
+    async (codes: string | readonly string[]) => {
       // NOT caught — see `CartContextValue.applyDiscount`. A swallowed refusal
       // here is a coupon field that does nothing and explains nothing.
-      const { cart: next } = await applyDiscountCode(code, { locale });
+      const { cart: next } = await applyDiscountCode(codes, { locale });
       setCart(next);
     },
     [locale],

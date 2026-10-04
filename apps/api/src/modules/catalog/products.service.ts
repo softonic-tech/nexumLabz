@@ -146,6 +146,14 @@ const PRODUCT_COA_KEY_TAIL = /^[0-9A-Za-z-]+\.pdf$/;
 
 const S3_REGION = "us-east-1";
 
+function categoryNamesForStorage(
+  names: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+}
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -1531,7 +1539,7 @@ export class ProductsService {
       const sortOrder = (_max.sortOrder ?? -1) + 1;
 
       const created = await tx.category.create({
-        data: { slug: input.slug, name: toJsonObject(input.name), sortOrder },
+        data: { slug: input.slug, name: toJsonObject(categoryNamesForStorage(input.name)), sortOrder },
       });
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryCreated);
@@ -1560,7 +1568,7 @@ export class ProductsService {
 
       const updated = await tx.category.update({
         where: { id },
-        data: { name: toJsonObject(input.name) },
+        data: { name: toJsonObject(categoryNamesForStorage(input.name)) },
       });
 
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.categoryUpdated);
