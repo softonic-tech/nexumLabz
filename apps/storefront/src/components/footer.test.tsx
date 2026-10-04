@@ -26,8 +26,10 @@ describe("Footer", () => {
     renderFooter();
     expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terms");
     expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "Descargo de responsabilidad" })).toHaveAttribute("href", "/disclaimer");
+    expect(screen.getByRole("link", { name: "Aviso legal" })).toHaveAttribute("href", "/notice");
     expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/shipping-returns");
-    expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/shipping-returns");
+    expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/returns");
   });
 
   it("links to shop pages", () => {

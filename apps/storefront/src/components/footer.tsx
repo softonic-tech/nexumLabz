@@ -180,10 +180,16 @@ export function Footer({ categories = [] }: FooterProps) {
                 <Link href="/privacy">{tf("privacy")}</Link>
               </li>
               <li>
+                <Link href="/disclaimer">{tf("disclaimerPage")}</Link>
+              </li>
+              <li>
+                <Link href="/notice">{tf("notice")}</Link>
+              </li>
+              <li>
                 <Link href="/shipping-returns">{tf("shipping")}</Link>
               </li>
               <li>
-                <Link href="/shipping-returns">{tf("returns")}</Link>
+                <Link href="/returns">{tf("returns")}</Link>
               </li>
             </ul>
           </div>
@@ -198,7 +204,7 @@ export function Footer({ categories = [] }: FooterProps) {
           </span>
           <span>
             <b>{tf("disclaimerLead")}</b> {tf("disclaimer")} {tf("disclaimerReadFull")}{" "}
-            <Link href="/terms">{tf("termsOfService")}</Link>.
+            <Link href="/disclaimer">{tf("disclaimerPage")}</Link>.
           </span>
         </p>
 

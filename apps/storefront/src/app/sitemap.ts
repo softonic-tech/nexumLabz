@@ -40,6 +40,9 @@ const STATIC_PATHS: readonly string[] = [
   "/affiliate",
   "/terms",
   "/privacy",
+  "/disclaimer",
+  "/notice",
+  "/returns",
   "/shipping-returns",
 ];
 

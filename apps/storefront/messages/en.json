@@ -75,7 +75,9 @@
     "secureHeading": "Secure payment",
     "secureBody": "We accept all major credit cards and secure online payment methods. Your data is protected and we never store your banking information.",
     "madeIn": "Made in the EU",
-    "rights": "© 2026 NexumLabs. All rights reserved."
+    "rights": "© 2026 NexumLabs. All rights reserved.",
+    "disclaimerPage": "Disclaimer",
+    "notice": "Legal Notice"
   },
   "home": {
     "kicker": "RESEARCH-GRADE PEPTIDES",
@@ -623,23 +625,31 @@
   },
   "legal": {
     "terms": {
-      "title": "Terms of Service",
+      "title": "Terms and Conditions",
       "sections": [
         {
-          "heading": "Eligibility",
-          "text": "You must be at least 18 years old to purchase from NexumLabs. By placing an order you confirm that you meet this requirement. Our products are supplied for laboratory research use only — they are not for human or veterinary use, not for human consumption, and not intended to diagnose, treat, cure, or prevent any disease."
+          "heading": "Scope and definitions",
+          "text": "These Conditions govern access to the Nexum Labs website (the “Site”) and orders placed through it. “Nexum Labs”, “we” and “us” refer to Nexum Labs LLC, a limited liability company formed in the State of New Mexico, United States. “Buyer” means an adult individual or legal entity placing an order; “Products” means items offered on the Site."
         },
         {
-          "heading": "Orders & Payment",
-          "text": "Orders are processed once payment is confirmed. We accept the payment methods shown at checkout. All transactions are encrypted and processed securely by our payment provider. Prices are shown inclusive of applicable taxes unless otherwise stated."
+          "heading": "Eligibility and use",
+          "text": "You must be at least 18 years old to order. Research Products are intended exclusively for experimental laboratory use by qualified professionals and research organisations. Not for human or veterinary consumption. Products are not intended to diagnose, treat, cure or prevent a disease. Nexum Labs does not provide administration or dosage instructions. The Buyer is responsible for safe handling, storage and compliance with applicable rules."
         },
         {
-          "heading": "Prices & Availability",
-          "text": "Prices and product availability may change without prior notice. We reserve the right to cancel or refuse any order where a pricing error has occurred or stock is unavailable, in which case we will notify you and issue a full refund."
+          "heading": "Orders, prices and payment",
+          "text": "An order is an offer to purchase and is accepted when Nexum Labs confirms or dispatches it. The price shown at checkout applies. Prices and availability may change without notice. Payment methods are shown during checkout. Nexum Labs may refuse suspicious transactions or orders affected by a listing error or unavailable stock; amounts paid for cancelled orders will be refunded."
         },
         {
-          "heading": "Limitation of Liability",
-          "text": "To the maximum extent permitted by law, NexumLabs shall not be liable for indirect, incidental, or consequential damages arising from your use of our products or services. Our total liability shall not exceed the amount paid for the relevant order. Products are sold strictly for laboratory research use; you assume full responsibility for safe handling, storage, and compliance with applicable regulations."
+          "heading": "Shipping and legal compliance",
+          "text": "Available destinations and methods are shown at checkout and may change. Delivery estimates are not guarantees. The Buyer is responsible for checking whether Products may lawfully be imported, possessed and used in their jurisdiction, and for obtaining required authorisations."
+        },
+        {
+          "heading": "Returns, liability and warranties",
+          "text": "Returns are governed by the Nexum Labs Returns and Refunds Policy. Obtain authorisation before sending a return. To the extent permitted by law, Nexum Labs is not liable for indirect, incidental, special, consequential or punitive loss arising from use of the Site or Products. Nothing excludes liability that cannot lawfully be excluded or limits mandatory consumer protections."
+        },
+        {
+          "heading": "Governing law and changes",
+          "text": "These Conditions are governed by the laws of the State of New Mexico, United States, subject to mandatory protections that apply to the Buyer. Dispute-resolution or arbitration terms apply only where legally valid and enforceable. Invalid provisions do not affect the remaining terms. Nexum Labs may update these Conditions for future orders; each published version is identified by date. Contact us through the Site contact form."
         }
       ]
     },
@@ -647,37 +657,116 @@
       "title": "Privacy Policy",
       "sections": [
         {
-          "heading": "What We Collect",
-          "text": "We collect information you provide when creating an account or placing an order (name, email, delivery address, phone number). We also collect order history and, through cookies, browsing data necessary for the shop to function."
+          "heading": "Controller and data collected",
+          "text": "Nexum Labs LLC, formed in the State of New Mexico, United States, determines the purposes and means of processing. We may collect your name, company, billing and delivery addresses, email, phone, order details, acceptance records, shipping information, fraud-prevention data, limited payment information supplied by payment providers and IP address where necessary and legally justified."
         },
         {
-          "heading": "How We Use Your Data",
-          "text": "Your data is used to fulfill and communicate about your orders and to provide customer support. We do not sell your personal data to third parties. Payment details are handled exclusively by our secure payment provider and are never stored on our servers."
+          "heading": "Sources and purposes",
+          "text": "Data comes from you through order and contact forms and from providers, including payment status and carrier tracking. We use it to process and deliver orders, provide support, record acceptance of terms and warnings, assess declared eligibility, prevent fraud, meet legal, tax and accounting duties, handle logistics, returns and disputes, and secure the Site. We do not collect data for advertising profiling."
         },
         {
-          "heading": "Cookies",
-          "text": "We use strictly necessary cookies to maintain your shopping cart session, and, if you arrive through a partner's link, to remember their discount code for 30 days and apply it automatically. This referral cookie only affects the price you see: it is not advertising tracking and is never shared with third parties. We do not use advertising cookies. You can clear cookies at any time through your browser settings."
+          "heading": "Legal bases and recipients",
+          "text": "Processing is based, as applicable, on contract performance, legal obligations, legitimate interests in fraud prevention and Site security, or consent for optional marketing. Data may be shared only as needed with authorised staff, payment providers and banks, carriers, logistics, hosting and technical providers, security and fraud-prevention providers, and authorities where legally required. We do not sell or rent personal data."
         },
         {
-          "heading": "Your Rights",
-          "text": "Under applicable data protection law you have the right to access, correct, or request deletion of your personal data. To exercise these rights, contact us at the address on this site. We will respond within 30 days."
+          "heading": "Payments and retention",
+          "text": "The payment provider selected at checkout processes payment data under its own terms and may act as controller or processor. Nexum Labs does not store complete card details on its servers. Data is retained as needed for orders, legal, tax and accounting duties, fraud prevention, disputes and proof of acceptance, then deleted or anonymised when no applicable reason requires retention."
+        },
+        {
+          "heading": "Cookies and browser storage",
+          "text": "The Site uses no audience-measurement cookies, advertising pixels or marketing trackers. It uses a self-hosted Umami instance to measure audience anonymously and improve content, user journeys and technical performance. It may process the page path, referring site, campaign UTM parameters, estimated country, device type, operating system, browser and LCP, INP, CLS, FCP and TTFB performance metrics. Email and postal addresses, order references, customer IDs, form contents and raw IP addresses are never recorded in Umami. URL parameters other than the five permitted UTM parameters, and all URL fragments, are removed before data is sent. Umami does not use session replay, heatmaps or individual identification. Data is hosted on our infrastructure, kept for no more than 25 months and then deleted. Browser Do Not Track is respected; you may also opt out by enabling it. The browser’s local storage is used only for functional purposes: remembering age confirmation, cart contents, an applied promotional code and dismissal of the announcement banner. These values remain in the browser and can be cleared in its settings."
+        },
+        {
+          "heading": "International transfers and rights",
+          "text": "Nexum Labs LLC is established in the United States. Where GDPR-protected data is transferred outside the EEA, the transfer must use a Chapter V GDPR mechanism such as an adequacy decision, standard contractual clauses or an applicable derogation. Subject to applicable law, you may have rights to access, correct, erase, restrict or object to processing, request portability where applicable, and withdraw consent. You may complain to a competent supervisory authority."
+        },
+        {
+          "heading": "Contact and changes",
+          "text": "For privacy requests, use the Site contact form. Nexum Labs may update this Policy; the latest update date is shown on the published page, and changes take effect on publication subject to applicable law."
         }
       ]
     },
     "shipping": {
-      "title": "Shipping & Returns",
+      "title": "Shipping",
       "sections": [
         {
-          "heading": "Shipping",
-          "text": "Orders placed on business days are dispatched within 24-48 hours, with tracking. You will receive a tracking number by email once your order has shipped. Delivery times vary by destination; estimated times are shown at checkout."
+          "heading": "Dispatch and delivery",
+          "text": "Orders placed on business days are normally dispatched within 24–48 hours with tracking. A tracking number is emailed when the order ships. Delivery times vary by destination; estimates and available shipping methods are shown at checkout."
+        }
+      ]
+    },
+    "disclaimer": {
+      "title": "Disclaimer",
+      "sections": [
+        {
+          "heading": "General information",
+          "text": "Site information is provided for documentary and technical purposes only. It is not medical advice, personalised scientific advice or a recommendation to use a Product. Nexum Labs makes no medical or therapeutic claims about Products."
         },
         {
-          "heading": "Returns",
-          "text": "Under EU consumer law you have the right to withdraw from your purchase within 14 days of receipt, provided the product is unopened and in its original condition. To initiate a return, contact us within 14 days and we will provide return instructions. The cost of return shipping is your responsibility unless otherwise agreed."
+          "heading": "Research Products",
+          "text": "Research Products, including peptides and compounds in any listed presentation, are intended exclusively for experimental laboratory use. Not for human or veterinary consumption. They are not intended to diagnose, treat, cure or prevent a disease. Nexum Labs provides no administration or dosage instructions. Products are for qualified professionals working in a controlled environment."
         },
         {
-          "heading": "Damaged or Incorrect Items",
-          "text": "If your order arrives damaged or you receive an incorrect item, please contact us within 48 hours of delivery and include photos. We will arrange a free replacement or full refund at no additional cost to you."
+          "heading": "No medical advice",
+          "text": "No Site content, product description, technical document, concentration calculator or support response is medical advice, diagnosis or prescription. Consult a qualified healthcare professional for health questions."
+        },
+        {
+          "heading": "Buyer responsibility and related documents",
+          "text": "The Buyer is responsible for verifying local legality, complying with import and use requirements, and safely handling, storing and disposing of Products. Any use outside a strictly experimental laboratory setting is the user's responsibility. The Terms, Returns and Refunds Policy, Privacy Policy and Legal Notice provide further information."
+        }
+      ]
+    },
+    "notice": {
+      "title": "Legal Notice",
+      "sections": [
+        {
+          "heading": "Website operator",
+          "text": "This Site is operated by Nexum Labs LLC, a limited liability company formed in the State of New Mexico, United States. For enquiries, use the contact form on this Site."
+        },
+        {
+          "heading": "Intellectual property",
+          "text": "Site content, including text, visuals, logos and page design, is protected by applicable intellectual-property laws. Reproduction, publication or adaptation, in whole or in part, without prior authorisation is prohibited."
+        },
+        {
+          "heading": "Product information and documents",
+          "text": "Research Products on this Site are for experimental laboratory use only. They are not intended for human or veterinary consumption, or to diagnose, treat, cure or prevent a disease. The related documents are the Terms and Conditions, Privacy Policy, Disclaimer and Returns and Refunds Policy."
+        },
+        {
+          "heading": "Contact and support",
+          "text": "Laboratory support is available Monday to Friday, 9:00–18:00 CET. Dedicated terms are available on request for laboratories and resellers. Please contact Nexum Labs using the contact form on this Site."
+        }
+      ]
+    },
+    "returns": {
+      "title": "Returns and Refunds Policy",
+      "sections": [
+        {
+          "heading": "Scope",
+          "text": "Research Products are intended for experimental laboratory use. Because some items are sensitive and their integrity must be protected, returns are subject to this Policy and mandatory law. Bundles follow the most restrictive return rules that apply to their components."
+        },
+        {
+          "heading": "Eligibility",
+          "text": "Subject to applicable law, a return may be accepted if the Product is unopened, the original seal is intact, packaging is complete and undamaged, the Product has not been handled, it has been stored appropriately and the request is made within the applicable period. Opened, handled, altered or improperly stored Products may be refused, subject to mandatory rights."
+        },
+        {
+          "heading": "Period and procedure",
+          "text": "Submit a request within the period applicable to the order, starting from receipt, through the contact method on the Site. Include the order number and reason. A mandatory withdrawal period takes precedence where it applies."
+        },
+        {
+          "heading": "Authorisation and shipping costs",
+          "text": "Obtain return authorisation before sending anything back; unauthorised returns may not be processed. Return shipping may be paid by the Buyer unless law or the circumstances require otherwise, including a non-conforming or damaged Product or an error by Nexum Labs. Tracked and insured shipping is recommended."
+        },
+        {
+          "heading": "Inspection and refunds",
+          "text": "Returned Products are inspected for eligibility. If accepted, refunds are made to the original payment method where technically possible; another method may be offered if a direct refund is unavailable. Banking times may vary. Original shipping charges are not refundable unless required by law or the issue was caused by Nexum Labs."
+        },
+        {
+          "heading": "Excluded items and damaged orders",
+          "text": "Where law permits, exclusions may include opened or handled Products, broken seals, improper storage, custom or special-order Products, or Products that cannot safely return to saleable stock. For a damaged, incorrect or incomplete order, contact Nexum Labs promptly; notice within 48 hours is recommended and does not remove mandatory rights. Include the order number, description and photos of the Product and packaging."
+        },
+        {
+          "heading": "Withdrawal rights and contact",
+          "text": "Research Products are intended for professional Buyers. Where a consumer withdrawal right applies, the rules and time limits in the Buyer’s jurisdiction prevail; legal exceptions may apply to unsealed hygiene-sensitive goods, custom-made goods or goods liable to deteriorate rapidly. Do not send a return before authorisation. Contact Nexum Labs through the Site form."
         }
       ]
     }
