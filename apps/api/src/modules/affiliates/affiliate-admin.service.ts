@@ -30,11 +30,9 @@ const UNIQUE_VIOLATION = "P2002";
  * pointing at it.
  *
  * STATS ARE COMPUTED, NEVER STORED. `redemptionCount` and `revenueMinor`
- * come from a JOIN across `discount` → `discount_redemption` → `order` at
- * READ time, scoped to this affiliate's CURRENT coupons — there is no
- * snapshot of which affiliate owned a coupon at the moment of each
- * redemption (see `Discount.affiliateId`'s own doc comment for why that was
- * rejected). Reassigning a coupon moves its whole history with it.
+ * come from paid orders at READ time. New orders snapshot the credited
+ * affiliate even if a different coupon wins the price comparison. Older
+ * orders continue to use their redeemed affiliate coupon.
  *
  * WHICH ORDERS COUNT AS "A SALE," AND WHY. `DiscountRedemption` rows are
  * written inside the SAME transaction as `Order` creation — i.e. as soon as
@@ -319,19 +317,32 @@ export class AffiliateAdminService {
     if (affiliateIds.length === 0) return new Map();
 
     const rows: unknown = await this.prisma.$queryRaw(Prisma.sql`
-      SELECT
-        d."affiliateId"::text AS "affiliateId",
-        o."orderNumber" AS "orderNumber",
-        d.code AS "discountCode",
-        GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor",
-        o."placedAt" AS "placedAt"
-      FROM "discount" d
-      JOIN "discount_redemption" dr ON dr."discountId" = d.id
-      JOIN "order" o ON o.id = dr."orderId"
-      WHERE d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
-        AND d."deletedAt" IS NULL
-        AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
-      ORDER BY o."placedAt" DESC, o."orderNumber" DESC
+      SELECT * FROM (
+        SELECT
+          o."affiliateId"::text AS "affiliateId",
+          o."orderNumber" AS "orderNumber",
+          o."affiliateCode" AS "discountCode",
+          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor",
+          o."placedAt" AS "placedAt"
+        FROM "order" o
+        WHERE o."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
+          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
+        UNION ALL
+        SELECT
+          d."affiliateId"::text AS "affiliateId",
+          o."orderNumber" AS "orderNumber",
+          d.code AS "discountCode",
+          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor",
+          o."placedAt" AS "placedAt"
+        FROM "discount" d
+        JOIN "discount_redemption" dr ON dr."discountId" = d.id
+        JOIN "order" o ON o.id = dr."orderId"
+        WHERE o."affiliateId" IS NULL
+          AND d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
+          AND d."deletedAt" IS NULL
+          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
+      ) credited
+      ORDER BY "placedAt" DESC, "orderNumber" DESC
     `);
 
     const parsed = salesRowsSchema.safeParse(rows);
@@ -380,9 +391,8 @@ export class AffiliateAdminService {
 
   /**
    * Redemption count and net revenue per affiliate, for the given ids in ONE
-   * query — not one query per affiliate. `DiscountRedemption.orderId` is not
-   * a Prisma relation to `Order` (a deliberate soft FK — see that model's
-   * own doc comment), so this join is raw SQL rather than a Prisma `include`.
+   * query — not one query per affiliate. New orders carry an affiliate
+   * snapshot; older orders are attributed through their winning redemption.
    */
   private async statsFor(
     affiliateIds: readonly string[],
@@ -397,22 +407,26 @@ export class AffiliateAdminService {
     // param), but a raw SQL helper that is only safe because of who happens
     // to call it today is a vulnerability waiting for tomorrow's caller.
     const rows: unknown = await this.prisma.$queryRaw(Prisma.sql`
-      SELECT
-        d."affiliateId"                                             AS "affiliateId",
-        COUNT(dr.id)::int                                            AS "redemptionCount",
-        COALESCE(SUM(GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)), 0)::bigint AS "revenueMinor"
-      FROM "discount" d
-      JOIN "discount_redemption" dr ON dr."discountId" = d.id
-      JOIN "order" o ON o.id = dr."orderId"
-      -- ::text, NOT a bare comparison: Prisma.join binds each id as a
-      -- driver-inferred text parameter, and Postgres refuses uuid = text
-      -- outright ("operator does not exist") rather than coercing it - this
-      -- was NEVER exercised against a real Postgres instance before (every
-      -- test mocks $queryRaw itself), so it 500'd on every real call.
-      WHERE d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
-        AND d."deletedAt" IS NULL
-        AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
-      GROUP BY d."affiliateId"
+      SELECT "affiliateId", COUNT(*)::int AS "redemptionCount",
+        COALESCE(SUM("revenueMinor"), 0)::bigint AS "revenueMinor"
+      FROM (
+        SELECT o."affiliateId"::text AS "affiliateId",
+          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor"
+        FROM "order" o
+        WHERE o."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
+          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
+        UNION ALL
+        SELECT d."affiliateId"::text AS "affiliateId",
+          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor"
+        FROM "discount" d
+        JOIN "discount_redemption" dr ON dr."discountId" = d.id
+        JOIN "order" o ON o.id = dr."orderId"
+        WHERE o."affiliateId" IS NULL
+          AND d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
+          AND d."deletedAt" IS NULL
+          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
+      ) credited
+      GROUP BY "affiliateId"
     `);
 
     const parsed = statsRowsSchema.safeParse(rows);

@@ -303,6 +303,7 @@ export const discountFailureReasonSchema = z.enum([
   "BELOW_MINIMUM",
   "USAGE_LIMIT_REACHED",
   "VOLUME_DISCOUNT_ACTIVE",
+  "EMAIL_OFFER_NOT_ELIGIBLE",
 ]);
 export type DiscountFailureReason = z.infer<typeof discountFailureReasonSchema>;
 
@@ -383,6 +384,7 @@ export const emailTemplateKeySchema = z.enum([
   "order-cancelled",
   "admin-new-order",
   "contact-autoreply",
+  "email-offer",
   /**
    * The STAFF copy of a contact-form submission.
    *

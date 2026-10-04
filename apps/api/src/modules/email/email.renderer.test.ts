@@ -137,6 +137,10 @@ const FIXTURES: { [K in EmailTemplateKey]: EmailPayloadFor<K> } = {
     subject: "Question about batch purity",
     referenceId: "CT-000045",
   },
+  "email-offer": {
+    code: "NEXUM10-1234567890ABCDEF12345678",
+    shopUrl: "https://nexumlabs.eu/en/products",
+  },
   "contact-received": {
     referenceId: "CT-000045",
     name: "Marta",

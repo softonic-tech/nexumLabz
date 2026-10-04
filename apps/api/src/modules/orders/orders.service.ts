@@ -493,6 +493,34 @@ export class OrdersService {
 
       const grossSubtotal = sum(drafts.map((draft) => draft.grossAmount));
 
+      // Keep the referring partner on the order even if a stronger email code
+      // wins the price comparison. The order snapshot drives partner reporting.
+      const partnerDiscounts = cart.discountCodes.length === 0
+        ? []
+        : await tx.discount.findMany({
+            where: { code: { in: cart.discountCodes }, affiliateId: { not: null }, deletedAt: null },
+            select: { affiliateId: true, code: true },
+          });
+      const partnerDiscount = cart.discountCodes
+        .map((code) => partnerDiscounts.find((discount) => discount.code === code))
+        .find((discount) => discount !== undefined);
+
+      const selectedOffer = cart.discountCode === null
+        ? null
+        : await tx.emailOffer.findFirst({
+            where: { discount: { code: cart.discountCode } },
+            select: { email: true },
+          });
+      if (selectedOffer !== null) {
+        const priorPurchase = await tx.order.findFirst({
+          where: { email: input.email, invoiceNumber: { not: null } },
+          select: { id: true },
+        });
+        if (selectedOffer.email.toLowerCase() !== input.email.toLowerCase() || priorPurchase !== null) {
+          throw DiscountError.emailOfferNotEligible();
+        }
+      }
+
       // Apply the cart's discount code, re-validated against the FRESHLY re-priced
       // subtotal (the code was validated once for the cart, but prices can move in
       // between). A code that has since expired or hit its cap degrades to no
@@ -503,6 +531,11 @@ export class OrdersService {
         cart.currency,
         input.customerId,
       );
+      // A personal offer must never disappear silently between the summary and
+      // payment. If it was consumed or disabled, keep the shopper on our site.
+      if (selectedOffer !== null && validatedDiscount === null) {
+        throw DiscountError.usageLimitReached();
+      }
       const appliedDiscount = applyDiscountToLines(
         drafts,
         validatedDiscount === null ? null : validatedDiscount.amount,
@@ -529,6 +562,8 @@ export class OrdersService {
           subtotal: priced.totals.subtotal,
           discountTotal: priced.totals.discountTotal,
           discountCodes: cart.discountCodes,
+          affiliateId: partnerDiscount?.affiliateId ?? null,
+          affiliateCode: partnerDiscount?.code ?? null,
           shippingTotal: priced.totals.shippingTotal,
           taxTotal: priced.totals.taxTotal,
           grandTotal: priced.totals.grandTotal,

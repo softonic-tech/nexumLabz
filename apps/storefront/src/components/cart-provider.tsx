@@ -151,8 +151,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
    * Quiet, best-effort auto-apply of a vanity-link referral code.
    *
    * `[partnerSlug]/route.ts` sets `nexum_ref_discount` on a click; this is
-   * the OTHER half of that promise — applying it the first time this browser
-   * has a cart with no code on it. NOT the same path as `applyDiscount`
+   * the OTHER half of that promise — applying it when this browser's cart
+   * still has a coupon slot. NOT the same path as `applyDiscount`
    * above: a failure here (expired, since-deleted code) is swallowed rather
    * than surfaced, because the visit was already counted and this is a
    * bonus, not a promise made twice. `attempted` is a same-mount guard
@@ -164,7 +164,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const referralAttempted = useRef(false);
 
   useEffect(() => {
-    if (cart === null || cart.discountCode !== null || referralAttempted.current) {
+    if (cart === null || cart.discountCodes.length >= 2 || referralAttempted.current) {
       return;
     }
 
@@ -181,7 +181,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    applyDiscountCode(parsed.data, { locale })
+    if (cart.discountCodes.includes(parsed.data)) {
+      clearReferralDiscountCookie();
+      return;
+    }
+
+    applyDiscountCode([...cart.discountCodes, parsed.data], { locale })
       .then(({ cart: next }) => {
         setCart(next);
       })

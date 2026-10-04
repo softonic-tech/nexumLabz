@@ -77,4 +77,11 @@ export class DiscountError extends HttpException {
       "A volume discount is already active on this basket.",
     );
   }
+
+  static emailOfferNotEligible(): DiscountError {
+    return new DiscountError(
+      "EMAIL_OFFER_NOT_ELIGIBLE",
+      "This first-purchase code requires the email address that requested it and no previous purchase.",
+    );
+  }
 }

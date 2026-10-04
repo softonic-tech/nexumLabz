@@ -133,6 +133,12 @@ export const loginCodePayloadSchema = z
   })
   .strict();
 
+/** The requested first-purchase coupon. No recipient email in the payload. */
+export const emailOfferPayloadSchema = z.object({
+  code: z.string().regex(/^NEXUM10-[A-F0-9]{24}$/),
+  shopUrl: urlSchema,
+}).strict();
+
 export const orderConfirmationPayloadSchema = z
   .object({
     firstName: firstNameSchema,
@@ -407,6 +413,7 @@ export const EMAIL_TEMPLATE_PAYLOADS = {
   "order-cancelled": orderCancelledPayloadSchema,
   "admin-new-order": adminNewOrderPayloadSchema,
   "contact-autoreply": contactAutoreplyPayloadSchema,
+  "email-offer": emailOfferPayloadSchema,
   "contact-received": contactReceivedPayloadSchema,
   "affiliate-application-autoreply": affiliateApplicationAutoreplyPayloadSchema,
   "affiliate-application-received": affiliateApplicationReceivedPayloadSchema,
@@ -486,6 +493,7 @@ const PAYLOAD_PARSERS: { [K in EmailTemplateKey]: PayloadParser<K> } = {
   "order-cancelled": (input) => orderCancelledPayloadSchema.parse(input),
   "admin-new-order": (input) => adminNewOrderPayloadSchema.parse(input),
   "contact-autoreply": (input) => contactAutoreplyPayloadSchema.parse(input),
+  "email-offer": (input) => emailOfferPayloadSchema.parse(input),
   "contact-received": (input) => contactReceivedPayloadSchema.parse(input),
   "affiliate-application-autoreply": (input) =>
     affiliateApplicationAutoreplyPayloadSchema.parse(input),

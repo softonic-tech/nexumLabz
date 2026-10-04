@@ -390,7 +390,9 @@
       "generic": "We could not apply that code. Please try again.",
       "noSubtotalReduction": "Applied. It does not reduce the subtotal.",
       "volumeDiscountActive": "A volume discount cannot be combined with a coupon.",
-      "twoCodeHint": "Enter up to two codes. Only the larger discount is applied."
+      "twoCodeHint": "Enter up to two codes. Only the larger discount is applied.",
+      "addAnother": "Add another code",
+      "emailOfferNotEligible": "This first-purchase code requires the email address that requested it and no previous purchase."
     },
     "problems": {
       "heading": "Check your cart before continuing",
@@ -500,7 +502,9 @@
         "shippingMethod": "Select a shipping method.",
         "servicePointRequired": "Choose a pickup point to continue.",
         "servicePointNotAllowed": "This shipping method delivers to your address. Choose the shipping method again.",
-        "servicePointUnavailable": "The pickup point you chose is no longer available. Choose another and try again."
+        "servicePointUnavailable": "The pickup point you chose is no longer available. Choose another and try again.",
+        "emailOfferNotEligible": "This first-purchase code requires the email address that requested it and no previous purchase.",
+        "offerUnavailable": "This offer code is no longer available. Please review your codes in the cart."
       },
       "servicePoint": {
         "heading": "Pickup point",
@@ -1869,5 +1873,24 @@
       "RESEARCH_GUIDES": "Research guides",
       "NEWS": "News"
     }
+  },
+  "emailOffer": {
+    "eyebrow": "WELCOME OFFER",
+    "sideNote": "A personal code, sent straight to your inbox.",
+    "firstPurchase": "FIRST PURCHASE ONLY",
+    "close": "Close offer",
+    "heading": "Take 10% off your first order.",
+    "body": "Enter your email and we’ll send you a personal 10% discount code. Use the same email at checkout.",
+    "emailLabel": "Email address",
+    "placeholder": "you@example.com",
+    "submit": "Email me my code",
+    "sending": "Sending…",
+    "error": "We couldn’t request your code. Please try again.",
+    "successHeading": "Check your inbox.",
+    "successBody": "If your address is eligible, your personal 10% code is on its way. Check spam if it does not arrive shortly.",
+    "done": "Continue shopping",
+    "finePrint": "We’ll use your email to send this requested code.",
+    "privacy": "Privacy policy",
+    "codeRule": "One use on your first purchase. If you also have a partner code, enter both at checkout; only the larger discount applies."
   }
 }

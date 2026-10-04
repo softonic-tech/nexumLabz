@@ -390,7 +390,9 @@
       "generic": "No hemos podido aplicar ese código. Inténtalo de nuevo.",
       "noSubtotalReduction": "Aplicado. No reduce el subtotal.",
       "volumeDiscountActive": "No puedes combinar un descuento por cantidad con un cupón.",
-      "twoCodeHint": "Introduce hasta dos códigos. Solo se aplica el descuento mayor."
+      "twoCodeHint": "Introduce hasta dos códigos. Solo se aplica el descuento mayor.",
+      "addAnother": "Añadir otro código",
+      "emailOfferNotEligible": "Este código de primera compra requiere el correo que lo solicitó y no haber comprado antes."
     },
     "problems": {
       "heading": "Revisa tu carrito antes de continuar",
@@ -500,7 +502,9 @@
         "shippingMethod": "Selecciona un método de envío.",
         "servicePointRequired": "Elige un punto de recogida para continuar.",
         "servicePointNotAllowed": "Este método de envío entrega en tu dirección. Vuelve a elegir el método de envío.",
-        "servicePointUnavailable": "El punto de recogida elegido ya no está disponible. Elige otro e inténtalo de nuevo."
+        "servicePointUnavailable": "El punto de recogida elegido ya no está disponible. Elige otro e inténtalo de nuevo.",
+        "emailOfferNotEligible": "Este código de primera compra requiere el correo que lo solicitó y no haber comprado antes.",
+        "offerUnavailable": "Este código de oferta ya no está disponible. Revisa tus códigos en el carrito."
       },
       "servicePoint": {
         "heading": "Punto de recogida",
@@ -1869,5 +1873,24 @@
       "RESEARCH_GUIDES": "Guías de investigación",
       "NEWS": "Noticias"
     }
+  },
+  "emailOffer": {
+    "eyebrow": "OFERTA DE BIENVENIDA",
+    "sideNote": "Un código personal, directamente en tu correo.",
+    "firstPurchase": "SOLO PRIMERA COMPRA",
+    "close": "Cerrar oferta",
+    "heading": "Ahorra un 10 % en tu primer pedido.",
+    "body": "Introduce tu correo y te enviaremos un código personal del 10 %. Usa el mismo correo al pagar.",
+    "emailLabel": "Correo electrónico",
+    "placeholder": "tu@ejemplo.com",
+    "submit": "Enviarme mi código",
+    "sending": "Enviando…",
+    "error": "No pudimos solicitar tu código. Inténtalo de nuevo.",
+    "successHeading": "Revisa tu correo.",
+    "successBody": "Si tu dirección cumple los requisitos, recibirás tu código personal del 10 %. Revisa la carpeta de spam si no llega pronto.",
+    "done": "Seguir comprando",
+    "finePrint": "Usaremos tu correo para enviarte el código solicitado.",
+    "privacy": "Política de privacidad",
+    "codeRule": "Un solo uso en tu primera compra. Si tienes un código de socio, introduce ambos al pagar; solo se aplica el mayor descuento."
   }
 }

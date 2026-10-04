@@ -1226,7 +1226,7 @@
         "ARCHIVED": "Archivado"
       },
       "stats": {
-        "redemptions": "Canjes",
+        "redemptions": "Pedidos atribuidos",
         "revenue": "Ingresos",
         "coupons": "Cupones asignados",
         "created": "Creado"
@@ -1281,7 +1281,7 @@
       "partnerLogin": {
         "title": "Acceso de socio",
         "inactiveDescription": "Todavía no tiene acceso. Al activarlo se envía un correo para establecer contraseña a la dirección propia de este afiliado.",
-        "activeDescription": "Activo, con sesión como {email}. Este afiliado puede ver cuántas veces se ha usado su código.",
+        "activeDescription": "Activo, con sesión como {email}. Este afiliado puede ver los pedidos pagados atribuidos a sus códigos.",
         "activate": "Activar acceso",
         "resend": "Reenviar correo de contraseña",
         "busy": "Enviando…",
@@ -1975,14 +1975,14 @@
     "overviewTitle": "Resumen de rendimiento",
     "codeLabel": "Tu código de descuento",
     "codeHint": "Comparte tu código con tu audiencia para que lo use al pagar.",
-    "usageLabel": "Veces usado",
-    "usageHint": "Pedidos realizados con tus códigos de socio",
+    "usageLabel": "Pedidos atribuidos",
+    "usageHint": "Pedidos pagados atribuidos a ti, aunque otro código ofrezca un descuento mayor",
     "noCode": "Todavía no tienes un código asignado",
-    "explainer": "Esta cifra se actualiza en cuanto se realiza un pedido con tu código: no espera a que el pedido se envíe.",
+    "explainer": "Esta cifra se actualiza cuando se paga un pedido atribuido a ti. Si el cliente usa un descuento mayor, sigues recibiendo el crédito de la venta.",
     "salesLabel": "Ventas generadas",
     "salesHint": "Ingresos de los pedidos atribuidos a tus códigos",
-    "ordersTitle": "Pedidos realizados con tus códigos",
-    "ordersEmptyHint": "Cuando un cliente haga un pedido con uno de tus códigos, aparecerá aquí.",
+    "ordersTitle": "Pedidos atribuidos a ti",
+    "ordersEmptyHint": "Los pedidos pagados atribuidos a tu código aparecerán aquí.",
     "attributionTitle": "Cómo se atribuyen las ventas",
     "orderNumber": "Número de pedido",
     "dateLabel": "Fecha",

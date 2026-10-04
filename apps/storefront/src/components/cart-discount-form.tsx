@@ -51,6 +51,7 @@ const REASON_MESSAGE_KEY = {
   BELOW_MINIMUM: "belowMinimum",
   USAGE_LIMIT_REACHED: "usageLimitReached",
   VOLUME_DISCOUNT_ACTIVE: "volumeDiscountActive",
+  EMAIL_OFFER_NOT_ELIGIBLE: "emailOfferNotEligible",
 } as const satisfies Record<DiscountFailureReason, string>;
 
 export function CartDiscountForm() {
@@ -71,7 +72,7 @@ export function CartDiscountForm() {
     // an empty box or a pasted paragraph never becomes a round trip. The
     // failure is reported as `invalidCode` because that is precisely the answer
     // the server would give: a code it cannot parse is a code it does not have.
-    const rawCodes = [code, secondCode].map((value) => value.trim()).filter(Boolean);
+    const rawCodes = [...(cart?.discountCodes ?? []), code, secondCode].map((value) => value.trim()).filter(Boolean);
     const parsed = rawCodes.map((value) => discountCodeSchema.safeParse(value));
     if (rawCodes.length === 0 || parsed.some((value) => !value.success)) {
       setErrorKey("invalidCode");
@@ -156,6 +157,16 @@ export function CartDiscountForm() {
             </button>
           </div>
         </div>
+        {cart.discountCodes.length < 2 && (
+          <form onSubmit={handleApply} className="mt-4 border-t border-line pt-4">
+            <label htmlFor="discount-code-additional" className="block text-sm text-muted">{t("addAnother")}</label>
+            <p className="mt-1 text-xs text-muted2">{t("twoCodeHint")}</p>
+            <div className="mt-2 flex gap-2">
+              <input id="discount-code-additional" type="text" value={code} onChange={(event) => { setCode(event.target.value); setErrorKey(null); }} placeholder={t("placeholder")} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} className="min-w-0 flex-1 rounded border border-line bg-paper px-3 py-2 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent" />
+              <button type="submit" disabled={busy} className="rounded border border-line px-4 py-2 text-sm font-medium text-ink hover:border-accent disabled:opacity-50">{t("apply")}</button>
+            </div>
+          </form>
+        )}
         {error}
       </div>
     );

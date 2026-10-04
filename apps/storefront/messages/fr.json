@@ -390,7 +390,9 @@
       "generic": "Impossible d’appliquer ce code. Veuillez réessayer.",
       "noSubtotalReduction": "Code appliqué. Il ne réduit pas le sous-total.",
       "volumeDiscountActive": "Une remise sur volume ne peut pas être cumulée avec un code promo.",
-      "twoCodeHint": "Saisissez jusqu’à deux codes. Seule la réduction la plus avantageuse est appliquée."
+      "twoCodeHint": "Saisissez jusqu’à deux codes. Seule la réduction la plus avantageuse est appliquée.",
+      "addAnother": "Ajouter un autre code",
+      "emailOfferNotEligible": "Ce code de premier achat nécessite l’adresse e-mail qui l’a demandé et aucun achat antérieur."
     },
     "problems": {
       "heading": "Vérifiez votre panier avant de continuer",
@@ -500,7 +502,9 @@
         "shippingMethod": "Sélectionnez un mode de livraison.",
         "servicePointRequired": "Choisissez un point relais pour continuer.",
         "servicePointNotAllowed": "Ce mode de livraison livre à votre adresse. Sélectionnez à nouveau le mode de livraison.",
-        "servicePointUnavailable": "Le point relais choisi n’est plus disponible. Choisissez-en un autre."
+        "servicePointUnavailable": "Le point relais choisi n’est plus disponible. Choisissez-en un autre.",
+        "emailOfferNotEligible": "Ce code de premier achat nécessite l’adresse e-mail qui l’a demandé et aucun achat antérieur.",
+        "offerUnavailable": "Ce code promotionnel n’est plus disponible. Vérifiez vos codes dans le panier."
       },
       "servicePoint": {
         "heading": "Point relais",
@@ -1869,5 +1873,24 @@
       "RESEARCH_GUIDES": "Guides de recherche",
       "NEWS": "Actualités"
     }
+  },
+  "emailOffer": {
+    "eyebrow": "OFFRE DE BIENVENUE",
+    "sideNote": "Un code personnel envoyé directement dans votre boîte mail.",
+    "firstPurchase": "PREMIER ACHAT UNIQUEMENT",
+    "close": "Fermer l’offre",
+    "heading": "Profitez de 10 % sur votre première commande.",
+    "body": "Saisissez votre adresse e-mail et nous vous enverrons un code personnel de 10 %. Utilisez la même adresse lors du paiement.",
+    "emailLabel": "Adresse e-mail",
+    "placeholder": "vous@exemple.fr",
+    "submit": "Recevoir mon code",
+    "sending": "Envoi…",
+    "error": "Nous n’avons pas pu demander votre code. Veuillez réessayer.",
+    "successHeading": "Consultez votre boîte mail.",
+    "successBody": "Si votre adresse est éligible, votre code personnel de 10 % est en route. Vérifiez les courriers indésirables s’il tarde à arriver.",
+    "done": "Continuer mes achats",
+    "finePrint": "Nous utiliserons votre adresse e-mail pour envoyer le code demandé.",
+    "privacy": "Politique de confidentialité",
+    "codeRule": "Une seule utilisation pour votre premier achat. Si vous avez aussi un code partenaire, saisissez les deux lors du paiement ; seule la réduction la plus élevée s’applique."
   }
 }

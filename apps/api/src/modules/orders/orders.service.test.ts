@@ -1201,6 +1201,7 @@ describe("OrdersService.createFromCart — packs", () => {
       customerId: null,
       currency: "EUR",
       discountCode: null,
+      discountCodes: [],
       items,
       ...overrides,
     };

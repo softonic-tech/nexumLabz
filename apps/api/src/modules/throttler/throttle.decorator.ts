@@ -67,6 +67,9 @@ export const THROTTLE_RULES = {
    */
   contact: { name: "contact", limit: 5, windowMs: 15 * MINUTE_MS },
 
+  /** Anonymous request that may create and email a coupon. */
+  emailOffer: { name: "email-offer", limit: 5, windowMs: 15 * MINUTE_MS },
+
   /**
    * The affiliate application form. IDENTICAL RATE TO `contact`, on purpose —
    * same shape of risk (an anonymous POST that produces two outbound emails)

@@ -1188,6 +1188,49 @@ const renderAffiliateApplicationReceived: TemplateRenderer<
  * construction: a new template key is a compile error here, never a runtime
  * "no renderer for X" that surfaces as an order confirmation nobody received.
  */
+const renderEmailOffer: TemplateRenderer<"email-offer"> = (payload, locale) => {
+  const copy = {
+    es: {
+      subject: "Tu código del 10 % para tu primera compra",
+      preheader: "Tu descuento personal de Nexum Labs está listo.",
+      heading: "Tu 10 % empieza aquí",
+      body: "Gracias por solicitar tu oferta. Usa este código en tu primera compra con el mismo correo electrónico. Solo puede canjearse una vez.",
+      code: "Tu código",
+      button: "Explorar productos",
+      note: "Si también tienes un código de socio, puedes introducir ambos. Se aplicará solo el que te dé el mayor descuento.",
+    },
+    en: {
+      subject: "Your 10% first-purchase code",
+      preheader: "Your personal Nexum Labs discount is ready.",
+      heading: "Your 10% starts here",
+      body: "Thanks for requesting your offer. Use this code on your first purchase with the same email address. It can be redeemed once.",
+      code: "Your code",
+      button: "Browse products",
+      note: "If you also have a partner code, enter both. Only the code giving the larger discount will apply.",
+    },
+    fr: {
+      subject: "Votre code de 10 % pour votre premier achat",
+      preheader: "Votre réduction personnelle Nexum Labs est prête.",
+      heading: "Vos 10 % commencent ici",
+      body: "Merci d’avoir demandé votre offre. Utilisez ce code pour votre premier achat avec la même adresse e-mail. Il ne peut être utilisé qu’une seule fois.",
+      code: "Votre code",
+      button: "Voir les produits",
+      note: "Si vous avez aussi un code partenaire, saisissez les deux. Seul le code offrant la réduction la plus élevée s’appliquera.",
+    },
+  }[locale];
+  return {
+    subject: copy.subject,
+    preheader: copy.preheader,
+    blocks: [
+      { kind: "heading", text: copy.heading },
+      { kind: "paragraph", text: copy.body },
+      { kind: "keyValue", rows: [{ label: copy.code, value: payload.code, strong: true }] },
+      { kind: "button", label: copy.button, url: payload.shopUrl },
+      { kind: "note", text: copy.note },
+    ],
+  };
+};
+
 const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
   "verify-email": renderVerifyEmail,
   "reset-password": renderResetPassword,
@@ -1202,6 +1245,7 @@ const RENDERERS: { [K in EmailTemplateKey]: TemplateRenderer<K> } = {
   "order-cancelled": renderOrderCancelled,
   "admin-new-order": renderAdminNewOrder,
   "contact-autoreply": renderContactAutoreply,
+  "email-offer": renderEmailOffer,
   "contact-received": renderContactReceived,
   "affiliate-application-autoreply": renderAffiliateApplicationAutoreply,
   "affiliate-application-received": renderAffiliateApplicationReceived,

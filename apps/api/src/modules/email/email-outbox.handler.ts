@@ -369,6 +369,7 @@ export class EmailOutboxHandler implements OutboxHandler {
       case "shipping-confirmation":
       case "ready-for-pickup":
       case "contact-autoreply":
+      case "email-offer":
       case "contact-received":
       case "affiliate-application-autoreply":
       case "affiliate-application-received":

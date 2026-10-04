@@ -54,6 +54,18 @@ export const contactResponseSchema = z
 
 export type ContactResponse = z.infer<typeof contactResponseSchema>;
 
+/** A code is emailed only after an explicit request. */
+export const emailOfferRequestSchema = z.object({
+  email: emailSchema,
+  locale: localeSchema.default("es"),
+  turnstileToken: z.string().max(2_048).nullable().default(null),
+}).strict();
+export type EmailOfferRequest = z.infer<typeof emailOfferRequestSchema>;
+
+/** Neutral for existing buyers and repeat requests to avoid exposing purchase history. */
+export const emailOfferResponseSchema = z.object({ received: z.literal(true) }).strict();
+export type EmailOfferResponse = z.infer<typeof emailOfferResponseSchema>;
+
 /**
  * An affiliate application — §5 of
  * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`.

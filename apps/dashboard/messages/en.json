@@ -1226,7 +1226,7 @@
         "ARCHIVED": "Archived"
       },
       "stats": {
-        "redemptions": "Redemptions",
+        "redemptions": "Attributed orders",
         "revenue": "Revenue",
         "coupons": "Assigned coupons",
         "created": "Created"
@@ -1281,7 +1281,7 @@
       "partnerLogin": {
         "title": "Partner login",
         "inactiveDescription": "No login yet. Activating sends a password-setup email to this affiliate's own address.",
-        "activeDescription": "Active, signed in as {email}. This affiliate can see how many times their code has been used.",
+        "activeDescription": "Active, signed in as {email}. This affiliate can see paid orders attributed to their codes.",
         "activate": "Activate login",
         "resend": "Resend password email",
         "busy": "Sending…",
@@ -1975,14 +1975,14 @@
     "overviewTitle": "Performance overview",
     "codeLabel": "Your discount code",
     "codeHint": "Share your code with your audience at checkout.",
-    "usageLabel": "Times used",
-    "usageHint": "Orders placed with your partner codes",
+    "usageLabel": "Attributed orders",
+    "usageHint": "Paid orders credited to you, even when another code saves the customer more",
     "noCode": "No code assigned yet",
-    "explainer": "This figure updates as soon as an order using your code is placed — it does not wait for the order to ship.",
+    "explainer": "This figure updates when an attributed order is paid. If the customer enters a stronger discount, you still receive credit for the sale.",
     "salesLabel": "Sales generated",
     "salesHint": "Revenue from orders attributed to your codes",
-    "ordersTitle": "Orders placed with your codes",
-    "ordersEmptyHint": "When a customer places an order with one of your codes, it will appear here.",
+    "ordersTitle": "Orders attributed to you",
+    "ordersEmptyHint": "Paid orders attributed to your code will appear here.",
     "attributionTitle": "How attribution works",
     "orderNumber": "Order number",
     "dateLabel": "Date",

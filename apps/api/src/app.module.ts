@@ -26,6 +26,7 @@ import { ContactModule } from "./modules/contact/contact.module";
 import { DiscountsModule } from "./modules/discounts/discounts.module";
 import { DisputesModule } from "./modules/disputes/disputes.module";
 import { EmailModule } from "./modules/email/email.module";
+import { EmailOfferModule } from "./modules/email-offer/email-offer.module";
 import { FulfilmentModule } from "./modules/fulfilment/fulfilment.module";
 import { TrackingModule } from "./modules/fulfilment/tracking/tracking.module";
 import { GdprModule } from "./modules/gdpr/gdpr.module";
@@ -78,6 +79,7 @@ import { UsersModule } from "./modules/users/users.module";
     AuditModule,
     ThrottlerModule,
     EmailModule,
+    EmailOfferModule,
     NotificationsModule,
 
     // Identity. CustomersModule and AddressesModule were empty placeholders

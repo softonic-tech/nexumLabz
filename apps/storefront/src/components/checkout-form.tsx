@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   fulfilmentFailureReasonSchema,
+  discountFailureReasonSchema,
   type ErrorCode,
   type FulfilmentFailureReason,
   type Locale,
@@ -14,6 +15,7 @@ import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { add, formatMoney, subtract, type Minor } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
+import { CartDiscountForm } from "@/components/cart-discount-form";
 import { ServicePointPicker } from "@/components/service-point-picker";
 import { pickLocaleText } from "@/lib/catalog/view";
 import {
@@ -192,7 +194,7 @@ export function CheckoutForm() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [countryCode, postalCode]);
+  }, [countryCode, postalCode, cart?.totals.grandTotal]);
 
   // A point belongs to ONE method and ONE destination: another method is
   // another carrier's network, and another postcode or city is somewhere the
@@ -322,6 +324,22 @@ export function CheckoutForm() {
       window.location.assign(session.checkoutUrl);
     } catch (error: unknown) {
       setSubmitting(false);
+      const discountReason = isApiError(error)
+        ? discountFailureReasonSchema.safeParse(error.reason)
+        : null;
+      if (
+        discountReason !== null &&
+        discountReason.success &&
+        (discountReason.data === "EMAIL_OFFER_NOT_ELIGIBLE" ||
+          discountReason.data === "USAGE_LIMIT_REACHED")
+      ) {
+        setErrorKey(
+          discountReason.data === "EMAIL_OFFER_NOT_ELIGIBLE"
+            ? "emailOfferNotEligible"
+            : "offerUnavailable",
+        );
+        return;
+      }
       const reason = isApiError(error) ? fulfilmentFailureReasonSchema.safeParse(error.reason) : null;
       if (reason !== null && reason.success) {
         // The point closed (or Sendcloud blinked) between choosing and paying:
@@ -337,7 +355,11 @@ export function CheckoutForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_360px]">
+    <>
+      <div className="mt-8 rounded-xl border border-line bg-surface p-5">
+        <CartDiscountForm />
+      </div>
+      <form onSubmit={handleSubmit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_360px]">
       <div className="space-y-10">
         <section>
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
@@ -605,6 +627,11 @@ export function CheckoutForm() {
           )}
           <Row label={t("shipping")} value={shippingLabel} testId="summary-shipping" />
         </dl>
+        {cart.discountCodes.length > 1 && (
+          <p className="mt-2 text-xs leading-relaxed text-muted2">
+            {tDiscount("twoCodeHint")} {cart.discountCodes.join(" · ")}
+          </p>
+        )}
         <div className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
           <span className="text-sm text-muted">{t("total")}</span>
           <span data-testid="summary-total" className="font-mono text-2xl text-ink">
@@ -658,7 +685,8 @@ export function CheckoutForm() {
           {t("backToCart")}
         </Link>
       </aside>
-    </form>
+      </form>
+    </>
   );
 }
 

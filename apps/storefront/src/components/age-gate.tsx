@@ -177,6 +177,7 @@ export function AgeGate() {
       // let this visitor through now; that failure is not theirs to carry.
     }
     setAccepted(true);
+    window.dispatchEvent(new Event("nexum:age-accepted"));
     if (nextLocale !== locale) {
       router.replace(pathname, { locale: nextLocale });
     }

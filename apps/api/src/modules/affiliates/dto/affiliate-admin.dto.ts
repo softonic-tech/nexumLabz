@@ -47,7 +47,7 @@ export type ListAffiliatesQuery = z.infer<typeof listAffiliatesQuerySchema>;
 /**
  * The admin view of an affiliate, INCLUDING derived stats.
  *
- * `redemptionCount`/`revenueMinor` are NOT stored columns — see
+ * `redemptionCount` (paid attributed orders)/`revenueMinor` are NOT stored columns — see
  * `AffiliateAdminService`'s own doc comment for exactly which order statuses
  * they count and why. `discountCodes` is every LIVE coupon currently
  * assigned to this affiliate (an affiliate may hold more than one — see the

@@ -162,6 +162,7 @@ describe("error envelope", () => {
       "BELOW_MINIMUM",
       "USAGE_LIMIT_REACHED",
       "VOLUME_DISCOUNT_ACTIVE",
+      "EMAIL_OFFER_NOT_ELIGIBLE",
     ]);
   });
 

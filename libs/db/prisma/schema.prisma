@@ -1087,6 +1087,7 @@ model Discount {
   deletedAt DateTime?
 
   redemptions DiscountRedemption[]
+  emailOffer  EmailOffer?
 
   /// Which partner this coupon currently belongs to, or none — §14 of
   /// `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`. NULLABLE,
@@ -1096,20 +1097,31 @@ model Discount {
   /// many-codes-to-one-affiliate FK, set through the existing admin discount
   /// write path (`PATCH /admin/discounts/:id`), not a new endpoint.
   ///
-  /// REASSIGNING THIS IS NOT RETROACTIVE-SAFE, DELIBERATELY. There is no
-  /// snapshot of "who owned this code at the time" a redemption happened — an
-  /// affiliate's stats are computed by joining `DiscountRedemption` through
-  /// this CURRENT column, so moving a code to a different affiliate moves that
-  /// code's entire redemption history with it. Building point-in-time
-  /// ownership snapshotting was considered and rejected: reassignment is a
-  /// rare, deliberate admin action, and the added storage/complexity was not
-  /// worth it for a case nobody asked to handle differently.
+  /// New orders snapshot affiliate ownership so referral credit survives a
+  /// stronger coupon and later code reassignment. Older orders without that
+  /// snapshot retain the original redemption-based attribution behavior.
   affiliateId String?    @db.Uuid
   affiliate   Affiliate? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
 
   @@index([code, deletedAt])
   @@index([affiliateId])
   @@map("discount")
+}
+
+/// One requested first-purchase offer per email. The code lives in Discount so
+/// the normal cart pricing and redemption limits remain the source of truth.
+model EmailOffer {
+  id                    String   @id @default(uuid()) @db.Uuid
+  email                 String   @unique @db.Citext
+  discountId            String   @unique @db.Uuid
+  locale                Locale   @default(es)
+  lastEmailedAt         DateTime
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  discount Discount @relation(fields: [discountId], references: [id], onDelete: Restrict)
+
+  @@map("email_offer")
 }
 
 /// A referral partner — §5 and §14 of
@@ -1164,6 +1176,7 @@ model Affiliate {
   customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   discounts Discount[]
   links     AffiliateLink[]
+  orders    Order[]
 
   @@index([deletedAt])
   @@map("affiliate")
@@ -1356,6 +1369,9 @@ model Order {
   refundedTotal Int @default(0)
   /// Every entered coupon; the single redemption relation records the applied winner.
   discountCodes String[] @default([]) @db.VarChar(64)
+  /// Partner credited for this sale, even when a stronger non-partner code wins.
+  affiliateId String? @db.Uuid
+  affiliateCode String? @db.VarChar(64)
 
   /// SNAPSHOTTED addresses — deliberately columns, not FKs to the address book.
   shipFirstName   String  @db.VarChar(80)
@@ -1436,6 +1452,7 @@ model Order {
   version Int @default(0)
 
   customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  affiliate Affiliate? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
   shippingRate ShippingRate?   @relation(fields: [shippingRateId], references: [id], onDelete: SetNull)
   items     OrderItem[]
   events    OrderEvent[]
@@ -1445,6 +1462,7 @@ model Order {
   returns   ReturnRequest[]
 
   @@index([customerId, placedAt])
+  @@index([affiliateId, placedAt])
   @@index([status, placedAt])
   @@index([email])
   @@index([placedAt])
