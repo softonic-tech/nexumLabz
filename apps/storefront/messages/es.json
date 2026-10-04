@@ -626,31 +626,462 @@
   },
   "legal": {
     "terms": {
-      "title": "Condiciones generales de venta y uso",
+      "title": "Condiciones Generales de Venta y Uso",
+      "contentsHeading": "Índice",
+      "contents": [
+        {
+          "label": "1. Preámbulo",
+          "href": "#terms-section-1"
+        },
+        {
+          "label": "2. Definiciones",
+          "href": "#terms-section-2"
+        },
+        {
+          "label": "3. Elegibilidad",
+          "href": "#terms-section-3"
+        },
+        {
+          "label": "4. Uso de los Productos",
+          "href": "#terms-section-4"
+        },
+        {
+          "label": "5. Aceptación de pedidos",
+          "href": "#terms-section-5"
+        },
+        {
+          "label": "6. Precios e impuestos",
+          "href": "#terms-section-6"
+        },
+        {
+          "label": "7. Pago",
+          "href": "#terms-section-7"
+        },
+        {
+          "label": "8. Envío y transferencia del riesgo",
+          "href": "#terms-section-8"
+        },
+        {
+          "label": "9. Devoluciones",
+          "href": "#terms-section-9"
+        },
+        {
+          "label": "10. Limitación de responsabilidad",
+          "href": "#terms-section-10"
+        },
+        {
+          "label": "11. Exclusión de garantías",
+          "href": "#terms-section-11"
+        },
+        {
+          "label": "12. Indemnización",
+          "href": "#terms-section-12"
+        },
+        {
+          "label": "13. Cumplimiento normativo",
+          "href": "#terms-section-13"
+        },
+        {
+          "label": "14. Fuerza mayor",
+          "href": "#terms-section-14"
+        },
+        {
+          "label": "15. Legislación aplicable",
+          "href": "#terms-section-15"
+        },
+        {
+          "label": "16. Resolución de conflictos",
+          "href": "#terms-section-16"
+        },
+        {
+          "label": "17. Acciones colectivas",
+          "href": "#terms-section-17"
+        },
+        {
+          "label": "18. Divisibilidad",
+          "href": "#terms-section-18"
+        },
+        {
+          "label": "19. Modificación de las CGV",
+          "href": "#terms-section-19"
+        },
+        {
+          "label": "20. Contacto",
+          "href": "#terms-section-20"
+        }
+      ],
       "sections": [
         {
-          "heading": "Ámbito y definiciones",
-          "text": "Estas Condiciones regulan el acceso al sitio web de Nexum Labs (el «Sitio») y los pedidos realizados a través de él. «Nexum Labs», «nosotros» y «nuestro» se refieren a Nexum Labs LLC, sociedad de responsabilidad limitada constituida en el Estado de Nuevo México, Estados Unidos. «Comprador» es toda persona mayor de edad o entidad que realice un pedido; «Productos» son los artículos ofrecidos en el Sitio."
+          "id": "terms-section-1",
+          "heading": "1. PREÁMBULO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Las presentes Condiciones Generales de Venta y Uso (« CGV ») regulan el acceso al sitio web operado por Nexum Labs (el « Sitio »), así como cualquier pedido realizado a través del mismo."
+            },
+            {
+              "type": "paragraph",
+              "text": "Al acceder al Sitio y/o realizar un pedido, el Comprador reconoce haber leído, comprendido y aceptado sin reservas las presentes CGV."
+            }
+          ]
         },
         {
-          "heading": "Elegibilidad y uso",
-          "text": "Debes tener al menos 18 años para realizar un pedido. Los Productos de investigación se destinan exclusivamente a la experimentación en laboratorio por profesionales cualificados y organizaciones de investigación. No aptos para consumo humano o veterinario. No están destinados a diagnosticar, tratar, curar ni prevenir enfermedades. Nexum Labs no proporciona instrucciones de administración ni dosificación. El Comprador es responsable de la manipulación y almacenamiento seguros y de cumplir las normas aplicables."
+          "id": "terms-section-2",
+          "heading": "2. DEFINICIONES",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "« Nexum Labs », « nosotros », « nuestro »: Nexum Labs LLC, sociedad constituida como LLC en el Estado de Nuevo México, Estados Unidos."
+            },
+            {
+              "type": "paragraph",
+              "text": "« Comprador »: toda persona física mayor de edad o persona jurídica que realice una compra a través del Sitio."
+            },
+            {
+              "type": "paragraph",
+              "text": "« Productos »: todos los artículos comercializados en el Sitio, divididos en cuatro categorías:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Productos de investigación: péptidos, compuestos y materiales destinados exclusivamente al uso experimental en laboratorio, cualquiera que sea su presentación: vial liofilizado, aerosol nasal de investigación o formato de pluma.",
+                "Productos cosméticos tópicos: formulaciones destinadas a la aplicación externa sobre la piel conforme a su descripción.",
+                "Suministros: consumibles técnicos de laboratorio.",
+                "Stacks: surtidos que agrupan varias referencias, sujetos al régimen aplicable a la categoría más restrictiva entre sus componentes."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "« Uso de investigación »: uso exclusivamente experimental o analítico en un entorno controlado."
+            },
+            {
+              "type": "paragraph",
+              "text": "« Uso cosmético »: aplicación externa destinada al cuidado o la apariencia de la piel, sin finalidad médica o terapéutica."
+            }
+          ]
         },
         {
-          "heading": "Pedidos, precios y pagos",
-          "text": "Un pedido es una oferta de compra y se acepta cuando Nexum Labs lo confirma o lo envía. Se aplica el precio mostrado al finalizar la compra. Los precios y la disponibilidad pueden cambiar sin previo aviso. Los métodos de pago disponibles aparecen durante la compra. Nexum Labs puede rechazar transacciones sospechosas o pedidos con errores de publicación o falta de stock; los importes cobrados por pedidos cancelados se reembolsarán."
+          "id": "terms-section-3",
+          "heading": "3. ELEGIBILIDAD",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "3.1 Productos de investigación"
+            },
+            {
+              "type": "paragraph",
+              "text": "Los Productos identificados como Productos de investigación se venden exclusivamente a profesionales cualificados, laboratorios, instituciones académicas y entidades de investigación."
+            },
+            {
+              "type": "paragraph",
+              "text": "El Comprador confirma que dispone de las competencias necesarias para manipular sustancias de investigación."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs se reserva el derecho de solicitar justificantes y rechazar cualquier pedido en caso de duda."
+            },
+            {
+              "type": "paragraph",
+              "text": "3.2 Productos cosméticos tópicos"
+            },
+            {
+              "type": "paragraph",
+              "text": "Estos Productos pueden ser adquiridos por cualquier persona mayor de edad. Están destinados únicamente al uso externo, conforme a su descripción y a las instrucciones que figuran en el etiquetado."
+            },
+            {
+              "type": "paragraph",
+              "text": "3.3 Suministros"
+            },
+            {
+              "type": "paragraph",
+              "text": "Los consumibles técnicos pueden ser adquiridos por cualquier persona mayor de edad. Su puesta a disposición no constituye ninguna recomendación de uso relacionada con los Productos de investigación."
+            }
+          ]
         },
         {
-          "heading": "Envíos y cumplimiento legal",
-          "text": "Los destinos y métodos disponibles se muestran al finalizar la compra y pueden cambiar. Los plazos de entrega son estimaciones. El Comprador debe comprobar si los Productos pueden importarse, poseerse y utilizarse legalmente en su jurisdicción y obtener las autorizaciones necesarias."
+          "id": "terms-section-4",
+          "heading": "4. USO DE LOS PRODUCTOS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "4.1 Productos de investigación"
+            },
+            {
+              "type": "paragraph",
+              "text": "Los Productos de investigación están estrictamente destinados a fines experimentales en laboratorio."
+            },
+            {
+              "type": "paragraph",
+              "text": "Advertencia de uso"
+            },
+            {
+              "type": "paragraph",
+              "text": "Not for human or veterinary consumption."
+            },
+            {
+              "type": "paragraph",
+              "text": "No apto para el consumo humano o veterinario."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no proporciona instrucciones relativas a la administración ni a la dosificación. Los Productos no están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad."
+            },
+            {
+              "type": "paragraph",
+              "text": "4.2 Productos cosméticos tópicos"
+            },
+            {
+              "type": "paragraph",
+              "text": "Estos Productos están destinados únicamente a la aplicación externa. No están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad. Nexum Labs no formula ninguna alegación médica o terapéutica sobre ellos. El Comprador es responsable de respetar las instrucciones que figuran en el etiquetado."
+            },
+            {
+              "type": "paragraph",
+              "text": "Mención reglamentaria · Estados Unidos"
+            },
+            {
+              "type": "paragraph",
+              "text": "These statements have not been evaluated by the Food and Drug Administration (FDA)."
+            }
+          ]
         },
         {
-          "heading": "Devoluciones, responsabilidad y garantías",
-          "text": "Las devoluciones se rigen por la Política de devoluciones y reembolsos de Nexum Labs. Obtén autorización antes de enviar una devolución. En la medida permitida por la ley, Nexum Labs no responderá por daños indirectos, incidentales, especiales, consecuentes o punitivos derivados del uso del Sitio o los Productos. Nada excluye responsabilidades o protecciones obligatorias que no puedan excluirse legalmente."
+          "id": "terms-section-5",
+          "heading": "5. ACEPTACIÓN DE PEDIDOS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Todo pedido constituye una oferta de compra. Nexum Labs se reserva el derecho de aceptarlo o rechazarlo a su entera discreción. Un pedido solo se considerará aceptado tras su confirmación o envío."
+            }
+          ]
         },
         {
-          "heading": "Ley aplicable y cambios",
-          "text": "Estas Condiciones se rigen por las leyes del Estado de Nuevo México, Estados Unidos, sin perjuicio de las protecciones imperativas aplicables al Comprador. El arbitraje o la resolución alternativa solo se aplican cuando sean válidos y exigibles legalmente. Si una cláusula es inválida, las demás siguen vigentes. Nexum Labs puede modificar las Condiciones para pedidos futuros; cada versión publicada lleva su fecha. Para consultas, utiliza el formulario de contacto del Sitio."
+          "id": "terms-section-6",
+          "heading": "6. PRECIOS E IMPUESTOS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los precios pueden modificarse en cualquier momento sin previo aviso; el precio aplicable a un pedido será el que se muestre en el momento de su validación."
+            },
+            {
+              "type": "paragraph",
+              "text": "Los derechos de aduana, impuestos de importación y tasas locales correrán exclusivamente a cargo del Comprador."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-7",
+          "heading": "7. PAGO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los medios de pago disponibles actualmente se muestran durante el pedido y pueden incluir, entre otros, el pago con tarjeta, transferencia bancaria o criptomonedas."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs se reserva el derecho de rechazar cualquier transacción sospechosa. En caso de una disputa de pago injustificada, Nexum Labs podrá emprender las acciones apropiadas para obtener el pago de las cantidades adeudadas."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-8",
+          "heading": "8. ENVÍO Y TRANSFERENCIA DEL RIESGO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los Productos se envían a los destinos atendidos actualmente por Nexum Labs. La lista de destinos disponibles se indica durante el pedido y puede cambiar."
+            },
+            {
+              "type": "paragraph",
+              "text": "El riesgo de pérdida, daño, retraso o incautación se transfiere al Comprador conforme a las normas imperativas aplicables a la transacción correspondiente."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no será responsable, dentro de los límites permitidos por la legislación aplicable, de:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "los retrasos aduaneros;",
+                "las denegaciones de importación;",
+                "las incautaciones administrativas;",
+                "las pérdidas imputables al transportista."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "El Comprador es responsable de verificar la conformidad legal de los Productos en su jurisdicción."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-9",
+          "heading": "9. DEVOLUCIONES",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Las devoluciones solo podrán aceptarse cuando el Producto esté sin abrir, su embalaje original permanezca intacto y la solicitud se presente dentro del plazo aplicable indicado en la Política de devoluciones y reembolsos, que forma parte integrante de las presentes CGV."
+            },
+            {
+              "type": "paragraph",
+              "text": "Los gastos de devolución podrán correr a cargo del Comprador, sin perjuicio de las disposiciones imperativas aplicables. No se concederá ningún reembolso por un Producto abierto, alterado o manipulado, salvo que una disposición legal imperativa establezca lo contrario."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-10",
+          "heading": "10. LIMITACIÓN DE RESPONSABILIDAD",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "En la máxima medida permitida por la legislación aplicable, la responsabilidad total de Nexum Labs se limita al importe pagado por el Producto correspondiente."
+            },
+            {
+              "type": "paragraph",
+              "text": "Mención en inglés"
+            },
+            {
+              "type": "paragraph",
+              "text": "IN NO EVENT SHALL NEXUM LABS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, TO THE EXTENT PERMITTED BY APPLICABLE LAW."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no será responsable, dentro de los límites permitidos por la legislación aplicable, de pérdidas financieras, pérdidas de explotación, daños indirectos, consecuencias de un uso indebido o de un uso que no se ajuste a las condiciones aceptadas."
+            },
+            {
+              "type": "paragraph",
+              "text": "La responsabilidad relativa a los Productos cosméticos tópicos también se limita al importe pagado por el Producto correspondiente, salvo disposición imperativa en contrario."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-11",
+          "heading": "11. EXCLUSIÓN DE GARANTÍAS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los Productos se suministran « tal cual » y « según disponibilidad », dentro de los límites permitidos por la legislación aplicable."
+            },
+            {
+              "type": "paragraph",
+              "text": "Mención en inglés"
+            },
+            {
+              "type": "paragraph",
+              "text": "NEXUM LABS DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE, TO THE EXTENT PERMITTED BY APPLICABLE LAW."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no garantiza la conformidad reglamentaria de los Productos en cada jurisdicción específica del Comprador."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-12",
+          "heading": "12. INDEMNIZACIÓN",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "El Comprador acepta, dentro de los límites permitidos por la legislación aplicable, indemnizar y eximir de responsabilidad a Nexum Labs frente a cualquier reclamación derivada de un uso indebido, un uso no conforme, una infracción de las leyes aplicables o una reventa no autorizada."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-13",
+          "heading": "13. CUMPLIMIENTO NORMATIVO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "El Comprador es responsable de verificar la legalidad de los Productos en su jurisdicción, obtener todas las autorizaciones necesarias y respetar las leyes y normativas aplicables."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-14",
+          "heading": "14. FUERZA MAYOR",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no será responsable en caso de acontecimientos razonablemente ajenos a su control, incluidos, en particular:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "catástrofe natural;",
+                "conflicto;",
+                "decisión administrativa;",
+                "interrupción logística;",
+                "cambio normativo;",
+                "interrupción grave de un proveedor de servicios."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "terms-section-15",
+          "heading": "15. LEGISLACIÓN APLICABLE",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Las presentes CGV se rigen por las leyes del Estado de Nuevo México, Estados Unidos, sin perjuicio de las disposiciones imperativas que puedan ser aplicables al Comprador en su jurisdicción."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-16",
+          "heading": "16. RESOLUCIÓN DE CONFLICTOS Y ARBITRAJE",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Cualquier conflicto podrá someterse a un arbitraje vinculante en el Estado de Nuevo México cuando dicho procedimiento sea jurídicamente válido y oponible al Comprador correspondiente."
+            },
+            {
+              "type": "paragraph",
+              "text": "Mención en inglés"
+            },
+            {
+              "type": "paragraph",
+              "text": "The parties may agree to resolve an eligible dispute through binding arbitration, subject to applicable mandatory law."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-17",
+          "heading": "17. ACCIONES COLECTIVAS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Toda renuncia a una acción colectiva solo será aplicable en la medida en que esté autorizada y sea oponible conforme a la legislación aplicable."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-18",
+          "heading": "18. DIVISIBILIDAD",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Si alguna cláusula se considera inválida, ilegal o inaplicable, las demás disposiciones seguirán siendo aplicables en la máxima medida posible."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-19",
+          "heading": "19. MODIFICACIÓN DE LAS CGV",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs se reserva el derecho de modificar las presentes CGV. Las modificaciones surtirán efecto desde su publicación para los pedidos futuros, sin perjuicio de las disposiciones legales aplicables."
+            },
+            {
+              "type": "paragraph",
+              "text": "Cada versión se identifica mediante un número y una fecha, que se conservan junto con la prueba de aceptación del Comprador."
+            }
+          ]
+        },
+        {
+          "id": "terms-section-20",
+          "heading": "20. CONTACTO",
+          "content": []
         }
       ]
     },
@@ -663,7 +1094,27 @@
         },
         {
           "heading": "2. Datos recopilados",
-          "text": "Según cómo utilices el Sitio, podemos recopilar: nombre y apellidos; razón social, si corresponde; direcciones de facturación y entrega; correo electrónico y teléfono; información de pedidos; constancias de aceptación de documentos contractuales; información de seguimiento del envío; datos necesarios para prevenir el fraude; información de pago limitada facilitada por el proveedor de pagos; y dirección IP cuando su recopilación sea necesaria y esté justificada legalmente."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Según cómo utilices el Sitio, podemos recopilar la siguiente información:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "nombre y apellidos;",
+                "razón social, si corresponde;",
+                "direcciones de facturación y entrega;",
+                "correo electrónico y teléfono;",
+                "información de pedidos;",
+                "constancias de aceptación de documentos contractuales;",
+                "información de seguimiento del envío;",
+                "datos necesarios para prevenir el fraude;",
+                "información de pago limitada facilitada por el proveedor de pagos;",
+                "dirección IP cuando su recopilación sea necesaria y esté justificada legalmente."
+              ]
+            }
+          ]
         },
         {
           "heading": "3. Origen de los datos",
@@ -671,15 +1122,73 @@
         },
         {
           "heading": "4. Finalidades",
-          "text": "Los datos pueden utilizarse para tramitar y enviar pedidos; gestionar la atención al cliente; registrar la aceptación de las condiciones de venta y los avisos; gestionar la elegibilidad declarada por los compradores; prevenir el fraude y las transacciones sospechosas; cumplir obligaciones legales, fiscales y contables; realizar el seguimiento logístico; gestionar disputas o solicitudes de devolución; y proteger el Sitio. No recopilamos datos para crear perfiles publicitarios."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los datos pueden utilizarse para las siguientes finalidades:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "tramitar y enviar pedidos;",
+                "gestionar la atención al cliente;",
+                "registrar la aceptación de las condiciones de venta y los avisos;",
+                "gestionar la elegibilidad declarada por los compradores;",
+                "prevenir el fraude y las transacciones sospechosas;",
+                "cumplir obligaciones legales, fiscales y contables;",
+                "realizar el seguimiento logístico;",
+                "gestionar disputas o solicitudes de devolución;",
+                "proteger el Sitio."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "No recopilamos datos para crear perfiles publicitarios."
+            }
+          ]
         },
         {
           "heading": "5. Bases jurídicas",
-          "text": "Según el tratamiento, nos basamos en la ejecución del contrato (tramitación y envío de pedidos, atención al cliente relacionada con pedidos y gestión de devoluciones); el cumplimiento de obligaciones legales (obligaciones contables y fiscales y conservación de constancias de aceptación); nuestro interés legítimo (prevención del fraude, seguridad del Sitio y prueba de aceptación de las condiciones); o tu consentimiento para posibles comunicaciones comerciales, que es independiente de la aceptación de las condiciones de venta y puede retirarse en cualquier momento."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Según el tratamiento, nos basamos en:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "la ejecución del contrato: tramitación y envío de pedidos, atención al cliente relacionada con pedidos y gestión de devoluciones;",
+                "el cumplimiento de obligaciones legales: obligaciones contables y fiscales y conservación de constancias de aceptación;",
+                "nuestro interés legítimo: prevención del fraude, seguridad del Sitio y prueba de aceptación de las condiciones;",
+                "tu consentimiento para posibles comunicaciones comerciales, independiente de la aceptación de las condiciones de venta y revocable en cualquier momento."
+              ]
+            }
+          ]
         },
         {
           "heading": "6. Destinatarios",
-          "text": "En la medida estrictamente necesaria, los datos pueden comunicarse al personal autorizado de Nexum Labs LLC y a proveedores de pagos, entidades bancarias, proveedores de pagos en criptomonedas, transportistas y servicios logísticos, proveedor de alojamiento del Sitio, proveedores técnicos necesarios para el funcionamiento del Sitio, proveedores de seguridad y prevención del fraude, y autoridades competentes cuando la ley lo exija. Los datos personales no se venden ni alquilan a terceros."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "En la medida estrictamente necesaria, los datos pueden comunicarse a:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "personal autorizado de Nexum Labs LLC;",
+                "proveedores de pagos y entidades bancarias;",
+                "proveedores de pagos en criptomonedas;",
+                "transportistas y servicios logísticos;",
+                "el proveedor de alojamiento del Sitio y proveedores técnicos necesarios para su funcionamiento;",
+                "proveedores de seguridad y prevención del fraude;",
+                "autoridades competentes cuando la ley lo exija."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Los datos personales no se venden ni alquilan a terceros."
+            }
+          ]
         },
         {
           "heading": "7. Proveedores",
@@ -699,15 +1208,101 @@
         },
         {
           "heading": "11. Cookies y almacenamiento local",
-          "text": "El Sitio no utiliza cookies de medición de audiencia, píxeles publicitarios ni rastreadores de marketing. Utiliza una instancia de Umami autoalojada para medir la audiencia de forma anónima y mejorar los contenidos, los recorridos y el rendimiento técnico. Esta medición puede tratar la ruta de la página visitada, el sitio de referencia, parámetros UTM de campaña, país estimado, tipo de dispositivo, sistema operativo, navegador e indicadores LCP, INP, CLS, FCP y TTFB. Umami nunca registra correos ni direcciones postales, referencias de pedido, identificadores de cliente, contenidos de formularios ni direcciones IP sin procesar. Antes del envío se eliminan los parámetros URL distintos de los cinco parámetros UTM permitidos y todos los fragmentos URL. Umami no utiliza reproducción de sesiones, mapas de calor ni identificación individual. Los datos se alojan en nuestra infraestructura, se conservan como máximo 25 meses y después se eliminan. Se respeta la señal «Do Not Track» del navegador; también puedes oponerte a esta medición activándola en los ajustes del navegador. El almacenamiento local solo se utiliza para recordar la confirmación de edad, el contenido del carrito, un código promocional aplicado y el cierre del aviso. Estos datos permanecen en el navegador y puedes borrarlos desde sus ajustes. La confirmación de edad no constituye consentimiento para medir la audiencia. Si llegaran a utilizarse cookies no estrictamente necesarias, se habilitará un mecanismo para obtener consentimiento."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "El Sitio no utiliza cookies de medición de audiencia, píxeles publicitarios ni rastreadores de marketing. Utiliza una instancia de Umami autoalojada para medir la audiencia de forma anónima y mejorar los contenidos, los recorridos y el rendimiento técnico."
+            },
+            {
+              "type": "paragraph",
+              "text": "Esta medición puede tratar:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "la ruta de la página visitada y el sitio de referencia;",
+                "parámetros UTM de campaña;",
+                "el país estimado;",
+                "el tipo de dispositivo, el sistema operativo y el navegador;",
+                "indicadores de rendimiento LCP, INP, CLS, FCP y TTFB."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Umami nunca registra correos ni direcciones postales, referencias de pedido, identificadores de cliente, contenidos de formularios ni direcciones IP sin procesar. Antes del envío se eliminan los parámetros URL distintos de los cinco parámetros UTM permitidos y todos los fragmentos URL."
+            },
+            {
+              "type": "paragraph",
+              "text": "Umami no utiliza reproducción de sesiones, mapas de calor ni identificación individual. Los datos se alojan en nuestra infraestructura, se conservan como máximo 25 meses y después se eliminan. Se respeta la señal «Do Not Track» del navegador; también puedes oponerte a esta medición activándola en los ajustes del navegador."
+            },
+            {
+              "type": "paragraph",
+              "text": "El almacenamiento local del navegador se utiliza únicamente con fines estrictamente funcionales:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "recordar la confirmación de edad;",
+                "guardar el contenido del carrito;",
+                "recordar un código promocional aplicado;",
+                "recordar el cierre del aviso."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Estos datos permanecen en el navegador y puedes borrarlos desde sus ajustes. La confirmación de edad no constituye consentimiento para medir la audiencia. Si llegaran a utilizarse cookies no estrictamente necesarias, se habilitará un mecanismo para obtener consentimiento."
+            }
+          ]
         },
         {
           "heading": "12. Transferencias internacionales",
-          "text": "Nexum Labs LLC está establecida en Estados Unidos, en el Estado de Nuevo México. Por ello, algunos datos pueden tratarse o consultarse desde Estados Unidos y desde los países donde operan nuestros proveedores, por ejemplo, para alojamiento, pagos y logística. Si se transfieren fuera del Espacio Económico Europeo datos sujetos al Reglamento General de Protección de Datos, la transferencia debe utilizar un mecanismo del capítulo V de dicho Reglamento, como una decisión de adecuación, cláusulas contractuales tipo o una excepción aplicable. Puedes solicitar información sobre las garantías aplicables a través del contacto indicado en la sección 15."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs LLC está establecida en Estados Unidos, en el Estado de Nuevo México. Por ello, algunos datos pueden tratarse o consultarse desde Estados Unidos y desde los países donde operan nuestros proveedores, por ejemplo, para alojamiento, pagos y logística."
+            },
+            {
+              "type": "paragraph",
+              "text": "Si se transfieren fuera del Espacio Económico Europeo datos sujetos al Reglamento General de Protección de Datos, la transferencia debe utilizar un mecanismo del capítulo V de dicho Reglamento, como:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "una decisión de adecuación;",
+                "cláusulas contractuales tipo;",
+                "una excepción aplicable."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Puedes solicitar información sobre las garantías aplicables a través del contacto indicado en la sección 15."
+            }
+          ]
         },
         {
           "heading": "13. Derechos de las personas",
-          "text": "Sujeto a la legislación aplicable, puedes tener derecho a acceder, rectificar, suprimir y limitar el tratamiento de tus datos, oponerte a él, solicitar su portabilidad cuando corresponda y retirar en cualquier momento tu consentimiento cuando el tratamiento se base en él. Antes de atender una solicitud, podemos pedir una comprobación razonable de tu identidad."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Sujeto a la legislación aplicable, puedes tener los siguientes derechos:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "derecho de acceso;",
+                "derecho de rectificación;",
+                "derecho de supresión;",
+                "derecho a limitar el tratamiento;",
+                "derecho de oposición;",
+                "derecho a solicitar la portabilidad cuando corresponda;",
+                "derecho a retirar en cualquier momento tu consentimiento cuando el tratamiento se base en él."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Antes de atender una solicitud, podemos pedir una comprobación razonable de tu identidad."
+            }
+          ]
         },
         {
           "heading": "14. Reclamaciones ante una autoridad",
@@ -722,7 +1317,8 @@
           "text": "Nexum Labs LLC puede modificar esta Política. La fecha de última actualización aparece al principio de la página. Los cambios entran en vigor cuando se publican, sujeto a la normativa aplicable."
         }
       ],
-      "updatedAt": "Última actualización: 4 de octubre de 2026"
+      "updatedAt": "Última actualización: 4 de octubre de 2026",
+      "contentsHeading": "Índice"
     },
     "shipping": {
       "title": "Envíos",
@@ -735,22 +1331,109 @@
     },
     "disclaimer": {
       "title": "Descargo de responsabilidad",
+      "description": "Marco de uso aplicable a cada categoría de producto ofrecida en el Sitio.",
+      "contentsHeading": "Índice",
+      "contents": [
+        {
+          "label": "1. Advertencia general",
+          "href": "#general"
+        },
+        {
+          "label": "2. Productos de investigación",
+          "href": "#recherche"
+        },
+        {
+          "label": "3. Productos cosméticos tópicos",
+          "href": "#cosmetiques"
+        },
+        {
+          "label": "4. Suministros de laboratorio",
+          "href": "#fournitures"
+        },
+        {
+          "label": "5. Ausencia de asesoramiento médico",
+          "href": "#conseil"
+        },
+        {
+          "label": "6. Responsabilidad del Comprador",
+          "href": "#responsabilite"
+        },
+        {
+          "label": "7. Documentos relacionados",
+          "href": "#documents"
+        }
+      ],
       "sections": [
         {
-          "heading": "Información general",
-          "text": "La información del Sitio tiene fines documentales y técnicos. No constituye asesoramiento médico, asesoramiento científico personalizado ni recomendación de uso. Nexum Labs no realiza afirmaciones médicas o terapéuticas sobre los Productos."
+          "id": "general",
+          "heading": "1. ADVERTENCIA GENERAL",
+          "text": "La información publicada en este Sitio se proporciona con fines documentales y técnicos. No constituye consejo médico, asesoramiento científico personalizado ni recomendación de uso.\n\nNexum Labs no realiza afirmaciones terapéuticas, médicas ni de resultados sobre los productos presentados.\n\nAviso normativo · Estados Unidos\nThese statements have not been evaluated by the Food and Drug Administration (FDA).\n\nLas declaraciones de este Sitio no han sido evaluadas por la Food and Drug Administration."
         },
         {
-          "heading": "Productos de investigación",
-          "text": "Los Productos de investigación, incluidos péptidos y compuestos en las presentaciones indicadas, se destinan exclusivamente a la experimentación en laboratorio. No aptos para consumo humano o veterinario. No están destinados a diagnosticar, tratar, curar ni prevenir enfermedades. Nexum Labs no ofrece instrucciones de administración ni dosificación. Se destinan a profesionales cualificados en entornos controlados."
+          "id": "recherche",
+          "heading": "2. PRODUCTOS DE INVESTIGACIÓN",
+          "text": "Esta categoría incluye todos los compuestos destinados a la experimentación, cualquiera que sea su presentación: viales de péptidos liofilizados, aerosoles nasales de investigación, formatos tipo pluma y surtidos que incluyan estas referencias.\n\nEstos productos están estrictamente destinados al uso experimental en laboratorio.\n\nAdvertencia de uso\nNot for human or veterinary consumption.\nNo aptos para el consumo humano o veterinario.\n\nNo están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad.\n\nNexum Labs actúa como proveedor de materiales de investigación y no es una farmacia de formulación magistral ni un establecimiento conforme a las secciones 503A o 503B de la Federal Food, Drug, and Cosmetic Act.\n\nEstos productos están destinados a profesionales cualificados que operan en un entorno controlado.\n\nEl Comprador reconoce la naturaleza experimental de estos productos, asume la plena responsabilidad de su manipulación y se compromete a cumplir todas las leyes y normativas aplicables en su jurisdicción. Todo uso fuera de un entorno estrictamente experimental será responsabilidad exclusiva del usuario.\n\nNexum Labs no proporciona instrucciones de administración ni indicaciones de dosificación."
         },
         {
-          "heading": "Sin asesoramiento médico",
-          "text": "Ningún contenido del Sitio, descripción de producto, documento técnico, calculadora de concentración o respuesta de soporte constituye consejo médico, diagnóstico o prescripción. Consulta a un profesional sanitario cualificado para cuestiones de salud."
+          "id": "cosmetiques",
+          "heading": "3. PRODUCTOS COSMÉTICOS TÓPICOS",
+          "text": "Esta categoría incluye las formulaciones identificadas expresamente como cosméticos tópicos en el catálogo. Están destinadas exclusivamente a la aplicación externa, de acuerdo con su descripción y las instrucciones de su etiquetado.\n\nNo son medicamentos ni están destinadas a diagnosticar, tratar, curar o prevenir enfermedades. Nexum Labs no realiza afirmaciones médicas ni terapéuticas sobre ellas.\n\nEl usuario es responsable de seguir las instrucciones del etiquetado y utilizar el producto de forma adecuada."
         },
         {
-          "heading": "Responsabilidad y documentos relacionados",
-          "text": "El Comprador debe verificar la legalidad local, cumplir requisitos de importación y uso, y manipular, almacenar y eliminar los Productos de forma segura. El usuario asume la responsabilidad de cualquier uso ajeno a un entorno experimental de laboratorio. Las Condiciones, las políticas de devoluciones y privacidad y el Aviso legal ofrecen más información."
+          "id": "fournitures",
+          "heading": "4. SUMINISTROS DE LABORATORIO",
+          "text": "Los consumibles técnicos ofrecidos en el Sitio están destinados al uso en laboratorio. Su disponibilidad no constituye una recomendación ni instrucciones de uso relativas a los Productos de investigación."
+        },
+        {
+          "id": "conseil",
+          "heading": "5. AUSENCIA DE ASESORAMIENTO MÉDICO",
+          "text": "Ningún contenido de este Sitio (descripción, documentación técnica, herramienta de cálculo de concentración o respuesta de soporte) constituye consejo médico, diagnóstico ni prescripción.\n\nSolo un profesional sanitario cualificado puede responder a preguntas de salud."
+        },
+        {
+          "id": "responsabilite",
+          "heading": "6. RESPONSABILIDAD DEL COMPRADOR",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "El Comprador es el único responsable de:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "verificar la legalidad de los productos en su jurisdicción;",
+                "importarlos, poseerlos y utilizarlos conforme a las leyes aplicables;",
+                "sus condiciones de almacenamiento, manipulación y eliminación;",
+                "respetar las restricciones de reventa."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "En la medida permitida por la legislación aplicable, Nexum Labs declina toda responsabilidad por el uso no conforme, inadecuado o contrario a las leyes aplicables, y se reserva el derecho de rechazar cualquier pedido cuando el uso previsto parezca incompatible con sus condiciones de uso."
+            }
+          ]
+        },
+        {
+          "id": "documents",
+          "heading": "7. DOCUMENTOS RELACIONADOS",
+          "text": "",
+          "links": [
+            {
+              "label": "Condiciones Generales de Venta",
+              "href": "/terms"
+            },
+            {
+              "label": "Política de devoluciones y reembolsos",
+              "href": "/returns"
+            },
+            {
+              "label": "Política de privacidad",
+              "href": "/privacy"
+            },
+            {
+              "label": "Análisis de lotes disponibles",
+              "href": "/lab-tests"
+            }
+          ]
         }
       ]
     },
@@ -767,7 +1450,25 @@
         },
         {
           "heading": "Información sobre productos y documentos",
-          "text": "Los Productos de investigación se destinan exclusivamente a la experimentación en laboratorio. No son aptos para consumo humano o veterinario ni para diagnosticar, tratar, curar o prevenir enfermedades. Los documentos relacionados son las Condiciones, la Política de privacidad, el Descargo de responsabilidad y la Política de devoluciones y reembolsos."
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los Productos de investigación se destinan exclusivamente a la experimentación en laboratorio. No son aptos para consumo humano o veterinario ni para diagnosticar, tratar, curar o prevenir enfermedades."
+            },
+            {
+              "type": "paragraph",
+              "text": "Documentos relacionados:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Condiciones;",
+                "Política de privacidad;",
+                "Descargo de responsabilidad;",
+                "Política de devoluciones y reembolsos."
+              ]
+            }
+          ]
         },
         {
           "heading": "Contacto y soporte",
@@ -777,37 +1478,300 @@
     },
     "returns": {
       "title": "Política de devoluciones y reembolsos",
+      "description": "Condiciones de elegibilidad, procedimiento y gestión de los reembolsos.",
+      "contentsHeading": "Índice",
+      "contents": [
+        {
+          "label": "1. Principio general",
+          "href": "#returns-section-1"
+        },
+        {
+          "label": "2. Productos incluidos",
+          "href": "#returns-section-2"
+        },
+        {
+          "label": "3. Condiciones de elegibilidad",
+          "href": "#returns-section-3"
+        },
+        {
+          "label": "4. Plazo",
+          "href": "#returns-section-4"
+        },
+        {
+          "label": "5. Procedimiento",
+          "href": "#returns-section-5"
+        },
+        {
+          "label": "6. Autorización de devolución",
+          "href": "#returns-section-6"
+        },
+        {
+          "label": "7. Costes y riesgos",
+          "href": "#returns-section-7"
+        },
+        {
+          "label": "8. Inspección",
+          "href": "#returns-section-8"
+        },
+        {
+          "label": "9. Reembolso",
+          "href": "#returns-section-9"
+        },
+        {
+          "label": "10. Productos no retornables",
+          "href": "#returns-section-10"
+        },
+        {
+          "label": "11. Producto dañado, incorrecto o incompleto",
+          "href": "#returns-section-11"
+        },
+        {
+          "label": "12. Derecho de desistimiento",
+          "href": "#returns-section-12"
+        },
+        {
+          "label": "13. Contacto",
+          "href": "#returns-section-13"
+        }
+      ],
       "sections": [
         {
-          "heading": "Ámbito",
-          "text": "Los Productos de investigación se destinan a la experimentación en laboratorio. Debido a la sensibilidad de algunos artículos y a la necesidad de preservar su integridad, las devoluciones se rigen por esta Política y por la ley imperativa. Los conjuntos siguen las reglas más restrictivas aplicables a sus componentes."
+          "id": "returns-section-1",
+          "heading": "1. PRINCIPIO GENERAL",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los Productos de investigación comercializados por Nexum Labs están destinados al uso experimental en laboratorio. Debido a la naturaleza sensible de algunas referencias y a la necesidad de preservar su integridad, las devoluciones están sujetas a condiciones específicas."
+            },
+            {
+              "type": "paragraph",
+              "text": "Las reglas aplicables pueden variar según la categoría del Producto, la condición del Comprador, la naturaleza profesional o de consumo de la transacción y las disposiciones imperativas aplicables."
+            }
+          ]
         },
         {
-          "heading": "Requisitos",
-          "text": "Sujeto a la ley aplicable, se puede aceptar una devolución si el Producto está cerrado, el precinto intacto, el embalaje completo y sin daños, no se ha manipulado y se ha almacenado correctamente, y la solicitud se presenta en el plazo aplicable. Los Productos abiertos, manipulados, alterados o almacenados incorrectamente pueden rechazarse, sin perjuicio de los derechos imperativos."
+          "id": "returns-section-2",
+          "heading": "2. PRODUCTOS INCLUIDOS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Esta Política se aplica a las cuatro categorías del catálogo: Productos de investigación, Productos cosméticos tópicos, Suministros y Stacks. Los Stacks se rigen por las normas de la categoría más restrictiva entre sus componentes."
+            },
+            {
+              "type": "paragraph",
+              "text": "Plumas inyectoras: no se admiten devoluciones"
+            },
+            {
+              "type": "paragraph",
+              "text": "Las plumas inyectoras no se devuelven ni se cambian. Su contenido se deteriora cuando se conserva a temperatura ambiente, y Nexum Labs no puede verificar la cadena de frío una vez entregado el paquete. Por tanto, una pluma devuelta ya no puede reincorporarse a un circuito seguro: aceptarla supondría volver a ponerla a la venta sin garantía de integridad."
+            },
+            {
+              "type": "paragraph",
+              "text": "Esta exclusión se encuadra en la excepción relativa a los bienes que pueden deteriorarse rápidamente. No afecta a las garantías legales: una pluma entregada dañada, incorrecta o no conforme seguirá tramitándose conforme a la sección 11."
+            }
+          ]
         },
         {
-          "heading": "Plazo y procedimiento",
-          "text": "Solicita la devolución en el plazo aplicable al pedido desde su recepción, mediante el canal de contacto indicado en el Sitio. Incluye número de pedido y motivo. Cuando se aplique un plazo de desistimiento obligatorio, este prevalece."
+          "id": "returns-section-3",
+          "heading": "3. CONDICIONES DE ELEGIBILIDAD",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Sujeto a la legislación aplicable, se puede aceptar una devolución cuando:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "el Producto no esté abierto;",
+                "el precinto original esté intacto;",
+                "el embalaje esté completo y sin alteraciones;",
+                "el Producto no haya sido manipulado;",
+                "el Producto se haya conservado en condiciones adecuadas;",
+                "la solicitud se presente dentro del plazo aplicable."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Se puede rechazar la devolución de cualquier Producto abierto, manipulado, alterado o almacenado en condiciones no controladas, sin perjuicio de los derechos imperativos aplicables."
+            }
+          ]
         },
         {
-          "heading": "Autorización y gastos de envío",
-          "text": "Obtén autorización antes de enviar el artículo; las devoluciones no autorizadas pueden no tramitarse. Los gastos de devolución pueden correr a cargo del Comprador, salvo que la ley o el problema exijan otra solución, como un Producto no conforme, dañado o enviado incorrectamente por Nexum Labs. Se recomienda envío con seguimiento y seguro."
+          "id": "returns-section-4",
+          "heading": "4. PLAZO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Toda solicitud de devolución debe presentarse dentro del plazo aplicable, indicado en la confirmación del pedido y contado desde la recepción de los Productos."
+            },
+            {
+              "type": "paragraph",
+              "text": "Cuando al Comprador le corresponda un derecho imperativo de desistimiento, prevalecerá el plazo correspondiente (véase la sección 12)."
+            }
+          ]
         },
         {
-          "heading": "Inspección y reembolsos",
-          "text": "Los Productos devueltos se inspeccionan. Si se acepta la devolución, el reembolso se realiza mediante el método de pago original cuando sea técnicamente posible; se puede ofrecer otro método si no lo fuera. Los plazos bancarios pueden variar. El envío inicial no se reembolsa salvo obligación legal o error imputable a Nexum Labs."
+          "id": "returns-section-5",
+          "heading": "5. PROCEDIMIENTO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Toda solicitud de devolución debe realizarse a través del medio de contacto indicado en el Sitio, especificando el número de pedido y el motivo de la solicitud."
+            }
+          ]
         },
         {
-          "heading": "Exclusiones y pedidos dañados",
-          "text": "Cuando la ley lo permita, pueden excluirse Productos abiertos o manipulados, con precinto roto, almacenados de forma inadecuada, personalizados o que no puedan volver a venderse con seguridad. Si recibes un pedido dañado, incorrecto o incompleto, contacta cuanto antes; se recomienda avisar en 48 horas, sin que esto elimine derechos imperativos. Incluye número de pedido, descripción y fotos del Producto y embalaje."
+          "id": "returns-section-6",
+          "heading": "6. AUTORIZACIÓN DE DEVOLUCIÓN",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "La autorización de devolución se emite antes de cualquier envío de vuelta. No se debe enviar ningún Producto sin aprobación previa: es posible que no se tramite una devolución no autorizada."
+            }
+          ]
         },
         {
-          "heading": "Desistimiento y contacto",
-          "text": "Los Productos de investigación se destinan a Compradores profesionales. Cuando el consumidor tenga derecho de desistimiento, se aplican las normas y plazos de su jurisdicción; pueden existir excepciones para productos precintados de higiene abiertos, artículos personalizados o bienes que se deterioren rápidamente. No envíes una devolución sin autorización. Contacta con Nexum Labs mediante el formulario del Sitio."
+          "id": "returns-section-7",
+          "heading": "7. COSTES Y RIESGOS",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los gastos de devolución pueden correr a cargo del Comprador, salvo que la legislación aplicable o la naturaleza del problema exijan otra solución, en particular si el Producto no es conforme o está dañado, o si el error es imputable a Nexum Labs."
+            },
+            {
+              "type": "paragraph",
+              "text": "El Producto devuelto sigue siendo responsabilidad del remitente hasta su recepción efectiva, dentro de los límites permitidos por la legislación aplicable. Se recomienda utilizar un envío con seguimiento y seguro."
+            }
+          ]
+        },
+        {
+          "id": "returns-section-8",
+          "heading": "8. INSPECCIÓN",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Tras su recepción, se inspecciona el Producto devuelto para verificar que cumple las condiciones de elegibilidad indicadas en la sección 3."
+            }
+          ]
+        },
+        {
+          "id": "returns-section-9",
+          "heading": "9. REEMBOLSO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Si se acepta la devolución:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "el reembolso se efectúa mediante el método de pago original cuando sea técnicamente posible;",
+                "se podrá proponer otro método cuando el pago original no permita realizar el reembolso directamente;",
+                "los plazos bancarios o técnicos pueden variar."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Los gastos de envío iniciales no son reembolsables, salvo disposición legal en contrario o error imputable a Nexum Labs."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs puede rechazar el reembolso si no se cumplen las condiciones de devolución, sin perjuicio de los derechos imperativos aplicables."
+            }
+          ]
+        },
+        {
+          "id": "returns-section-10",
+          "heading": "10. PRODUCTOS NO RETORNABLES",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Cuando la ley lo permita, podrán quedar excluidos de la devolución, entre otros:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Productos abiertos o manipulados;",
+                "Productos con el precinto roto;",
+                "Productos almacenados de forma inadecuada;",
+                "Productos personalizados y pedidos especiales;",
+                "Productos que ya no puedan reincorporarse a un circuito comercial seguro;",
+                "Plumas inyectoras, cualquiera que sea su estado, por los motivos de conservación expuestos en la sección 2."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "returns-section-11",
+          "heading": "11. PRODUCTO DAÑADO, INCORRECTO O INCOMPLETO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Si se recibe un Producto dañado, incorrecto o incompleto, se recomienda al Comprador que contacte con Nexum Labs lo antes posible. Se recomienda notificarlo en un plazo de 48 horas para facilitar la tramitación del caso."
+            },
+            {
+              "type": "paragraph",
+              "text": "El Comprador debe proporcionar:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "el número de pedido;",
+                "una descripción del problema;",
+                "fotografías del Producto;",
+                "fotografías del embalaje;",
+                "cualquier otra información útil."
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Alcance de este plazo"
+            },
+            {
+              "type": "paragraph",
+              "text": "El plazo de 48 horas es una recomendación operativa destinada a agilizar la tramitación. No elimina ningún derecho imperativo del que pueda disponer el Comprador, en particular en virtud de las garantías legales aplicables en su jurisdicción."
+            }
+          ]
+        },
+        {
+          "id": "returns-section-12",
+          "heading": "12. DERECHO DE DESISTIMIENTO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los Productos de investigación están destinados a Compradores profesionales que actúan en el marco de su actividad. Para estos Compradores, no está previsto que se aplique el derecho de desistimiento correspondiente a los consumidores."
+            },
+            {
+              "type": "paragraph",
+              "text": "Cuando un Comprador actúe como consumidor y la venta esté legalmente permitida, podrá beneficiarse de un derecho de desistimiento en las condiciones y plazos establecidos por la normativa aplicable en su jurisdicción."
+            },
+            {
+              "type": "paragraph",
+              "text": "Sin embargo, este derecho no podrá ejercerse, conforme a las excepciones previstas generalmente en dichas normativas, para:"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Productos precintados que no puedan devolverse por motivos de protección de la salud o higiene y que hayan sido desprecintados después de la entrega;",
+                "Productos fabricados conforme a especificaciones particulares;",
+                "Productos que puedan deteriorarse rápidamente, incluidos, en particular, las plumas inyectoras."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "returns-section-13",
+          "heading": "13. CONTACTO",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "No se debe enviar ninguna devolución antes de obtener una autorización de devolución."
+            }
+          ]
         }
       ]
-    }
+    },
+    "contentsLabel": "Índice"
   },
   "signIn": {
     "title": "Iniciar sesión",

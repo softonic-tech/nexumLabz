@@ -1,47 +1,17 @@
-import { z } from "zod";
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { asArray } from "@/lib/messages";
+import { getTranslations } from "next-intl/server";
+import { LegalDocumentPage } from "@/components/legal-document-page";
 
-const sectionSchema = z.object({ heading: z.string(), text: z.string() });
-
-interface TermsPageProps {
+interface PageProps {
   params: Promise<{ locale: string }>;
 }
 
-export async function generateMetadata({ params }: TermsPageProps) {
+export async function generateMetadata({ params }: PageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "legal" });
   return { title: t("terms.title") };
 }
 
-export default async function TermsPage({ params }: TermsPageProps) {
+export default async function TermsPage({ params }: PageProps) {
   const { locale } = await params;
-  setRequestLocale(locale);
-
-  const t = await getTranslations({ locale, namespace: "legal" });
-  const sections = asArray(sectionSchema, t.raw("terms.sections"));
-
-  return (
-    <div className="min-h-screen bg-base">
-      <section className="mx-auto max-w-3xl px-6 py-20">
-        <h1
-          className="reveal mb-10 text-3xl font-semibold text-ink sm:text-4xl"
-          style={{ animationDelay: "0s" }}
-        >
-          {t("terms.title")}
-        </h1>
-
-        <div className="reveal space-y-8" style={{ animationDelay: "0.1s" }}>
-          {sections.map((section) => (
-            <div key={section.heading}>
-              <h2 className="mb-2 text-lg font-semibold text-ink">
-                {section.heading}
-              </h2>
-              <p className="leading-relaxed text-muted">{section.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+  return <LegalDocumentPage locale={locale} document="terms" />;
 }
