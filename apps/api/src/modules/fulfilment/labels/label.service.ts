@@ -40,6 +40,8 @@ const FAILED_PARCEL_CODES: ReadonlySet<string> = new Set(["ANNOUNCEMENT_FAILED"]
 
 /** `failureReason` is `text`, but the admin DTO caps it at 2000 — cut here, once. */
 const MAX_FAILURE_DETAIL = 2000;
+/** Fixed carrier weight used when purchasing every Sendcloud shipping label. */
+const LABEL_PARCEL_WEIGHT_GRAMS = 500;
 
 /**
  * A vendor fault worth retrying rather than recording as a refused label:
@@ -99,9 +101,8 @@ export class LabelService {
     // Narrowed again for the compiler — `labelSkipReason` returned null only
     // because both are present.
     const mappedCode = order.sendcloudOptionCode;
-    const weightGrams = order.parcelWeightGrams;
-    if (mappedCode === null || weightGrams === null) {
-      return { kind: "skipped", reason: mappedCode === null ? "RATE_NOT_MAPPED" : "WEIGHT_MISSING" };
+    if (mappedCode === null) {
+      return { kind: "skipped", reason: "RATE_NOT_MAPPED" };
     }
 
     const optionCode = effectiveShippingOptionCode(settings.mode, mappedCode);
@@ -129,7 +130,7 @@ export class LabelService {
         },
         servicePointId: servicePointIdForMode(settings.mode, order.servicePointId),
         shippingOptionCode: optionCode,
-        weightGrams,
+        weightGrams: LABEL_PARCEL_WEIGHT_GRAMS,
         totalOrderPrice: {
           value: toDecimalString(toMinor(order.grandTotal), asCurrency(order.currency)),
           currency: order.currency,

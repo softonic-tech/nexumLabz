@@ -78,7 +78,7 @@ describe("LabelService.createForOrder — happy path", () => {
       },
       servicePointId: "10875349",
       shippingOptionCode: "inpost_es:service_point,national_c2c",
-      weightGrams: 750,
+      weightGrams: 500,
       totalOrderPrice: { value: "49.90", currency: "EUR" },
     });
 
