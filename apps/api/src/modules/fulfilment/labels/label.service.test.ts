@@ -292,10 +292,12 @@ describe("LabelService.createForOrder — eligibility", () => {
     expect(sendcloud.announceCalls).toHaveLength(0);
   });
 
-  it("skips an order with no frozen parcel weight", async () => {
+  it("creates a 500 g label when the order has no frozen parcel weight", async () => {
+    sendcloud.scriptAnnounce({ shipment: announcedShipment(), reused: false });
     repository = new InMemoryFulfilmentRepository([labelOrder({ parcelWeightGrams: null })]);
     const outcome = await service().createForOrder(ORDER_ID, ACTOR_ID);
-    expect(outcome).toEqual({ kind: "skipped", reason: "WEIGHT_MISSING" });
+    expect(outcome.kind).toBe("created");
+    expect(sendcloud.announceCalls[0]?.weightGrams).toBe(500);
   });
 
   it("refuses outright when Sendcloud is not configured", async () => {

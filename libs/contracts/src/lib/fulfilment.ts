@@ -48,9 +48,8 @@ export type BulkLabelRequest = z.infer<typeof bulkLabelRequestSchema>;
  *  - ALREADY_LABELLED  — it already has an active Sendcloud shipment.
  *  - RATE_NOT_MAPPED   — its method has no Sendcloud option: ship it by hand.
  *  - NOT_FOUND         — no such order.
- *  - WEIGHT_MISSING    — no parcel weight was frozen at checkout (an order from
- *                        before the snapshot, or lines with no weight): the
- *                        carrier cannot price a label without one.
+ *  - WEIGHT_MISSING    — retained for compatibility with older clients; newly
+ *                        created labels use a fixed 500 g carrier weight.
  */
 export const bulkLabelSkipReasonSchema = z.enum([
   "NOT_PAID",

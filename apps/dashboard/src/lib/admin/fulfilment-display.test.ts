@@ -59,11 +59,14 @@ describe("canGenerateLabel", () => {
     ).toBe(true);
   });
 
+  it("offers a label when the checkout parcel weight is missing", () => {
+    expect(canGenerateLabel({ ...ELIGIBLE, parcelWeightGrams: null })).toBe(true);
+  });
+
   it.each([
     ["an active label", { shipments: [shipment()] }],
     ["an unpaid order", { status: "AWAITING_PAYMENT" as const }],
     ["an unmapped rate", { labelEligible: false }],
-    ["no weight", { parcelWeightGrams: null }],
   ])("does not offer one for %s", (_label, overrides) => {
     expect(canGenerateLabel({ ...ELIGIBLE, ...overrides })).toBe(false);
   });

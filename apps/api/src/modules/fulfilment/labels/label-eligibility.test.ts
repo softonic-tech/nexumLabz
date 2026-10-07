@@ -17,7 +17,7 @@ function order(overrides: Partial<LabelEligibilityInput> = {}): LabelEligibility
 }
 
 describe("labelSkipReason", () => {
-  it("accepts a PAID, mapped, weighed order with nothing shipping it", () => {
+  it("accepts a PAID, mapped order with nothing shipping it", () => {
     expect(labelSkipReason(order())).toBeNull();
   });
 
@@ -56,9 +56,9 @@ describe("labelSkipReason", () => {
     expect(labelSkipReason(order({ sendcloudOptionCode: "  " }))).toBe("RATE_NOT_MAPPED");
   });
 
-  it("refuses a missing or zero parcel weight", () => {
-    expect(labelSkipReason(order({ parcelWeightGrams: null }))).toBe("WEIGHT_MISSING");
-    expect(labelSkipReason(order({ parcelWeightGrams: 0 }))).toBe("WEIGHT_MISSING");
+  it("accepts a missing or zero checkout weight because label weight is fixed", () => {
+    expect(labelSkipReason(order({ parcelWeightGrams: null }))).toBeNull();
+    expect(labelSkipReason(order({ parcelWeightGrams: 0 }))).toBeNull();
   });
 });
 

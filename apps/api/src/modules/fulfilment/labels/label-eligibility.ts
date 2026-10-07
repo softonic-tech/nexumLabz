@@ -23,7 +23,10 @@ import { carriesGoods } from "../../orders/shipment-status";
  *     there by hand, or its label cancelled).
  *  3. RATE_NOT_MAPPED — the method snapshotted at checkout has no Sendcloud
  *     option; ship it by hand.
- *  4. WEIGHT_MISSING — no frozen parcel weight; the carrier cannot price it.
+ *
+ * Label weight is fixed at 500 g when announcing to Sendcloud, so a missing
+ * checkout parcel-weight snapshot does not make an otherwise eligible order
+ * unlabelable.
  */
 export interface LabelEligibilityInput {
   readonly status: OrderStatus;
@@ -41,9 +44,6 @@ export function labelSkipReason(order: LabelEligibilityInput): BulkLabelSkipReas
   }
   if (order.sendcloudOptionCode === null || order.sendcloudOptionCode.trim() === "") {
     return "RATE_NOT_MAPPED";
-  }
-  if (order.parcelWeightGrams === null || order.parcelWeightGrams <= 0) {
-    return "WEIGHT_MISSING";
   }
   return null;
 }

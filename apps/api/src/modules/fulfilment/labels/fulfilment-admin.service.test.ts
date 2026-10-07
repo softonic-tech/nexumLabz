@@ -78,17 +78,19 @@ describe("enqueueLabels — bulk skip rules", () => {
     const result = await service().enqueueLabels([D, MISSING, A, B, C, E], ACTOR_ID);
 
     expect(result).toEqual({
-      accepted: ["NX-2026-000001"],
+      accepted: ["NX-2026-000001", "NX-2026-000005"],
       skipped: [
         { orderId: D, orderNumber: "NX-2026-000004", reason: "ALREADY_LABELLED" },
         { orderId: MISSING, orderNumber: null, reason: "NOT_FOUND" },
         { orderId: B, orderNumber: "NX-2026-000002", reason: "NOT_PAID" },
         { orderId: C, orderNumber: "NX-2026-000003", reason: "RATE_NOT_MAPPED" },
-        { orderId: E, orderNumber: "NX-2026-000005", reason: "WEIGHT_MISSING" },
       ],
     });
     // ONE job per accepted order, carrying the actor; nothing for the skipped.
-    expect(repository.enqueued).toEqual([{ orderId: A, actorId: ACTOR_ID }]);
+    expect(repository.enqueued).toEqual([
+      { orderId: A, actorId: ACTOR_ID },
+      { orderId: E, actorId: ACTOR_ID },
+    ]);
     // Enqueuing is not buying: Sendcloud is not called at request time.
     expect(sendcloud.announceCalls).toHaveLength(0);
   });

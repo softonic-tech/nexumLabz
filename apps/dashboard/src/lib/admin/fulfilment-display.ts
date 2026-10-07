@@ -37,7 +37,7 @@ const CARRIES_GOODS: Readonly<Record<ShipmentStatus, boolean>> = {
 
 /**
  * Whether to OFFER "Generar etiqueta" on the order detail. A rendering
- * decision only — the API re-checks the same four rules (`labelSkipReason`)
+ * decision only — the API re-checks the same eligibility rules (`labelSkipReason`)
  * at request time and again when the job runs, and answers the skip reason.
  */
 export function canGenerateLabel(
@@ -47,9 +47,7 @@ export function canGenerateLabel(
   return (
     !shipping &&
     (order.status === "PAID" || order.status === "FULFILLING") &&
-    order.labelEligible &&
-    order.parcelWeightGrams !== null &&
-    order.parcelWeightGrams > 0
+    order.labelEligible
   );
 }
 
