@@ -578,6 +578,14 @@
       }
     ]
   },
+  "cookies": {
+    "title": "Cookies",
+    "message": "Nous utilisons des cookies d’analyse (Google Analytics) pour comprendre l’utilisation du site, uniquement si vous les acceptez.",
+    "privacyLink": "Politique de confidentialité",
+    "accept": "Accepter",
+    "reject": "Refuser",
+    "preferences": "Préférences de cookies"
+  },
   "faq": {
     "title": "Questions fréquentes",
     "items": [

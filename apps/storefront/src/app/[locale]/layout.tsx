@@ -8,6 +8,7 @@ import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { routing } from "@/i18n/routing";
 import { fetchCategories } from "@/lib/api";
 import { AgeGate } from "@/components/age-gate";
+import { Analytics } from "@/components/analytics";
 import { EmailOfferPopup } from "@/components/email-offer-popup";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
@@ -95,6 +96,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
               makes the rest of the page `inert` itself while it is open. */}
           <AgeGate />
           <EmailOfferPopup />
+          <Analytics />
           <CartProvider>
             <Header />
             {/* A PROMPT, NOT A GATE, and it resolves the session on the CLIENT

@@ -66,11 +66,15 @@ ARG NEXT_PUBLIC_ACCOUNT_URL
 # "not configured" placeholder and every sign-up would have been rejected by an
 # API that was verifying for real. The HTML looked correct throughout.
 ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY
+# The GA4 measurement id (G-XXXX). Public, and inlined like the rest: unset at
+# BUILD time means no analytics and no cookie banner, whatever the runtime env says.
+ARG NEXT_PUBLIC_GA_MEASUREMENT_ID
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL \
     NEXT_PUBLIC_ACCOUNT_URL=$NEXT_PUBLIC_ACCOUNT_URL \
     NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
+    NEXT_PUBLIC_GA_MEASUREMENT_ID=$NEXT_PUBLIC_GA_MEASUREMENT_ID \
     NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
