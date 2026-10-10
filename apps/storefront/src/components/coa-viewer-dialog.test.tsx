@@ -36,10 +36,10 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => {
 });
 
 const { fetchPdf } = vi.hoisted(() => ({
-  fetchPdf: vi.fn<(slug: string, signal?: AbortSignal) => Promise<Uint8Array>>(),
+  fetchPdf: vi.fn<(fileUrl: string, signal?: AbortSignal) => Promise<Uint8Array>>(),
 }));
 
-vi.mock("@/lib/api/coa", () => ({ fetchProductCoaPdf: fetchPdf }));
+vi.mock("@/lib/api/coa", () => ({ fetchCoaPdf: fetchPdf }));
 
 import { CoaViewer } from "./coa-viewer-dialog";
 
@@ -84,7 +84,7 @@ function renderViewer(locale: "es" | "en" = "es") {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === "es" ? esMessages : enMessages}>
       <main>
-        <CoaViewer slug="bpc-157" productName="BPC-157" href={HREF}>
+        <CoaViewer fileUrl="https://api.test/v1/products/bpc-157/coa/file" productName="BPC-157" href={HREF}>
           {locale === "es" ? esMessages.product.specs.coaLink : enMessages.product.specs.coaLink}
         </CoaViewer>
       </main>
@@ -131,7 +131,7 @@ describe("CoaViewer — the trigger", () => {
     await openViewer();
 
     await waitFor(() => expect(pdfjs.imports).toBe(1));
-    expect(fetchPdf).toHaveBeenCalledWith("bpc-157", expect.any(AbortSignal));
+    expect(fetchPdf).toHaveBeenCalledWith("https://api.test/v1/products/bpc-157/coa/file", expect.any(AbortSignal));
     expect(pdfjs.GlobalWorkerOptions.workerSrc).toContain("pdf.worker.min.mjs");
   });
 
@@ -381,5 +381,26 @@ describe("CoaViewer — zoom", () => {
 
     expect(screen.getByTestId("coa-zoom-level")).toHaveTextContent("Zoom 300 %");
     expect(zoomIn).toBeDisabled();
+  });
+});
+
+describe("CoaViewer — an image report", () => {
+  it("shows the image itself, with the same controls, and never loads PDF.js", async () => {
+    const IMAGE = "https://api.test/v1/certificates/11111111-1111-4111-8111-111111111111/file";
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <CoaViewer fileUrl={IMAGE} kind="image" productName="GHK-Cu 50 mg" href={IMAGE}>
+          Ampliar
+        </CoaViewer>
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "Ampliar" }));
+
+    const dialog = await screen.findByRole("dialog");
+    const image = within(dialog).getByRole("img");
+    expect(image).toHaveAttribute("src", IMAGE);
+    expect(within(dialog).getByTestId("coa-page-indicator")).toHaveTextContent("1");
+    expect(fetchPdf).not.toHaveBeenCalled();
   });
 });

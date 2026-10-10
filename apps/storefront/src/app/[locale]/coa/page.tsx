@@ -3,8 +3,8 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
 import { CertificateCard } from "@/components/certificate-card";
-import { fetchAllProducts } from "@/lib/api";
-import { certificateViews } from "@/lib/catalog/certificates";
+import { fetchCertificates } from "@/lib/api";
+import { certificateView } from "@/lib/catalog/certificates";
 import { localeAlternates } from "@/lib/site";
 
 export const revalidate = 60;
@@ -29,11 +29,9 @@ export async function generateMetadata({ params }: CoaPageProps): Promise<Metada
 }
 
 /**
- * "Análisis COA" — every certificate of analysis the shop offers, one card
- * each. A certificate is a PRODUCT's (uploaded with its "show" switch on, see
- * `publicProductSchema.hasCoa`), so this is the catalogue filtered to products
- * that have one, in the catalogue's own manual order. A fetch failure is left
- * to the route's error boundary, as on the products page.
+ * "Análisis COA" — every published certificate of analysis, one card each, in
+ * the order staff set in the dashboard's Certificados section. A fetch
+ * failure is left to the route's error boundary, as on the products page.
  */
 export default async function CoaPage({ params }: CoaPageProps) {
   const { locale } = await params;
@@ -41,8 +39,9 @@ export default async function CoaPage({ params }: CoaPageProps) {
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const t = await getTranslations({ locale, namespace: "coa" });
 
-  const products = await fetchAllProducts({ sort: "manual", locale: activeLocale });
-  const certificates = certificateViews(products, activeLocale);
+  const certificates = (await fetchCertificates()).map((certificate) =>
+    certificateView(certificate, activeLocale),
+  );
 
   return (
     <section className="section wrap">
@@ -59,7 +58,7 @@ export default async function CoaPage({ params }: CoaPageProps) {
       ) : (
         <div className="coa-grid reveal">
           {certificates.map((certificate) => (
-            <CertificateCard key={certificate.slug} certificate={certificate} locale={activeLocale} />
+            <CertificateCard key={certificate.id} certificate={certificate} locale={activeLocale} />
           ))}
         </div>
       )}

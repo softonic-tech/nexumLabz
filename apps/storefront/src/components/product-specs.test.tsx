@@ -38,7 +38,7 @@ const { fetchPdf } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/coa", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/coa")>()),
-  fetchProductCoaPdf: fetchPdf,
+  fetchCoaPdf: fetchPdf,
 }));
 
 import { ProductSpecs } from "./product-specs";
@@ -195,7 +195,7 @@ describe.each(LOCALES)("ProductSpecs — certificate button ($locale)", ({ local
 
     const title = messages.product.specs.coaViewer.title.replace("{product}", "BPC-157 5 mg");
     expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
-    expect(fetchPdf).toHaveBeenCalledWith("bpc-157", expect.any(AbortSignal));
+    expect(fetchPdf).toHaveBeenCalledWith("https://api.test/v1/products/bpc-157/coa/file", expect.any(AbortSignal));
   });
 
   it("is absent when the product offers no certificate (missing or hidden)", () => {

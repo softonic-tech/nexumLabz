@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   categoryListItemSchema,
   publicBlogPostSummarySchema,
+  publicCertificateSchema,
   publicProductSchema,
   type CategoryListItem,
   type PublicProduct,
@@ -21,13 +22,14 @@ import {
  * the product rail too — the whole page goes dark for a partial failure.
  */
 
-const { fetchProducts, fetchCategories, fetchBlogPosts } = vi.hoisted(() => ({
+const { fetchProducts, fetchCategories, fetchBlogPosts, fetchCertificates } = vi.hoisted(() => ({
   fetchProducts: vi.fn(),
   fetchCategories: vi.fn(),
   fetchBlogPosts: vi.fn(),
+  fetchCertificates: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchBlogPosts }));
+vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchBlogPosts, fetchCertificates }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
@@ -75,8 +77,8 @@ vi.mock("@/components/home/best-sellers-carousel", () => ({
 }));
 
 vi.mock("@/components/certificate-card", () => ({
-  CertificateCard: ({ certificate }: { certificate: { slug: string } }) => (
-    <div data-testid="certificate-card" data-slug={certificate.slug} />
+  CertificateCard: ({ certificate }: { certificate: { id: string } }) => (
+    <div data-testid="certificate-card" data-id={certificate.id} />
   ),
 }));
 
@@ -120,7 +122,6 @@ function makeProduct(options: {
   categories?: readonly CategorySpec[];
   kind?: "SIMPLE" | "PACK";
   hasPhoto?: boolean;
-  hasCoa?: boolean;
 }): PublicProduct {
   const productId = uuid();
   const variantId = uuid();
@@ -133,7 +134,6 @@ function makeProduct(options: {
     status: "ACTIVE",
     taxClass: "STANDARD",
     kind: options.kind ?? "SIMPLE",
-    hasCoa: options.hasCoa ?? false,
     translations: [
       { locale: "es", name: options.es, shortDescription: "", description: "" },
       { locale: "en", name: options.en, shortDescription: "", description: "" },
@@ -200,29 +200,40 @@ beforeEach(() => {
   fetchProducts.mockResolvedValue(catalog([]));
   fetchCategories.mockResolvedValue([]);
   fetchBlogPosts.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
+  fetchCertificates.mockResolvedValue([]);
 });
+
+function certificate(n: number) {
+  return publicCertificateSchema.parse({
+    id: `${String(n)}1111111-1111-4111-8111-111111111111`,
+    sample: `Sample ${String(n)}`,
+    lotCode: null,
+    purityPercent: null,
+    laboratory: null,
+    verificationKey: null,
+    verificationUrl: null,
+    fileType: "application/pdf",
+    product: null,
+  });
+}
 
 describe("HomePage", () => {
   describe("quality control / certificates of analysis", () => {
-    it("previews at most three offered certificates and links to the full page", async () => {
-      fetchProducts.mockResolvedValue(
-        catalog(
-          ["a", "b", "c", "d", "e"].map((slug, index) =>
-            makeProduct({ slug, es: slug, en: slug, hasCoa: index !== 1 }),
-          ),
-        ),
-      );
+    it("previews the first three published certificates and links to the full page", async () => {
+      fetchCertificates.mockResolvedValue([1, 2, 3, 4].map(certificate));
 
       render(await HomePage(params("es")));
 
       const section = screen.getByTestId("home-coa");
       const cards = within(section).getAllByTestId("certificate-card");
-      expect(cards.map((card) => card.dataset["slug"])).toEqual(["a", "c", "d"]);
+      expect(cards.map((card) => card.dataset["id"])).toEqual(
+        [1, 2, 3].map((n) => `${String(n)}1111111-1111-4111-8111-111111111111`),
+      );
       expect(within(section).getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/coa");
     });
 
-    it("still tells the quality story when no certificate is offered", async () => {
-      fetchProducts.mockResolvedValue(catalog([makeProduct({ slug: "a", es: "a", en: "a" })]));
+    it("keeps the rest of the section when the certificates read fails", async () => {
+      fetchCertificates.mockRejectedValue(new Error("down"));
 
       render(await HomePage(params("es")));
 
@@ -230,6 +241,7 @@ describe("HomePage", () => {
       expect(within(section).queryAllByTestId("certificate-card")).toHaveLength(0);
       expect(within(section).getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/coa");
     });
+
   });
 
   it("reads the catalog by REAL best-seller rank, in the active locale", async () => {

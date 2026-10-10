@@ -2,7 +2,6 @@ import type {
   Category,
   Locale,
   MediaAsset,
-  ProductTranslation,
   PublicProduct,
   PublicProductVariant,
 } from "@nexum/contracts";
@@ -47,15 +46,19 @@ export function pickLocaleText(
   return values[locale] ?? values[DEFAULT_STOREFRONT_LOCALE] ?? null;
 }
 
-/** The product's copy row for the active locale, under the fallback chain above. */
-export function pickTranslation(
-  product: PublicProduct,
+/**
+ * The copy row for the active locale, under the fallback chain above — a
+ * product's, or anything else carrying per-locale rows (a certificate's linked
+ * product names).
+ */
+export function pickTranslation<T extends { readonly locale: Locale }>(
+  owner: { readonly translations: readonly T[] },
   locale: Locale,
-): ProductTranslation | undefined {
+): T | undefined {
   return (
-    product.translations.find((entry) => entry.locale === locale) ??
-    product.translations.find((entry) => entry.locale === DEFAULT_STOREFRONT_LOCALE) ??
-    product.translations.at(0)
+    owner.translations.find((entry) => entry.locale === locale) ??
+    owner.translations.find((entry) => entry.locale === DEFAULT_STOREFRONT_LOCALE) ??
+    owner.translations.at(0)
   );
 }
 

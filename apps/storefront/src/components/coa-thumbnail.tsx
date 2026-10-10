@@ -2,16 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { fetchProductCoaPdf } from "@/lib/api/coa";
+import { fetchCoaPdf } from "@/lib/api/coa";
 import { openPdfDocument, type PdfDocumentHandle } from "@/lib/coa/pdf-document";
 
 interface CoaThumbnailProps {
-  readonly slug: string;
+  /** The document's bytes route on the public API origin. */
+  readonly fileUrl: string;
+  readonly kind: "pdf" | "image";
 }
 
 /**
- * Page one of a product's certificate, drawn by PDF.js into a canvas — the
- * document preview at the top of each certificates-page card.
+ * The document preview on a certificate card: an image report is shown as
+ * itself (lazy-loaded by the browser); a PDF has its first page drawn by
+ * PDF.js into a canvas.
  *
  * LAZY: nothing is fetched until the card nears the viewport, so a page of
  * twenty certificates does not download twenty PDFs (and load PDF.js) on
@@ -19,7 +22,19 @@ interface CoaThumbnailProps {
  * the accessible way to read the document; this preview is decorative
  * (`aria-hidden`) and degrades to an empty sheet if anything fails.
  */
-export function CoaThumbnail({ slug }: CoaThumbnailProps) {
+export function CoaThumbnail({ fileUrl, kind }: CoaThumbnailProps) {
+  if (kind === "image") {
+    return (
+      <div className="coa-thumb" aria-hidden="true" data-rendered="true">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a private, API-served document, not an optimisable asset */}
+        <img src={fileUrl} alt="" loading="lazy" className="coa-thumb__canvas coa-thumb__image" />
+      </div>
+    );
+  }
+  return <PdfThumbnail fileUrl={fileUrl} />;
+}
+
+function PdfThumbnail({ fileUrl }: { readonly fileUrl: string }) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(false);
@@ -54,7 +69,7 @@ export function CoaThumbnail({ slug }: CoaThumbnailProps) {
 
     void (async () => {
       try {
-        const bytes = await fetchProductCoaPdf(slug, controller.signal);
+        const bytes = await fetchCoaPdf(fileUrl, controller.signal);
         if (cancelled) return;
         document = await openPdfDocument(bytes);
         if (cancelled) return;
@@ -83,7 +98,7 @@ export function CoaThumbnail({ slug }: CoaThumbnailProps) {
       cancelRender?.();
       if (document !== null) void document.destroy();
     };
-  }, [visible, slug]);
+  }, [visible, fileUrl]);
 
   return (
     <div ref={frameRef} className="coa-thumb" aria-hidden="true" data-rendered={rendered}>

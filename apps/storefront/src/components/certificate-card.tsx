@@ -3,7 +3,7 @@ import type { Locale } from "@nexum/contracts";
 
 import { CoaThumbnail } from "@/components/coa-thumbnail";
 import { CoaViewer } from "@/components/coa-viewer-dialog";
-import { productCoaDownloadHref, productCoaHref } from "@/lib/api/coa";
+import { certificateFileHref } from "@/lib/api/certificates";
 import type { CertificateView } from "@/lib/catalog/certificates";
 import { formatPurity } from "@/lib/catalog/view";
 
@@ -13,22 +13,22 @@ interface CertificateCardProps {
 }
 
 /**
- * One certificate of analysis: a preview of the document, what it says
- * (sample, lot, measured purity, laboratory, verification key) and the two
- * actions — enlarge in the in-page viewer, or download the PDF. Shared by the
- * certificates page and the home section, so both read identically.
+ * One certificate of analysis, laid out as the client's reference: the
+ * document on the left, then what it says (sample, lot, measured purity,
+ * laboratory, verification key) and three actions — enlarge in the in-page
+ * viewer, download, and check it on the laboratory's own site. Shared by the
+ * /coa page and the home teaser, so both read identically.
  *
- * A detail with no value renders no row rather than an empty one. Without a
- * public API origin the document links cannot be built, so the actions are
- * omitted rather than rendered dead. The PREVIEW is the way in: clicking the
- * document opens the in-page viewer, and its link carries the "enlarge" name
- * for screen readers. Download is an icon button beside the title, named by
- * its aria-label.
+ * Clicking the preview also opens the viewer — a mouse shortcut marked as a
+ * duplicate trigger, so a screen reader meets one "enlarge" link, not two. A
+ * detail with no value renders no row; with no public API origin the document
+ * links cannot be built, so they are omitted rather than rendered dead.
  */
 export function CertificateCard({ certificate, locale }: CertificateCardProps) {
   const t = useTranslations("coa");
-  const viewHref = productCoaHref(certificate.slug);
-  const downloadHref = productCoaDownloadHref(certificate.slug);
+  const fileUrl = certificateFileHref(certificate.id);
+  const downloadHref = certificateFileHref(certificate.id, { download: true });
+  const kind = certificate.fileType === "application/pdf" ? "pdf" : "image";
 
   const rows: ReadonlyArray<readonly [label: string, value: string, kind?: "purity" | "code"]> = [
     [t("fields.sample"), certificate.sample],
@@ -46,55 +46,38 @@ export function CertificateCard({ certificate, locale }: CertificateCardProps) {
 
   return (
     <article className="coa-card">
-      {viewHref === null ? (
-        <CoaThumbnail slug={certificate.slug} />
-      ) : (
-        <CoaViewer
-          slug={certificate.slug}
-          productName={certificate.productName}
-          href={viewHref}
-          className="coa-card__preview"
-        >
-          <CoaThumbnail slug={certificate.slug} />
-          <span className="sr-only">{t("enlarge")}</span>
-        </CoaViewer>
-      )}
+      <div className="coa-card__doc">
+        {fileUrl !== null && (
+          <CoaViewer
+            fileUrl={fileUrl}
+            kind={kind}
+            productName={certificate.sample}
+            href={fileUrl}
+            className="coa-card__preview"
+            duplicateTrigger
+          >
+            <CoaThumbnail fileUrl={fileUrl} kind={kind} />
+          </CoaViewer>
+        )}
+      </div>
 
       <div className="coa-card__body">
-        <div className="coa-card__head">
-          <h3 className="coa-card__title">{certificate.sample}</h3>
-          {downloadHref !== null && (
-            <a
-              className="coa-card__download"
-              href={downloadHref}
-              aria-label={t("download")}
-              title={t("download")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="18" height="18">
-                <path
-                  d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </a>
-          )}
-        </div>
-        <p className="coa-card__product">
-          {t("productLabel")}: {certificate.productName}
-        </p>
+        <h3 className="coa-card__title">{certificate.sample}</h3>
+        {certificate.productName !== null && (
+          <p className="coa-card__product">
+            {t("productLabel")}: {certificate.productName}
+          </p>
+        )}
 
         <dl className="coa-card__facts">
-          {rows.map(([label, value, kind]) => (
+          {rows.map(([label, value, rowKind]) => (
             <div key={label} className="coa-card__fact">
               <dt>{label}</dt>
               <dd
                 className={
-                  kind === "purity"
+                  rowKind === "purity"
                     ? "coa-card__purity"
-                    : kind === "code"
+                    : rowKind === "code"
                       ? "coa-card__code"
                       : undefined
                 }
@@ -104,6 +87,35 @@ export function CertificateCard({ certificate, locale }: CertificateCardProps) {
             </div>
           ))}
         </dl>
+
+        <div className="coa-card__actions">
+          {fileUrl !== null && (
+            <CoaViewer
+              fileUrl={fileUrl}
+              kind={kind}
+              productName={certificate.sample}
+              href={fileUrl}
+              className="coa-card__action"
+            >
+              {t("enlarge")}
+            </CoaViewer>
+          )}
+          {downloadHref !== null && (
+            <a className="coa-card__action" href={downloadHref}>
+              {t("download")}
+            </a>
+          )}
+          {certificate.verificationUrl !== null && (
+            <a
+              className="coa-card__action"
+              href={certificate.verificationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("verify", { site: certificate.verificationSite ?? certificate.laboratory ?? "" })}
+            </a>
+          )}
+        </div>
       </div>
     </article>
   );

@@ -1,47 +1,51 @@
-import type { Locale, PublicProduct } from "@nexum/contracts";
+import type { CertificateFileType, Locale, PublicCertificate } from "@nexum/contracts";
 
-import { productName } from "./view";
+import { pickTranslation } from "./view";
 
 /**
- * One certificate of analysis as the certificates page and the home section
- * render it. Built from the PUBLIC product: the API sends `certificate`
- * details only while `hasCoa` is true, and the document itself is reached
- * through the product's stable COA routes by `slug`.
+ * One certificate of analysis as the "Análisis COA" page and the home teaser
+ * render it, resolved for the active locale. Staff manage these from the
+ * dashboard's Certificados section; the API lists only published ones that
+ * have a document.
  */
 export interface CertificateView {
-  readonly slug: string;
-  readonly productName: string;
-  /** As printed on the certificate, falling back to the product name. */
+  readonly id: string;
   readonly sample: string;
+  /** The linked product's name ("Producto en cuestión"), or null when unlinked. */
+  readonly productName: string | null;
   readonly lotCode: string | null;
   readonly purityPercent: number | null;
   readonly laboratory: string | null;
   readonly verificationKey: string | null;
+  readonly verificationUrl: string | null;
+  /** The host of `verificationUrl` without "www." — "Consulta en janoshik.com". */
+  readonly verificationSite: string | null;
+  readonly fileType: CertificateFileType;
 }
 
-/** The product's certificate, or null when the shop does not offer one. */
-export function certificateView(product: PublicProduct, locale: Locale): CertificateView | null {
-  if (!product.hasCoa) return null;
-  const name = productName(product, locale);
-  const details = product.certificate;
+export function certificateView(certificate: PublicCertificate, locale: Locale): CertificateView {
   return {
-    slug: product.slug,
-    productName: name,
-    sample: details?.sample ?? name,
-    lotCode: details?.lotCode ?? null,
-    purityPercent: details?.purityPercent ?? null,
-    laboratory: details?.laboratory ?? null,
-    verificationKey: details?.verificationKey ?? null,
+    id: certificate.id,
+    sample: certificate.sample,
+    productName:
+      certificate.product === null
+        ? null
+        : (pickTranslation(certificate.product, locale)?.name ?? certificate.product.slug),
+    lotCode: certificate.lotCode,
+    purityPercent: certificate.purityPercent,
+    laboratory: certificate.laboratory,
+    verificationKey: certificate.verificationKey,
+    verificationUrl: certificate.verificationUrl,
+    verificationSite: siteOf(certificate.verificationUrl),
+    fileType: certificate.fileType,
   };
 }
 
-/** Every offered certificate among `products`, in the catalogue's order. */
-export function certificateViews(
-  products: readonly PublicProduct[],
-  locale: Locale,
-): CertificateView[] {
-  return products.flatMap((product) => {
-    const view = certificateView(product, locale);
-    return view === null ? [] : [view];
-  });
+function siteOf(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }

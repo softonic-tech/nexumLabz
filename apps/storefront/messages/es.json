@@ -558,7 +558,8 @@
       "verificationKey": "Clave de verificación"
     },
     "enlarge": "Ampliar el documento",
-    "download": "Descargar el documento",
+    "download": "Descargue el documento",
+    "verify": "Consulta en {site}",
     "viewAll": "Ver todos los certificados",
     "steps": [
       {

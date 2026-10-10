@@ -1,11 +1,10 @@
 import { render, screen } from "@testing-library/react";
+import { publicCertificateSchema } from "@nexum/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildProduct } from "@/test/catalog-fixtures";
+const { fetchCertificates } = vi.hoisted(() => ({ fetchCertificates: vi.fn() }));
 
-const { fetchAllProducts } = vi.hoisted(() => ({ fetchAllProducts: vi.fn() }));
-
-vi.mock("@/lib/api", () => ({ fetchAllProducts }));
+vi.mock("@/lib/api", () => ({ fetchCertificates }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
@@ -13,40 +12,51 @@ vi.mock("next-intl/server", () => ({
 }));
 
 vi.mock("@/components/certificate-card", () => ({
-  CertificateCard: ({ certificate }: { certificate: { slug: string } }) => (
-    <div data-testid="certificate-card" data-slug={certificate.slug} />
+  CertificateCard: ({ certificate }: { certificate: { id: string; productName: string | null } }) => (
+    <div data-testid="certificate-card" data-id={certificate.id} data-product={certificate.productName} />
   ),
 }));
 
 const { default: CoaPage } = await import("./page");
+
+function certificate(id: string) {
+  return publicCertificateSchema.parse({
+    id,
+    sample: "BPC-157 10 mg",
+    lotCode: null,
+    purityPercent: null,
+    laboratory: null,
+    verificationKey: null,
+    verificationUrl: null,
+    fileType: "application/pdf",
+    product: { slug: "bpc-157", translations: [{ locale: "es", name: "BPC-157 es" }, { locale: "fr", name: "BPC-157 fr" }] },
+  });
+}
 
 function params(locale: string) {
   return { params: Promise.resolve({ locale }) };
 }
 
 beforeEach(() => {
-  fetchAllProducts.mockReset();
+  fetchCertificates.mockReset();
 });
 
 describe("CoaPage", () => {
-  it("lists every product whose certificate the shop offers, in catalogue order", async () => {
-    fetchAllProducts.mockResolvedValue([
-      buildProduct({ slug: "bpc-157", hasCoa: true }),
-      buildProduct({ slug: "hidden", hasCoa: false }),
-      buildProduct({ slug: "tb-500", hasCoa: true }),
-    ]);
+  it("renders one card per published certificate, in the API's order, for the locale", async () => {
+    const a = "11111111-1111-4111-8111-111111111111";
+    const b = "22222222-2222-4222-8222-222222222222";
+    fetchCertificates.mockResolvedValue([certificate(a), certificate(b)]);
 
     render(await CoaPage(params("fr")));
 
-    expect(fetchAllProducts).toHaveBeenCalledWith({ sort: "manual", locale: "fr" });
     expect(screen.getByRole("heading", { level: 1, name: "title" })).toBeInTheDocument();
-    expect(
-      screen.getAllByTestId("certificate-card").map((card) => card.dataset["slug"]),
-    ).toEqual(["bpc-157", "tb-500"]);
+    const cards = screen.getAllByTestId("certificate-card");
+    expect(cards.map((card) => card.dataset["id"])).toEqual([a, b]);
+    expect(cards[0]?.dataset["product"]).toBe("BPC-157 fr");
   });
 
   it("says so, rather than rendering an empty grid, when none is published", async () => {
-    fetchAllProducts.mockResolvedValue([buildProduct({ hasCoa: false })]);
+    fetchCertificates.mockResolvedValue([]);
 
     render(await CoaPage(params("es")));
 

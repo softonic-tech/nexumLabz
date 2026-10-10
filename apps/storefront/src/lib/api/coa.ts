@@ -1,4 +1,4 @@
-import { API_VERSION_PREFIX, ApiError, apiUrl, readErrorEnvelope } from "./http";
+import { API_VERSION_PREFIX, ApiError, readErrorEnvelope } from "./http";
 
 /**
  * The STABLE link to a product's certificate of analysis:
@@ -31,47 +31,28 @@ export function productCoaHref(slug: string): string | null {
 }
 
 /**
- * The certificates page's "download" button: the same bytes as the in-page
- * viewer reads (`GET /v1/products/:slug/coa/file`), served as an ATTACHMENT
- * via `?download=1`. A cross-origin `<a download>` is ignored by browsers, so
- * the API's Content-Disposition is what makes this save rather than open.
- * Public origin and null-when-unset for the reasons `productCoaHref` gives.
+ * A product's certificate AS BYTES on the PUBLIC origin
+ * (`GET /v1/products/:slug/coa/file`) — the in-page viewer's source. Public
+ * origin and null-when-unset for the reasons `productCoaHref` gives.
  */
-export function productCoaDownloadHref(slug: string): string | null {
+export function productCoaFileHref(slug: string): string | null {
   const publicUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!publicUrl) return null;
-  const url = new URL(
+  return new URL(
     `/${API_VERSION_PREFIX}/products/${encodeURIComponent(slug)}/coa/file`,
     publicUrl,
-  );
-  url.searchParams.set("download", "1");
-  return url.toString();
+  ).toString();
 }
 
 /**
- * The certificate's BYTES, for the in-page viewer — `GET
- * /v1/products/:slug/coa/file`, fetched by the BROWSER straight from the API
- * (the storefront calls the API directly; see `CLAUDE.md`), which serves it
- * inline with `Cache-Control: private, max-age=300`.
- *
- * Why not the 302 above: `fetch` would follow it to a presigned URL on the
- * private bucket — a third origin whose CORS policy is not ours — and the read
- * would fail as an opaque network error. The API already answers this origin.
- *
- * `credentials: "omit"`: the file is public (visibility is the admin's switch,
- * not the customer's session), so no cookie has any business on the request,
- * and a credential-less simple GET needs no preflight.
- *
- * VALIDATED AT THE BOUNDARY, as far as a binary body can be: a non-2xx is a
- * typed `ApiError` carrying the platform envelope, and a 2xx that is not
- * `application/pdf` (a proxy's HTML error page, a misrouted request) is refused
- * here rather than handed to the PDF parser to fail on obscurely.
+ * Read a certificate PDF's bytes from one of the API's COA file routes (a
+ * product's or a standalone certificate's) — what PDF.js parses for the
+ * in-page viewer and the card preview. The API answers the storefront's
+ * origin; the private bucket's CORS policy is not ours, hence not a direct
+ * bucket read.
  */
-export async function fetchProductCoaPdf(
-  slug: string,
-  signal?: AbortSignal,
-): Promise<Uint8Array> {
-  const res = await fetch(apiUrl(`/products/${encodeURIComponent(slug)}/coa/file`), {
+export async function fetchCoaPdf(fileUrl: string, signal?: AbortSignal): Promise<Uint8Array> {
+  const res = await fetch(fileUrl, {
     method: "GET",
     credentials: "omit",
     headers: { Accept: "application/pdf" },

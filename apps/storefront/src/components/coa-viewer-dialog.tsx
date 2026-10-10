@@ -12,7 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
-import { fetchProductCoaPdf } from "@/lib/api/coa";
+import { fetchCoaPdf } from "@/lib/api/coa";
 import { isApiError } from "@/lib/api/http";
 import { useModalDialog } from "@/lib/dialog/use-modal-dialog";
 import {
@@ -49,13 +49,25 @@ import {
  */
 
 export interface CoaViewerProps {
-  readonly slug: string;
+  /** The document's bytes route on the PUBLIC API origin. */
+  readonly fileUrl: string;
+  /**
+   * A PDF goes through PDF.js; an image (a laboratory report saved as
+   * JPG/PNG/WebP) is shown as an <img> with the same zoom controls.
+   */
+  readonly kind?: "pdf" | "image";
   /** Already resolved for the active locale (`productName`). */
   readonly productName: string;
-  /** The API's stable 302 URL — the no-JS link, "Descargar" and the error fallback. */
+  /** The no-JS link, "Descargar" and the error fallback. */
   readonly href: string;
   readonly children: ReactNode;
   readonly className?: string;
+  /**
+   * For a SECOND trigger beside a labelled one (a clickable preview next to an
+   * "enlarge" button): kept out of the tab order and the accessibility tree,
+   * so keyboard and screen-reader users meet the one labelled link.
+   */
+  readonly duplicateTrigger?: boolean;
 }
 
 /** Multipliers of the fit-to-width scale; `1` IS "fit". */
@@ -74,7 +86,15 @@ type ViewerState =
   | { readonly status: "ready"; readonly pages: readonly PdfPage[] }
   | { readonly status: "error"; readonly notFound: boolean };
 
-export function CoaViewer({ slug, productName, href, children, className }: CoaViewerProps) {
+export function CoaViewer({
+  fileUrl,
+  kind = "pdf",
+  productName,
+  href,
+  children,
+  className,
+  duplicateTrigger = false,
+}: CoaViewerProps) {
   const [open, setOpen] = useState(false);
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>): void {
@@ -105,22 +125,32 @@ export function CoaViewer({ slug, productName, href, children, className }: CoaV
         onClick={handleClick}
         aria-haspopup="dialog"
         className={className}
+        {...(duplicateTrigger ? { tabIndex: -1, "aria-hidden": true } : {})}
       >
         {children}
       </a>
-      {open && <CoaViewerDialog slug={slug} productName={productName} href={href} onClose={close} />}
+      {open && (
+        <CoaViewerDialog
+          fileUrl={fileUrl}
+          kind={kind}
+          productName={productName}
+          href={href}
+          onClose={close}
+        />
+      )}
     </>
   );
 }
 
 interface CoaViewerDialogProps {
-  readonly slug: string;
+  readonly fileUrl: string;
+  readonly kind: "pdf" | "image";
   readonly productName: string;
   readonly href: string;
   readonly onClose: () => void;
 }
 
-function CoaViewerDialog({ slug, productName, href, onClose }: CoaViewerDialogProps) {
+function CoaViewerDialog({ fileUrl, kind, productName, href, onClose }: CoaViewerDialogProps) {
   const t = useTranslations("product.specs.coaViewer");
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -151,11 +181,18 @@ function CoaViewerDialog({ slug, productName, href, onClose }: CoaViewerDialogPr
     const controller = new AbortController();
     let cancelled = false;
     let loaded: PdfDocumentHandle | null = null;
+
+    // An image needs no parsing: the <img> below loads it, and reports a
+    // failure through its own onError.
+    if (kind === "image") {
+      setState({ status: "ready", pages: [] });
+      return;
+    }
     setState({ status: "loading" });
 
     void (async () => {
       try {
-        const bytes = await fetchProductCoaPdf(slug, controller.signal);
+        const bytes = await fetchCoaPdf(fileUrl, controller.signal);
         if (cancelled) return;
         const document = await openPdfDocument(bytes);
         loaded = document;
@@ -180,7 +217,7 @@ function CoaViewerDialog({ slug, productName, href, onClose }: CoaViewerDialogPr
       controller.abort();
       if (loaded !== null) void loaded.destroy();
     };
-  }, [slug, attempt]);
+  }, [fileUrl, kind, attempt]);
 
   /**
    * The width a page is fitted to: the scroll area minus its padding. Tracked
@@ -238,7 +275,7 @@ function CoaViewerDialog({ slug, productName, href, onClose }: CoaViewerDialogPr
 
   if (!mounted) return null;
 
-  const pageCount = state.status === "ready" ? state.pages.length : 0;
+  const pageCount = state.status !== "ready" ? 0 : kind === "image" ? 1 : state.pages.length;
   const controlClass =
     "inline-flex h-8 min-w-8 items-center justify-center border border-line bg-base px-2 text-ink transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink";
 
@@ -359,7 +396,26 @@ function CoaViewerDialog({ slug, productName, href, onClose }: CoaViewerDialogPr
             </div>
           )}
 
-          {state.status === "ready" && (
+          {state.status === "ready" && kind === "image" && (
+            <div
+              ref={pagesRef}
+              data-testid="coa-pages"
+              className="mx-auto flex w-max min-w-full flex-col items-center p-3 sm:p-6"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- a private, API-served document, not an optimisable asset */}
+              <img
+                key={attempt}
+                src={fileUrl}
+                alt={t("title", { product: productName })}
+                data-page-number="1"
+                className="block h-auto max-w-none border border-line bg-base shadow-sm"
+                style={availableWidth > 0 ? { width: Math.round(availableWidth * zoom) } : { width: "100%" }}
+                onError={() => setState({ status: "error", notFound: false })}
+              />
+            </div>
+          )}
+
+          {state.status === "ready" && kind === "pdf" && (
             <div
               ref={pagesRef}
               data-testid="coa-pages"

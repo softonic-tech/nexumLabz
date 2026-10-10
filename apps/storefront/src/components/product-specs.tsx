@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
-import { productCoaHref } from "@/lib/api/coa";
+import { productCoaFileHref, productCoaHref } from "@/lib/api/coa";
 import { productName } from "@/lib/catalog/view";
 import { CoaViewer } from "@/components/coa-viewer-dialog";
 import { FreeShippingSpecLine } from "@/components/product-specs-selection";
@@ -44,6 +44,7 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
   const t = useTranslations("product");
 
   const coaHref = product.hasCoa ? productCoaHref(product.slug) : null;
+  const coaFileUrl = product.hasCoa ? productCoaFileHref(product.slug) : null;
 
   const cellClass = "min-w-0 px-3 py-3 sm:px-4";
   const labelClass = "font-mono text-[10px] uppercase tracking-[0.14em] text-muted2";
@@ -79,9 +80,9 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
         <FreeShippingSpecLine locale={locale} />
       </ul>
 
-      {coaHref !== null && (
+      {coaHref !== null && coaFileUrl !== null && (
         <CoaViewer
-          slug={product.slug}
+          fileUrl={coaFileUrl}
           productName={productName(product, locale)}
           href={coaHref}
           className="mt-4 inline-flex items-center gap-2 border border-line px-3 py-2 font-mono text-[11px] uppercase tracking-[0.1em] text-accent transition-colors hover:border-accent"

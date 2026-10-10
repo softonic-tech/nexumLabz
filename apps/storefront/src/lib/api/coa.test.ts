@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./http";
-import { fetchProductCoaPdf, productCoaDownloadHref, productCoaHref } from "./coa";
+import { fetchCoaPdf, productCoaFileHref, productCoaHref } from "./coa";
 
 /**
  * The two certificate URLs the product page uses: the STABLE 302 link (a new
@@ -28,21 +28,19 @@ describe("productCoaHref", () => {
   });
 });
 
-describe("productCoaDownloadHref", () => {
-  it("is the file route on the PUBLIC origin, asking for an attachment", () => {
-    expect(productCoaDownloadHref("bpc-157")).toBe(
-      "https://api.test/v1/products/bpc-157/coa/file?download=1",
-    );
+describe("productCoaFileHref", () => {
+  it("is the bytes route on the PUBLIC origin", () => {
+    expect(productCoaFileHref("bpc-157")).toBe("https://api.test/v1/products/bpc-157/coa/file");
   });
 });
 
-describe("fetchProductCoaPdf", () => {
-  it("GETs /coa/file from the API with no credentials and returns the bytes", async () => {
+describe("fetchCoaPdf", () => {
+  it("GETs the given file route with no credentials and returns the bytes", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(PDF, { status: 200, headers: { "content-type": "application/pdf" } }),
     );
 
-    const bytes = await fetchProductCoaPdf("bpc-157");
+    const bytes = await fetchCoaPdf("https://api.test/v1/products/bpc-157/coa/file");
 
     expect(Array.from(bytes)).toEqual(Array.from(PDF));
     const [url, init] = fetchMock.mock.calls[0] ?? [];
@@ -57,7 +55,7 @@ describe("fetchProductCoaPdf", () => {
     );
     const controller = new AbortController();
 
-    await fetchProductCoaPdf("bpc-157", controller.signal);
+    await fetchCoaPdf("https://api.test/v1/products/bpc-157/coa/file", controller.signal);
 
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
   });
@@ -77,7 +75,7 @@ describe("fetchProductCoaPdf", () => {
       ),
     );
 
-    const error = await fetchProductCoaPdf("bpc-157").catch((caught: unknown) => caught);
+    const error = await fetchCoaPdf("https://api.test/v1/products/bpc-157/coa/file").catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 404, code: "NOT_FOUND" });
@@ -88,6 +86,6 @@ describe("fetchProductCoaPdf", () => {
       new Response("<html>proxy</html>", { status: 200, headers: { "content-type": "text/html" } }),
     );
 
-    await expect(fetchProductCoaPdf("bpc-157")).rejects.toBeInstanceOf(ApiError);
+    await expect(fetchCoaPdf("https://api.test/v1/products/bpc-157/coa/file")).rejects.toBeInstanceOf(ApiError);
   });
 });

@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { CategoryListItem, PublicBlogPostSummary, PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
-import { fetchBlogPosts, fetchCategories, fetchProducts } from "@/lib/api";
+import { fetchBlogPosts, fetchCategories, fetchCertificates, fetchProducts } from "@/lib/api";
 import {
   categoryName,
   mediaAlt,
@@ -19,7 +19,7 @@ import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
 import { VialRail } from "@/components/home/vial-rail";
 import { HomeFaq } from "@/components/home/home-faq";
 import { CertificateCard } from "@/components/certificate-card";
-import { certificateViews } from "@/lib/catalog/certificates";
+import { certificateView } from "@/lib/catalog/certificates";
 import { BlogCarousel } from "@/components/blog/blog-carousel";
 import { blogCategoryLabels } from "@/components/blog/category-labels";
 
@@ -168,10 +168,11 @@ export default async function HomePage({ params }: HomePageProps) {
   // The blog read joins the same `allSettled`: a blog outage hides the "latest
   // posts" section and nothing else. `locale` FILTERS here (decision D8c), so
   // `/en` never shows a card for a Spanish-only post.
-  const [catalogResult, categoriesResult, postsResult] = await Promise.allSettled([
+  const [catalogResult, categoriesResult, postsResult, certificatesResult] = await Promise.allSettled([
     fetchProducts({ sort: "best_selling", limit: CATALOG_PAGE_SIZE, locale: activeLocale }),
     fetchCategories({ locale: activeLocale }),
     fetchBlogPosts({ locale: activeLocale, limit: LATEST_POSTS_COUNT }),
+    fetchCertificates(),
   ]);
 
   const latestPosts: readonly PublicBlogPostSummary[] =
@@ -221,12 +222,13 @@ export default async function HomePage({ params }: HomePageProps) {
     z.object({ n: z.string(), title: z.string(), body: z.string() }),
     tc.raw("steps"),
   );
-  // A teaser drawn from the products this page already fetched; the full set
-  // is one link away on /coa.
-  const featuredCertificates = certificateViews(catalog, activeLocale).slice(
-    0,
-    FEATURED_CERTIFICATES_COUNT,
-  );
+  // A teaser; the full set is one link away on /coa. A certificates outage
+  // hides the cards and keeps the rest of the section, like the blog rail.
+  const featuredCertificates = (
+    certificatesResult.status === "fulfilled" ? certificatesResult.value : []
+  )
+    .slice(0, FEATURED_CERTIFICATES_COUNT)
+    .map((certificate) => certificateView(certificate, activeLocale));
   const compareBad = asArray(z.string(), t.raw("compareBad"));
   const compareGood = asArray(z.string(), t.raw("compareGood"));
   const ctaChips = asArray(z.string(), t.raw("ctaChips"));
@@ -488,7 +490,7 @@ export default async function HomePage({ params }: HomePageProps) {
           <div className="coa-grid coa-grid--home reveal">
             {featuredCertificates.map((certificate) => (
               <CertificateCard
-                key={certificate.slug}
+                key={certificate.id}
                 certificate={certificate}
                 locale={activeLocale}
               />
