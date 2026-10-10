@@ -12,6 +12,7 @@ import type { OutboxMessage } from "../outbox/outbox.types";
 const CONFIG = {
   DASHBOARD_URL: "https://dash.nexum.test/",
   EMAIL_FROM: "ops@nexum.test",
+  JWT_ACCESS_SECRET: "test-invoice-token-secret-32-bytes",
 } as unknown as ServerEnv;
 
 const MESSAGE: OutboxMessage = { id: "ob-1", topic: "email", payload: {}, attempts: 1 };
@@ -212,6 +213,7 @@ describe("EmailOutboxHandler — reference (order) rows", () => {
     );
     const parsed = parseTemplatePayload("payment-receipt", sends[0]?.data);
     expect(parsed.invoiceNumber).toBe("INV-2026-000045");
+    expect(parsed.invoiceUrl).toMatch(/^https:\/\/dash\.nexum\.test\/api\/invoices\/NX-2026-000123\?token=/);
   });
 });
 

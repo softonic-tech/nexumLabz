@@ -1,13 +1,17 @@
 import { Module } from "@nestjs/common";
+import { ThrottlerModule } from "../throttler/throttler.module";
+import { InvoicesController } from "./invoices.controller";
+import { InvoicesService } from "./invoices.service";
 
 /**
- * InvoicesModule — PLACEHOLDER.
- *
- * OWNS: Gap-free immutable invoice numbers, allocated at PAID only.
- *
- * Empty but importable, so AppModule's composition is complete and reviewable
- * from day one and later agents add controllers/providers here rather than
- * inventing a parallel structure. Filled in one module per commit (spec R6).
+ * Serves the paid order's receipt as a signed, time-limited PDF download.
+ * Invoice numbering remains allocated transactionally when the order is paid.
  */
-@Module({})
+@Module({
+  // The download route is rate limited, and ThrottlerModule is deliberately
+  // not global — every module whose controller uses ThrottleGuard imports it.
+  imports: [ThrottlerModule],
+  controllers: [InvoicesController],
+  providers: [InvoicesService],
+})
 export class InvoicesModule {}

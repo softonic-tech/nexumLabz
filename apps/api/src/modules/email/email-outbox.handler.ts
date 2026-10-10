@@ -17,6 +17,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { OutboxHandler, OutboxMessage } from "../outbox/outbox.types";
 import type { EmailDispatchResult } from "./email.service";
 import { EmailService } from "./email.service";
+import { createInvoiceDownloadToken } from "../invoices/invoice-download-token";
 
 /**
  * A fully-hydrated email row: the producer already assembled the template
@@ -237,6 +238,14 @@ export class EmailOutboxHandler implements OutboxHandler {
             `Invoice number not yet allocated for ${order.orderNumber}; deferring payment-receipt`,
           );
         }
+        const invoiceToken = createInvoiceDownloadToken(
+          {
+            orderNumber: order.orderNumber,
+            invoiceNumber: order.invoiceNumber,
+            email: order.email,
+          },
+          this.config.JWT_ACCESS_SECRET,
+        );
         return {
           to: order.email,
           locale,
@@ -247,7 +256,7 @@ export class EmailOutboxHandler implements OutboxHandler {
             invoiceNumber: order.invoiceNumber,
             paidAt: (order.paidAt ?? order.placedAt).toISOString(),
             amountPaid: money(order.grandTotal),
-            invoiceUrl: `${base}/orders/${order.orderNumber}/invoice`,
+            invoiceUrl: `${base}/api/invoices/${order.orderNumber}?token=${encodeURIComponent(invoiceToken)}`,
           },
         };
       }
