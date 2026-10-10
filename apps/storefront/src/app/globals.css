@@ -453,6 +453,24 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .step h3 { font-size: clamp(22px, 2.2vw, 28px); margin-bottom: 12px; }
 .step p { color: var(--muted); margin: 0; max-width: 38ch; }
 
+/* ---------- certificates of analysis (/coa + home) ---------- */
+.coa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 22px; }
+.coa-grid--home { margin-top: clamp(40px, 5vw, 64px); }
+.coa-card { display: flex; flex-direction: column; gap: 22px; padding: clamp(18px, 2vw, 26px); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.coa-thumb { position: relative; aspect-ratio: 1 / 1.414; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--paper-2); }
+.coa-thumb__canvas { display: block; width: 100%; height: auto; opacity: 0; transition: opacity .3s ease; }
+.coa-thumb[data-rendered="true"] .coa-thumb__canvas { opacity: 1; }
+.coa-card__body { display: flex; flex-direction: column; flex: 1; }
+.coa-card__title { font-size: clamp(20px, 1.8vw, 24px); font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.coa-card__product { color: var(--muted); margin: 6px 0 18px; }
+.coa-card__facts { display: grid; gap: 10px; margin: 0 0 22px; }
+.coa-card__fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: baseline; }
+.coa-card__fact dt { color: var(--muted); }
+.coa-card__fact dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.coa-card__purity { font-family: var(--font-mono); font-weight: 600; color: var(--accent-ink); }
+.coa-card__code { justify-self: start; font-family: var(--font-mono); font-size: 0.92em; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); }
+.coa-card__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+
 /* ---------- bundles / stacks ---------- */
 .bundles { background: var(--paper); color: var(--ink); }
 .stacks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }

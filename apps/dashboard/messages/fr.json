@@ -912,6 +912,13 @@
       },
       "coaTitle": "Certificat d’analyse",
       "coaHint": "Partagez le rapport de laboratoire avec les clients sur la page du produit.",
+      "coaSampleLabel": "Échantillon",
+      "coaSampleHint": "Tel qu’indiqué sur le certificat, p. ex. BPC-157 10 mg. Vide : le nom du produit.",
+      "coaLotLabel": "Lot",
+      "coaPurityLabel": "Pureté mesurée (%)",
+      "coaPurityHint": "Jusqu’à deux décimales, p. ex. 99,74.",
+      "coaLabLabel": "Laboratoire",
+      "coaKeyLabel": "Clé de vérification",
       "packComponentsTitle": "Produits du pack",
       "packComponentsHint": "Choisissez de 2 à 6 produits et fixez la variante exacte de chacun. Le prix de ce pack se saisit plus haut, dans le prix de la variante.",
       "packComponentsEmpty": "Aucun produit n’est encore disponible pour faire partie d’un pack.",
@@ -935,7 +942,8 @@
         "SIZE_NOT_A_NUMBER": "Saisissez une quantité, par exemple 5 ou 2,5.",
         "TIER_QUANTITY_INVALID": "La quantité d’un palier doit être un nombre entier supérieur ou égal à 2.",
         "TIER_DUPLICATE": "Un palier commence déjà à cette quantité.",
-        "TIER_PRICE_TOO_HIGH": "Le prix du palier doit être inférieur au prix unitaire."
+        "TIER_PRICE_TOO_HIGH": "Le prix du palier doit être inférieur au prix unitaire.",
+        "PURITY_INVALID": "Saisissez un pourcentage entre 0 et 100, avec au plus deux décimales."
       },
       "stock": {
         "adjust": "Ajuster le stock",

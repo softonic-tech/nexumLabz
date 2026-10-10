@@ -23,8 +23,10 @@ import { ThrottleGuard } from "../throttler/throttle.guard";
 import { ProductsService } from "./products.service";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import {
+  coaFileQuerySchema,
   publicAddOnListQuerySchema,
   publicProductListQuerySchema,
+  type CoaFileQuery,
   type PublicAddOnListQuery,
   type PublicProductListQuery,
 } from "./dto/catalog.dto";
@@ -190,7 +192,8 @@ export class ProductsController {
    * and — here only — a row whose object is gone from the bucket.
    *
    * `inline` so a browser that navigates here directly shows rather than
-   * saves it; the filename is the slug, which `slugSchema` has already
+   * saves it — or `attachment` with `?download=1`, the certificates page's
+   * download button (a cross-origin `<a download>` is ignored by browsers); the filename is the slug, which `slugSchema` has already
    * limited to `[a-z0-9-]`, so it cannot break out of the header's quotes.
    * The Cache-Control is written on SUCCESS only (not via `@Header`), so a 404
    * is never remembered for five minutes after the admin switches the
@@ -202,14 +205,16 @@ export class ProductsController {
   @Get(":slug/coa/file")
   async coaFile(
     @Param("slug", new ZodValidationPipe(slugSchema)) slug: string,
+    @Query(new ZodValidationPipe(coaFileQuerySchema)) query: CoaFileQuery,
     @Res({ passthrough: true }) response: HeaderWriter,
   ): Promise<StreamableFile> {
     const objectKey = await this.products.coaObjectKeyFor(slug);
     const pdf = await this.coaFiles.read(objectKey);
     response.setHeader("Cache-Control", COA_FILE_CACHE_CONTROL);
+    const disposition = query.download === undefined ? "inline" : "attachment";
     return new StreamableFile(pdf, {
       type: "application/pdf",
-      disposition: `inline; filename="certificado-${slug}.pdf"`,
+      disposition: `${disposition}; filename="certificado-${slug}.pdf"`,
       length: pdf.byteLength,
     });
   }

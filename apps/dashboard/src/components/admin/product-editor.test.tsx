@@ -126,6 +126,7 @@ function buildProduct(): Product {
     form: "LYOPHILIZED",
     showCoa: false,
     coaUrl: null,
+    certificate: null,
     restrictedCountries: [],
     listed: true,
     // Required in the inferred type because `productSchema` DEFAULTS them for

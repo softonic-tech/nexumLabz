@@ -912,6 +912,13 @@
       },
       "coaTitle": "Certificate of analysis",
       "coaHint": "Share the lab report with customers on the product page.",
+      "coaSampleLabel": "Sample",
+      "coaSampleHint": "As printed on the certificate, e.g. BPC-157 10 mg. Blank: the product name.",
+      "coaLotLabel": "Batch",
+      "coaPurityLabel": "Measured purity (%)",
+      "coaPurityHint": "Up to two decimals, e.g. 99.74.",
+      "coaLabLabel": "Laboratory",
+      "coaKeyLabel": "Verification key",
       "packComponentsTitle": "Pack components",
       "packComponentsHint": "Choose 2 to 6 products and pin the exact variant of each. This pack's own price is set above, in the variant's price field.",
       "packComponentsEmpty": "No product is available to be part of a pack yet.",
@@ -935,7 +942,8 @@
         "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5.",
         "TIER_QUANTITY_INVALID": "A tier quantity must be a whole number of 2 or more.",
         "TIER_DUPLICATE": "Another tier already starts at that quantity.",
-        "TIER_PRICE_TOO_HIGH": "A tier price must be lower than the unit price."
+        "TIER_PRICE_TOO_HIGH": "A tier price must be lower than the unit price.",
+        "PURITY_INVALID": "Enter a percentage from 0 to 100, with up to two decimals."
       },
       "stock": {
         "adjust": "Adjust stock",

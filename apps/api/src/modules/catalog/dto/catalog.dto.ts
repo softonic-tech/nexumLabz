@@ -437,3 +437,14 @@ export const setRestrictionsSchema = z
   .strict();
 
 export type SetRestrictions = z.infer<typeof setRestrictionsSchema>;
+
+/**
+ * `GET /v1/products/:slug/coa/file?download=1` — the storefront's "download"
+ * button. Present → served as an attachment; absent → inline, for the viewer.
+ * NOT `.strict()`, unlike other query schemas: this route has always ignored
+ * its query string (a cache-busting param must not turn a document into a
+ * 400), so unknown keys are stripped rather than refused.
+ */
+export const coaFileQuerySchema = z.object({ download: z.literal("1").optional() });
+
+export type CoaFileQuery = z.infer<typeof coaFileQuerySchema>;

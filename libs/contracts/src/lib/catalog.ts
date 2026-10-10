@@ -412,6 +412,25 @@ export const productPackComponentRefSchema = z
 
 export type ProductPackComponentRef = z.infer<typeof productPackComponentRefSchema>;
 
+/**
+ * What a product's certificate of analysis SAYS, typed in by staff beside the
+ * upload — the storefront's certificates page shows it next to the document.
+ * Every field is optional on its own: a certificate may predate a verification
+ * key, and an empty field simply renders no row. `sample` falls back to the
+ * product name on the storefront. Stored as one JSON column (`coaDetails`).
+ */
+export const productCertificateSchema = z
+  .object({
+    sample: z.string().trim().min(1).max(120).nullable(),
+    lotCode: z.string().trim().min(1).max(64).nullable(),
+    purityPercent: z.number().min(0).max(100).nullable(),
+    laboratory: z.string().trim().min(1).max(80).nullable(),
+    verificationKey: z.string().trim().min(1).max(64).nullable(),
+  })
+  .strict();
+
+export type ProductCertificate = z.infer<typeof productCertificateSchema>;
+
 export const productSchema = z
   .object({
     id: idSchema,
@@ -545,6 +564,13 @@ export const productSchema = z
      * DEFAULTED for the same rollout reason as `listed` above.
      */
     coaUrl: z.string().url().nullable().default(null),
+    /**
+     * The certificate's details (`productCertificateSchema`), or null when
+     * none were entered. On the PUBLIC projection it is also null whenever
+     * `hasCoa` is false, so a hidden certificate's lot and key never leak.
+     * DEFAULTED for the same rollout reason as `listed` above.
+     */
+    certificate: productCertificateSchema.nullable().default(null),
     createdAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
     /** Soft delete. A non-null value hides the product everywhere but preserves order history. */
@@ -851,6 +877,11 @@ export const createProductSchema = z
      * for the exact reason `offerOnNewProducts` above gives.
      */
     showCoa: z.boolean().optional(),
+    /**
+     * The certificate's details; `null` clears them. `.optional()` for the
+     * exact reason `offerOnNewProducts` above gives.
+     */
+    certificate: productCertificateSchema.nullable().optional(),
     /**
      * The 2-6 products this pack is made of, each with its pinned variant.
      * Required (and 2-6 long) only when `kind === "PACK"` — that cross-field

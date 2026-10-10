@@ -239,11 +239,24 @@ export function blogLocales(post: {
  * disagree about which day it was.
  */
 export function formatPostDate(iso: string, locale: Locale): string {
-  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-GB";
-  return new Intl.DateTimeFormat(languageTag, {
+  return new Intl.DateTimeFormat(languageTag(locale), {
     day: "numeric",
     month: "short",
     year: "numeric",
     timeZone: "Europe/Madrid",
   }).format(new Date(iso));
+}
+
+/** The Intl language tag for a storefront locale. */
+export function languageTag(locale: Locale): string {
+  return locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-GB";
+}
+
+/** A measured purity for display: 99.74 → "99,74 %" (es) / "99.74%" (en). */
+export function formatPurity(percent: number, locale: Locale): string {
+  return new Intl.NumberFormat(languageTag(locale), {
+    style: "percent",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(percent / 100);
 }

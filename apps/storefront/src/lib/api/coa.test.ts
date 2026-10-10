@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./http";
-import { fetchProductCoaPdf, productCoaHref } from "./coa";
+import { fetchProductCoaPdf, productCoaDownloadHref, productCoaHref } from "./coa";
 
 /**
  * The two certificate URLs the product page uses: the STABLE 302 link (a new
@@ -25,6 +25,14 @@ afterEach(() => {
 describe("productCoaHref", () => {
   it("is the API's stable redirect on the PUBLIC origin", () => {
     expect(productCoaHref("bpc-157")).toBe("https://api.test/v1/products/bpc-157/coa");
+  });
+});
+
+describe("productCoaDownloadHref", () => {
+  it("is the file route on the PUBLIC origin, asking for an attachment", () => {
+    expect(productCoaDownloadHref("bpc-157")).toBe(
+      "https://api.test/v1/products/bpc-157/coa/file?download=1",
+    );
   });
 });
 

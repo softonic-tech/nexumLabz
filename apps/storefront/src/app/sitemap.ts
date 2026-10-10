@@ -34,6 +34,7 @@ const STATIC_PATHS: readonly string[] = [
   "/",
   "/products",
   "/bundles",
+  "/coa",
   "/blog",
   "/faq",
   "/contact",

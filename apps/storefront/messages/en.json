@@ -17,6 +17,7 @@
     "nav": {
       "products": "Products",
       "bundles": "Bundles",
+      "coa": "COA analysis",
       "faq": "FAQ",
       "blog": "Blog",
       "contact": "Contact"
@@ -542,6 +543,40 @@
     "heading": "Curated bundles",
     "intro": "Compound sets built around specific research goals, at bundle pricing. Each bundle ships with batch-matched documentation.",
     "empty": "Bundles are being restocked — check back soon."
+  },
+  "coa": {
+    "eyebrow": "Quality control and analysis",
+    "title": "Batch certificates of analysis",
+    "lede": "Tested batches come with an independent certificate of analysis that you can consult directly.",
+    "empty": "No certificates have been published yet.",
+    "productLabel": "Product",
+    "fields": {
+      "sample": "Sample",
+      "lot": "Batch",
+      "purity": "Measured purity",
+      "laboratory": "Laboratory",
+      "verificationKey": "Verification key"
+    },
+    "enlarge": "Enlarge document",
+    "download": "Download document",
+    "viewAll": "See all certificates",
+    "steps": [
+      {
+        "n": "01",
+        "title": "Identify",
+        "body": "Verification of the compound's identity using a recognised analytical method (HPLC/LC-MS)."
+      },
+      {
+        "n": "02",
+        "title": "Purity",
+        "body": "Analysis of the batch's purity, documented in the corresponding certificate."
+      },
+      {
+        "n": "03",
+        "title": "Concentration",
+        "body": "Verification of the measured content against the batch's declared content."
+      }
+    ]
   },
   "faq": {
     "title": "Frequently asked questions",

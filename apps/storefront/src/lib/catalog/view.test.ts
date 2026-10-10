@@ -16,6 +16,7 @@ import {
   purchasableVariants,
   variantLabel,
   variantMedia,
+  formatPurity,
 } from "@/lib/catalog/view";
 import {
   buildCategory,
@@ -263,5 +264,12 @@ describe("blog helpers — D8c, no locale fallback", () => {
     // 23:30 UTC on the 20th is 01:30 on the 21st in Madrid (CEST).
     expect(formatPostDate("2026-09-20T23:30:00.000Z", "es")).toBe("21 sept 2026");
     expect(formatPostDate("2026-09-20T23:30:00.000Z", "en")).toBe("21 Sept 2026");
+  });
+});
+
+describe("formatPurity", () => {
+  it("formats a measured purity with two decimals for the locale", () => {
+    expect(formatPurity(99.74, "en")).toBe("99.74%");
+    expect(formatPurity(99.7, "es")).toMatch(/^99,70\s%$/);
   });
 });

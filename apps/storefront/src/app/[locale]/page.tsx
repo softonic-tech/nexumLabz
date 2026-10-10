@@ -18,6 +18,8 @@ import { Vial } from "@/components/home/vial";
 import { BestSellersCarousel } from "@/components/home/best-sellers-carousel";
 import { VialRail } from "@/components/home/vial-rail";
 import { HomeFaq } from "@/components/home/home-faq";
+import { CertificateCard } from "@/components/certificate-card";
+import { certificateViews } from "@/lib/catalog/certificates";
 import { BlogCarousel } from "@/components/blog/blog-carousel";
 import { blogCategoryLabels } from "@/components/blog/category-labels";
 
@@ -34,6 +36,9 @@ const VIAL_RAIL_COUNT = 16;
 
 /** How many posts the "latest posts" section shows — four columns on a desktop. */
 const LATEST_POSTS_COUNT = 4;
+
+/** How many certificates the home quality section previews — one row on a desktop. */
+const FEATURED_CERTIFICATES_COUNT = 3;
 
 /** The category slug that marks a product as a stack/bundle. */
 const BUNDLES_CATEGORY_SLUG = "bundles";
@@ -147,6 +152,7 @@ export default async function HomePage({ params }: HomePageProps) {
   const t = await getTranslations({ locale, namespace: "home" });
   const tf = await getTranslations({ locale, namespace: "faq" });
   const tb = await getTranslations({ locale, namespace: "blog" });
+  const tc = await getTranslations({ locale, namespace: "coa" });
 
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
 
@@ -210,6 +216,16 @@ export default async function HomePage({ params }: HomePageProps) {
   const stepsItems = asArray(
     z.object({ n: z.string(), title: z.string(), body: z.string() }),
     t.raw("steps"),
+  );
+  const qualitySteps = asArray(
+    z.object({ n: z.string(), title: z.string(), body: z.string() }),
+    tc.raw("steps"),
+  );
+  // A teaser drawn from the products this page already fetched; the full set
+  // is one link away on /coa.
+  const featuredCertificates = certificateViews(catalog, activeLocale).slice(
+    0,
+    FEATURED_CERTIFICATES_COUNT,
   );
   const compareBad = asArray(z.string(), t.raw("compareBad"));
   const compareGood = asArray(z.string(), t.raw("compareGood"));
@@ -445,6 +461,40 @@ export default async function HomePage({ params }: HomePageProps) {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* ── QUALITY CONTROL / CERTIFICATES OF ANALYSIS ───────────────────────── */}
+      <section className="section wrap" data-testid="home-coa">
+        <div className="sec-head reveal">
+          <div className="sec-head__txt">
+            <span className="eyebrow">{tc("eyebrow")}</span>
+            <h2 className="h2">{tc("title")}</h2>
+            <p className="lede">{tc("lede")}</p>
+          </div>
+          <Link href="/coa" className="btn btn--ghost btn--sm">
+            {tc("viewAll")} <span className="arw">→</span>
+          </Link>
+        </div>
+        <div className="steps reveal">
+          {qualitySteps.map((step) => (
+            <div key={step.n} className="step">
+              <span className="step__n">{step.n}</span>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </div>
+          ))}
+        </div>
+        {featuredCertificates.length > 0 && (
+          <div className="coa-grid coa-grid--home reveal">
+            {featuredCertificates.map((certificate) => (
+              <CertificateCard
+                key={certificate.slug}
+                certificate={certificate}
+                locale={activeLocale}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* ── BUNDLES / STACKS ──────────────────────────────────────────────────── */}

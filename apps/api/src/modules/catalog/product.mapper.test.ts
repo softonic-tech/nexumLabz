@@ -102,6 +102,7 @@ function productFixture(overrides: Partial<HydratedProduct> = {}): HydratedProdu
     form: "LYOPHILIZED",
     coaObjectKey: null,
     showCoa: false,
+    coaDetails: null,
     addOns: [],
     packComponents: [],
     createdAt: CREATED,
@@ -612,6 +613,47 @@ describe("the product-level certificate of analysis", () => {
       expect(pub.hasCoa).toBe(hasCoa);
     },
   );
+
+  const DETAILS = {
+    sample: "BPC-157 10 mg",
+    lotCode: "BPC10-001",
+    purityPercent: 99.74,
+    laboratory: "Janoshik",
+    verificationKey: "JW6VRH2XBBNI",
+  };
+
+  it("maps the certificate details for the admin, whether or not they are shown", () => {
+    const admin = mapProduct(
+      productFixture({ showCoa: false, coaObjectKey: KEY, coaDetails: DETAILS }),
+      { activeVariantsOnly: false },
+      signer,
+    );
+
+    expect(admin.certificate).toEqual(DETAILS);
+  });
+
+  it("publishes the certificate details only alongside a certificate the shop offers", () => {
+    const shown = toPublicProduct(
+      mapProduct(productFixture({ showCoa: true, coaObjectKey: KEY, coaDetails: DETAILS }), { activeVariantsOnly: true }, signer),
+    );
+    const hidden = toPublicProduct(
+      mapProduct(productFixture({ showCoa: false, coaObjectKey: KEY, coaDetails: DETAILS }), { activeVariantsOnly: true }, signer),
+    );
+
+    expect(shown.certificate).toEqual(DETAILS);
+    expect(hidden.certificate).toBeNull();
+    expect(JSON.stringify(hidden)).not.toContain("JW6VRH2XBBNI");
+  });
+
+  it("reads a malformed details value as no details, not a failed catalogue", () => {
+    const admin = mapProduct(
+      productFixture({ coaDetails: { lotCode: 42 } }),
+      { activeVariantsOnly: false },
+      signer,
+    );
+
+    expect(admin.certificate).toBeNull();
+  });
 
   it("never puts the key, the signed URL or the switch in the PUBLIC shape", () => {
     const pub = toPublicProduct(

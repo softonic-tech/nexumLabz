@@ -61,6 +61,7 @@ const messages: ProductFormMessages = {
   tierQuantityInvalid: "tier quantity invalid",
   tierDuplicate: "tier duplicate",
   tierPriceTooHigh: "tier price too high",
+  purityInvalid: "purity invalid",
 };
 
 function buildProduct(): Product {
@@ -121,6 +122,7 @@ function buildProduct(): Product {
     form: "LYOPHILIZED",
     showCoa: false,
     coaUrl: null,
+    certificate: null,
     restrictedCountries: [],
     listed: true,
     offerOnNewProducts: false,
@@ -170,6 +172,7 @@ function validValues() {
     kind: "SIMPLE" as "SIMPLE" | "PACK",
     form: "LYOPHILIZED" as "LYOPHILIZED" | "SOLUTION" | "CAPSULE" | "OTHER",
     showCoa: false,
+    certificate: { sample: "", lotCode: "", purity: "", laboratory: "", verificationKey: "" },
     // Annotated structurally, same reasoning as `addOns` immediately below.
     packComponents: [] as readonly { id: string; variantId: string; quantity: number }[],
     // Annotated structurally rather than via an import, exactly as
@@ -820,6 +823,70 @@ describe("spec fields — form and the certificate switch", () => {
     expect(fresh.showCoa).toBe(false);
   });
 
+  it("buildPayload sends the certificate details, blanks as null, purity with either separator", () => {
+    const result = buildPayload(
+      {
+        ...validValues(),
+        certificate: {
+          sample: " BPC-157 10 mg ",
+          lotCode: "BPC10-001",
+          purity: "99,74",
+          laboratory: "Janoshik",
+          verificationKey: "",
+        },
+      },
+      messages,
+    );
+
+    expect(result.ok && result.value.certificate).toEqual({
+      sample: "BPC-157 10 mg",
+      lotCode: "BPC10-001",
+      purityPercent: 99.74,
+      laboratory: "Janoshik",
+      verificationKey: null,
+    });
+  });
+
+  it("buildPayload sends null when no certificate detail was entered", () => {
+    const result = buildPayload(validValues(), messages);
+
+    expect(result.ok && result.value.certificate).toBeNull();
+  });
+
+  it("buildPayload flags a purity above 100% or with three decimals against its own field", () => {
+    for (const purity of ["100,5", "99.745", "abc"]) {
+      const result = buildPayload(
+        { ...validValues(), certificate: { ...validValues().certificate, purity } },
+        messages,
+      );
+      expect(result.ok ? null : result.errors["certificate.purity"]).toBe("purity invalid");
+    }
+  });
+
+  it("toFormValues seeds the certificate details from an existing product", () => {
+    const seeded = toFormValues(
+      {
+        ...buildProduct(),
+        certificate: {
+          sample: null,
+          lotCode: "BPC10-001",
+          purityPercent: 99.74,
+          laboratory: "Janoshik",
+          verificationKey: "JW6VRH2XBBNI",
+        },
+      },
+      EUR,
+    );
+
+    expect(seeded.certificate).toEqual({
+      sample: "",
+      lotCode: "BPC10-001",
+      purity: "99.74",
+      laboratory: "Janoshik",
+      verificationKey: "JW6VRH2XBBNI",
+    });
+  });
+
   it("no longer offers a purity field — purity is a fixed sitewide claim", () => {
     renderForm(
       <ProductForm
@@ -830,7 +897,11 @@ describe("spec fields — form and the certificate switch", () => {
       />,
     );
 
-    expect(screen.queryByRole("textbox", { name: /pureza/i })).not.toBeInTheDocument();
+    // The ONLY purity input is the certificate's measured figure — a fact
+    // read off the document, not the product's own marketing claim.
+    const purityFields = screen.queryAllByRole("textbox", { name: /pureza/i });
+    expect(purityFields).toHaveLength(1);
+    expect(purityFields[0]).toHaveAttribute("name", "certificate.purity");
   });
 
   it("saves the chosen form and the 'show certificate' switch WITH the product", async () => {

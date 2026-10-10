@@ -776,6 +776,9 @@ export class ProductsService {
           // Hidden unless the admin says otherwise: an upload alone must never
           // put a certificate in front of a shopper.
           showCoa: input.showCoa ?? false,
+          ...(input.certificate === undefined || input.certificate === null
+            ? {}
+            : { coaDetails: input.certificate }),
           translations: { create: [...stored] },
           categories: {
             create: input.categoryIds.map((categoryId, index) => ({
@@ -938,6 +941,9 @@ export class ProductsService {
           // Flipping it changes whether the page offers the certificate; the
           // `productUpdated` purge below covers it like any other field.
           ...(input.showCoa === undefined ? {} : { showCoa: input.showCoa }),
+          ...(input.certificate === undefined
+            ? {}
+            : { coaDetails: input.certificate === null ? Prisma.DbNull : input.certificate }),
         },
       });
 

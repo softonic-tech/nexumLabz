@@ -299,6 +299,7 @@ function productFixture(): ProductWriteResult["product"] {
     form: "LYOPHILIZED",
     showCoa: false,
     coaUrl: null,
+    certificate: null,
     createdAt: "2026-03-01T00:00:00.000Z",
     updatedAt: "2026-03-01T00:00:00.000Z",
     deletedAt: null,

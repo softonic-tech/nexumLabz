@@ -551,6 +551,14 @@ model Product {
   /// upload alone never puts a document in front of a shopper.
   showCoa Boolean @default(false)
 
+  /// What the certificate SAYS, typed in by staff next to the upload: sample,
+  /// lot, measured purity, laboratory and its verification key. ONE JSON
+  /// column because it is one record replaced wholesale, never queried by
+  /// field; its shape is `productCertificateSchema` in @nexum/contracts and it
+  /// is PARSED on read (a malformed value reads as "no details"). Shown on the
+  /// storefront's certificates page and only while `showCoa` is on.
+  coaDetails Json?
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?

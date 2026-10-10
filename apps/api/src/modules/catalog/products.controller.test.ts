@@ -146,6 +146,22 @@ describe("GET /products/:slug/coa/file", () => {
     expect(readCoa).toHaveBeenCalledWith(OBJECT_KEY);
   });
 
+  it("serves the same bytes as an attachment for the download button", async () => {
+    const response = await getFile("/products/creatina/coa/file?download=1");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-disposition"]).toBe(
+      'attachment; filename="certificado-creatina.pdf"',
+    );
+  });
+
+  it("ignores an unrelated query param rather than refusing the document", async () => {
+    const response = await getFile("/products/creatina/coa/file?v=2");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-disposition"]).toContain("inline;");
+  });
+
   it("404s a missing or hidden certificate WITHOUT reading the bucket or caching the 404", async () => {
     coaObjectKeyFor.mockRejectedValueOnce(CatalogError.notFound("Certificate of analysis"));
 

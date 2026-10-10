@@ -31,6 +31,24 @@ export function productCoaHref(slug: string): string | null {
 }
 
 /**
+ * The certificates page's "download" button: the same bytes as the in-page
+ * viewer reads (`GET /v1/products/:slug/coa/file`), served as an ATTACHMENT
+ * via `?download=1`. A cross-origin `<a download>` is ignored by browsers, so
+ * the API's Content-Disposition is what makes this save rather than open.
+ * Public origin and null-when-unset for the reasons `productCoaHref` gives.
+ */
+export function productCoaDownloadHref(slug: string): string | null {
+  const publicUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!publicUrl) return null;
+  const url = new URL(
+    `/${API_VERSION_PREFIX}/products/${encodeURIComponent(slug)}/coa/file`,
+    publicUrl,
+  );
+  url.searchParams.set("download", "1");
+  return url.toString();
+}
+
+/**
  * The certificate's BYTES, for the in-page viewer — `GET
  * /v1/products/:slug/coa/file`, fetched by the BROWSER straight from the API
  * (the storefront calls the API directly; see `CLAUDE.md`), which serves it

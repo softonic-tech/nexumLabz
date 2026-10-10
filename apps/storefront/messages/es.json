@@ -17,6 +17,7 @@
     "nav": {
       "products": "Productos",
       "bundles": "Packs",
+      "coa": "Análisis COA",
       "faq": "FAQ",
       "blog": "Blog",
       "contact": "Contacto"
@@ -542,6 +543,40 @@
     "heading": "Packs combinados",
     "intro": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack. Cada pack se envía con su documentación por lote.",
     "empty": "Estamos reponiendo packs — vuelve pronto."
+  },
+  "coa": {
+    "eyebrow": "Control y análisis de calidad",
+    "title": "Certificados de análisis de lotes",
+    "lede": "Los lotes analizados van acompañados de un certificado de análisis independiente, que puede consultarse directamente.",
+    "empty": "Todavía no hay certificados publicados.",
+    "productLabel": "Producto en cuestión",
+    "fields": {
+      "sample": "Muestra",
+      "lot": "Lote",
+      "purity": "Pureza medida",
+      "laboratory": "Laboratorio",
+      "verificationKey": "Clave de verificación"
+    },
+    "enlarge": "Ampliar el documento",
+    "download": "Descargar el documento",
+    "viewAll": "Ver todos los certificados",
+    "steps": [
+      {
+        "n": "01",
+        "title": "Identificar",
+        "body": "Verificación de la identidad del compuesto mediante un método analítico reconocido (HPLC/LC-MS)."
+      },
+      {
+        "n": "02",
+        "title": "Pureza",
+        "body": "Análisis de la pureza del lote, documentado en el certificado correspondiente."
+      },
+      {
+        "n": "03",
+        "title": "Concentración",
+        "body": "Verificación del contenido medido frente al contenido declarado del lote."
+      }
+    ]
   },
   "faq": {
     "title": "Preguntas frecuentes",

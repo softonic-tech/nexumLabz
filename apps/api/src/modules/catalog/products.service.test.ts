@@ -3224,5 +3224,25 @@ describe("ProductsService — spec field (form) and the showCoa switch persist",
 
     expect(harness.recorded.productUpdates[0]).not.toHaveProperty("form");
     expect(harness.recorded.productUpdates[0]).not.toHaveProperty("showCoa");
+    expect(harness.recorded.productUpdates[0]).not.toHaveProperty("coaDetails");
+  });
+
+  it("update stores the certificate details, and null clears them", async () => {
+    const details = {
+      sample: "BPC-157 10 mg",
+      lotCode: "BPC10-001",
+      purityPercent: 99.74,
+      laboratory: "Janoshik",
+      verificationKey: "JW6VRH2XBBNI",
+    };
+    const harness = await buildHarness({
+      product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
+    });
+
+    await harness.service.update(PRODUCT_ID, { certificate: details });
+    await harness.service.update(PRODUCT_ID, { certificate: null });
+
+    expect(harness.recorded.productUpdates[0]?.["coaDetails"]).toEqual(details);
+    expect(harness.recorded.productUpdates[1]?.["coaDetails"]).toBe(Prisma.DbNull);
   });
 });

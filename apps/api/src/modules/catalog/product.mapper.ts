@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Prisma } from "@nexum/db";
 import {
   localeSchema,
+  productCertificateSchema,
   type Batch,
   type Category,
   type InventoryItem,
@@ -345,6 +346,9 @@ export function toPublicProduct(
     // (`toPublic`). Never the key, never the URL: the storefront links to the
     // stable `GET /v1/products/:slug/coa` redirect, which signs at click time.
     hasCoa: showCoa && coaUrl !== null,
+    // Only alongside a certificate the shop actually offers: a hidden one's
+    // lot and verification key are as unpublished as its file.
+    certificate: showCoa && coaUrl !== null ? shared.certificate : null,
     variants: product.variants.map((variant) => ({
       ...variant,
       batch: toPublicBatch(variant.batch),
@@ -448,6 +452,18 @@ export function derivePackAvailability(product: HydratedProduct): PackAvailabili
     : { available: constrained, allowBackorder: false };
 }
 
+/**
+ * `coaDetails` is a JSON column, so its shape is earned here rather than
+ * assumed. A malformed value reads as "no details" — the page renders the
+ * document without a details table instead of failing the whole catalogue.
+ * `undefined` is a hand-built fixture predating the column.
+ */
+function parseCertificate(raw: Prisma.JsonValue | undefined): Product["certificate"] {
+  if (raw === null || raw === undefined) return null;
+  const parsed = productCertificateSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 export function mapProduct(
   product: HydratedProduct,
   options: { readonly activeVariantsOnly: boolean },
@@ -509,6 +525,7 @@ export function mapProduct(
     // service tests' fixtures predate the column) must read as "no file",
     // never be handed to the signer as `undefined`.
     coaUrl: signOptional(product.coaObjectKey ?? null, signCoaUrl),
+    certificate: parseCertificate(product.coaDetails),
     createdAt: toIso(product.createdAt),
     updatedAt: toIso(product.updatedAt),
     deletedAt: product.deletedAt === null ? null : toIso(product.deletedAt),

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   categoryListItemSchema,
@@ -74,6 +74,12 @@ vi.mock("@/components/home/best-sellers-carousel", () => ({
   ),
 }));
 
+vi.mock("@/components/certificate-card", () => ({
+  CertificateCard: ({ certificate }: { certificate: { slug: string } }) => (
+    <div data-testid="certificate-card" data-slug={certificate.slug} />
+  ),
+}));
+
 vi.mock("@/components/home/vial-rail", () => ({
   VialRail: ({ products }: { products: ReadonlyArray<{ slug: string }> }) => (
     <div data-testid="vial-rail" data-count={products.length} />
@@ -114,6 +120,7 @@ function makeProduct(options: {
   categories?: readonly CategorySpec[];
   kind?: "SIMPLE" | "PACK";
   hasPhoto?: boolean;
+  hasCoa?: boolean;
 }): PublicProduct {
   const productId = uuid();
   const variantId = uuid();
@@ -126,6 +133,7 @@ function makeProduct(options: {
     status: "ACTIVE",
     taxClass: "STANDARD",
     kind: options.kind ?? "SIMPLE",
+    hasCoa: options.hasCoa ?? false,
     translations: [
       { locale: "es", name: options.es, shortDescription: "", description: "" },
       { locale: "en", name: options.en, shortDescription: "", description: "" },
@@ -195,6 +203,35 @@ beforeEach(() => {
 });
 
 describe("HomePage", () => {
+  describe("quality control / certificates of analysis", () => {
+    it("previews at most three offered certificates and links to the full page", async () => {
+      fetchProducts.mockResolvedValue(
+        catalog(
+          ["a", "b", "c", "d", "e"].map((slug, index) =>
+            makeProduct({ slug, es: slug, en: slug, hasCoa: index !== 1 }),
+          ),
+        ),
+      );
+
+      render(await HomePage(params("es")));
+
+      const section = screen.getByTestId("home-coa");
+      const cards = within(section).getAllByTestId("certificate-card");
+      expect(cards.map((card) => card.dataset["slug"])).toEqual(["a", "c", "d"]);
+      expect(within(section).getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/coa");
+    });
+
+    it("still tells the quality story when no certificate is offered", async () => {
+      fetchProducts.mockResolvedValue(catalog([makeProduct({ slug: "a", es: "a", en: "a" })]));
+
+      render(await HomePage(params("es")));
+
+      const section = screen.getByTestId("home-coa");
+      expect(within(section).queryAllByTestId("certificate-card")).toHaveLength(0);
+      expect(within(section).getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/coa");
+    });
+  });
+
   it("reads the catalog by REAL best-seller rank, in the active locale", async () => {
     // `best_selling` is an aggregate over PAID order lines on the API, not a
     // curation flag. A section headed "Best sellers" that is actually "newest"
@@ -463,7 +500,7 @@ describe("HomePage", () => {
 
       const section = screen.getByTestId("home-blog");
       expect(section.querySelectorAll("[data-testid='blog-card']")).toHaveLength(2);
-      expect(screen.getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/blog");
+      expect(within(section).getByRole("link", { name: /viewAll/ })).toHaveAttribute("href", "/blog");
       expect(screen.getByRole("heading", { name: "uno es" })).toBeInTheDocument();
 
       const sections = [...container.querySelectorAll("section")];
