@@ -53,7 +53,13 @@ export function createEmailTransport(
           "have been caught by the config schema's cross-field validation.",
       );
     }
-    return new ResendTransport({ apiKey, from: config.EMAIL_FROM });
+    // A named sender and a real Reply-To: a bare no-reply address nobody can
+    // answer is exactly what spam filters score against.
+    return new ResendTransport({
+      apiKey,
+      from: `${config.EMAIL_FROM_NAME} <${config.EMAIL_FROM}>`,
+      ...(config.CONTACT_INBOX_EMAIL === undefined ? {} : { replyTo: config.CONTACT_INBOX_EMAIL }),
+    });
   }
 
   return new LoggingTransport(logger);

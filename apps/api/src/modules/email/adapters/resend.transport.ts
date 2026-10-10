@@ -35,7 +35,10 @@ const resendErrorSchema = z
 
 export interface ResendTransportOptions {
   readonly apiKey: string;
+  /** A mailbox, ideally with a display name: `Nexum Labs <pedidos@nexumlabs.eu>`. */
   readonly from: string;
+  /** Where a customer's reply goes — the support inbox — instead of the From address. */
+  readonly replyTo?: string;
   /** Injected so tests exercise the real parsing/classification without network. */
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
@@ -46,12 +49,14 @@ export class ResendTransport implements EmailTransport {
 
   private readonly apiKey: string;
   private readonly from: string;
+  private readonly replyTo: string | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
 
   constructor(options: ResendTransportOptions) {
     this.apiKey = options.apiKey;
     this.from = options.from;
+    this.replyTo = options.replyTo;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.timeoutMs = options.timeoutMs ?? 10_000;
   }
@@ -100,6 +105,7 @@ export class ResendTransport implements EmailTransport {
         },
         body: JSON.stringify({
           from: this.from,
+          ...(this.replyTo === undefined ? {} : { reply_to: [this.replyTo] }),
           to: [message.to],
           subject: message.subject,
           html: message.html,

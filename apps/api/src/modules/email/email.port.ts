@@ -17,7 +17,7 @@ import type { EmailTemplateKey, Locale } from "@nexum/contracts";
  */
 export type EmailTransportConfig = Pick<
   ServerEnv,
-  "EMAIL_TRANSPORT" | "RESEND_API_KEY" | "EMAIL_FROM"
+  "EMAIL_TRANSPORT" | "RESEND_API_KEY" | "EMAIL_FROM" | "EMAIL_FROM_NAME" | "CONTACT_INBOX_EMAIL"
 >;
 
 export type TransportLogger = Pick<Logger, "info">;

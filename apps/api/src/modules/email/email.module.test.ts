@@ -33,11 +33,37 @@ function buildConfig(overrides: Partial<EmailTransportConfig>): EmailTransportCo
   return {
     EMAIL_TRANSPORT: "smtp",
     EMAIL_FROM: "pedidos@nexumlabs.eu",
+    EMAIL_FROM_NAME: "Nexum Labs",
     ...overrides,
   };
 }
 
 describe("createEmailTransport", () => {
+  it("sends as a NAMED sender, with the support inbox as Reply-To", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ id: "resend-1" }), { status: 200 });
+    });
+    try {
+      await createEmailTransport(
+        buildConfig({
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_test_key",
+          CONTACT_INBOX_EMAIL: "hola@nexumlabs.eu",
+        }),
+        buildLogger(),
+      ).send({ to: "marta@example.com", subject: "s", html: "<p>h</p>", text: "h", tags: {} });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(bodies[0]).toMatchObject({
+      from: "Nexum Labs <pedidos@nexumlabs.eu>",
+      reply_to: ["hola@nexumlabs.eu"],
+    });
+  });
+
   it("selects Resend when configured for it", () => {
     const transport = createEmailTransport(
       buildConfig({ EMAIL_TRANSPORT: "resend", RESEND_API_KEY: "re_test_key" }),

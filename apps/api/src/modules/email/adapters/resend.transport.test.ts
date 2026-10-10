@@ -82,6 +82,23 @@ describe("ResendTransport — success path", () => {
     });
   });
 
+  it("sends Reply-To as the support inbox when one is configured, and omits it otherwise", async () => {
+    const withReply = recordingFetch(() => jsonResponse({ id: "resend-abc123" }, 200));
+    await new ResendTransport({
+      apiKey: API_KEY,
+      from: "Nexum Labs <pedidos@nexumlabs.eu>",
+      replyTo: "hola@nexumlabs.eu",
+      fetchImpl: withReply.fetchImpl,
+    }).send(MESSAGE);
+    const without = recordingFetch(() => jsonResponse({ id: "resend-abc123" }, 200));
+    await buildTransport(without.fetchImpl).send(MESSAGE);
+
+    expect(JSON.parse(String(withReply.requests[0]?.body))).toMatchObject({
+      reply_to: ["hola@nexumlabs.eu"],
+    });
+    expect(JSON.parse(String(without.requests[0]?.body))).not.toHaveProperty("reply_to");
+  });
+
   it("tolerates unknown fields in the response", async () => {
     // A RESPONSE is parsed permissively: Resend adding a field must not stop
     // mail going out. Strictness belongs on input we control.

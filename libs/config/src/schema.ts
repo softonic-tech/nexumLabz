@@ -311,6 +311,19 @@ export const serverEnvShape = z
     RESEND_WEBHOOK_SECRET: z.string().min(32).optional(),
     EMAIL_FROM: z.string().email(),
     /**
+     * The display name on every email — "Nexum Labs <EMAIL_FROM>". A bare
+     * address with no name is one of the signals spam filters weigh, so it
+     * defaults rather than being optional. Quotes, angle brackets and line
+     * breaks are refused: they would break out of the header's mailbox syntax.
+     */
+    EMAIL_FROM_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[^<>"\r\n]+$/)
+      .default("Nexum Labs"),
+    /**
      * Where a contact-form submission is DELIVERED — deliberately separate from
      * `EMAIL_FROM`, which is the "From" address on every transactional email the
      * system sends (order confirmations, password resets, this notification
