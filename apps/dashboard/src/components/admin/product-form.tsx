@@ -16,7 +16,6 @@ import {
   type PriceTier,
   type Product,
   type ProductAddOnInput,
-  type ProductCertificate,
 } from "@nexum/contracts";
 import { formatMoney, toMinor } from "@nexum/money";
 import { sanitizeRichText } from "@nexum/rich-text";
@@ -249,8 +248,6 @@ export interface ProductFormValues {
    * field any more: the shop's purity claim is fixed at "≥99% HPLC".
    */
   readonly showCoa: boolean;
-  /** What the certificate says, as typed — see `buildCertificate`. */
-  readonly certificate: CertificateDraft;
   /**
    * The 2–6 products a PACK is made of, each with its pinned variant. Always
    * `[]` for a SIMPLE product — `buildPayload` never sends it unless
@@ -299,26 +296,6 @@ export interface ProductFormValues {
  * failure union) and `admin.productForm.fieldErrors`, so a new failure mode is
  * a compile error here rather than a blank message beside a mispriced product.
  */
-/**
- * The certificate's details as the operator types them. Every field optional;
- * an empty one is sent as null and renders no row on the storefront.
- */
-export interface CertificateDraft {
-  readonly sample: string;
-  readonly lotCode: string;
-  readonly purity: string;
-  readonly laboratory: string;
-  readonly verificationKey: string;
-}
-
-const EMPTY_CERTIFICATE: CertificateDraft = {
-  sample: "",
-  lotCode: "",
-  purity: "",
-  laboratory: "",
-  verificationKey: "",
-};
-
 export interface ProductFormMessages {
   readonly money: Readonly<Record<MoneyInputError, string>>;
   readonly compareAtTooLow: string;
@@ -330,7 +307,6 @@ export interface ProductFormMessages {
   readonly tierQuantityInvalid: string;
   readonly tierDuplicate: string;
   readonly tierPriceTooHigh: string;
-  readonly purityInvalid: string;
 }
 
 /** One locale's product copy — the three fields the copy panel edits. */
@@ -768,7 +744,6 @@ export function ProductForm({
     tierQuantityInvalid: t("fieldErrors.TIER_QUANTITY_INVALID"),
     tierDuplicate: t("fieldErrors.TIER_DUPLICATE"),
     tierPriceTooHigh: t("fieldErrors.TIER_PRICE_TOO_HIGH"),
-    purityInvalid: t("fieldErrors.PURITY_INVALID"),
   };
 
   // More than one variant means the sizes are what tell them apart, so they are
@@ -2101,35 +2076,6 @@ export function ProductForm({
               onShowCoaChange={(checked) => setValues((current) => ({ ...current, showCoa: checked }))}
               disabled={submitting}
             />
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  ["sample", t("coaSampleLabel"), t("coaSampleHint"), 120],
-                  ["lotCode", t("coaLotLabel"), undefined, 64],
-                  ["purity", t("coaPurityLabel"), t("coaPurityHint"), 6],
-                  ["laboratory", t("coaLabLabel"), undefined, 80],
-                  ["verificationKey", t("coaKeyLabel"), undefined, 64],
-                ] as const
-              ).map(([field, label, hint, maxLength]) => (
-                <TextField
-                  key={field}
-                  label={label}
-                  name={`certificate.${field}`}
-                  value={values.certificate[field]}
-                  maxLength={maxLength}
-                  {...(hint === undefined ? {} : { hint })}
-                  {...(field === "purity" ? { inputMode: "decimal" as const } : {})}
-                  {...(field === "lotCode" || field === "verificationKey" ? { mono: true } : {})}
-                  onChange={(value) =>
-                    setValues((current) => ({
-                      ...current,
-                      certificate: { ...current.certificate, [field]: value },
-                    }))
-                  }
-                  {...optionalError(errors[`certificate.${field}`])}
-                />
-              ))}
-            </div>
           </Panel>
 
           {mediaSlot !== undefined && (
@@ -2337,38 +2283,6 @@ function LocaleSwitch({ label, name, value, onChange, status }: LocaleSwitchProp
  * than a no-op, and the alternative — `error={x ?? ""}` — renders an empty
  * error region and sets `aria-invalid` on a field nobody has touched.
  */
-/**
- * The typed certificate details → the contract's shape. Blank fields become
- * null, and all-blank becomes null outright (no details at all). Purity is a
- * percentage with at most two decimals and either separator — "99,74" is how
- * a Spanish operator types it — and is the only field that can be invalid.
- */
-export function buildCertificate(
-  draft: CertificateDraft,
-): { readonly ok: true; readonly value: ProductCertificate | null } | { readonly ok: false } {
-  const text = (value: string): string | null => (value.trim() === "" ? null : value.trim());
-
-  let purityPercent: number | null = null;
-  const purity = draft.purity.trim();
-  if (purity !== "") {
-    const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(purity);
-    const value = match === null ? NaN : Number(`${match[1] ?? ""}.${match[2] ?? "0"}`);
-    if (!(value >= 0 && value <= 100)) return { ok: false };
-    purityPercent = value;
-  }
-
-  const value: ProductCertificate = {
-    sample: text(draft.sample),
-    lotCode: text(draft.lotCode),
-    purityPercent,
-    laboratory: text(draft.laboratory),
-    verificationKey: text(draft.verificationKey),
-  };
-  return Object.values(value).every((field) => field === null)
-    ? { ok: true, value: null }
-    : { ok: true, value };
-}
-
 function optionalError(message: string | undefined): { readonly error?: string } {
   return message === undefined ? {} : { error: message };
 }
@@ -2765,11 +2679,6 @@ export function buildPayload(
     };
   });
 
-  const certificate = buildCertificate(values.certificate);
-  if (!certificate.ok) {
-    errors["certificate.purity"] = messages.purityInvalid;
-  }
-
   // Money problems short-circuit: reporting schema errors on a price we already
   // know is unparseable would show the operator two messages for one mistake.
   if (Object.keys(errors).length > 0) {
@@ -2788,7 +2697,6 @@ export function buildPayload(
     kind: values.kind,
     form: values.form,
     showCoa: values.showCoa,
-    certificate: certificate.ok ? certificate.value : null,
     // OMITTED ENTIRELY for a SIMPLE product, not sent as `[]`: the schema's
     // own `.min(3)` rejects an explicit empty array just as it would reject
     // one or two entries, so `undefined` — "not touching this" — is the only
@@ -3137,7 +3045,6 @@ export function toFormValues(
       form: "LYOPHILIZED",
       // Hidden until someone decides otherwise, matching the column default.
       showCoa: false,
-      certificate: EMPTY_CERTIFICATE,
       packComponents: [],
       addOns: [],
       categoryIds: [],
@@ -3168,19 +3075,6 @@ export function toFormValues(
     kind: product.kind,
     form: product.form,
     showCoa: product.showCoa,
-    certificate:
-      product.certificate === null
-        ? EMPTY_CERTIFICATE
-        : {
-            sample: product.certificate.sample ?? "",
-            lotCode: product.certificate.lotCode ?? "",
-            purity:
-              product.certificate.purityPercent === null
-                ? ""
-                : String(product.certificate.purityPercent),
-            laboratory: product.certificate.laboratory ?? "",
-            verificationKey: product.certificate.verificationKey ?? "",
-          },
     // Already ordered by the edge's `sortOrder`, same as `addOns` below.
     packComponents: product.packComponents.map((ref) => ({
       id: ref.id,

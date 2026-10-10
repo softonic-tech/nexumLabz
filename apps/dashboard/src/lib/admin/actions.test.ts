@@ -76,6 +76,12 @@ const {
   activatePartnerLoginAction,
   addVariantAction,
   adjustInventoryAction,
+  attachCertificateFileAction,
+  createCertificateAction,
+  createCertificateUploadUrlAction,
+  deleteCertificateAction,
+  setCertificatePublishedAction,
+  updateCertificateAction,
   createAffiliateAction,
   createAffiliateLinkAction,
   createCategoryAction,
@@ -916,5 +922,152 @@ describe("adminHttp — retry-on-401", () => {
     expect(result.ok).toBe(false);
     expect(calls).toHaveLength(1);
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Certificates of analysis
+// ---------------------------------------------------------------------------
+
+const CERTIFICATE_ID = "99999999-9999-4999-8999-999999999999";
+
+function certificateBody(overrides: Record<string, unknown> = {}) {
+  return {
+    id: CERTIFICATE_ID,
+    productId: null,
+    sample: "BPC-157 10 mg",
+    lotCode: null,
+    purityPercent: null,
+    laboratory: null,
+    verificationKey: null,
+    verificationUrl: null,
+    published: false,
+    sortOrder: 0,
+    fileType: null,
+    fileUrl: null,
+    createdAt: ISO,
+    updatedAt: ISO,
+    ...overrides,
+  };
+}
+
+describe("createCertificateAction", () => {
+  it("POSTs, revalidates the list and reports the id back", async () => {
+    respond = () => ({ status: 201, body: certificateBody() });
+
+    const result = await createCertificateAction({ sample: "BPC-157 10 mg", purityPercent: 99.74 });
+
+    expect(result).toEqual({ ok: true, data: { id: CERTIFICATE_ID } });
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.path).toBe("/admin/certificates");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/certificates");
+  });
+
+  it("rejects an http verification link before ever making a request", async () => {
+    const result = await createCertificateAction({
+      sample: "BPC-157 10 mg",
+      verificationUrl: "http://janoshik.com",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("updateCertificateAction", () => {
+  it("PATCHes and revalidates both the list and the detail", async () => {
+    respond = () => ({ status: 200, body: certificateBody({ lotCode: null }) });
+
+    const result = await updateCertificateAction(CERTIFICATE_ID, { lotCode: null });
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.path).toBe(`/admin/certificates/${CERTIFICATE_ID}`);
+    expect(calls[0]?.body).toEqual({ lotCode: null });
+    expect(revalidatePath).toHaveBeenCalledWith(`/admin/certificates/${CERTIFICATE_ID}`);
+  });
+
+  it("refuses a malformed id without a request", async () => {
+    const result = await updateCertificateAction("../products", { published: true });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("setCertificatePublishedAction", () => {
+  it("PATCHes published alone", async () => {
+    respond = () => ({ status: 200, body: certificateBody({ published: true }) });
+
+    const result = await setCertificatePublishedAction(CERTIFICATE_ID, true);
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.body).toEqual({ published: true });
+  });
+});
+
+describe("deleteCertificateAction", () => {
+  it("DELETEs the certificate", async () => {
+    respond = () => ({ status: 204, body: null });
+
+    const result = await deleteCertificateAction(CERTIFICATE_ID);
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.path).toBe(`/admin/certificates/${CERTIFICATE_ID}`);
+  });
+
+  it("surfaces a forbidden rather than pretending the delete happened", async () => {
+    respond = () => envelope("FORBIDDEN", "NOT_ADMIN", 403);
+
+    const result = await deleteCertificateAction(CERTIFICATE_ID);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("FORBIDDEN");
+  });
+});
+
+describe("certificate file actions", () => {
+  it("presigns with the content type and size", async () => {
+    respond = () => ({
+      status: 200,
+      body: { uploadUrl: "https://storage.test/put", objectKey: "certificates/k.png", expiresInSeconds: 600 },
+    });
+
+    const result = await createCertificateUploadUrlAction(CERTIFICATE_ID, {
+      contentType: "image/png",
+      sizeBytes: 2048,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.path).toBe(`/admin/certificates/${CERTIFICATE_ID}/file/upload-url`);
+    expect(calls[0]?.body).toEqual({ contentType: "image/png", sizeBytes: 2048 });
+  });
+
+  it("refuses an oversized file before any request", async () => {
+    const huge = await createCertificateUploadUrlAction(CERTIFICATE_ID, {
+      contentType: "application/pdf",
+      sizeBytes: 10 * 1024 * 1024 + 1,
+    });
+
+    expect(huge.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("attaches the object and revalidates the detail page", async () => {
+    respond = () => ({
+      status: 200,
+      body: certificateBody({ fileType: "image/png", fileUrl: "https://storage.test/signed.png" }),
+    });
+
+    const result = await attachCertificateFileAction(CERTIFICATE_ID, {
+      objectKey: "certificates/k.png",
+      contentType: "image/png",
+    });
+
+    expect(result).toEqual({ ok: true, data: { id: CERTIFICATE_ID } });
+    expect(calls[0]?.path).toBe(`/admin/certificates/${CERTIFICATE_ID}/file`);
+    expect(revalidatePath).toHaveBeenCalledWith(`/admin/certificates/${CERTIFICATE_ID}`);
   });
 });

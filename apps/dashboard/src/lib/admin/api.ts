@@ -45,6 +45,15 @@ import {
   refundSchema,
   siteSettingsSchema,
   translateResponseSchema,
+  type AdminCertificate,
+  type AttachCertificateFile,
+  type CertificateUploadUrlRequest,
+  type CertificateUploadUrlResponse,
+  type CreateCertificate,
+  type UpdateCertificate,
+  adminCertificateListSchema,
+  adminCertificateSchema,
+  certificateUploadUrlResponseSchema,
 } from "@nexum/contracts";
 import { parseSanitizedLocales } from "./catalog-headers";
 import { parseOrThrow, type AdminHttp } from "./http";
@@ -927,6 +936,85 @@ export async function deleteAffiliateLink(
     path: `/admin/affiliates/${affiliateId}/links/${linkId}`,
   });
   parseOrThrow(z.unknown(), response);
+}
+
+// ---------------------------------------------------------------------------
+// Certificates of analysis — the storefront's "Análisis COA" page. One record
+// per tested lot, optionally linked to a product. The document goes through the
+// same presign → browser PUT → confirm lifecycle as a product's own COA, into
+// the private COA bucket; `fileUrl` on every read is a freshly signed preview.
+// Not paginated: the API returns the whole list, ordered by `sortOrder`.
+// ---------------------------------------------------------------------------
+
+export async function listCertificates(http: AdminHttp): Promise<AdminCertificate[]> {
+  const response = await http.request({ method: "GET", path: "/admin/certificates" });
+  return parseOrThrow(adminCertificateListSchema, response).items;
+}
+
+export async function getCertificate(http: AdminHttp, id: string): Promise<AdminCertificate> {
+  const response = await http.request({
+    method: "GET",
+    path: `/admin/certificates/${encodeURIComponent(id)}`,
+  });
+  return parseOrThrow(adminCertificateSchema, response);
+}
+
+export async function createCertificate(
+  http: AdminHttp,
+  body: CreateCertificate,
+): Promise<AdminCertificate> {
+  const response = await http.request({ method: "POST", path: "/admin/certificates", body });
+  return parseOrThrow(adminCertificateSchema, response);
+}
+
+/** Any subset of the fields; `null` clears a nullable one. */
+export async function updateCertificate(
+  http: AdminHttp,
+  id: string,
+  body: UpdateCertificate,
+): Promise<AdminCertificate> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/certificates/${encodeURIComponent(id)}`,
+    body,
+  });
+  return parseOrThrow(adminCertificateSchema, response);
+}
+
+/** Hard delete. 204 with no body — the status is still checked, same as `deleteAffiliate`. */
+export async function deleteCertificate(http: AdminHttp, id: string): Promise<void> {
+  const response = await http.request({
+    method: "DELETE",
+    path: `/admin/certificates/${encodeURIComponent(id)}`,
+  });
+  parseOrThrow(z.unknown(), response);
+}
+
+export async function createCertificateUploadUrl(
+  http: AdminHttp,
+  id: string,
+  body: CertificateUploadUrlRequest,
+): Promise<CertificateUploadUrlResponse> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/certificates/${encodeURIComponent(id)}/file/upload-url`,
+    body,
+  });
+  return parseOrThrow(certificateUploadUrlResponseSchema, response);
+}
+
+/** Record the uploaded object. Only AFTER the browser's PUT has succeeded. */
+export async function attachCertificateFile(
+  http: AdminHttp,
+  id: string,
+  body: AttachCertificateFile,
+): Promise<AdminCertificate> {
+  const response = await http.request({
+    method: "POST",
+    path: `/admin/certificates/${encodeURIComponent(id)}/file`,
+    body,
+  });
+  return parseOrThrow(adminCertificateSchema, response);
 }
 
 // ---------------------------------------------------------------------------

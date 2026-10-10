@@ -25,6 +25,15 @@ import {
   type SendcloudOptionsResponse,
   type BulkLabelResult,
   type CancelLabelResult,
+  attachCertificateFileSchema,
+  certificateUploadUrlRequestSchema,
+  createCertificateSchema,
+  updateCertificateSchema,
+  type AttachCertificateFile,
+  type CertificateUploadUrlRequest,
+  type CertificateUploadUrlResponse,
+  type CreateCertificate,
+  type UpdateCertificate,
 } from "@nexum/contracts";
 import { apiBaseUrl, createApiClient } from "../api/client";
 import { refresh as refreshTokens } from "../api/auth";
@@ -699,6 +708,92 @@ export async function deleteAffiliateLinkAction(
     await api.deleteAffiliateLink(http, affiliateId, linkId);
     revalidatePath(`/admin/affiliates/${affiliateId}`);
     return null;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Certificates of analysis — the storefront's "Análisis COA" page. The
+// storefront purge is the API's job; these only refresh the dashboard's own
+// list and detail pages (the detail's `fileUrl` is re-signed on every read).
+// ---------------------------------------------------------------------------
+
+function revalidateCertificateSurfaces(id?: string): void {
+  revalidatePath("/admin/certificates");
+  if (id !== undefined) revalidatePath(`/admin/certificates/${id}`);
+}
+
+export async function createCertificateAction(
+  input: CreateCertificate,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const body = createCertificateSchema.parse(input);
+    const http = await adminHttp();
+    const certificate = await api.createCertificate(http, body);
+    revalidateCertificateSurfaces();
+    return { id: certificate.id };
+  });
+}
+
+export async function updateCertificateAction(
+  id: string,
+  input: UpdateCertificate,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const certificateId = idSchema.parse(id);
+    const body = updateCertificateSchema.parse(input);
+    const http = await adminHttp();
+    const certificate = await api.updateCertificate(http, certificateId, body);
+    revalidateCertificateSurfaces(certificateId);
+    return { id: certificate.id };
+  });
+}
+
+/** The list's one-flip publish switch — a PATCH of `published` alone. */
+export async function setCertificatePublishedAction(
+  id: string,
+  published: boolean,
+): Promise<ActionResult<{ id: string }>> {
+  return updateCertificateAction(id, { published });
+}
+
+export async function deleteCertificateAction(id: string): Promise<ActionResult<null>> {
+  return run(async () => {
+    const certificateId = idSchema.parse(id);
+    const http = await adminHttp();
+    await api.deleteCertificate(http, certificateId);
+    revalidateCertificateSurfaces(certificateId);
+    return null;
+  });
+}
+
+/**
+ * Presign the browser's PUT. Same reasoning as `createMediaUploadUrlAction`:
+ * presigning needs the admin bearer; the signed URL carries its own authority.
+ */
+export async function createCertificateUploadUrlAction(
+  id: string,
+  input: CertificateUploadUrlRequest,
+): Promise<ActionResult<CertificateUploadUrlResponse>> {
+  return run(async () => {
+    const certificateId = idSchema.parse(id);
+    const body = certificateUploadUrlRequestSchema.parse(input);
+    const http = await adminHttp();
+    return api.createCertificateUploadUrl(http, certificateId, body);
+  });
+}
+
+/** Record the stored object — only after the bytes are in storage. */
+export async function attachCertificateFileAction(
+  id: string,
+  input: AttachCertificateFile,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const certificateId = idSchema.parse(id);
+    const body = attachCertificateFileSchema.parse(input);
+    const http = await adminHttp();
+    const certificate = await api.attachCertificateFile(http, certificateId, body);
+    revalidateCertificateSurfaces(certificateId);
+    return { id: certificate.id };
   });
 }
 

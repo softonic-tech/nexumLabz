@@ -49,6 +49,7 @@ export type NavItemId =
   | "adminInventory"
   | "adminDiscounts"
   | "adminAffiliates"
+  | "adminCertificates"
   | "adminShipping"
   | "adminBlog"
   | "adminEmails"
@@ -160,7 +161,9 @@ export const CUSTOMER_NAV_GROUP: NavGroup = {
  * affiliate's earnings are read off the coupons pointing at it, so the two
  * screens are opened together. `adminShipping` (zones and rates, Sendcloud
  * spec §7a) follows them: configuration staff visit when prices or carriers
- * change, not daily.
+ * change, not daily. `adminCertificates` (the storefront's "Análisis COA"
+ * page) sits right after affiliates: content staff update when a new lot is
+ * tested, next to the other catalogue-adjacent records.
  */
 export const ADMIN_NAV_GROUP: NavGroup = {
   id: "adminGroup",
@@ -173,6 +176,7 @@ export const ADMIN_NAV_GROUP: NavGroup = {
     { id: "adminInventory", href: "/admin/inventory", icon: "boxes", count: "adminInventory" },
     { id: "adminDiscounts", href: "/admin/discounts", icon: "percent" },
     { id: "adminAffiliates", href: "/admin/affiliates", icon: "share" },
+    { id: "adminCertificates", href: "/admin/certificates", icon: "circle-check" },
     { id: "adminShipping", href: "/admin/shipping", icon: "truck" },
     { id: "adminBlog", href: "/admin/blog", icon: "file-text" },
     { id: "adminEmails", href: "/admin/emails", icon: "mail", count: "adminEmails" },
