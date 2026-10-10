@@ -2,7 +2,6 @@ import {
   publicProductSchema,
   type Category,
   type MediaAsset,
-  type ProductCertificate,
   type ProductForm,
   type ProductKind,
   type PublicProduct,
@@ -232,8 +231,6 @@ export interface ProductOverrides {
    * on by the admin)? Defaulted by the contract to false.
    */
   readonly hasCoa?: boolean;
-  /** The certificate's details. Defaulted by the contract to null. */
-  readonly certificate?: ProductCertificate | null;
 }
 
 /** A complete, contract-valid public product. Parsed, never cast. */
@@ -265,7 +262,6 @@ export function buildProduct(overrides: ProductOverrides = {}): PublicProduct {
     packComponents: overrides.packComponents ?? [],
     ...(overrides.form === undefined ? {} : { form: overrides.form }),
     ...(overrides.hasCoa === undefined ? {} : { hasCoa: overrides.hasCoa }),
-    ...(overrides.certificate === undefined ? {} : { certificate: overrides.certificate }),
     restrictedCountries: [],
     createdAt: "2026-07-20T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
