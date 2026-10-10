@@ -141,21 +141,27 @@ describe("<AccountMenu />", () => {
     await openMenu();
 
     expect(screen.getByRole("menuitem", { name: "Perfil…" })).toHaveAttribute("href", "/profile");
-    expect(screen.getByRole("menuitem", { name: /Idioma/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem", { name: /Idioma/ })).toHaveLength(2);
     expect(screen.getByRole("menuitem", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 
-  it("shows the current language and switches to the other one", async () => {
+  it("offers one row per other language, each naming where you are and where it goes", async () => {
     await openMenu();
 
-    const language = screen.getByRole("menuitem", {
+    // The accessible name carries both the current language and the target,
+    // or activating a row is a surprise.
+    const english = screen.getByRole("menuitem", {
       name: "Idioma: Español. Cambiar idioma: English",
     });
-    // The VALUE reports where you are; the row's action takes you elsewhere,
-    // and the accessible name has to carry both or activating it is a surprise.
-    expect(language).toHaveTextContent("Español");
-    expect(language).toHaveAttribute("hreflang", "en");
-    expect(language).toHaveAttribute("href", "/orders");
+    expect(english).toHaveTextContent("English");
+    expect(english).toHaveAttribute("hreflang", "en");
+    expect(english).toHaveAttribute("href", "/orders");
+
+    const french = screen.getByRole("menuitem", {
+      name: "Idioma: Español. Cambiar idioma: Français",
+    });
+    expect(french).toHaveAttribute("hreflang", "fr");
+    expect(french).toHaveAttribute("href", "/orders");
   });
 
   it("switches back the other way from English", async () => {
@@ -194,7 +200,7 @@ describe("<AccountMenu />", () => {
     expect(profile).toHaveFocus();
 
     await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByRole("menuitem", { name: /Idioma/ })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: /Cambiar idioma: English/ })).toHaveFocus();
 
     await userEvent.keyboard("{End}");
     expect(screen.getByRole("menuitem", { name: "Cerrar sesión" })).toHaveFocus();

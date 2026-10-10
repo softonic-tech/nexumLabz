@@ -254,8 +254,8 @@ export function Header({ viewer = null }: HeaderProps) {
 
   // Null when no dashboard origin is configured, in which case the control is
   // not rendered at all — see `@/lib/account`.
-  const account = accountUrl();
   const activeLocale: SiteLocale = locale === "en" || locale === "fr" ? locale : "es";
+  const account = accountUrl(activeLocale);
   const siteLocales: readonly SiteLocale[] = ["es", "en", "fr"];
 
   useEffect(() => {

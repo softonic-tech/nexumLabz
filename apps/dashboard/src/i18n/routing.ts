@@ -9,7 +9,7 @@ import { defineRouting } from "next-intl/routing";
  * still a shell; promoting this is listed in followUps.
  */
 export const routing = defineRouting({
-  locales: ["es", "en"],
+  locales: ["es", "en", "fr"],
   defaultLocale: "es",
   localePrefix: "as-needed",
 });

@@ -68,8 +68,8 @@ export function Footer({ categories = [] }: FooterProps) {
 
   // Both null when no dashboard origin is configured; the column collapses
   // rather than rendering links to a guessed hostname.
-  const account = accountUrl();
-  const orders = ordersUrl();
+  const account = accountUrl(activeLocale);
+  const orders = ordersUrl(activeLocale);
 
   const browsableCategories = categories.filter((c) => c.slug !== BUNDLES_CATEGORY_SLUG);
 

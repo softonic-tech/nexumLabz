@@ -255,6 +255,7 @@ export class AffiliateAdminService {
             passwordHash: null,
             firstName: affiliate.name,
             role: "PARTNER",
+            preferredLocale: partnerLocale(affiliate.country),
           },
         });
         await tx.affiliate.update({
@@ -433,6 +434,18 @@ interface AffiliateRow {
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;
+}
+
+/**
+ * The language a new partner login's emails (starting with the password-setup
+ * link sent right below) are written in. Many partners are French; everyone
+ * else keeps the store's Spanish default. The partner can switch the dashboard
+ * itself from its header.
+ */
+const FRENCH_SPEAKING_COUNTRIES: ReadonlySet<string> = new Set(["FR", "BE", "LU", "MC"]);
+
+function partnerLocale(country: string): "fr" | "es" {
+  return FRENCH_SPEAKING_COUNTRIES.has(country) ? "fr" : "es";
 }
 
 function toSales(orders: readonly CreditedOrder[], commissionBps: number): AffiliateSale[] {

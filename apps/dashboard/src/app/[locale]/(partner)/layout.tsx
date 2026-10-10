@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { redirect } from "@/i18n/navigation";
+import { LanguageLinks } from "@/components/shell/language-links";
 import { SignOutButton } from "@/components/shell/sign-out-button";
 import { apiBaseUrl } from "@/lib/api/client";
 import { me } from "@/lib/api/auth";
@@ -51,7 +52,10 @@ export default async function PartnerLayout({ children }: { readonly children: R
         <span className="font-mono text-[13px] font-semibold tracking-wide text-[var(--label)]">
           {t("brand")}
         </span>
-        <SignOutButton className="text-[13px] font-medium text-[var(--label-secondary)] hover:text-[var(--label)]" />
+        <div className="flex items-center gap-4">
+          <LanguageLinks />
+          <SignOutButton className="text-[13px] font-medium text-[var(--label-secondary)] hover:text-[var(--label)]" />
+        </div>
       </header>
       <main id="content" className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {children}

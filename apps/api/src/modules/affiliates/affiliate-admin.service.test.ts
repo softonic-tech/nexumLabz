@@ -389,6 +389,7 @@ describe("AffiliateAdminService.activatePartnerLogin", () => {
         passwordHash: null,
         firstName: "Ana García",
         role: "PARTNER",
+        preferredLocale: "es",
       },
     });
     expect(fakes.affiliate.update).toHaveBeenCalledWith({
@@ -397,6 +398,19 @@ describe("AffiliateAdminService.activatePartnerLogin", () => {
     });
     expect(fakes.auth.requestPasswordReset).toHaveBeenCalledWith("ana@example.com");
     expect(result).toEqual({ active: true, email: "ana@example.com" });
+  });
+
+  it("writes a French partner's emails in French, starting with the password-setup link", async () => {
+    const { service, fakes } = await buildService({
+      affiliate: { findUnique: vi.fn(async () => row({ country: "FR" })) },
+    });
+
+    await service.activatePartnerLogin(AFFILIATE_ID);
+
+    const call = fakes.customer.create.mock.calls[0]?.[0] as
+      | { data: Record<string, unknown> }
+      | undefined;
+    expect(call?.data["preferredLocale"]).toBe("fr");
   });
 
   it("404s activating a login for an affiliate that does not exist", async () => {

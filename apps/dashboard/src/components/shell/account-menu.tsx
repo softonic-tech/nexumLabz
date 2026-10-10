@@ -1,10 +1,11 @@
 "use client";
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { hasLocale, useLocale, useTranslations } from "next-intl";
 
 import { Popover } from "@/components/ui/overlay";
 import { Link, usePathname } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
 
 import { SignOutButton } from "./sign-out-button";
 
@@ -148,10 +149,9 @@ export function AccountMenu({ email, name, storeHref }: AccountMenuProps) {
    * YIELDS `"es" | "en"` gives `Link` the exact union it wants without a cast
    * and without a second copy of the narrowing helper.
    */
-  const isEnglish = useLocale() === "en";
-  const otherLocale = isEnglish ? "es" : "en";
-  const currentLanguage = t(isEnglish ? "localeName.en" : "localeName.es");
-  const otherLanguage = t(isEnglish ? "localeName.es" : "localeName.en");
+  const locale = useLocale();
+  const currentLanguage = t(`localeName.${hasLocale(routing.locales, locale) ? locale : routing.defaultLocale}`);
+  const otherLocales = routing.locales.filter((candidate) => candidate !== locale);
 
   const initials = accountInitials(email, name);
 
@@ -208,29 +208,31 @@ export function AccountMenu({ email, name, storeHref }: AccountMenuProps) {
           </Link>
 
           {/*
-            A TOGGLE, NOT A SUBMENU — there are exactly two locales, and a
-            disclosure that opens a two-item list is a step nobody needs. The
-            trailing value is therefore the CURRENT language (what a settings row
-            shows) while the row's action is "switch to the other one", and the
-            accessible name says both: the visible text is contained in it, so
-            voice control still matches what a person can read (WCAG 2.5.3), and
-            nobody activates a row expecting it to do what it merely reports.
+            One row per OTHER locale rather than a submenu — a disclosure that
+            opens a two-item list is a step nobody needs. Each row's visible text
+            is the target language's own name, and its accessible name also
+            reports the CURRENT language, so nobody activates a row expecting it
+            to do what it merely reports (and voice control still matches the
+            visible text, WCAG 2.5.3).
 
             The query string is deliberately not carried across: `usePathname()`
             returns the route, and re-applying an operator's filters under a new
             locale is a decision the filter bar owns, not this row.
           */}
-          <Link
-            role="menuitem"
-            href={pathname}
-            locale={otherLocale}
-            onClick={close}
-            aria-label={`${t("language")}: ${currentLanguage}. ${t("switchLanguage")}: ${otherLanguage}`}
-            className={MENU_ITEM_CLASS}
-          >
-            {t("language")}
-            <span className="ms-auto opacity-70">{currentLanguage}</span>
-          </Link>
+          {otherLocales.map((target) => (
+            <Link
+              key={target}
+              role="menuitem"
+              href={pathname}
+              locale={target}
+              onClick={close}
+              aria-label={`${t("language")}: ${currentLanguage}. ${t("switchLanguage")}: ${t(`localeName.${target}`)}`}
+              className={MENU_ITEM_CLASS}
+            >
+              {t("language")}
+              <span className="ms-auto opacity-70">{t(`localeName.${target}`)}</span>
+            </Link>
+          ))}
 
           {storeHref === undefined || storeHref === "" ? null : (
             // A plain anchor, not the locale-aware `Link`: this leaves the

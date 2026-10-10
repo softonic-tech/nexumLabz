@@ -279,7 +279,8 @@
     "language": "Idioma",
     "localeName": {
       "es": "Español",
-      "en": "English"
+      "en": "English",
+      "fr": "Français"
     },
     "resendVerification": "Reenviar el enlace"
   },

@@ -66,6 +66,13 @@ describe("accountUrl", () => {
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "http://localhost:3101";
     expect(accountUrl()).toBe("http://localhost:3101/");
   });
+
+  it("keeps the visitor's language — Spanish is the unprefixed default, like this app", () => {
+    process.env.NEXT_PUBLIC_ACCOUNT_URL = "http://localhost:3101";
+    expect(accountUrl("es")).toBe("http://localhost:3101/");
+    expect(accountUrl("en")).toBe("http://localhost:3101/en/");
+    expect(accountUrl("fr")).toBe("http://localhost:3101/fr/");
+  });
 });
 
 describe("ordersUrl", () => {
@@ -78,5 +85,6 @@ describe("ordersUrl", () => {
     // `/orders` and not `/customer/orders`.
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://account.example.com/";
     expect(ordersUrl()).toBe("https://account.example.com/orders");
+    expect(ordersUrl("fr")).toBe("https://account.example.com/fr/orders");
   });
 });

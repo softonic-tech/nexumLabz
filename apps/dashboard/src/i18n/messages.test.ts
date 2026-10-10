@@ -63,17 +63,18 @@ describe("loadMessages", () => {
   it("returns a catalog for every routed locale", () => {
     expect(Object.keys(loadMessages("es")).length).toBeGreaterThan(0);
     expect(Object.keys(loadMessages("en")).length).toBeGreaterThan(0);
+    expect(Object.keys(loadMessages("fr")).length).toBeGreaterThan(0);
   });
 
   it("returns the SAME object on repeated calls, not a rebuilt copy", () => {
     expect(loadMessages("es")).toBe(loadMessages("es"));
   });
 
-  it("keeps the two locales at key parity", () => {
+  it("keeps every locale at key parity with Spanish", () => {
     const spanish = leafPaths(loadMessages("es")).sort();
-    const english = leafPaths(loadMessages("en")).sort();
 
-    expect(english).toEqual(spanish);
+    expect(leafPaths(loadMessages("en")).sort()).toEqual(spanish);
+    expect(leafPaths(loadMessages("fr")).sort()).toEqual(spanish);
   });
 });
 
