@@ -1169,6 +1169,12 @@ model Affiliate {
   /// point of scoping the read to `principal.customerId`.
   customerId String? @unique @db.Uuid
 
+  /// Commission rate in basis points (1500 = 15%), negotiated per partner.
+  /// Applied at READ time to each credited order's revenue net of shipping
+  /// and refunds, so changing it re-rates this partner's whole history.
+  /// 0..10000, enforced by a CHECK constraint in the migration.
+  commissionBps Int @default(1500)
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?

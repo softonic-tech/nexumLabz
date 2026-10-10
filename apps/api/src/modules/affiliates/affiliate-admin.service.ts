@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from "@nestjs/common
 import { Prisma } from "@nexum/db";
 import { z } from "zod";
 import type { Paginated } from "@nexum/contracts";
+import { applyBasisPoints, toMinor } from "@nexum/money";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthService } from "../auth/auth.service";
@@ -50,6 +51,12 @@ const UNIQUE_VIOLATION = "P2002";
  * the spec's own note that no revenue-per-code figure exists anywhere else
  * in this codebase — and it was chosen to UNDERCOUNT rather than overcount,
  * since this number may one day inform an actual commission payout.
+ *
+ * COMMISSION is that same per-order revenue × `Affiliate.commissionBps`,
+ * rounded half-up PER ORDER, and the total is the sum of those rounded
+ * figures — so the total a partner sees always equals the sum of the rows
+ * they see. Shipping is excluded because the revenue base already excludes it.
+ * Both totals and rows come from ONE per-order query (`creditedOrdersFor`).
  */
 @Injectable()
 export class AffiliateAdminService {
@@ -65,10 +72,11 @@ export class AffiliateAdminService {
         country: input.country,
         socialHandle: input.socialHandle,
         email: input.email,
+        ...(input.commissionBps === undefined ? {} : { commissionBps: input.commissionBps }),
       },
     });
 
-    return this.toAdminAffiliate(row, [], { redemptionCount: 0, revenueMinor: 0 });
+    return this.toAdminAffiliate(row, [], []);
   }
 
   async list(query: ListAffiliatesQuery): Promise<Paginated<AdminAffiliate>> {
@@ -86,9 +94,9 @@ export class AffiliateAdminService {
     const last = page[page.length - 1];
 
     const ids = page.map((row) => row.id);
-    const [discountsByAffiliate, statsByAffiliate] = await Promise.all([
+    const [discountsByAffiliate, ordersByAffiliate] = await Promise.all([
       this.discountCodesFor(ids),
-      this.statsFor(ids),
+      this.creditedOrdersFor(ids),
     ]);
 
     return {
@@ -96,7 +104,7 @@ export class AffiliateAdminService {
         this.toAdminAffiliate(
           row,
           discountsByAffiliate.get(row.id) ?? [],
-          statsByAffiliate.get(row.id) ?? { redemptionCount: 0, revenueMinor: 0 },
+          ordersByAffiliate.get(row.id) ?? [],
         ),
       ),
       nextCursor: hasMore && last !== undefined ? last.id : null,
@@ -110,19 +118,15 @@ export class AffiliateAdminService {
       throw new NotFoundException("Affiliate not found");
     }
 
-    const [discounts, stats, sales] = await Promise.all([
+    const [discounts, orders] = await Promise.all([
       this.discountCodesFor([id]),
-      this.statsFor([id]),
-      this.salesFor([id]),
+      this.creditedOrdersFor([id]),
     ]);
+    const credited = orders.get(id) ?? [];
 
     return {
-      ...this.toAdminAffiliate(
-      row,
-      discounts.get(id) ?? [],
-      stats.get(id) ?? { redemptionCount: 0, revenueMinor: 0 },
-      ),
-      sales: sales.get(id) ?? [],
+      ...this.toAdminAffiliate(row, discounts.get(id) ?? [], credited),
+      sales: toSales(credited, row.commissionBps),
     };
   }
 
@@ -142,6 +146,7 @@ export class AffiliateAdminService {
             ...(input.country === undefined ? {} : { country: input.country }),
             ...(input.socialHandle === undefined ? {} : { socialHandle: input.socialHandle }),
             ...(input.email === undefined ? {} : { email: input.email }),
+            ...(input.commissionBps === undefined ? {} : { commissionBps: input.commissionBps }),
           },
         });
 
@@ -179,16 +184,12 @@ export class AffiliateAdminService {
       throw error;
     }
 
-    const [discounts, stats] = await Promise.all([
+    const [discounts, orders] = await Promise.all([
       this.discountCodesFor([id]),
-      this.statsFor([id]),
+      this.creditedOrdersFor([id]),
     ]);
 
-    return this.toAdminAffiliate(
-      row,
-      discounts.get(id) ?? [],
-      stats.get(id) ?? { redemptionCount: 0, revenueMinor: 0 },
-    );
+    return this.toAdminAffiliate(row, discounts.get(id) ?? [], orders.get(id) ?? []);
   }
 
   /**
@@ -296,24 +297,34 @@ export class AffiliateAdminService {
       throw new NotFoundException("No partner profile is linked to this account.");
     }
 
-    const [discounts, stats, sales] = await Promise.all([
+    const [discounts, orders] = await Promise.all([
       this.discountCodesFor([affiliate.id]),
-      this.statsFor([affiliate.id]),
-      this.salesFor([affiliate.id]),
+      this.creditedOrdersFor([affiliate.id]),
     ]);
-    const affiliateStats = stats.get(affiliate.id) ?? { redemptionCount: 0, revenueMinor: 0 };
+    const sales = toSales(orders.get(affiliate.id) ?? [], affiliate.commissionBps);
 
     return {
       discountCodes: discounts.get(affiliate.id) ?? [],
-      redemptionCount: affiliateStats.redemptionCount,
-      revenueMinor: affiliateStats.revenueMinor,
-      sales: sales.get(affiliate.id) ?? [],
+      ...summarize(sales),
+      commissionBps: affiliate.commissionBps,
+      sales,
     };
   }
 
-  private async salesFor(
+  /**
+   * Every credited order per affiliate, for the given ids in ONE query — not
+   * one query per affiliate. New orders carry an affiliate snapshot; older
+   * orders are attributed through their winning redemption.
+   *
+   * `Prisma.join`, NOT string interpolation — it emits `$1, $2, …`
+   * placeholders and binds `affiliateIds` as real query parameters. This
+   * list is trustworthy today (Prisma-returned ids or a validated route
+   * param), but a raw SQL helper that is only safe because of who happens
+   * to call it today is a vulnerability waiting for tomorrow's caller.
+   */
+  private async creditedOrdersFor(
     affiliateIds: readonly string[],
-  ): Promise<Map<string, readonly AffiliateSale[]>> {
+  ): Promise<Map<string, readonly CreditedOrder[]>> {
     if (affiliateIds.length === 0) return new Map();
 
     const rows: unknown = await this.prisma.$queryRaw(Prisma.sql`
@@ -348,16 +359,11 @@ export class AffiliateAdminService {
     const parsed = salesRowsSchema.safeParse(rows);
     if (!parsed.success) throw new Error("Affiliate sales query returned an unexpected row shape.");
 
-    const byAffiliate = new Map<string, AffiliateSale[]>();
+    const byAffiliate = new Map<string, CreditedOrder[]>();
     for (const row of parsed.data) {
-      const sales = byAffiliate.get(row.affiliateId) ?? [];
-      sales.push({
-        orderNumber: row.orderNumber,
-        discountCode: row.discountCode,
-        revenueMinor: row.revenueMinor,
-        placedAt: row.placedAt.toISOString(),
-      });
-      byAffiliate.set(row.affiliateId, sales);
+      const orders = byAffiliate.get(row.affiliateId) ?? [];
+      orders.push(row);
+      byAffiliate.set(row.affiliateId, orders);
     }
     return byAffiliate;
   }
@@ -389,65 +395,10 @@ export class AffiliateAdminService {
     return byAffiliate;
   }
 
-  /**
-   * Redemption count and net revenue per affiliate, for the given ids in ONE
-   * query — not one query per affiliate. New orders carry an affiliate
-   * snapshot; older orders are attributed through their winning redemption.
-   */
-  private async statsFor(
-    affiliateIds: readonly string[],
-  ): Promise<Map<string, { redemptionCount: number; revenueMinor: number }>> {
-    if (affiliateIds.length === 0) {
-      return new Map();
-    }
-
-    // `Prisma.join`, NOT string interpolation — it emits `$1, $2, …`
-    // placeholders and binds `affiliateIds` as real query parameters. This
-    // list is trustworthy today (Prisma-returned ids or a validated route
-    // param), but a raw SQL helper that is only safe because of who happens
-    // to call it today is a vulnerability waiting for tomorrow's caller.
-    const rows: unknown = await this.prisma.$queryRaw(Prisma.sql`
-      SELECT "affiliateId", COUNT(*)::int AS "redemptionCount",
-        COALESCE(SUM("revenueMinor"), 0)::bigint AS "revenueMinor"
-      FROM (
-        SELECT o."affiliateId"::text AS "affiliateId",
-          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor"
-        FROM "order" o
-        WHERE o."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
-          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
-        UNION ALL
-        SELECT d."affiliateId"::text AS "affiliateId",
-          GREATEST(o."grandTotal" - o."shippingTotal" - o."refundedTotal", 0)::bigint AS "revenueMinor"
-        FROM "discount" d
-        JOIN "discount_redemption" dr ON dr."discountId" = d.id
-        JOIN "order" o ON o.id = dr."orderId"
-        WHERE o."affiliateId" IS NULL
-          AND d."affiliateId"::text IN (${Prisma.join([...affiliateIds])})
-          AND d."deletedAt" IS NULL
-          AND o.status IN ('PAID', 'FULFILLING', 'SHIPPED', 'DELIVERED', 'PARTIALLY_REFUNDED')
-      ) credited
-      GROUP BY "affiliateId"
-    `);
-
-    const parsed = statsRowsSchema.safeParse(rows);
-    if (!parsed.success) {
-      throw new Error("Affiliate stats query returned an unexpected row shape.");
-    }
-
-    const byAffiliate = new Map<string, { redemptionCount: number; revenueMinor: number }>();
-    for (const row of parsed.data) {
-      byAffiliate.set(row.affiliateId, {
-        redemptionCount: row.redemptionCount,
-        revenueMinor: row.revenueMinor,
-      });
-    }
-    return byAffiliate;
-  }
-
   private toAdminAffiliate(
     row: AffiliateRow,
     discountCodes: readonly string[],
-    stats: { readonly redemptionCount: number; readonly revenueMinor: number },
+    orders: readonly CreditedOrder[],
   ): AdminAffiliate {
     return {
       id: row.id,
@@ -456,8 +407,8 @@ export class AffiliateAdminService {
       socialHandle: row.socialHandle,
       email: row.email,
       discountCodes,
-      redemptionCount: stats.redemptionCount,
-      revenueMinor: stats.revenueMinor,
+      ...summarize(toSales(orders, row.commissionBps)),
+      commissionBps: row.commissionBps,
       hasLogin: row.customerId !== null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -478,10 +429,35 @@ interface AffiliateRow {
   readonly socialHandle: string;
   readonly email: string;
   readonly customerId: string | null;
+  readonly commissionBps: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;
 }
+
+function toSales(orders: readonly CreditedOrder[], commissionBps: number): AffiliateSale[] {
+  return orders.map((order) => ({
+    orderNumber: order.orderNumber,
+    discountCode: order.discountCode,
+    revenueMinor: order.revenueMinor,
+    commissionMinor: applyBasisPoints(toMinor(order.revenueMinor), commissionBps),
+    placedAt: order.placedAt.toISOString(),
+  }));
+}
+
+function summarize(sales: readonly AffiliateSale[]): {
+  redemptionCount: number;
+  revenueMinor: number;
+  commissionMinor: number;
+} {
+  return {
+    redemptionCount: sales.length,
+    revenueMinor: sales.reduce((total, sale) => total + sale.revenueMinor, 0),
+    commissionMinor: sales.reduce((total, sale) => total + sale.commissionMinor, 0),
+  };
+}
+
+type CreditedOrder = z.infer<typeof salesRowsSchema>[number];
 
 /**
  * `$queryRaw` returns `unknown` rows, parsed rather than cast — the same
@@ -490,14 +466,6 @@ interface AffiliateRow {
  * `number` depending on magnitude, which `JSON.stringify` would otherwise
  * throw on for a `bigint`.
  */
-const statsRowsSchema = z.array(
-  z.object({
-    affiliateId: z.string(),
-    redemptionCount: z.coerce.number().int().min(0),
-    revenueMinor: z.coerce.number().int().min(0),
-  }),
-);
-
 const salesRowsSchema = z.array(
   z.object({
     affiliateId: z.string(),

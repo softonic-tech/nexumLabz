@@ -14,6 +14,7 @@ import { AggregateMoney } from "@/components/ui/money";
 import { Notice } from "@/components/ui/notice";
 import { Link } from "@/i18n/navigation";
 import { getAffiliate, listAffiliateLinks } from "@/lib/admin/api";
+import { formatCommissionRate } from "@/lib/admin/commission";
 import { formatDate } from "@/lib/admin/discount-display";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
@@ -96,7 +97,7 @@ export default async function EditAffiliatePage({
         {/* Stats, shown before the form: what this affiliate has actually
             earned is the first thing an operator opening it wants to know,
             and it is entirely read-only. */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <MetricTile
             label={t("stats.redemptions")}
             value={{ kind: "text", value: String(affiliate.redemptionCount) }}
@@ -106,6 +107,15 @@ export default async function EditAffiliatePage({
             value={{
               kind: "money",
               amountMinor: affiliate.revenueMinor,
+              currency: DEFAULT_CURRENCY,
+              locale,
+            }}
+          />
+          <MetricTile
+            label={t("stats.commission", { rate: formatCommissionRate(affiliate.commissionBps, locale) })}
+            value={{
+              kind: "money",
+              amountMinor: affiliate.commissionMinor,
               currency: DEFAULT_CURRENCY,
               locale,
             }}
@@ -138,6 +148,7 @@ export default async function EditAffiliatePage({
                     <th className="py-2 pe-4 font-medium">{t("sales.orderNumber")}</th>
                     <th className="py-2 pe-4 font-medium">{t("sales.code")}</th>
                     <th className="py-2 pe-4 text-right font-medium">{t("sales.amount")}</th>
+                    <th className="py-2 pe-4 text-right font-medium">{t("sales.commission")}</th>
                     <th className="py-2 text-right font-medium">{t("sales.date")}</th>
                   </tr>
                 </thead>
@@ -148,6 +159,9 @@ export default async function EditAffiliatePage({
                       <td className="py-3 pe-4 font-mono text-[var(--label)]">{sale.discountCode}</td>
                       <td className="py-3 pe-4 text-right">
                         <AggregateMoney amountMinor={sale.revenueMinor} currency={DEFAULT_CURRENCY} locale={locale} />
+                      </td>
+                      <td className="py-3 pe-4 text-right">
+                        <AggregateMoney amountMinor={sale.commissionMinor} currency={DEFAULT_CURRENCY} locale={locale} />
                       </td>
                       <td className="py-3 text-right text-[var(--label-secondary)]">
                         {formatDate(sale.placedAt, locale)}

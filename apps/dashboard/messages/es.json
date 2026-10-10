@@ -1210,6 +1210,7 @@
       "colCoupons": "Cupones",
       "colRedemptions": "Canjes",
       "colRevenue": "Ingresos",
+      "colCommission": "Comisión",
       "colState": "Estado",
       "viewRow": "Ver el afiliado {name}",
       "emptyTitle": "Todavía no hay afiliados",
@@ -1228,6 +1229,7 @@
       "stats": {
         "redemptions": "Pedidos atribuidos",
         "revenue": "Ingresos",
+        "commission": "Comisión ({rate})",
         "coupons": "Cupones asignados",
         "created": "Creado"
       },
@@ -1240,6 +1242,8 @@
         "socialHandleHint": "Cómo se le identifica públicamente, por ejemplo @usuario.",
         "emailLabel": "Correo electrónico",
         "emailHint": "Donde recibe las notificaciones sobre su solicitud y sus cupones.",
+        "commissionLabel": "Comisión (%)",
+        "commissionHint": "Porcentaje sobre el importe de producto, sin envío. Normalmente 15.",
         "cancel": "Cancelar",
         "submitCreate": "Crear afiliado",
         "submitSave": "Guardar cambios",
@@ -1250,6 +1254,7 @@
         "TOO_LONG": "Este valor es demasiado largo.",
         "INVALID_COUNTRY": "Usa un código de país de dos letras, por ejemplo ES.",
         "INVALID_EMAIL": "Introduce un correo electrónico válido.",
+        "INVALID_COMMISSION": "Introduce un porcentaje entre 0 y 100, con hasta dos decimales.",
         "INVALID": "Revisa este campo."
       },
       "errors": {
@@ -1317,6 +1322,7 @@
         "orderNumber": "Número de pedido",
         "code": "Código",
         "amount": "Venta neta",
+        "commission": "Comisión",
         "date": "Fecha"
       }
     },
@@ -1971,7 +1977,7 @@
   "partner": {
     "brand": "NEXUMLABS SOCIOS",
     "title": "Tu rendimiento",
-    "description": "Consulta el alcance y las ventas generadas por tus códigos de socio.",
+    "description": "Consulta el alcance de tus códigos de socio y la comisión que generan.",
     "overviewTitle": "Resumen de rendimiento",
     "codeLabel": "Tu código de descuento",
     "codeHint": "Comparte tu código con tu audiencia para que lo use al pagar.",
@@ -1979,8 +1985,8 @@
     "usageHint": "Pedidos pagados atribuidos a ti, aunque otro código ofrezca un descuento mayor",
     "noCode": "Todavía no tienes un código asignado",
     "explainer": "Esta cifra se actualiza cuando se paga un pedido atribuido a ti. Si el cliente usa un descuento mayor, sigues recibiendo el crédito de la venta.",
-    "salesLabel": "Ventas generadas",
-    "salesHint": "Ingresos de los pedidos atribuidos a tus códigos",
+    "commissionLabel": "Comisión generada",
+    "commissionHint": "{rate} del importe de producto de tus pedidos atribuidos. El envío no se incluye.",
     "ordersTitle": "Pedidos atribuidos a ti",
     "ordersEmptyHint": "Los pedidos pagados atribuidos a tu código aparecerán aquí.",
     "attributionTitle": "Cómo se atribuyen las ventas",

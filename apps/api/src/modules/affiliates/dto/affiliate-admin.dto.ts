@@ -9,12 +9,16 @@ import { countryCodeSchema, emailSchema, paginationQuerySchema } from "@nexum/co
  * schema is `.strict()`.
  */
 
+/** Basis points, 1500 = 15%. Omitted on create → the column default (15%). */
+const commissionBpsSchema = z.number().int().min(0).max(10_000);
+
 export const createAffiliateSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     country: countryCodeSchema,
     socialHandle: z.string().trim().min(1).max(200),
     email: emailSchema,
+    commissionBps: commissionBpsSchema.optional(),
   })
   .strict();
 
@@ -27,6 +31,7 @@ export const updateAffiliateSchema = z
     country: countryCodeSchema.optional(),
     socialHandle: z.string().trim().min(1).max(200).optional(),
     email: emailSchema.optional(),
+    commissionBps: commissionBpsSchema.optional(),
   })
   .strict();
 
@@ -67,6 +72,9 @@ export interface AdminAffiliate {
   readonly redemptionCount: number;
   /** Minor units, the store's currency. Summed across every counted order — see the service's own doc comment. */
   readonly revenueMinor: number;
+  readonly commissionBps: number;
+  /** Sum of each counted order's own rounded commission — equals the sum of `sales[].commissionMinor`. */
+  readonly commissionMinor: number;
   /** Per-order attribution is included only on the detail response. */
   readonly sales?: readonly AffiliateSale[];
   readonly hasLogin: boolean;
@@ -79,6 +87,8 @@ export interface AffiliateSale {
   readonly orderNumber: string;
   readonly discountCode: string;
   readonly revenueMinor: number;
+  /** `revenueMinor` × the affiliate's `commissionBps`, rounded half-up per order. */
+  readonly commissionMinor: number;
   readonly placedAt: string;
 }
 
@@ -95,5 +105,7 @@ export interface PartnerStats {
   readonly discountCodes: readonly string[];
   readonly redemptionCount: number;
   readonly revenueMinor: number;
+  readonly commissionBps: number;
+  readonly commissionMinor: number;
   readonly sales: readonly AffiliateSale[];
 }

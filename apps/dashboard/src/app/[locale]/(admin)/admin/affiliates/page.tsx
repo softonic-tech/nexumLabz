@@ -139,6 +139,18 @@ export default async function AdminAffiliatesPage({
       ),
     },
     {
+      key: "commission",
+      header: t("colCommission"),
+      kind: "numeric",
+      cell: (affiliate) => (
+        <AggregateMoney
+          amountMinor={affiliate.commissionMinor}
+          currency={DEFAULT_CURRENCY}
+          locale={locale}
+        />
+      ),
+    },
+    {
       key: "state",
       header: t("colState"),
       cell: (affiliate) =>

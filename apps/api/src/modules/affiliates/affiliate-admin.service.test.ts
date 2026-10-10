@@ -21,6 +21,7 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     socialHandle: "@ana.recovers",
     email: "ana@example.com",
     customerId: null,
+    commissionBps: 1500,
     createdAt: new Date("2026-07-01T00:00:00.000Z"),
     updatedAt: new Date("2026-07-01T00:00:00.000Z"),
     deletedAt: null,
@@ -48,7 +49,6 @@ async function buildService(
     affiliate: Partial<Fakes["affiliate"]>;
     discount: Partial<Fakes["discount"]>;
     customer: Partial<Fakes["customer"]>;
-    statsRows: readonly Record<string, unknown>[];
     salesRows: readonly Record<string, unknown>[];
   }> = {},
 ): Promise<{ service: AffiliateAdminService; fakes: Fakes }> {
@@ -70,9 +70,7 @@ async function buildService(
     update: vi.fn(async () => ({ id: CUSTOMER_ID })),
     ...overrides.customer,
   };
-  const queryRaw = vi.fn(async (query: Prisma.Sql) =>
-    query.sql.includes('"orderNumber"') ? (overrides.salesRows ?? []) : (overrides.statsRows ?? []),
-  );
+  const queryRaw = vi.fn(async () => overrides.salesRows ?? []);
   const auth: Fakes["auth"] = { requestPasswordReset: vi.fn(async () => ({ status: "accepted" })) };
 
   // A faithful-enough fake of Prisma's interactive `$transaction`: run the
@@ -98,6 +96,16 @@ async function buildService(
   return {
     service: moduleRef.get(AffiliateAdminService),
     fakes: { affiliate, discount, customer, transaction, queryRaw, auth },
+  };
+}
+
+function sale(orderNumber: string, revenueMinor: number): Record<string, unknown> {
+  return {
+    affiliateId: AFFILIATE_ID,
+    orderNumber,
+    discountCode: "AMIGO10",
+    revenueMinor,
+    placedAt: new Date("2026-06-01T12:00:00.000Z"),
   };
 }
 
@@ -135,6 +143,24 @@ describe("AffiliateAdminService.create", () => {
     expect(created.discountCodes).toEqual([]);
     expect(created.redemptionCount).toBe(0);
     expect(created.revenueMinor).toBe(0);
+    expect(created.commissionMinor).toBe(0);
+  });
+
+  it("stores a negotiated commission rate when one is given", async () => {
+    const { service, fakes } = await buildService();
+
+    await service.create({
+      name: "Ana García",
+      country: "ES",
+      socialHandle: "@ana.recovers",
+      email: "ana@example.com",
+      commissionBps: 2000,
+    });
+
+    const call = fakes.affiliate.create.mock.calls[0]?.[0] as
+      | { data: Record<string, unknown> }
+      | undefined;
+    expect(call?.data["commissionBps"]).toBe(2000);
   });
 });
 
@@ -160,24 +186,50 @@ describe("AffiliateAdminService.get", () => {
     expect(affiliate.discountCodes).toEqual(["AMIGO10", "AMIGO20"]);
   });
 
-  it("reports redemption count and revenue from the stats query", async () => {
+  it("reports redemption count and revenue summed from the credited orders", async () => {
     const { service } = await buildService({
-      statsRows: [{ affiliateId: AFFILIATE_ID, redemptionCount: 12, revenueMinor: 45_600 }],
+      salesRows: [sale("NX-2026-000001", 40_000), sale("NX-2026-000002", 5_600)],
     });
 
     const affiliate = await service.get(AFFILIATE_ID);
 
-    expect(affiliate.redemptionCount).toBe(12);
+    expect(affiliate.redemptionCount).toBe(2);
     expect(affiliate.revenueMinor).toBe(45_600);
   });
 
-  it("reports zero stats, not a crash, for an affiliate the stats query returned no row for", async () => {
-    const { service } = await buildService({ statsRows: [] });
+  it("applies the affiliate's own rate to each order and totals the ROUNDED per-order figures", async () => {
+    // 15% of 1003 = 150.45 → 150; 15% of 1010 = 151.5 → 152 (half-up).
+    // Rounding the 2013 total instead would give 301.95 → 302, not 150 + 152.
+    const { service } = await buildService({
+      salesRows: [sale("NX-2026-000001", 1003), sale("NX-2026-000002", 1010)],
+    });
+
+    const affiliate = await service.get(AFFILIATE_ID);
+
+    expect(affiliate.commissionBps).toBe(1500);
+    expect(affiliate.sales?.map((s) => s.commissionMinor)).toEqual([150, 152]);
+    expect(affiliate.commissionMinor).toBe(302);
+  });
+
+  it("uses a negotiated rate rather than the 15% default", async () => {
+    const { service } = await buildService({
+      affiliate: { findUnique: vi.fn(async () => row({ commissionBps: 2500 })) },
+      salesRows: [sale("NX-2026-000001", 10_000)],
+    });
+
+    const affiliate = await service.get(AFFILIATE_ID);
+
+    expect(affiliate.commissionMinor).toBe(2_500);
+  });
+
+  it("reports zero stats, not a crash, for an affiliate with no credited orders", async () => {
+    const { service } = await buildService({ salesRows: [] });
 
     const affiliate = await service.get(AFFILIATE_ID);
 
     expect(affiliate.redemptionCount).toBe(0);
     expect(affiliate.revenueMinor).toBe(0);
+    expect(affiliate.commissionMinor).toBe(0);
   });
 });
 
@@ -401,7 +453,7 @@ describe("AffiliateAdminService.statsForPartnerByCustomerId", () => {
     const { service, fakes } = await buildService({
       affiliate: { findUnique: vi.fn(async () => row({ customerId: CUSTOMER_ID })) },
       discount: { findMany: vi.fn(async () => [{ affiliateId: AFFILIATE_ID, code: "AMIGO10" }]) },
-      statsRows: [{ affiliateId: AFFILIATE_ID, redemptionCount: 7, revenueMinor: 123_00 }],
+      salesRows: [sale("NX-2026-000001", 123_00)],
     });
 
     const stats = await service.statsForPartnerByCustomerId(CUSTOMER_ID);
@@ -409,16 +461,23 @@ describe("AffiliateAdminService.statsForPartnerByCustomerId", () => {
     expect(fakes.affiliate.findUnique).toHaveBeenCalledWith({ where: { customerId: CUSTOMER_ID } });
     expect(stats).toEqual({
       discountCodes: ["AMIGO10"],
-      redemptionCount: 7,
+      redemptionCount: 1,
       revenueMinor: 123_00,
-      sales: [],
+      commissionBps: 1500,
+      commissionMinor: 18_45,
+      sales: [{
+        orderNumber: "NX-2026-000001",
+        discountCode: "AMIGO10",
+        revenueMinor: 123_00,
+        commissionMinor: 18_45,
+        placedAt: "2026-06-01T12:00:00.000Z",
+      }],
     });
   });
 
   it("includes the partner's attributed revenue and order references", async () => {
     const { service } = await buildService({
       affiliate: { findUnique: vi.fn(async () => row({ customerId: CUSTOMER_ID })) },
-      statsRows: [{ affiliateId: AFFILIATE_ID, redemptionCount: 3, revenueMinor: 999_99 }],
       salesRows: [{
         affiliateId: AFFILIATE_ID,
         orderNumber: "NX-2026-000123",
@@ -435,6 +494,7 @@ describe("AffiliateAdminService.statsForPartnerByCustomerId", () => {
       orderNumber: "NX-2026-000123",
       discountCode: "AMIGO10",
       revenueMinor: 999_99,
+      commissionMinor: 150_00,
       placedAt: "2026-06-01T12:00:00.000Z",
     }]);
   });

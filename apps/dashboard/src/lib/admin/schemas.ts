@@ -500,6 +500,9 @@ export const updateDiscountRequestSchema = z
 
 export type UpdateDiscountRequest = z.infer<typeof updateDiscountRequestSchema>;
 
+/** A partner's commission rate in basis points, 0–100%. Mirrors the API's `commissionBpsSchema`. */
+export const affiliateCommissionBpsSchema = z.number().int().min(0).max(10_000);
+
 /**
  * Mirrors the API's `AdminAffiliate` — §14 of
  * `docs/superpowers/specs/2026-09-15-storefront-admin-expansion.md`. Same
@@ -516,12 +519,16 @@ export const adminAffiliateSchema = z
     discountCodes: z.array(z.string()),
     redemptionCount: z.number().int().min(0),
     revenueMinor: z.number().int().min(0),
+    /** Basis points (1500 = 15%). Defaulted so this dashboard still parses an API that predates commission. */
+    commissionBps: affiliateCommissionBpsSchema.default(1500),
+    commissionMinor: z.number().int().min(0).default(0),
     sales: z
       .array(
         z.object({
           orderNumber: z.string(),
           discountCode: z.string(),
           revenueMinor: z.number().int().min(0),
+          commissionMinor: z.number().int().min(0).default(0),
           placedAt: isoDateTimeSchema,
         }).strict(),
       )
@@ -587,6 +594,7 @@ export const createAffiliateRequestSchema = z
     country: z.string().length(2),
     socialHandle: z.string().trim().min(1).max(200),
     email: z.string().trim().email(),
+    commissionBps: affiliateCommissionBpsSchema.optional(),
   })
   .strict();
 
@@ -599,6 +607,7 @@ export const updateAffiliateRequestSchema = z
     country: z.string().length(2).optional(),
     socialHandle: z.string().trim().min(1).max(200).optional(),
     email: z.string().trim().email().optional(),
+    commissionBps: affiliateCommissionBpsSchema.optional(),
   })
   .strict();
 

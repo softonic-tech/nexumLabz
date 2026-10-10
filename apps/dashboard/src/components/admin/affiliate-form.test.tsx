@@ -45,6 +45,7 @@ function validValues(overrides: Partial<AffiliateFormValues> = {}): AffiliateFor
     country: "ES",
     socialHandle: "@ana",
     email: "ana@example.com",
+    commission: "15",
     ...overrides,
   };
 }
@@ -99,7 +100,20 @@ describe("buildAffiliatePayload", () => {
       country: "ES",
       socialHandle: "@ana",
       email: "ana@example.com",
+      commissionBps: 1500,
     });
+  });
+
+  it("converts a decimal commission percentage to exact basis points", () => {
+    const result = buildAffiliatePayload(validValues({ commission: "17,5" }), "edit");
+
+    expect(result.ok && result.value.commissionBps).toBe(1750);
+  });
+
+  it("flags a commission outside 0–100% against its own field", () => {
+    const result = buildAffiliatePayload(validValues({ commission: "120" }), "edit");
+
+    expect(result).toEqual({ ok: false, errors: { commission: "INVALID_COMMISSION" } });
   });
 });
 
@@ -110,15 +124,17 @@ describe("toAffiliateFormValues", () => {
       country: "",
       socialHandle: "",
       email: "",
+      commission: "15",
     });
   });
 
   it("round-trips an existing affiliate", () => {
-    expect(toAffiliateFormValues(buildAffiliate())).toEqual({
+    expect(toAffiliateFormValues(buildAffiliate({ commissionBps: 2000 }))).toEqual({
       name: "Ana",
       country: "ES",
       socialHandle: "@ana",
       email: "ana@example.com",
+      commission: "20",
     });
   });
 });
@@ -187,7 +203,13 @@ describe("<AffiliateForm />", () => {
 
     expect(onSubmit).toHaveBeenCalledWith({
       mode: "create",
-      value: { name: "Ana", country: "ES", socialHandle: "@ana", email: "ana@example.com" },
+      value: {
+        name: "Ana",
+        country: "ES",
+        socialHandle: "@ana",
+        email: "ana@example.com",
+        commissionBps: 1500,
+      },
     });
   });
 

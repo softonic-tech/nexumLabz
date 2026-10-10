@@ -42,6 +42,18 @@ describe("createAffiliateSchema", () => {
       createAffiliateSchema.safeParse({ ...AFFILIATE, email: "not-an-email" }).success,
     ).toBe(false);
   });
+
+  it("accepts a commission rate in whole basis points from 0 to 100%", () => {
+    expect(createAffiliateSchema.parse({ ...AFFILIATE, commissionBps: 1500 }).commissionBps).toBe(1500);
+    expect(createAffiliateSchema.safeParse({ ...AFFILIATE, commissionBps: 0 }).success).toBe(true);
+    expect(createAffiliateSchema.safeParse({ ...AFFILIATE, commissionBps: 10_000 }).success).toBe(true);
+  });
+
+  it("rejects a commission rate that is fractional, negative or above 100%", () => {
+    for (const commissionBps of [15.5, -1, 10_001]) {
+      expect(createAffiliateSchema.safeParse({ ...AFFILIATE, commissionBps }).success).toBe(false);
+    }
+  });
 });
 
 describe("updateAffiliateSchema", () => {

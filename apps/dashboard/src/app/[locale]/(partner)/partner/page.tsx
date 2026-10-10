@@ -8,6 +8,8 @@ import { createServerApiClient } from "@/lib/api/client";
 import { getPartnerStats } from "@/lib/partner/partner-api";
 import { DEFAULT_CURRENCY } from "@/lib/admin/schemas";
 import { asLocale } from "@/lib/admin/inventory-display";
+import { intlLocale as toIntlLocale } from "@/lib/admin/discount-display";
+import { formatCommissionRate } from "@/lib/admin/commission";
 
 /** Per-partner and mutable; never statically cached. */
 export const dynamic = "force-dynamic";
@@ -24,6 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function PartnerPage() {
   const t = await getTranslations("partner");
   const locale = asLocale(await getLocale());
+  const intlLocale = toIntlLocale(locale);
   const client = await createServerApiClient();
   const stats = await getPartnerStats(client);
 
@@ -83,7 +86,7 @@ export default async function PartnerPage() {
               </span>
             </div>
             <p className="m-0 text-[34px] font-semibold leading-none tracking-[-1px] tabular-nums text-[var(--label)]">
-              {new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-IE").format(
+              {new Intl.NumberFormat(intlLocale).format(
                 stats.data.redemptionCount,
               )}
             </p>
@@ -95,7 +98,7 @@ export default async function PartnerPage() {
           <article className="min-w-0 rounded-[var(--r-card)] border border-[var(--separator-weak)] bg-[var(--bg-grouped-secondary)] p-5 shadow-[var(--e-0)]">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="m-0 text-[13px] font-semibold text-[var(--label-secondary)]">
-                {t("salesLabel")}
+                {t("commissionLabel")}
               </h2>
               <span className="grid size-9 place-items-center rounded-[var(--r-control)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
                 <Icon name="chart-line" size={18} />
@@ -103,13 +106,15 @@ export default async function PartnerPage() {
             </div>
             <p className="m-0 text-[30px] font-semibold leading-none tracking-[-0.8px] text-[var(--label)]">
               <AggregateMoney
-                amountMinor={stats.data.revenueMinor}
+                amountMinor={stats.data.commissionMinor}
                 currency={DEFAULT_CURRENCY}
                 locale={locale}
               />
             </p>
             <p className="mb-0 mt-3 text-[13px] leading-5 text-[var(--label-secondary)]">
-              {t("salesHint")}
+              {t("commissionHint", {
+                rate: formatCommissionRate(stats.data.commissionBps, locale),
+              })}
             </p>
           </article>
         </section>
@@ -134,7 +139,7 @@ export default async function PartnerPage() {
                   <tr className="border-b border-[var(--separator-weak)] text-[var(--label-secondary)]">
                     <th className="py-2 pe-4 font-medium">{t("orderNumber")}</th>
                     <th className="py-2 pe-4 font-medium">{t("codeLabel")}</th>
-                    <th className="py-2 pe-4 text-right font-medium">{t("salesLabel")}</th>
+                    <th className="py-2 pe-4 text-right font-medium">{t("commissionLabel")}</th>
                     <th className="py-2 text-right font-medium">{t("dateLabel")}</th>
                   </tr>
                 </thead>
@@ -152,13 +157,13 @@ export default async function PartnerPage() {
                       </td>
                       <td className="py-3 pe-4 text-right">
                         <AggregateMoney
-                          amountMinor={sale.revenueMinor}
+                          amountMinor={sale.commissionMinor}
                           currency={DEFAULT_CURRENCY}
                           locale={locale}
                         />
                       </td>
                       <td className="py-3 text-right text-[var(--label-secondary)]">
-                        {new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-IE", {
+                        {new Intl.DateTimeFormat(intlLocale, {
                           dateStyle: "medium",
                         }).format(new Date(sale.placedAt))}
                       </td>

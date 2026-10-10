@@ -15,6 +15,7 @@ import {
   type CreateAffiliateRequest,
   type UpdateAffiliateRequest,
 } from "@/lib/admin/schemas";
+import { bpsToPercentInput, percentToBps } from "@/lib/admin/commission";
 
 /**
  * Create/edit form for an affiliate record.
@@ -28,13 +29,16 @@ import {
  * `account/address-form.tsx`, and building a world country-name picker here
  * would duplicate the storefront's own `lib/countries.ts` (app-local, not
  * importable across the `@/*` boundary) for a field only an operator — who
- * can be trusted with an ISO code — ever types.
+ * can be trusted with an ISO code — ever types. `commission` is a percentage
+ * string converted to basis points by `percentToBps` (string arithmetic, no
+ * float), seeded with the standard 15% on create.
  */
 export type AffiliateFormError =
   | "REQUIRED"
   | "TOO_LONG"
   | "INVALID_COUNTRY"
   | "INVALID_EMAIL"
+  | "INVALID_COMMISSION"
   | "INVALID";
 
 export type AffiliateFieldErrors = Readonly<Record<string, AffiliateFormError>>;
@@ -45,6 +49,7 @@ export interface AffiliateFormValues {
   readonly country: string;
   readonly socialHandle: string;
   readonly email: string;
+  readonly commission: string;
 }
 
 export type AffiliateBuildResult =
@@ -77,6 +82,7 @@ const FIELD_ERROR_KEYS: Readonly<Record<AffiliateFormError, string>> = {
   TOO_LONG: "fieldErrors.TOO_LONG",
   INVALID_COUNTRY: "fieldErrors.INVALID_COUNTRY",
   INVALID_EMAIL: "fieldErrors.INVALID_EMAIL",
+  INVALID_COMMISSION: "fieldErrors.INVALID_COMMISSION",
   INVALID: "fieldErrors.INVALID",
 };
 
@@ -203,6 +209,19 @@ export function AffiliateForm({
             hint={t("form.emailHint")}
             {...errorProp("email")}
           />
+
+          <TextField
+            label={t("form.commissionLabel")}
+            name="commission"
+            id={`${formId}-commission`}
+            value={values.commission}
+            onChange={(next) => patch({ commission: next })}
+            inputMode="decimal"
+            maxLength={6}
+            required
+            hint={t("form.commissionHint")}
+            {...errorProp("commission")}
+          />
         </div>
       </fieldset>
 
@@ -280,11 +299,18 @@ export function buildAffiliatePayload(
     errors["email"] = "REQUIRED";
   }
 
-  if (Object.keys(errors).length > 0) {
+  const commissionBps = percentToBps(values.commission);
+  if (values.commission.trim().length === 0) {
+    errors["commission"] = "REQUIRED";
+  } else if (commissionBps === null) {
+    errors["commission"] = "INVALID_COMMISSION";
+  }
+
+  if (Object.keys(errors).length > 0 || commissionBps === null) {
     return { ok: false, errors };
   }
 
-  const shared = { name, country, socialHandle, email };
+  const shared = { name, country, socialHandle, email, commissionBps };
 
   // Two explicit branches rather than one ternary: the two schemas have
   // different output types, and a single `parsed` binding would widen `data`
@@ -326,7 +352,7 @@ export function toAffiliateFormValues(
   affiliate: AdminAffiliate | undefined,
 ): AffiliateFormValues {
   if (affiliate === undefined) {
-    return { name: "", country: "", socialHandle: "", email: "" };
+    return { name: "", country: "", socialHandle: "", email: "", commission: "15" };
   }
 
   return {
@@ -334,5 +360,6 @@ export function toAffiliateFormValues(
     country: affiliate.country,
     socialHandle: affiliate.socialHandle,
     email: affiliate.email,
+    commission: bpsToPercentInput(affiliate.commissionBps),
   };
 }
