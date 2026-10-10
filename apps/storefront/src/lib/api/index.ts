@@ -65,7 +65,7 @@ export {
 export { visitPartnerLink } from "./partner-links";
 
 export { fetchCoaPdf, productCoaFileHref, productCoaHref } from "./coa";
-export { certificateFileHref, fetchCertificates } from "./certificates";
+export { certificateFileHref, certificatePreviewHref, fetchCertificates } from "./certificates";
 
 export {
   addCartItem,

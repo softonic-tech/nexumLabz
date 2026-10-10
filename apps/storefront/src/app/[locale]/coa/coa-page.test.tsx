@@ -8,7 +8,11 @@ vi.mock("@/lib/api", () => ({ fetchCertificates }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
-  getTranslations: vi.fn(async () => (key: string) => key),
+  getTranslations: vi.fn(async () =>
+    Object.assign((key: string, values?: Record<string, unknown>) => (values === undefined ? key : `${key}:${JSON.stringify(values)}`), {
+      raw: () => [{ n: "01", title: "Identificar", body: "HPLC" }],
+    }),
+  ),
 }));
 
 vi.mock("@/components/certificate-card", () => ({
@@ -53,6 +57,20 @@ describe("CoaPage", () => {
     const cards = screen.getAllByTestId("certificate-card");
     expect(cards.map((card) => card.dataset["id"])).toEqual([a, b]);
     expect(cards[0]?.dataset["product"]).toBe("BPC-157 fr");
+  });
+
+  it("leads with the facts a buyer checks first, and ends with how lots are tested", async () => {
+    const a = "11111111-1111-4111-8111-111111111111";
+    const withLab = { ...certificate(a), laboratory: "Janoshik", verificationUrl: "https://verify.janoshik.com/x" };
+    fetchCertificates.mockResolvedValue([withLab, { ...certificate("22222222-2222-4222-8222-222222222222"), laboratory: "Janoshik" }]);
+
+    render(await CoaPage(params("es")));
+
+    const facts = screen.getByRole("list", { name: "factsLabel" });
+    expect(facts).toHaveTextContent('factLots:{"count":2}');
+    expect(facts).toHaveTextContent('factLabs:{"labs":"Janoshik"}');
+    expect(facts).toHaveTextContent("factVerifiable");
+    expect(screen.getByRole("heading", { level: 3, name: "Identificar" })).toBeInTheDocument();
   });
 
   it("says so, rather than rendering an empty grid, when none is published", async () => {

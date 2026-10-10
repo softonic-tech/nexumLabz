@@ -35,3 +35,14 @@ export function certificateFileHref(
   if (options.download === true) url.searchParams.set("download", "1");
   return url.toString();
 }
+
+/**
+ * The card's preview image (a WebP of a PDF's first page, rendered once by
+ * the API, or the image document itself) on the PUBLIC origin. A plain image,
+ * so the page shows previews immediately instead of loading PDF.js per card.
+ */
+export function certificatePreviewHref(id: string): string | null {
+  const publicUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (!publicUrl) return null;
+  return new URL(`/${API_VERSION_PREFIX}/certificates/${encodeURIComponent(id)}/preview`, publicUrl).toString();
+}

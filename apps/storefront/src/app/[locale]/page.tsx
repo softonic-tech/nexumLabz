@@ -493,6 +493,7 @@ export default async function HomePage({ params }: HomePageProps) {
                 key={certificate.id}
                 certificate={certificate}
                 locale={activeLocale}
+                variant="compact"
               />
             ))}
           </div>

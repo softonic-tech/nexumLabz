@@ -1,15 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import esMessages from "../../messages/es.json";
 import type { CertificateView } from "@/lib/catalog/certificates";
-
-// The preview fetches and draws the document; that is the thumbnail's
-// business, not this card's, so it is replaced at its module boundary.
-vi.mock("@/components/coa-thumbnail", () => ({
-  CoaThumbnail: ({ kind }: { kind: string }) => <span data-testid="thumb" data-kind={kind} />,
-}));
 
 import { CertificateCard } from "./certificate-card";
 
@@ -52,7 +46,7 @@ describe("<CertificateCard />", () => {
     expect(screen.getByText("Producto en cuestión: BPC-157")).toBeInTheDocument();
     expect(fact("Muestra")).toBe("BPC-157 10 mg");
     expect(fact("Lote")).toBe("BPC10-001");
-    expect(fact("Pureza medida")).toMatch(/^99,74\s%$/);
+    expect(screen.getByText("Pureza medida").nextElementSibling?.textContent).toMatch(/^99,74\s%$/);
     expect(fact("Laboratorio")).toBe("Janoshik");
     expect(fact("Clave de verificación")).toBe("JW6VRH2XBBNI");
   });
@@ -61,7 +55,7 @@ describe("<CertificateCard />", () => {
     renderCard({ ...FULL, productName: null, lotCode: null, purityPercent: null, verificationKey: null });
 
     expect(fact("Lote")).toBeNull();
-    expect(fact("Pureza medida")).toBeNull();
+    expect(screen.queryByText("Pureza medida")).not.toBeInTheDocument();
     expect(fact("Clave de verificación")).toBeNull();
     expect(screen.queryByText(/Producto en cuestión/)).not.toBeInTheDocument();
   });
@@ -91,10 +85,17 @@ describe("<CertificateCard />", () => {
     expect(screen.getAllByRole("link", { name: "Ampliar el documento" })).toHaveLength(1);
   });
 
-  it("previews an image report as an image, and omits the verify link when there is none", () => {
-    renderCard({ ...FULL, fileType: "image/png", verificationUrl: null, verificationSite: null });
+  it("previews with the API's ready-made image, never by running PDF.js on the page", () => {
+    const { container } = renderCard(FULL);
 
-    expect(screen.getByTestId("thumb")).toHaveAttribute("data-kind", "image");
+    const image = container.querySelector(".coa-preview img");
+    expect(image).toHaveAttribute("src", `https://api.test/v1/certificates/${ID}/preview`);
+    expect(image).toHaveAttribute("loading", "lazy");
+  });
+
+  it("omits the verify link when the certificate has none", () => {
+    renderCard({ ...FULL, verificationUrl: null, verificationSite: null });
+
     expect(screen.queryByRole("link", { name: /Consulta en/ })).not.toBeInTheDocument();
   });
 });

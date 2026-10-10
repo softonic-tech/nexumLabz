@@ -549,6 +549,12 @@
     "title": "Certificats d’analyse des lots",
     "lede": "Les lots analysés sont accompagnés d’un certificat d’analyse indépendant, consultable directement.",
     "empty": "Aucun certificat n’a encore été publié.",
+    "factsLabel": "Résumé des analyses",
+    "factLots": "{count, plural, one {# lot analysé} other {# lots analysés}}",
+    "factLabs": "Laboratoire indépendant : {labs}",
+    "factVerifiable": "Vérifiables publiquement sur le site du laboratoire",
+    "howEyebrow": "Méthodologie",
+    "howTitle": "Comment chaque lot est analysé",
     "productLabel": "Produit concerné",
     "fields": {
       "sample": "Échantillon",
