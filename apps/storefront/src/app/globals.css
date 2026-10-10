@@ -469,7 +469,13 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .coa-card__fact dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .coa-card__purity { font-family: var(--font-mono); font-weight: 600; color: var(--accent-ink); }
 .coa-card__code { justify-self: start; font-family: var(--font-mono); font-size: 0.92em; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); }
-.coa-card__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+.coa-card__preview { display: block; border-radius: var(--radius); cursor: zoom-in; transition: transform .2s ease, box-shadow .2s ease; }
+.coa-card__preview:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(13, 15, 21, 0.10); }
+.coa-card__preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.coa-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.coa-card__download { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 100px; color: var(--ink); transition: all .16s ease; }
+.coa-card__download:hover { border-color: var(--ink); color: var(--accent-ink); }
+.coa-card__download:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- bundles / stacks ---------- */
 .bundles { background: var(--paper); color: var(--ink); }

@@ -58,20 +58,19 @@ describe("<CertificateCard />", () => {
     expect(fact("Laboratorio")).toBe("Janoshik");
   });
 
-  it("enlarges in the in-page viewer and downloads the PDF as an attachment", () => {
+  it("opens the in-page viewer from the document itself and downloads from an icon", () => {
     renderCard(FULL);
 
-    expect(screen.getByRole("link", { name: "Ampliar el documento" })).toHaveAttribute(
-      "href",
-      "https://api.test/v1/products/bpc-157/coa",
-    );
-    expect(screen.getByRole("link", { name: "Ampliar el documento" })).toHaveAttribute(
-      "aria-haspopup",
-      "dialog",
-    );
+    const preview = screen.getByRole("link", { name: "Ampliar el documento" });
+    expect(preview).toHaveAttribute("href", "https://api.test/v1/products/bpc-157/coa");
+    expect(preview).toHaveAttribute("aria-haspopup", "dialog");
+    expect(preview).toHaveClass("coa-card__preview");
+
     expect(screen.getByRole("link", { name: "Descargar el documento" })).toHaveAttribute(
       "href",
       "https://api.test/v1/products/bpc-157/coa/file?download=1",
     );
+    // One link per action: no separate "enlarge" button beside the preview.
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 });

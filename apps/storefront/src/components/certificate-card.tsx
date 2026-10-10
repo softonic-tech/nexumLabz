@@ -20,8 +20,10 @@ interface CertificateCardProps {
  *
  * A detail with no value renders no row rather than an empty one. Without a
  * public API origin the document links cannot be built, so the actions are
- * omitted rather than rendered dead. The preview is decorative; "enlarge" is
- * the one way in, so a screen reader meets one link per action, not two.
+ * omitted rather than rendered dead. The PREVIEW is the way in: clicking the
+ * document opens the in-page viewer, and its link carries the "enlarge" name
+ * for screen readers. Download is an icon button beside the title, named by
+ * its aria-label.
  */
 export function CertificateCard({ certificate, locale }: CertificateCardProps) {
   const t = useTranslations("coa");
@@ -44,10 +46,42 @@ export function CertificateCard({ certificate, locale }: CertificateCardProps) {
 
   return (
     <article className="coa-card">
-      <CoaThumbnail slug={certificate.slug} />
+      {viewHref === null ? (
+        <CoaThumbnail slug={certificate.slug} />
+      ) : (
+        <CoaViewer
+          slug={certificate.slug}
+          productName={certificate.productName}
+          href={viewHref}
+          className="coa-card__preview"
+        >
+          <CoaThumbnail slug={certificate.slug} />
+          <span className="sr-only">{t("enlarge")}</span>
+        </CoaViewer>
+      )}
 
       <div className="coa-card__body">
-        <h3 className="coa-card__title">{certificate.sample}</h3>
+        <div className="coa-card__head">
+          <h3 className="coa-card__title">{certificate.sample}</h3>
+          {downloadHref !== null && (
+            <a
+              className="coa-card__download"
+              href={downloadHref}
+              aria-label={t("download")}
+              title={t("download")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="18" height="18">
+                <path
+                  d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </a>
+          )}
+        </div>
         <p className="coa-card__product">
           {t("productLabel")}: {certificate.productName}
         </p>
@@ -70,22 +104,6 @@ export function CertificateCard({ certificate, locale }: CertificateCardProps) {
             </div>
           ))}
         </dl>
-
-        {viewHref !== null && downloadHref !== null && (
-          <div className="coa-card__actions">
-            <CoaViewer
-              slug={certificate.slug}
-              productName={certificate.productName}
-              href={viewHref}
-              className="btn btn--ghost btn--sm"
-            >
-              {t("enlarge")}
-            </CoaViewer>
-            <a className="btn btn--ghost btn--sm" href={downloadHref}>
-              {t("download")}
-            </a>
-          </div>
-        )}
       </div>
     </article>
   );
