@@ -31,6 +31,16 @@ const fileQuerySchema = z.object({ download: z.literal("1").optional() });
 const FILE_CACHE_CONTROL = "public, max-age=300";
 
 /**
+ * The global security headers send `Cross-Origin-Resource-Policy:
+ * same-origin`, which makes a browser refuse to DISPLAY these bytes in an
+ * <img> on the storefront (nexumlabs.eu is another origin than
+ * api.nexumlabs.eu). A CORS `fetch` is exempt, which is why PDF.js worked and
+ * the image previews silently did not. `same-site` admits the shop's own
+ * hosts and nobody else's.
+ */
+const DOCUMENT_RESOURCE_POLICY = "same-site";
+
+/**
  * The storefront's "Análisis COA" reads: the published list, and each
  * document's bytes. Public and rate limited like the rest of the catalogue.
  */
@@ -60,6 +70,7 @@ export class CertificatesController {
   ): Promise<StreamableFile> {
     const { bytes, contentType } = await this.certificates.publicPreview(id);
     response.setHeader("Cache-Control", FILE_CACHE_CONTROL);
+    response.setHeader("Cross-Origin-Resource-Policy", DOCUMENT_RESOURCE_POLICY);
     return new StreamableFile(bytes, {
       type: contentType,
       disposition: "inline",
@@ -81,6 +92,7 @@ export class CertificatesController {
   ): Promise<StreamableFile> {
     const { bytes, contentType } = await this.certificates.publicFile(id);
     response.setHeader("Cache-Control", FILE_CACHE_CONTROL);
+    response.setHeader("Cross-Origin-Resource-Policy", DOCUMENT_RESOURCE_POLICY);
     const extension = contentType === "application/pdf" ? "pdf" : contentType.split("/")[1] ?? "bin";
     const disposition = query.download === undefined ? "inline" : "attachment";
     return new StreamableFile(bytes, {

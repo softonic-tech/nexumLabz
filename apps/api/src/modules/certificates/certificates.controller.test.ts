@@ -17,11 +17,12 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 let app: INestApplication;
 const listPublic = vi.fn(async () => []);
 const publicFile = vi.fn(async () => ({ bytes: PNG, contentType: "image/png" as const }));
+const publicPreview = vi.fn(async () => ({ bytes: PNG, contentType: "image/webp" }));
 
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({
     controllers: [CertificatesController],
-    providers: [{ provide: CertificatesService, useValue: { listPublic, publicFile } }],
+    providers: [{ provide: CertificatesService, useValue: { listPublic, publicFile, publicPreview } }],
   })
     .overrideGuard(ThrottleGuard)
     .useValue({ canActivate: () => true })
@@ -95,5 +96,25 @@ describe("GET /certificates/:id/file", () => {
 
     expect(response.status).toBe(400);
     expect(publicFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /certificates/:id/preview", () => {
+  it("serves the preview image, displayable from the storefront's host", async () => {
+    const response = await getFile(`/certificates/${ID}/preview`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toBe("image/webp");
+    expect(response.headers["cache-control"]).toBe("public, max-age=300");
+    // same-origin (the global default) would make the browser refuse the <img>.
+    expect(response.headers["cross-origin-resource-policy"]).toBe("same-site");
+  });
+});
+
+describe("GET /certificates/:id/file — resource policy", () => {
+  it("is displayable from the storefront's host too (image documents in the viewer)", async () => {
+    const response = await getFile(`/certificates/${ID}/file`);
+
+    expect(response.headers["cross-origin-resource-policy"]).toBe("same-site");
   });
 });
