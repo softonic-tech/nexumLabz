@@ -1,0 +1,74 @@
+import {
+  Controller,
+  Get,
+  Header,
+  Param,
+  Query,
+  Res,
+  StreamableFile,
+  UseGuards,
+} from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { z } from "zod";
+import { idSchema, type PublicCertificate } from "@nexum/contracts";
+
+import { Public } from "../../common/decorators/public.decorator";
+import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
+import { THROTTLE_RULES, Throttle } from "../throttler/throttle.decorator";
+import { ThrottleGuard } from "../throttler/throttle.guard";
+import { CertificatesService } from "./certificates.service";
+
+interface HeaderWriter {
+  setHeader(name: string, value: string): void;
+}
+
+/**
+ * `?download=1` → attachment, else inline. NOT `.strict()`: like the product
+ * COA file route, an unrelated cache-busting param must not 400 a document.
+ */
+const fileQuerySchema = z.object({ download: z.literal("1").optional() });
+
+const FILE_CACHE_CONTROL = "public, max-age=300";
+
+/**
+ * The storefront's "Análisis COA" reads: the published list, and each
+ * document's bytes. Public and rate limited like the rest of the catalogue.
+ */
+@ApiTags("certificates")
+@Controller("certificates")
+@Public()
+@UseGuards(ThrottleGuard)
+@Throttle(THROTTLE_RULES.catalogRead)
+export class CertificatesController {
+  constructor(private readonly certificates: CertificatesService) {}
+
+  @Get()
+  @Header("Cache-Control", "public, max-age=60")
+  async list(): Promise<{ items: PublicCertificate[] }> {
+    return { items: await this.certificates.listPublic() };
+  }
+
+  /**
+   * The document AS BYTES — for the card preview (an <img> for images, PDF.js
+   * for PDFs), the in-page viewer, and the download button. Served through the
+   * API because the bucket is private and its CORS policy is not ours. The
+   * Cache-Control is set on success only, so a 404 is never remembered.
+   */
+  @Get(":id/file")
+  async file(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+    @Query(new ZodValidationPipe(fileQuerySchema)) query: z.infer<typeof fileQuerySchema>,
+    @Res({ passthrough: true }) response: HeaderWriter,
+  ): Promise<StreamableFile> {
+    const { bytes, contentType } = await this.certificates.publicFile(id);
+    response.setHeader("Cache-Control", FILE_CACHE_CONTROL);
+    const extension = contentType === "application/pdf" ? "pdf" : contentType.split("/")[1] ?? "bin";
+    const disposition = query.download === undefined ? "inline" : "attachment";
+    return new StreamableFile(bytes, {
+      type: contentType,
+      // `id` is a validated UUID, so it cannot break out of the quotes.
+      disposition: `${disposition}; filename="certificado-${id}.${extension}"`,
+      length: bytes.byteLength,
+    });
+  }
+}

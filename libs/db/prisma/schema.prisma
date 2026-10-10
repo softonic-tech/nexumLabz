@@ -551,12 +551,10 @@ model Product {
   /// upload alone never puts a document in front of a shopper.
   showCoa Boolean @default(false)
 
-  /// What the certificate SAYS, typed in by staff next to the upload: sample,
-  /// lot, measured purity, laboratory and its verification key. ONE JSON
-  /// column because it is one record replaced wholesale, never queried by
-  /// field; its shape is `productCertificateSchema` in @nexum/contracts and it
-  /// is PARSED on read (a malformed value reads as "no details"). Shown on the
-  /// storefront's certificates page and only while `showCoa` is on.
+  /// DEPRECATED — nothing reads or writes it. Superseded by `Certificate`;
+  /// migration 20261010120000 copied its contents into certificate rows. Kept
+  /// one release so an API still running during that deploy keeps working;
+  /// drop it in a later migration.
   coaDetails Json?
 
   createdAt DateTime  @default(now())
@@ -580,6 +578,7 @@ model Product {
   packComponents ProductPackComponent[] @relation("PackComponents")
   /// The packs that include THIS product as a component.
   packMemberships ProductPackComponent[] @relation("PackComponentOf")
+  certificates    Certificate[]
 
   @@index([status, deletedAt])
   @@index([createdAt])
@@ -797,6 +796,43 @@ model Batch {
   @@unique([variantId, lotCode])
   @@index([variantId])
   @@map("batch")
+}
+
+/// A certificate of analysis on the storefront's "Análisis COA" page,
+/// managed from the dashboard's Certificados section. ONE ROW PER TESTED LOT,
+/// optionally linked to the product it covers (several lots of one product are
+/// several rows; deleting the product keeps the certificate, unlinked).
+///
+/// The document is a PDF or an image in the PRIVATE COA bucket
+/// (`coa/certificates/{id}/…`), read through the API, never by a public URL.
+/// Public only when a file is attached AND `published` is on.
+model Certificate {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String? @db.Uuid
+
+  sample          String   @db.VarChar(120)
+  lotCode         String?  @db.VarChar(64)
+  purityPercent   Decimal? @db.Decimal(5, 2)
+  laboratory      String?  @db.VarChar(80)
+  verificationKey String?  @db.VarChar(64)
+  /// The laboratory's verification page (https), the "Consulta en …" button.
+  verificationUrl String?  @db.VarChar(512)
+
+  fileObjectKey   String? @db.VarChar(512)
+  /// application/pdf | image/png | image/jpeg | image/webp — set with the key.
+  fileContentType String? @db.VarChar(32)
+
+  published Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([published, sortOrder])
+  @@index([productId])
+  @@map("certificate")
 }
 
 model MediaAsset {

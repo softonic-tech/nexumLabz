@@ -88,6 +88,6 @@ const S3_REGION = "us-east-1";
         ),
     },
   ],
-  exports: [ProductsService, ProductInventoryService],
+  exports: [ProductsService, ProductInventoryService, COA_FILE_READER],
 })
 export class CatalogModule {}

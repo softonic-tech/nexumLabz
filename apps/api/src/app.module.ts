@@ -20,6 +20,7 @@ import { BatchesModule } from "./modules/batches/batches.module";
 import { BlogModule } from "./modules/blog/blog.module";
 import { CartModule } from "./modules/cart/cart.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
+import { CertificatesModule } from "./modules/certificates/certificates.module";
 import { CategoriesModule } from "./modules/categories/categories.module";
 import { CheckoutModule } from "./modules/checkout/checkout.module";
 import { ContactModule } from "./modules/contact/contact.module";
@@ -90,6 +91,7 @@ import { UsersModule } from "./modules/users/users.module";
 
     // Catalog.
     CatalogModule,
+    CertificatesModule,
     CategoriesModule,
     MediaModule,
     BatchesModule,
