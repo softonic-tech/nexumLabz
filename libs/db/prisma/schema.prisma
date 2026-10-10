@@ -821,6 +821,11 @@ model Certificate {
   fileObjectKey   String? @db.VarChar(512)
   /// application/pdf | image/png | image/jpeg | image/webp — set with the key.
   fileContentType String? @db.VarChar(32)
+  /// A small WebP of a PDF's first page, rendered by the API on the first
+  /// preview request and cleared whenever the file is replaced. The storefront
+  /// card shows this instead of rasterising the PDF in the shopper's browser.
+  /// Null for an image document (its preview is the image itself).
+  previewObjectKey String? @db.VarChar(512)
 
   published Boolean @default(false)
   sortOrder Int     @default(0)

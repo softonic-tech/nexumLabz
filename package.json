@@ -32,6 +32,7 @@
     "start:all": "nx run-many -t serve --parallel=4"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",

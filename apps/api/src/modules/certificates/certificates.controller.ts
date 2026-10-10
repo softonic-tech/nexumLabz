@@ -49,6 +49,25 @@ export class CertificatesController {
   }
 
   /**
+   * The card's preview image (WebP of a PDF's first page, or the image
+   * document itself) — what the storefront shows instead of running PDF.js
+   * for every card. Same visibility rule and cache window as the file.
+   */
+  @Get(":id/preview")
+  async preview(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+    @Res({ passthrough: true }) response: HeaderWriter,
+  ): Promise<StreamableFile> {
+    const { bytes, contentType } = await this.certificates.publicPreview(id);
+    response.setHeader("Cache-Control", FILE_CACHE_CONTROL);
+    return new StreamableFile(bytes, {
+      type: contentType,
+      disposition: "inline",
+      length: bytes.byteLength,
+    });
+  }
+
+  /**
    * The document AS BYTES — for the card preview (an <img> for images, PDF.js
    * for PDFs), the in-page viewer, and the download button. Served through the
    * API because the bucket is private and its CORS policy is not ours. The

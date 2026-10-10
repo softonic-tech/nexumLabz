@@ -20,6 +20,13 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { CLOCK, type Clock } from "../auth/ports/clock.port";
 import { COA_FILE_READER, type CoaFileReader } from "../catalog/coa-file.reader";
 import { presignGetUrl, presignPutUrl } from "../media/s3-presigner";
+import {
+  CERTIFICATE_PREVIEW_RENDERER,
+  COA_OBJECT_WRITER,
+  PREVIEW_CONTENT_TYPE,
+  type CertificatePreviewRenderer,
+  type CoaObjectWriter,
+} from "./certificate-preview";
 
 const S3_REGION = "us-east-1";
 const UPLOAD_URL_TTL_SECONDS = 600;
@@ -72,6 +79,8 @@ export class CertificatesService {
     @Inject(SERVER_CONFIG) private readonly config: CertificateConfig,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(COA_FILE_READER) private readonly files: CoaFileReader,
+    @Inject(CERTIFICATE_PREVIEW_RENDERER) private readonly previews: CertificatePreviewRenderer,
+    @Inject(COA_OBJECT_WRITER) private readonly writer: CoaObjectWriter,
   ) {}
 
   async listAdmin(): Promise<AdminCertificate[]> {
@@ -149,7 +158,9 @@ export class CertificatesService {
     await this.findOrThrow(id);
     const row = await this.prisma.certificate.update({
       where: { id },
-      data: { fileObjectKey: input.objectKey, fileContentType: input.contentType },
+      // The old preview belongs to the old file; the next preview request
+      // renders the new one.
+      data: { fileObjectKey: input.objectKey, fileContentType: input.contentType, previewObjectKey: null },
     });
     return this.toAdmin(row);
   }
@@ -178,6 +189,41 @@ export class CertificatesService {
       throw new NotFoundException("Certificate not found");
     }
     return { bytes: await this.files.read(row.fileObjectKey), contentType: contentType.data };
+  }
+
+  /**
+   * The card's preview image, under the same visibility rule as the file. An
+   * image document IS its own preview. A PDF's first page is rendered to WebP
+   * on the first request, stored, and recorded — guarded on the file key, so
+   * a file replaced meanwhile never gets the old document's preview. Two
+   * concurrent first requests both render; the loser's object is orphaned,
+   * which every other COA object already tolerates.
+   */
+  async publicPreview(id: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+    const row = await this.prisma.certificate.findFirst({
+      where: { id, published: true },
+      select: { fileObjectKey: true, fileContentType: true, previewObjectKey: true },
+    });
+    const fileType = certificateFileTypeSchema.safeParse(row?.fileContentType);
+    if (row === null || row.fileObjectKey === null || !fileType.success) {
+      throw new NotFoundException("Certificate not found");
+    }
+    if (fileType.data !== "application/pdf") {
+      return { bytes: await this.files.read(row.fileObjectKey), contentType: fileType.data };
+    }
+    if (row.previewObjectKey !== null) {
+      return { bytes: await this.files.read(row.previewObjectKey), contentType: PREVIEW_CONTENT_TYPE };
+    }
+
+    const bytes = await this.previews.render(await this.files.read(row.fileObjectKey));
+    const stamp = this.clock.now().toISOString().replace(/[:.]/g, "-");
+    const previewKey = `coa/certificates/${id}/preview-${stamp}-${randomBytes(4).toString("hex")}.webp`;
+    await this.writer.put(previewKey, bytes, PREVIEW_CONTENT_TYPE);
+    await this.prisma.certificate.updateMany({
+      where: { id, fileObjectKey: row.fileObjectKey },
+      data: { previewObjectKey: previewKey },
+    });
+    return { bytes, contentType: PREVIEW_CONTENT_TYPE };
   }
 
   private async findOrThrow(id: string): Promise<CertificateRow> {

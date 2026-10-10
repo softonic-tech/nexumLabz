@@ -32,9 +32,19 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 interface Fakes {
-  certificate: { findMany: Mock; findUnique: Mock; findFirst: Mock; create: Mock; update: Mock; deleteMany: Mock };
+  certificate: {
+    findMany: Mock;
+    findUnique: Mock;
+    findFirst: Mock;
+    create: Mock;
+    update: Mock;
+    deleteMany: Mock;
+    updateMany: Mock;
+  };
   product: { findFirst: Mock };
   read: Mock;
+  render: Mock;
+  put: Mock;
 }
 
 function build(overrides: Partial<Fakes["certificate"]> & { product?: Mock } = {}): {
@@ -50,10 +60,13 @@ function build(overrides: Partial<Fakes["certificate"]> & { product?: Mock } = {
       create: vi.fn(async () => row()),
       update: vi.fn(async () => row()),
       deleteMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
       ...certificateOverrides,
     },
     product: { findFirst: product ?? vi.fn(async () => ({ id: PRODUCT_ID })) },
     read: vi.fn(async () => new Uint8Array([1, 2, 3])),
+    render: vi.fn(async () => new Uint8Array([9, 9])),
+    put: vi.fn(async () => undefined),
   };
   const config = {
     S3_ENDPOINT: "https://s3.test",
@@ -66,6 +79,8 @@ function build(overrides: Partial<Fakes["certificate"]> & { product?: Mock } = {
     config,
     { now: () => NOW },
     { read: fakes.read },
+    { render: fakes.render },
+    { put: fakes.put },
   );
   return { service, fakes };
 }
@@ -140,7 +155,7 @@ describe("CertificatesService — admin", () => {
     await service.attachFile(ID, { objectKey: key, contentType: "application/pdf" });
     expect(fakes.certificate.update).toHaveBeenCalledWith({
       where: { id: ID },
-      data: { fileObjectKey: key, fileContentType: "application/pdf" },
+      data: { fileObjectKey: key, fileContentType: "application/pdf", previewObjectKey: null },
     });
 
     for (const [objectKey, contentType] of [
@@ -213,5 +228,60 @@ describe("CertificatesService — public", () => {
       await expect(hidden.service.publicFile(ID)).rejects.toBeInstanceOf(NotFoundException);
       expect(hidden.fakes.read).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("CertificatesService — preview", () => {
+  const FILE = `coa/certificates/${ID}/doc.pdf`;
+
+  it("renders a PDF's first page on the first request, stores it, and records it against THAT file", async () => {
+    const { service, fakes } = build({
+      findFirst: vi.fn(async () => ({ fileObjectKey: FILE, fileContentType: "application/pdf", previewObjectKey: null })),
+    });
+
+    const preview = await service.publicPreview(ID);
+
+    expect(preview).toEqual({ bytes: new Uint8Array([9, 9]), contentType: "image/webp" });
+    expect(fakes.read).toHaveBeenCalledWith(FILE);
+    const [key, bytes, type] = fakes.put.mock.calls[0] as [string, Uint8Array, string];
+    expect(key).toMatch(new RegExp(`^coa/certificates/${ID}/preview-[0-9A-Za-z-]+\\.webp$`));
+    expect(bytes).toEqual(new Uint8Array([9, 9]));
+    expect(type).toBe("image/webp");
+    expect(fakes.certificate.updateMany).toHaveBeenCalledWith({
+      where: { id: ID, fileObjectKey: FILE },
+      data: { previewObjectKey: key },
+    });
+  });
+
+  it("serves a stored preview without rendering again", async () => {
+    const { service, fakes } = build({
+      findFirst: vi.fn(async () => ({ fileObjectKey: FILE, fileContentType: "application/pdf", previewObjectKey: "p.webp" })),
+    });
+
+    await expect(service.publicPreview(ID)).resolves.toEqual({
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType: "image/webp",
+    });
+    expect(fakes.read).toHaveBeenCalledWith("p.webp");
+    expect(fakes.render).not.toHaveBeenCalled();
+  });
+
+  it("uses an image document as its own preview", async () => {
+    const { service, fakes } = build({
+      findFirst: vi.fn(async () => ({ fileObjectKey: "img.png", fileContentType: "image/png", previewObjectKey: null })),
+    });
+
+    await expect(service.publicPreview(ID)).resolves.toEqual({
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType: "image/png",
+    });
+    expect(fakes.render).not.toHaveBeenCalled();
+  });
+
+  it("404s an unpublished or document-less certificate without rendering", async () => {
+    const { service, fakes } = build({ findFirst: vi.fn(async () => null) });
+
+    await expect(service.publicPreview(ID)).rejects.toBeInstanceOf(NotFoundException);
+    expect(fakes.render).not.toHaveBeenCalled();
   });
 });
