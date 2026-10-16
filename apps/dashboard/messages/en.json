@@ -2107,7 +2107,7 @@
     "noCode": "No code assigned yet",
     "explainer": "This figure updates when an attributed order is paid. If the customer enters a stronger discount, you still receive credit for the sale.",
     "commissionLabel": "Commission earned",
-    "commissionHint": "{rate} of the product amount of your attributed orders. Shipping is not included.",
+    "commissionHint": "Your commission: {rate} on your attributed sales.",
     "ordersTitle": "Orders attributed to you",
     "ordersEmptyHint": "Paid orders attributed to your code will appear here.",
     "attributionTitle": "How attribution works",

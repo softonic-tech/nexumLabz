@@ -2107,7 +2107,7 @@
     "noCode": "Todavía no tienes un código asignado",
     "explainer": "Esta cifra se actualiza cuando se paga un pedido atribuido a ti. Si el cliente usa un descuento mayor, sigues recibiendo el crédito de la venta.",
     "commissionLabel": "Comisión generada",
-    "commissionHint": "{rate} del importe de producto de tus pedidos atribuidos. El envío no se incluye.",
+    "commissionHint": "Tu comisión: {rate} sobre tus ventas atribuidas.",
     "ordersTitle": "Pedidos atribuidos a ti",
     "ordersEmptyHint": "Los pedidos pagados atribuidos a tu código aparecerán aquí.",
     "attributionTitle": "Cómo se atribuyen las ventas",

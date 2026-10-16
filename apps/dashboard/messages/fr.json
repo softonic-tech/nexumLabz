@@ -2107,7 +2107,7 @@
     "noCode": "Aucun code ne vous a encore été attribué",
     "explainer": "Ce chiffre est mis à jour lorsqu’une commande qui vous est attribuée est payée. Si le client utilise une remise plus élevée, la vente vous reste créditée.",
     "commissionLabel": "Commission générée",
-    "commissionHint": "{rate} du montant des produits de vos commandes attribuées. La livraison n’est pas incluse.",
+    "commissionHint": "Votre commission : {rate} sur vos ventes attribuées.",
     "ordersTitle": "Commandes qui vous sont attribuées",
     "ordersEmptyHint": "Les commandes payées attribuées à votre code apparaîtront ici.",
     "attributionTitle": "Comment les ventes sont attribuées",
