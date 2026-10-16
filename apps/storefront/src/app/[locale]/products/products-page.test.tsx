@@ -179,7 +179,7 @@ describe("ProductsPage", () => {
 
     // `sort: "manual"` tiebreaks on locale-dependent name ordering on the
     // API, so the locale is part of the QUERY, not merely of the render.
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "en" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "en", kind: "SIMPLE" });
   });
 
   it("falls back to the default locale for an unroutable segment", async () => {
@@ -187,7 +187,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("fr")));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
   });
 
   it("renders every product the API returned", async () => {
@@ -265,6 +265,12 @@ describe("ProductsPage", () => {
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-category", "recuperacion");
   });
 
+  it("keeps packs out of the unfiltered 'all' view, as the client asked", async () => {
+    render(await ProductsPage(props("es")));
+
+    expect(fetchProducts).toHaveBeenCalledWith(expect.objectContaining({ kind: "SIMPLE" }));
+  });
+
   it("ignores a malformed category rather than spending a request on it", async () => {
     // `slugSchema` is the API's own route-param validator, so anything it
     // rejects here would have been a 400 there.
@@ -274,7 +280,7 @@ describe("ProductsPage", () => {
     render(await ProductsPage(props("es", { category: "../../etc/passwd" })));
 
     expect(fetchProducts).toHaveBeenCalledTimes(1);
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-category", "");
   });
 
@@ -286,7 +292,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { category: ["peptides", "bundles"] })));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
   });
 
   it("falls back to the whole catalog for a slug no category has", async () => {
@@ -299,7 +305,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { category: "discontinued" })));
 
-    expect(fetchProducts).toHaveBeenLastCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenLastCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
     expect(screen.getByText("creatine")).toBeInTheDocument();
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-category", "");
   });
@@ -361,7 +367,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { q: "x".repeat(121) })));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "");
   });
 
@@ -388,7 +394,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { q: "r" })));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("heading");
     expect(screen.getByTestId("grid")).toHaveAttribute("data-initial-search", "");
   });
@@ -398,7 +404,7 @@ describe("ProductsPage", () => {
 
     render(await ProductsPage(props("es", { q: ["bpc-157", "tb-500"] })));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
   });
 
   it("combines `?q=` and `?category=` in the same query", async () => {

@@ -4,6 +4,7 @@ import { MIN_SEARCH_TERM_LENGTH, slugSchema } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchCategories, fetchProducts } from "@/lib/api";
 import { ProductCatalog } from "@/components/product-catalog";
+import { catalogKindQuery } from "@/lib/catalog/listing";
 import { localeAlternates } from "@/lib/site";
 
 /**
@@ -146,8 +147,11 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
     ...(search === undefined ? {} : { search }),
   } as const;
 
+  // Packs stay out of the unfiltered "all" view — the same rule the grid's
+  // own re-queries apply (`catalogKindQuery`).
+  const unfilteredQuery = { ...baseQuery, ...catalogKindQuery({ category: null, search }) };
   const [requestedPage, categories] = await Promise.all([
-    fetchProducts(requested === null ? baseQuery : { ...baseQuery, category: requested }),
+    fetchProducts(requested === null ? unfilteredQuery : { ...baseQuery, category: requested }),
     fetchCategories({ locale: activeLocale }),
   ]);
 
@@ -160,7 +164,7 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
     requested !== null && categories.some((entry) => entry.slug === requested)
       ? requested
       : null;
-  const page = requested !== null && selected === null ? await fetchProducts(baseQuery) : requestedPage;
+  const page = requested !== null && selected === null ? await fetchProducts(unfilteredQuery) : requestedPage;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">

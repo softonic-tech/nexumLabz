@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { CategoryListItem, ProductSortMode, PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { ALL_CATEGORIES, CategoryPills, ProductGrid } from "@/components/product-grid";
+import { catalogKindQuery } from "@/lib/catalog/listing";
 import { categoryName } from "@/lib/catalog/view";
 import { fetchProducts } from "@/lib/api";
 
@@ -129,6 +130,15 @@ export function ProductCatalog({
     return slug === ALL_CATEGORIES ? {} : { category: slug };
   }
 
+  /** Packs stay out of "all" (see `catalogKindQuery`); a fixed kind always wins. */
+  function kindQuery(slug: string): { kind?: "SIMPLE" | "PACK" } {
+    return catalogKindQuery({
+      category: slug === ALL_CATEGORIES ? null : slug,
+      search: initialSearch,
+      fixedKind: kind,
+    });
+  }
+
   /** Carries the active search term into a re-query; absent means no search. */
   function searchQuery(): { search?: string } {
     return initialSearch === undefined ? {} : { search: initialSearch };
@@ -173,7 +183,7 @@ export function ProductCatalog({
         locale,
         cursor,
         ...categoryQuery(category),
-        ...(kind === undefined ? {} : { kind }),
+        ...kindQuery(category),
         ...searchQuery(),
       });
       // Concatenated, never merged by id: the cursor guarantees the API does not
@@ -215,6 +225,7 @@ export function ProductCatalog({
         locale,
         ...(pageSize === undefined ? {} : { limit: pageSize }),
         ...categoryQuery(slug),
+        ...kindQuery(slug),
         ...searchQuery(),
       });
       setProducts(page.items);

@@ -133,6 +133,7 @@ describe("ProductCatalog", () => {
       sort: "name",
       locale: "es",
       cursor: "cursor-2",
+      kind: "SIMPLE",
     });
     expect(await screen.findByText("Omega-3")).toBeInTheDocument();
     expect(screen.getByText("Creatina")).toBeInTheDocument();
@@ -326,10 +327,12 @@ describe("ProductCatalog category filter", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Todos" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Todos" }));
 
+    // ...and "all" keeps packs out, as the server's page one does.
     expect(fetchProducts).toHaveBeenLastCalledWith({
       sort: "name",
       locale: "es",
       limit: 24,
+      kind: "SIMPLE",
     });
   });
 
