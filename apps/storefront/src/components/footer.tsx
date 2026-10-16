@@ -4,7 +4,7 @@ import type { CategoryListItem } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { CookiePreferencesButton } from "@/components/analytics";
-import { measurementId } from "@/lib/analytics/consent";
+import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 import { accountUrl, ordersUrl } from "@/lib/account";
 import { categoryName } from "@/lib/catalog/view";
 
@@ -195,7 +195,7 @@ export function Footer({ categories = [] }: FooterProps) {
               </li>
               {/* Only when analytics is configured — otherwise there is no
                   cookie choice to revisit. */}
-              {measurementId() !== null && (
+              {consentTrackersConfigured() && (
                 <li>
                   <CookiePreferencesButton className="footer__link-button" />
                 </li>

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import {
   CONSENT_RESET_EVENT,
   clearConsent,
@@ -13,26 +13,41 @@ import {
   writeConsent,
   type AnalyticsConsent,
 } from "@/lib/analytics/consent";
+import {
+  consentTrackersConfigured,
+  metaPixelId,
+  tiktokPixelId,
+  trackPageView,
+  umamiScriptUrl,
+  umamiWebsiteId,
+} from "@/lib/analytics/trackers";
 
 /**
- * Google Analytics 4 behind a cookie banner.
+ * The storefront's measurement: Google Analytics 4, the Meta pixel and the
+ * TikTok pixel behind one cookie banner, plus cookieless Umami for everyone.
  *
- * Nothing from Google loads until the visitor presses "accept" (see
- * `lib/analytics/consent.ts` for why basic consent). Once granted, gtag.js is
- * loaded and configured; GA4's enhanced measurement records the client-side
- * route changes of this app as page views by itself, so no router hook is
- * needed. Choosing "reject" after an earlier "accept" reloads the page, which
- * is the only way to unload a tag that is already running.
+ * Nothing that sets a cookie loads until the visitor presses "accept" (basic
+ * consent, see `lib/analytics/consent.ts`). Once granted, each configured tag
+ * loads and records the landing page; later client-side route changes are
+ * recorded by GA4's enhanced measurement itself and by `trackPageView` for the
+ * pixels. Shop events go through `trackEvent` in `lib/analytics/trackers.ts`.
+ * Choosing "reject" after an earlier "accept" reloads the page, the only way
+ * to unload tags that are already running.
  *
- * Renders NOTHING — no banner either — when no measurement id is configured:
- * a banner asking about cookies the site does not set would be noise.
+ * The banner renders only when a cookie-setting tracker is configured: asking
+ * about cookies the site does not set would be noise. Umami needs no consent.
  */
 export function Analytics() {
-  const id = measurementId();
+  const gaId = measurementId();
+  const metaId = metaPixelId();
+  const tiktokId = tiktokPixelId();
+  const umamiId = umamiWebsiteId();
   const t = useTranslations("cookies");
+  const pathname = usePathname();
   // undefined until mounted: storage is browser-only, and rendering the banner
   // on the server would flash it at visitors who already chose.
   const [consent, setConsent] = useState<AnalyticsConsent | null | undefined>(undefined);
+  const firstPath = useRef<string | null>(null);
 
   useEffect(() => {
     setConsent(readConsent());
@@ -44,7 +59,15 @@ export function Analytics() {
     return () => window.removeEventListener(CONSENT_RESET_EVENT, reopen);
   }, []);
 
-  if (id === null) return null;
+  // The landing page is recorded by each pixel's own init; every later route
+  // change is a page view the pixels would otherwise never see.
+  useEffect(() => {
+    if (firstPath.current === null) {
+      firstPath.current = pathname;
+      return;
+    }
+    trackPageView();
+  }, [pathname]);
 
   function choose(next: AnalyticsConsent): void {
     const wasGranted = readConsent() === "granted" || consent === "granted";
@@ -53,26 +76,47 @@ export function Analytics() {
     if (next === "denied" && wasGranted) window.location.reload();
   }
 
+  // Every id below passed its documented-shape check, so it is safe to inline.
   return (
     <>
-      {consent === "granted" && (
+      {umamiId !== null && (
+        <Script src={umamiScriptUrl()} data-website-id={umamiId} strategy="afterInteractive" />
+      )}
+
+      {consent === "granted" && gaId !== null && (
         <>
           <Script
             id="ga-init"
             strategy="afterInteractive"
-            // `id` passed `measurementId`'s G-XXXX check, so it is safe to inline.
             dangerouslySetInnerHTML={{
-              __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${id}');`,
+              __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`,
             }}
           />
-          <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${id}`}
-            strategy="afterInteractive"
-          />
+          <Script src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} strategy="afterInteractive" />
         </>
       )}
 
-      {consent === null && (
+      {consent === "granted" && metaId !== null && (
+        <Script
+          id="meta-pixel"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${metaId}');fbq('track','PageView');`,
+          }}
+        />
+      )}
+
+      {consent === "granted" && tiktokId !== null && (
+        <Script
+          id="tiktok-pixel"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=d.createElement("script");n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=d.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)};ttq.load('${tiktokId}');ttq.page();}(window,document,'ttq');`,
+          }}
+        />
+      )}
+
+      {consent === null && consentTrackersConfigured() && (
         <div className="cookie-banner" role="region" aria-label={t("title")}>
           <p className="cookie-banner__text">
             {t("message")}{" "}

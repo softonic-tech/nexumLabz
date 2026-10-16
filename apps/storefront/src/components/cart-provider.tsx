@@ -27,6 +27,8 @@ import {
   updateCartItemQuantity,
 } from "@/lib/api";
 import { clearReferralDiscountCookie, readReferralDiscountCode } from "@/lib/referral/referral-cookie";
+import { trackEvent } from "@/lib/analytics/trackers";
+import { multiply, sum } from "@nexum/money";
 
 /**
  * The cart, held once for the whole app.
@@ -205,6 +207,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // to reach the component that can say so.
       const { cart: next } = await addCartItem({ variantId, quantity }, { locale });
       setCart(next);
+      const line = next.items.find((item) => item.variantId === variantId && item.packInstanceId === null);
+      if (line !== undefined) {
+        trackEvent({
+          name: "add_to_cart",
+          id: line.sku,
+          itemName: line.variantName === null ? line.name : `${line.name} ${line.variantName}`,
+          value: multiply(line.unitPriceGross, quantity),
+          currency: next.totals.currency,
+          quantity,
+        });
+      }
     },
     [locale],
   );
@@ -239,6 +252,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     async (packProductId: string, quantity = 1) => {
       const { cart: next } = await addPackToCart({ packProductId, quantity }, { locale });
       setCart(next);
+      // One pack's price is the sum of one instance's component lines; every
+      // instance of the same pack costs the same.
+      const lines = next.items.filter((item) => item.packProductId === packProductId);
+      const instance = lines[0]?.packInstanceId;
+      if (instance !== undefined && instance !== null) {
+        const perPack = sum(lines.filter((item) => item.packInstanceId === instance).map((item) => item.lineTotalGross));
+        trackEvent({
+          name: "add_to_cart",
+          id: packProductId,
+          itemName: "Pack",
+          value: multiply(perPack, quantity),
+          currency: next.totals.currency,
+          quantity,
+        });
+      }
     },
     [locale],
   );

@@ -16,6 +16,7 @@ vi.mock("next/script", () => ({
 }));
 
 vi.mock("@/i18n/navigation", () => ({
+  usePathname: () => "/",
   Link: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
     <a href={href} className={className}>
       {children}
@@ -44,6 +45,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  delete process.env.NEXT_PUBLIC_META_PIXEL_ID;
+  delete process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID;
+  delete process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
   window.localStorage.clear();
 });
 
@@ -107,5 +111,34 @@ describe("<Analytics />", () => {
 
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
     expect(screen.queryAllByTestId("script")).toHaveLength(0);
+  });
+});
+
+describe("<Analytics /> — pixels and Umami", () => {
+  function scriptIds(): (string | undefined)[] {
+    return screen.queryAllByTestId("script").map((node) => node.dataset["id"] ?? node.dataset["src"]);
+  }
+
+  it("loads the Meta and TikTok pixels only after the visitor accepts", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_META_PIXEL_ID = "1141781928804319";
+    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DB8ASIRC77UC7FTGKS60";
+    renderAnalytics();
+
+    expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
+    expect(scriptIds()).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Aceptar" }));
+
+    expect(scriptIds()).toEqual(expect.arrayContaining(["meta-pixel", "tiktok-pixel"]));
+  });
+
+  it("loads cookieless Umami for everyone, without asking", () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID = "4d5d0066-1606-4c32-bf7d-fa3b41e2b986";
+    renderAnalytics();
+
+    expect(scriptIds()).toEqual(["https://cloud.umami.is/script.js"]);
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 });

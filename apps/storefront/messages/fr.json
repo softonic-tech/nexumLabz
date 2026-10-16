@@ -567,7 +567,7 @@
   },
   "cookies": {
     "title": "Cookies",
-    "message": "Nous utilisons des cookies d’analyse (Google Analytics) pour comprendre l’utilisation du site, uniquement si vous les acceptez.",
+    "message": "Nous utilisons des cookies d’analyse et publicitaires (Google Analytics, Meta et TikTok) pour mesurer l’utilisation du site et de nos campagnes, uniquement si vous les acceptez.",
     "privacyLink": "Politique de confidentialité",
     "accept": "Accepter",
     "reject": "Refuser",

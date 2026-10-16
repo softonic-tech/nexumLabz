@@ -27,6 +27,7 @@ import {
 import { countryOptions } from "@/lib/countries";
 import { TERMS_VERSION } from "@/lib/legal";
 import { rememberChosenServicePoint } from "@/lib/shipping/chosen-point";
+import { rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
 
 /**
  * Checkout: the last page we own before the customer is on the payment
@@ -318,6 +319,16 @@ export function CheckoutForm() {
       if (needsServicePoint && servicePoint !== null) {
         rememberChosenServicePoint(session.orderNumber, servicePoint);
       }
+
+      // Measurement, after the order exists and before leaving for payment:
+      // the confirmation page reports Purchase with this total once paid.
+      trackEvent({
+        name: "begin_checkout",
+        value: displayedTotal,
+        currency: cart.totals.currency,
+        quantity: cart.itemCount,
+      });
+      rememberPendingPurchase(session.orderNumber, displayedTotal, cart.totals.currency);
 
       // A full navigation, not a router push: the destination is the payment
       // provider's own domain and Next's client router cannot route to it.

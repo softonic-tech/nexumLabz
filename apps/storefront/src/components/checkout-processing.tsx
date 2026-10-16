@@ -10,6 +10,7 @@ import {
   type OrderPaymentStatus,
 } from "@/lib/api/order-status";
 import { readChosenServicePoint, type ChosenServicePoint } from "@/lib/shipping/chosen-point";
+import { reportConfirmedPurchase } from "@/lib/analytics/trackers";
 
 /**
  * The screen a customer lands on after the hosted Whop checkout.
@@ -73,6 +74,8 @@ export function CheckoutProcessing({ orderNumber }: CheckoutProcessingProps) {
         // FULFILLING and SHIPPED. Waiting for terminality alone would leave a
         // successfully paid customer staring at a spinner until it timed out.
         if (next.isPaid || next.isTerminal) {
+          // Only a PAID order is a purchase; reported once per order.
+          if (next.isPaid) reportConfirmedPurchase(orderNumber);
           setOutcome("settled");
           return;
         }
