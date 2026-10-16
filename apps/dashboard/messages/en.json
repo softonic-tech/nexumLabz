@@ -442,6 +442,7 @@
     "adminPacks": "Packs",
     "adminDiscounts": "Discounts",
     "adminAffiliates": "Affiliates",
+    "adminAnalytics": "Analytics",
     "adminCertificates": "Certificates",
     "adminShipping": "Shipping",
     "adminBlog": "Blog",
@@ -1327,6 +1328,13 @@
         "commission": "Commission",
         "date": "Date"
       }
+    },
+    "analytics": {
+      "title": "Analytics",
+      "description": "Store traffic and behaviour, measured with Umami: visits, pages, referrers, countries, devices and purchase events.",
+      "notConfigured": "Umami is not connected yet. In Umami, open Websites → Edit → Share URL, enable the share URL and set it as UMAMI_SHARE_URL on the dashboard.",
+      "openInUmami": "Open in Umami",
+      "frameTitle": "Umami dashboard"
     },
     "certificates": {
       "title": "Certificates",

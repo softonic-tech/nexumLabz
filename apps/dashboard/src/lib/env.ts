@@ -33,6 +33,17 @@ const serverEnvSchema = z
 
     /** Spec §14 pins the name; kept configurable so staging and prod can differ. */
     SESSION_COOKIE_NAME: z.string().min(1).default("nexum_session"),
+
+    /**
+     * Umami's read-only "share URL" for the site (Umami -> Websites -> Edit ->
+     * Share URL), embedded on the admin Analítica page. Optional: unset, the
+     * page explains how to enable it. https only — it becomes an iframe src.
+     */
+    UMAMI_SHARE_URL: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith("https://"), "UMAMI_SHARE_URL must be https")
+      .optional(),
   })
   .strict();
 
@@ -57,6 +68,8 @@ export function serverEnv(): DashboardServerEnv {
     API_INTERNAL_URL: process.env.API_INTERNAL_URL,
     SESSION_SECRET: process.env.SESSION_SECRET,
     SESSION_COOKIE_NAME: process.env.SESSION_COOKIE_NAME,
+    // A blank variable (the usual `UMAMI_SHARE_URL=` in an env file) is unset.
+    UMAMI_SHARE_URL: process.env.UMAMI_SHARE_URL?.trim() === "" ? undefined : process.env.UMAMI_SHARE_URL,
   });
 
   if (!parsed.success) {

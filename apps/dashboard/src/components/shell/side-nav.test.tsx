@@ -124,7 +124,7 @@ describe("<SideNav />", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: esMessages.nav.adminGroup }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(20);
+    expect(screen.getAllByRole("link")).toHaveLength(21);
     expect(screen.getByRole("link", { name: esMessages.nav.adminBlog })).toHaveAttribute(
       "href",
       "/admin/blog",

@@ -442,6 +442,7 @@
     "adminPacks": "Packs",
     "adminDiscounts": "Descuentos",
     "adminAffiliates": "Afiliados",
+    "adminAnalytics": "Analítica",
     "adminCertificates": "Certificados",
     "adminShipping": "Envíos",
     "adminBlog": "Blog",
@@ -1327,6 +1328,13 @@
         "commission": "Comisión",
         "date": "Fecha"
       }
+    },
+    "analytics": {
+      "title": "Analítica",
+      "description": "Tráfico y comportamiento de la tienda, medido con Umami: visitas, páginas, procedencia, países, dispositivos y eventos de compra.",
+      "notConfigured": "Umami aún no está conectado. En Umami, abre Websites → Edit → Share URL, activa la URL compartida y configúrala como UMAMI_SHARE_URL en el panel.",
+      "openInUmami": "Abrir en Umami",
+      "frameTitle": "Panel de Umami"
     },
     "certificates": {
       "title": "Certificados",
