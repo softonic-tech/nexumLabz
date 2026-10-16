@@ -550,11 +550,8 @@
     "lede": "Les lots analysés sont accompagnés d’un certificat d’analyse indépendant, consultable directement.",
     "empty": "Aucun certificat n’a encore été publié.",
     "factsLabel": "Résumé des analyses",
-    "factLots": "{count, plural, one {# lot analysé} other {# lots analysés}}",
     "factLabs": "Laboratoire indépendant : {labs}",
     "factVerifiable": "Vérifiables publiquement sur le site du laboratoire",
-    "howEyebrow": "Méthodologie",
-    "howTitle": "Comment chaque lot est analysé",
     "productLabel": "Produit concerné",
     "fields": {
       "sample": "Échantillon",
@@ -566,24 +563,7 @@
     "enlarge": "Agrandir le document",
     "download": "Télécharger le document",
     "verify": "Vérifier sur {site}",
-    "viewAll": "Voir tous les certificats",
-    "steps": [
-      {
-        "n": "01",
-        "title": "Identifier",
-        "body": "Vérification de l’identité du composé par une méthode analytique reconnue (HPLC/LC-MS)."
-      },
-      {
-        "n": "02",
-        "title": "Pureté",
-        "body": "Analyse de la pureté du lot, documentée dans le certificat correspondant."
-      },
-      {
-        "n": "03",
-        "title": "Concentration",
-        "body": "Vérification de la teneur mesurée par rapport à la teneur déclarée du lot."
-      }
-    ]
+    "viewAll": "Voir tous les certificats"
   },
   "cookies": {
     "title": "Cookies",

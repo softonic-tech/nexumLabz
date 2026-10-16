@@ -550,11 +550,8 @@
     "lede": "Tested batches come with an independent certificate of analysis that you can consult directly.",
     "empty": "No certificates have been published yet.",
     "factsLabel": "Testing summary",
-    "factLots": "{count, plural, one {# batch tested} other {# batches tested}}",
     "factLabs": "Independent laboratory: {labs}",
     "factVerifiable": "Publicly verifiable on the laboratory's website",
-    "howEyebrow": "Methodology",
-    "howTitle": "How every batch is tested",
     "productLabel": "Product",
     "fields": {
       "sample": "Sample",
@@ -566,24 +563,7 @@
     "enlarge": "Enlarge document",
     "download": "Download document",
     "verify": "Check on {site}",
-    "viewAll": "See all certificates",
-    "steps": [
-      {
-        "n": "01",
-        "title": "Identify",
-        "body": "Verification of the compound's identity using a recognised analytical method (HPLC/LC-MS)."
-      },
-      {
-        "n": "02",
-        "title": "Purity",
-        "body": "Analysis of the batch's purity, documented in the corresponding certificate."
-      },
-      {
-        "n": "03",
-        "title": "Concentration",
-        "body": "Verification of the measured content against the batch's declared content."
-      }
-    ]
+    "viewAll": "See all certificates"
   },
   "cookies": {
     "title": "Cookies",

@@ -218,10 +218,6 @@ export default async function HomePage({ params }: HomePageProps) {
     z.object({ n: z.string(), title: z.string(), body: z.string() }),
     t.raw("steps"),
   );
-  const qualitySteps = asArray(
-    z.object({ n: z.string(), title: z.string(), body: z.string() }),
-    tc.raw("steps"),
-  );
   // A teaser; the full set is one link away on /coa. A certificates outage
   // hides the cards and keeps the rest of the section, like the blog rail.
   const featuredCertificates = (
@@ -476,15 +472,6 @@ export default async function HomePage({ params }: HomePageProps) {
           <Link href="/coa" className="btn btn--ghost btn--sm">
             {tc("viewAll")} <span className="arw">→</span>
           </Link>
-        </div>
-        <div className="steps reveal">
-          {qualitySteps.map((step) => (
-            <div key={step.n} className="step">
-              <span className="step__n">{step.n}</span>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-            </div>
-          ))}
         </div>
         {featuredCertificates.length > 0 && (
           <div className="coa-grid coa-grid--home reveal">

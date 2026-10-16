@@ -459,7 +459,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .coa-facts { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .coa-facts li { display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.02em; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 100px; }
 .coa-facts li::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--accent); }
-.coa-register { padding-block: clamp(32px, 4vw, 56px) 0; }
+.coa-register { padding-block: clamp(32px, 4vw, 56px) clamp(64px, 8vw, 120px); }
 .coa-list { display: grid; gap: 18px; }
 
 /* The card. `row`: preview | details | purity + actions. `compact`: stacked. */
