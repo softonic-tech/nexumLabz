@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
@@ -5,13 +6,39 @@ import { asArray } from "@/lib/messages";
 
 const documentLinkSchema = z.object({
   label: z.string(),
-  href: z.enum(["/terms", "/returns", "/privacy", "/lab-tests"]),
+  href: z.enum(["/terms", "/returns", "/privacy", "/coa"]),
 });
 const contentsLinkSchema = z.object({ label: z.string(), href: z.string() });
 const contentBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("paragraph"), text: z.string() }),
   z.object({ type: z.literal("list"), items: z.array(z.string()) }),
+  // A boxed notice inside a section: `note` for a regulatory mention (dashed,
+  // italic — the English FDA line), `warning` for a usage warning (red).
+  z.object({
+    type: z.literal("callout"),
+    variant: z.enum(["note", "warning"]),
+    title: z.string(),
+    text: z.string(),
+  }),
 ]);
+
+/**
+ * The minimal inline markup legal copy may carry: `**bold**`, `*italic*` and
+ * a line break. Parsed into React elements — never injected as HTML — so a
+ * translator cannot put markup on the page by accident.
+ */
+export function renderInline(text: string): ReactNode[] {
+  return text.split("\n").flatMap((line, lineIndex) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter((part) => part !== "");
+    const nodes = parts.map((part, partIndex): ReactNode => {
+      const key = `${String(lineIndex)}-${String(partIndex)}`;
+      if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
+      if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>;
+      return part;
+    });
+    return lineIndex === 0 ? nodes : [<br key={`br-${String(lineIndex)}`} />, ...nodes];
+  });
+}
 const sectionSchema = z.object({
   heading: z.string(),
   text: z.string().optional(),
@@ -89,15 +116,24 @@ export async function LegalDocumentPage({
                 <div className="space-y-4">
                   {section.content.map((block, blockIndex) =>
                     block.type === "paragraph" ? (
-                      <p key={`${section.heading}-paragraph-${blockIndex}`} className="leading-relaxed text-muted">
-                        {block.text}
+                      <p key={`${section.heading}-paragraph-${blockIndex}`} className="legal-text leading-relaxed text-muted">
+                        {renderInline(block.text)}
                       </p>
+                    ) : block.type === "callout" ? (
+                      <div
+                        key={`${section.heading}-callout-${blockIndex}`}
+                        className={`legal-callout legal-callout--${block.variant}`}
+                        role="note"
+                      >
+                        <span className="legal-callout__title">{block.title}</span>
+                        <p>{renderInline(block.text)}</p>
+                      </div>
                     ) : (
                       <ul
                         key={`${section.heading}-list-${blockIndex}`}
-                        className="list-disc space-y-2 pl-6 leading-relaxed text-muted"
+                        className="legal-text list-disc space-y-2 pl-6 leading-relaxed text-muted"
                       >
-                        {block.items.map((item) => <li key={item}>{item}</li>)}
+                        {block.items.map((item) => <li key={item}>{renderInline(item)}</li>)}
                       </ul>
                     ),
                   )}

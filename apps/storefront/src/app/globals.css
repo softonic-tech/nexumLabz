@@ -453,6 +453,16 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .step h3 { font-size: clamp(22px, 2.2vw, 28px); margin-bottom: 12px; }
 .step p { color: var(--muted); margin: 0; max-width: 38ch; }
 
+/* ---------- legal documents: boxed notices and emphasis (disclaimer) ---------- */
+.legal-text strong { color: var(--ink); font-weight: 600; }
+.legal-callout { margin: 4px 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-2); line-height: 1.65; }
+.legal-callout p { margin: 0; color: var(--ink-2); }
+.legal-callout__title { display: block; margin-bottom: 8px; font-weight: 700; font-size: 14px; color: var(--ink); }
+.legal-callout--note { border-style: dashed; }
+.legal-callout--note p { font-style: italic; }
+.legal-callout--warning { border-color: var(--color-warn); background: rgba(194, 68, 47, 0.07); }
+.legal-callout--warning .legal-callout__title { color: var(--color-warn); }
+
 /* ---------- certificates of analysis (/coa + home) ---------- */
 .coa-hero { padding-top: clamp(56px, 7vw, 104px); }
 .coa-hero .sec-head { margin-bottom: 28px; }

@@ -1400,32 +1400,113 @@
       "sections": [
         {
           "id": "general",
-          "heading": "1. GENERAL WARNING",
-          "text": "Information published on this Site is provided for documentary and technical purposes. It is not medical advice, personalised scientific advice or a recommendation for use.\n\nNexum Labs makes no therapeutic, medical or results claims concerning the products presented.\n\nRegulatory notice · United States\nThese statements have not been evaluated by the Food and Drug Administration (FDA).\n\nThe statements on this Site have not been evaluated by the Food and Drug Administration."
+          "heading": "1. General warning",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Information published on this Site is provided for documentary and technical purposes. It is not medical advice, personalised scientific advice or a recommendation for use."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs makes no therapeutic, medical or results claims concerning the products presented."
+            },
+            {
+              "type": "callout",
+              "variant": "note",
+              "title": "Regulatory notice · United States",
+              "text": "These statements have not been evaluated by the Food and Drug Administration (FDA)."
+            },
+            {
+              "type": "paragraph",
+              "text": "The statements on this Site have not been evaluated by the Food and Drug Administration."
+            }
+          ]
         },
         {
           "id": "recherche",
-          "heading": "2. RESEARCH PRODUCTS",
-          "text": "This category includes all compounds intended for experimentation, regardless of presentation: vials of lyophilised peptides, research nasal sprays, pen formats and assortments containing these references.\n\nThese products are strictly intended for experimental laboratory use.\n\nUse warning\nNot for human or veterinary consumption.\n\nThey are not intended to diagnose, treat, cure or prevent any disease.\n\nNexum Labs acts as a supplier of research materials and is neither a compounding pharmacy nor an establishment under sections 503A or 503B of the Federal Food, Drug, and Cosmetic Act.\n\nThese products are intended for qualified professionals operating in a controlled environment.\n\nThe Buyer acknowledges the experimental nature of these products, assumes full responsibility for handling them and agrees to comply with all laws and regulations applicable in their jurisdiction. Any use outside a strictly experimental setting is the sole responsibility of the user.\n\nNexum Labs does not provide administration instructions or dosage guidance."
+          "heading": "2. Research Products",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "This category includes all compounds intended for experimentation, regardless of presentation: vials of lyophilised peptides, **research nasal sprays**, pen formats and assortments containing these references."
+            },
+            {
+              "type": "paragraph",
+              "text": "These products are **strictly intended for experimental laboratory use**."
+            },
+            {
+              "type": "callout",
+              "variant": "warning",
+              "title": "Use warning",
+              "text": "*Not for human or veterinary consumption.*"
+            },
+            {
+              "type": "paragraph",
+              "text": "They are not intended to diagnose, treat, cure or prevent any disease."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs acts as a supplier of research materials and is neither a compounding pharmacy nor an establishment under sections 503A or 503B of the *Federal Food, Drug, and Cosmetic Act*."
+            },
+            {
+              "type": "paragraph",
+              "text": "These products are intended for qualified professionals operating in a controlled environment."
+            },
+            {
+              "type": "paragraph",
+              "text": "The Buyer acknowledges the experimental nature of these products, assumes full responsibility for handling them and agrees to comply with all laws and regulations applicable in their jurisdiction. Any use outside a strictly experimental setting is the sole responsibility of the user."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Nexum Labs does not provide administration instructions or dosage guidance.**"
+            }
+          ]
         },
         {
           "id": "cosmetiques",
-          "heading": "3. TOPICAL COSMETIC PRODUCTS",
-          "text": "This category includes formulations explicitly identified as topical cosmetics in the catalogue. They are intended for external application only, in accordance with their description and the instructions on their labelling.\n\nThey are not medicines and are not intended to diagnose, treat, cure or prevent any disease. Nexum Labs makes no medical or therapeutic claims concerning them.\n\nThe user is responsible for following the instructions on the label and using the product appropriately."
+          "heading": "3. Topical cosmetic products",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "This category includes formulations explicitly identified as topical cosmetics in the catalogue. They are intended for **external application only**, in accordance with their description and the instructions on their labelling."
+            },
+            {
+              "type": "paragraph",
+              "text": "They are not medicines and are not intended to diagnose, treat, cure or prevent any disease. Nexum Labs makes no medical or therapeutic claims concerning them."
+            },
+            {
+              "type": "paragraph",
+              "text": "The user is responsible for following the instructions on the label and using the product appropriately."
+            }
+          ]
         },
         {
           "id": "fournitures",
-          "heading": "4. LABORATORY SUPPLIES",
-          "text": "Technical consumables offered on the Site are intended for laboratory use. Their availability does not constitute a recommendation or instructions for using Research Products."
+          "heading": "4. Laboratory supplies",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Technical consumables offered on the Site are intended for laboratory use. Their availability does not constitute a recommendation or instructions for using Research Products."
+            }
+          ]
         },
         {
           "id": "conseil",
-          "heading": "5. NO MEDICAL ADVICE",
-          "text": "No content on this Site (including a description, technical documentation, concentration calculator or support response) constitutes medical advice, a diagnosis or a prescription.\n\nOnly a qualified healthcare professional can answer health-related questions."
+          "heading": "5. No medical advice",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "No content on this Site (including a description, technical documentation, concentration calculator or support response) constitutes medical advice, a diagnosis or a prescription."
+            },
+            {
+              "type": "paragraph",
+              "text": "Only a qualified healthcare professional can answer health-related questions."
+            }
+          ]
         },
         {
           "id": "responsabilite",
-          "heading": "6. BUYER RESPONSIBILITY",
+          "heading": "6. Buyer responsibility",
           "content": [
             {
               "type": "paragraph",
@@ -1448,7 +1529,7 @@
         },
         {
           "id": "documents",
-          "heading": "7. RELATED DOCUMENTS",
+          "heading": "7. Related documents",
           "text": "",
           "links": [
             {
@@ -1465,7 +1546,7 @@
             },
             {
               "label": "Available batch analyses",
-              "href": "/lab-tests"
+              "href": "/coa"
             }
           ]
         }

@@ -1400,32 +1400,113 @@
       "sections": [
         {
           "id": "general",
-          "heading": "1. ADVERTENCIA GENERAL",
-          "text": "La información publicada en este Sitio se proporciona con fines documentales y técnicos. No constituye consejo médico, asesoramiento científico personalizado ni recomendación de uso.\n\nNexum Labs no realiza afirmaciones terapéuticas, médicas ni de resultados sobre los productos presentados.\n\nAviso normativo · Estados Unidos\nThese statements have not been evaluated by the Food and Drug Administration (FDA).\n\nLas declaraciones de este Sitio no han sido evaluadas por la Food and Drug Administration."
+          "heading": "1. Advertencia general",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "La información publicada en este Sitio se proporciona con fines documentales y técnicos. No constituye consejo médico, asesoramiento científico personalizado ni recomendación de uso."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs no realiza afirmaciones terapéuticas, médicas ni de resultados sobre los productos presentados."
+            },
+            {
+              "type": "callout",
+              "variant": "note",
+              "title": "Aviso normativo · Estados Unidos",
+              "text": "These statements have not been evaluated by the Food and Drug Administration (FDA)."
+            },
+            {
+              "type": "paragraph",
+              "text": "Las declaraciones de este Sitio no han sido evaluadas por la Food and Drug Administration."
+            }
+          ]
         },
         {
           "id": "recherche",
-          "heading": "2. PRODUCTOS DE INVESTIGACIÓN",
-          "text": "Esta categoría incluye todos los compuestos destinados a la experimentación, cualquiera que sea su presentación: viales de péptidos liofilizados, aerosoles nasales de investigación, formatos tipo pluma y surtidos que incluyan estas referencias.\n\nEstos productos están estrictamente destinados al uso experimental en laboratorio.\n\nAdvertencia de uso\nNot for human or veterinary consumption.\nNo aptos para el consumo humano o veterinario.\n\nNo están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad.\n\nNexum Labs actúa como proveedor de materiales de investigación y no es una farmacia de formulación magistral ni un establecimiento conforme a las secciones 503A o 503B de la Federal Food, Drug, and Cosmetic Act.\n\nEstos productos están destinados a profesionales cualificados que operan en un entorno controlado.\n\nEl Comprador reconoce la naturaleza experimental de estos productos, asume la plena responsabilidad de su manipulación y se compromete a cumplir todas las leyes y normativas aplicables en su jurisdicción. Todo uso fuera de un entorno estrictamente experimental será responsabilidad exclusiva del usuario.\n\nNexum Labs no proporciona instrucciones de administración ni indicaciones de dosificación."
+          "heading": "2. Productos de investigación",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Esta categoría incluye todos los compuestos destinados a la experimentación, cualquiera que sea su presentación: viales de péptidos liofilizados, **aerosoles nasales de investigación**, formatos tipo pluma y surtidos que incluyan estas referencias."
+            },
+            {
+              "type": "paragraph",
+              "text": "Estos productos están **estrictamente destinados al uso experimental en laboratorio**."
+            },
+            {
+              "type": "callout",
+              "variant": "warning",
+              "title": "Advertencia de uso",
+              "text": "*Not for human or veterinary consumption.*\nNo aptos para el consumo humano o veterinario."
+            },
+            {
+              "type": "paragraph",
+              "text": "No están destinados a diagnosticar, tratar, curar ni prevenir ninguna enfermedad."
+            },
+            {
+              "type": "paragraph",
+              "text": "Nexum Labs actúa como proveedor de materiales de investigación y no es una farmacia de formulación magistral ni un establecimiento conforme a las secciones 503A o 503B de la *Federal Food, Drug, and Cosmetic Act*."
+            },
+            {
+              "type": "paragraph",
+              "text": "Estos productos están destinados a profesionales cualificados que operan en un entorno controlado."
+            },
+            {
+              "type": "paragraph",
+              "text": "El Comprador reconoce la naturaleza experimental de estos productos, asume la plena responsabilidad de su manipulación y se compromete a cumplir todas las leyes y normativas aplicables en su jurisdicción. Todo uso fuera de un entorno estrictamente experimental será responsabilidad exclusiva del usuario."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Nexum Labs no proporciona instrucciones de administración ni indicaciones de dosificación.**"
+            }
+          ]
         },
         {
           "id": "cosmetiques",
-          "heading": "3. PRODUCTOS COSMÉTICOS TÓPICOS",
-          "text": "Esta categoría incluye las formulaciones identificadas expresamente como cosméticos tópicos en el catálogo. Están destinadas exclusivamente a la aplicación externa, de acuerdo con su descripción y las instrucciones de su etiquetado.\n\nNo son medicamentos ni están destinadas a diagnosticar, tratar, curar o prevenir enfermedades. Nexum Labs no realiza afirmaciones médicas ni terapéuticas sobre ellas.\n\nEl usuario es responsable de seguir las instrucciones del etiquetado y utilizar el producto de forma adecuada."
+          "heading": "3. Productos cosméticos tópicos",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Esta categoría incluye las formulaciones identificadas expresamente como cosméticos tópicos en el catálogo. Están destinadas **exclusivamente a la aplicación externa**, de acuerdo con su descripción y las instrucciones de su etiquetado."
+            },
+            {
+              "type": "paragraph",
+              "text": "No son medicamentos ni están destinadas a diagnosticar, tratar, curar o prevenir enfermedades. Nexum Labs no realiza afirmaciones médicas ni terapéuticas sobre ellas."
+            },
+            {
+              "type": "paragraph",
+              "text": "El usuario es responsable de seguir las instrucciones del etiquetado y utilizar el producto de forma adecuada."
+            }
+          ]
         },
         {
           "id": "fournitures",
-          "heading": "4. SUMINISTROS DE LABORATORIO",
-          "text": "Los consumibles técnicos ofrecidos en el Sitio están destinados al uso en laboratorio. Su disponibilidad no constituye una recomendación ni instrucciones de uso relativas a los Productos de investigación."
+          "heading": "4. Suministros de laboratorio",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Los consumibles técnicos ofrecidos en el Sitio están destinados al uso en laboratorio. Su disponibilidad no constituye una recomendación ni instrucciones de uso relativas a los Productos de investigación."
+            }
+          ]
         },
         {
           "id": "conseil",
-          "heading": "5. AUSENCIA DE ASESORAMIENTO MÉDICO",
-          "text": "Ningún contenido de este Sitio (descripción, documentación técnica, herramienta de cálculo de concentración o respuesta de soporte) constituye consejo médico, diagnóstico ni prescripción.\n\nSolo un profesional sanitario cualificado puede responder a preguntas de salud."
+          "heading": "5. Ausencia de asesoramiento médico",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Ningún contenido de este Sitio (descripción, documentación técnica, herramienta de cálculo de concentración o respuesta de soporte) constituye consejo médico, diagnóstico ni prescripción."
+            },
+            {
+              "type": "paragraph",
+              "text": "Solo un profesional sanitario cualificado puede responder a preguntas de salud."
+            }
+          ]
         },
         {
           "id": "responsabilite",
-          "heading": "6. RESPONSABILIDAD DEL COMPRADOR",
+          "heading": "6. Responsabilidad del Comprador",
           "content": [
             {
               "type": "paragraph",
@@ -1448,7 +1529,7 @@
         },
         {
           "id": "documents",
-          "heading": "7. DOCUMENTOS RELACIONADOS",
+          "heading": "7. Documentos relacionados",
           "text": "",
           "links": [
             {
@@ -1465,7 +1546,7 @@
             },
             {
               "label": "Análisis de lotes disponibles",
-              "href": "/lab-tests"
+              "href": "/coa"
             }
           ]
         }
