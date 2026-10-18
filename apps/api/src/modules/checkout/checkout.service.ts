@@ -106,6 +106,7 @@ export class CheckoutService {
   async startCheckout(
     actor: CartActor,
     request: CreateCheckoutSession,
+    context: { readonly userAgent: string | null } = { userAgent: null },
   ): Promise<CheckoutSessionResponse> {
     const { cart } = await this.cart.getOrCreateCart(actor);
 
@@ -185,7 +186,7 @@ export class CheckoutService {
     // derived from the cart itself. This method supplies identity, addresses and
     // the server-resolved shipping charge; it never supplies an amount. The
     // `reservationIds` are held only to release them if creation is refused.
-    const order = await this.createOrder(actor, request, shipping, fulfilment, reservationIds);
+    const order = await this.createOrder(actor, request, shipping, fulfilment, reservationIds, context);
 
     // The immutable order now exists and owns the held stock, so the cart is
     // consumed. Clearing here — not after the gateway call — is what stops a double-submit
@@ -211,6 +212,7 @@ export class CheckoutService {
     shipping: Awaited<ReturnType<ShippingService["resolveCharge"]>>,
     fulfilment: OrderFulfilmentSnapshot,
     reservationIds: readonly string[],
+    context: { readonly userAgent: string | null },
   ): Promise<Order> {
     try {
       return await this.orders.createFromCart({
@@ -225,6 +227,12 @@ export class CheckoutService {
         acceptedTermsVersion: request.acceptedTermsVersion,
         vatNumber: request.vatNumber,
         fulfilment,
+        // Only with marketing consent (the storefront omits it otherwise), so
+        // a null here means nothing about this order reaches an ad platform.
+        adAttribution:
+          request.adAttribution === null
+            ? null
+            : { ...request.adAttribution, userAgent: context.userAgent?.slice(0, 500) ?? null },
       });
     } catch (error) {
       await this.releaseAll(reservationIds);

@@ -93,8 +93,12 @@ export class CheckoutController {
     @Body(new ZodValidationPipe(createCheckoutSessionSchema))
     body: CreateCheckoutSession,
     @Headers("idempotency-key") idempotencyKey?: string,
+    @Headers("user-agent") userAgent?: string,
   ): Promise<CheckoutSessionResponse> {
     const key = idempotencyKey?.trim();
+    // Read here rather than taken from the body: the user agent goes into a
+    // consented ad-conversion report, and the request header is the honest one.
+    const context = { userAgent: userAgent ?? null };
 
     // OPTIONAL, deliberately. Making the header mandatory would break every
     // existing client the day it shipped, and would turn a missing header into a
@@ -102,7 +106,7 @@ export class CheckoutController {
     // takes money. A caller that sends a key gets replay protection; a caller
     // that does not gets exactly the behaviour it had before.
     if (key === undefined || key.length === 0) {
-      return this.checkout.startCheckout(actor, body);
+      return this.checkout.startCheckout(actor, body, context);
     }
 
     const result = await this.idempotency.execute({
@@ -111,7 +115,7 @@ export class CheckoutController {
       route: "POST /checkout",
       request: body,
       responseSchema: checkoutSessionResponseSchema,
-      handler: () => this.checkout.startCheckout(actor, body),
+      handler: () => this.checkout.startCheckout(actor, body, context),
     });
 
     return result.value;

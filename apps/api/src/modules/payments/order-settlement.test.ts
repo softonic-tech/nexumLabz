@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { settleOrderPaid } from "./order-settlement";
+import { AD_CONVERSIONS_TOPIC } from "../ads/ad-conversions.outbox-handler";
 import type { OrderSnapshot, PaymentsWriter } from "./repository/payments.repository";
 
 /**
@@ -20,6 +21,7 @@ import type { OrderSnapshot, PaymentsWriter } from "./repository/payments.reposi
 /** Topics with a registered handler. Mirrors `OUTBOX_HANDLERS` in outbox.module.ts. */
 const ROUTED_TOPICS = new Set([
   "email",
+  AD_CONVERSIONS_TOPIC,
   "provider-sync",
   "storefront.revalidate",
   "catalog.product.created",
@@ -46,13 +48,13 @@ function order(): OrderSnapshot {
 }
 
 function spyWriter() {
-  const enqueued: { topic: string }[] = [];
+  const enqueued: { topic: string; payload: unknown }[] = [];
   const writer = {
     markOrderPaid: vi.fn(),
     commitReservationsForOrder: vi.fn(),
     appendOrderEvent: vi.fn(),
-    enqueue: vi.fn((topic: string) => {
-      enqueued.push({ topic });
+    enqueue: vi.fn((topic: string, payload: unknown) => {
+      enqueued.push({ topic, payload });
       return Promise.resolve();
     }),
   };
@@ -71,6 +73,15 @@ describe("settleOrderPaid", () => {
       unrouted,
       "every one of these would dead-letter on a perfectly good order — ship the handler in the same change as the producer",
     ).toEqual([]);
+  });
+
+  it("queues the server-side purchase report for every paid order; consent is the consumer's call", async () => {
+    const { writer, enqueued } = spyWriter();
+    await settleOrderPaid(writer, order(), settlement);
+
+    expect(enqueued.filter((row) => row.topic === AD_CONVERSIONS_TOPIC)).toEqual([
+      expect.objectContaining({ topic: AD_CONVERSIONS_TOPIC, payload: { orderId: order().id } }),
+    ]);
   });
 
   it("still sends the customer their confirmation and receipt", async () => {

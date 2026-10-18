@@ -70,6 +70,12 @@ export async function settleOrderPaid(
     locale: "es",
   });
 
+  // Server-side purchase report to the ad platforms. Emitted for EVERY paid
+  // order; the consumer (`ads/ad-conversions.outbox-handler.ts`) is what
+  // checks the buyer's marketing consent and which platforms are configured,
+  // so this transaction stays free of marketing logic.
+  await tx.enqueue("ads.conversion", { orderId: order.id });
+
   // NOT ENQUEUED HERE: `invoice-pdf` and `order-fulfilment` — for DIFFERENT
   // reasons now.
   //

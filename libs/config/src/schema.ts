@@ -465,6 +465,18 @@ export const serverEnvShape = z
     TURNSTILE_SECRET_KEY: z.string().trim().optional(),
     SENTRY_DSN: z.string().url().optional(),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
+
+    /**
+     * Server-side purchase reporting (the `ads.conversion` outbox topic): the
+     * Meta Conversions API and the TikTok Events API. Each platform is its
+     * pixel id + access token, configured both-or-neither; unset, that
+     * platform simply receives nothing. The pixel ids are the SAME public ids
+     * the storefront loads; the tokens are secrets.
+     */
+    META_PIXEL_ID: z.string().trim().regex(/^\d{10,20}$/).optional(),
+    META_CAPI_ACCESS_TOKEN: z.string().trim().optional(),
+    TIKTOK_PIXEL_ID: z.string().trim().regex(/^[A-Z0-9]{16,24}$/).optional(),
+    TIKTOK_EVENTS_ACCESS_TOKEN: z.string().trim().optional(),
   });
 
 export const serverEnvSchema = serverEnvShape
@@ -679,6 +691,22 @@ export const serverEnvSchema = serverEnvShape
             message: `Refusing a plaintext origin in production: ${origin}. Session cookies are Secure and would never be sent.`,
           });
         }
+      }
+    }
+
+    // --- Ad conversion APIs: pixel id + token, both or neither ----------
+    for (const [idName, tokenName, platform] of [
+      ["META_PIXEL_ID", "META_CAPI_ACCESS_TOKEN", "Meta"],
+      ["TIKTOK_PIXEL_ID", "TIKTOK_EVENTS_ACCESS_TOKEN", "TikTok"],
+    ] as const) {
+      const id = nonBlank(env[idName]);
+      const token = nonBlank(env[tokenName]);
+      if ((id === undefined) !== (token === undefined)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [id === undefined ? idName : tokenName],
+          message: `${idName} and ${tokenName} are configured together — ${platform} conversion reporting needs both, or neither to leave it off.`,
+        });
       }
     }
 

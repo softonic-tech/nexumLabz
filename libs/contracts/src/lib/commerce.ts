@@ -429,6 +429,40 @@ export const checkoutShippingAddressSchema = addressFieldsSchema
 
 export type CheckoutShippingAddress = z.infer<typeof checkoutShippingAddressSchema>;
 
+/**
+ * Ad-platform identifiers for server-side conversion reporting (Meta
+ * Conversions API, TikTok Events API). The storefront sends this ONLY when the
+ * visitor accepted marketing cookies, so its presence IS the consent record:
+ * absent or null, the API reports nothing about the order to any platform.
+ * Values are the pixels' own first-party cookies / click ids, length-capped.
+ */
+export const adAttributionSchema = z
+  .object({
+    /** Meta browser id, the `_fbp` cookie. */
+    fbp: z.string().trim().max(200).nullable(),
+    /** Meta click id, the `_fbc` cookie (or built from `?fbclid=`). */
+    fbc: z.string().trim().max(500).nullable(),
+    /** TikTok browser id, the `_ttp` cookie. */
+    ttp: z.string().trim().max(200).nullable(),
+    /** TikTok click id from the landing URL's `?ttclid=`. */
+    ttclid: z.string().trim().max(500).nullable(),
+    /** The page the purchase started from. */
+    sourceUrl: z.string().url().max(1000).nullable(),
+  })
+  .strict();
+
+export type AdAttribution = z.infer<typeof adAttributionSchema>;
+
+/**
+ * What the order stores (`order.adAttribution`): the consented ids plus the
+ * user agent the API read from the checkout request itself. Server-side only.
+ */
+export const storedAdAttributionSchema = adAttributionSchema.extend({
+  userAgent: z.string().max(500).nullable(),
+});
+
+export type StoredAdAttribution = z.infer<typeof storedAdAttributionSchema>;
+
 export const createCheckoutSessionSchema = z
   .object({
     cartId: idSchema,
@@ -447,6 +481,8 @@ export const createCheckoutSessionSchema = z
     vatNumber: z.string().max(20).nullable().default(null),
     locale: localeSchema.default("es"),
     acceptedTermsVersion: z.string().max(32),
+    /** Present only with marketing consent — see `adAttributionSchema`. */
+    adAttribution: adAttributionSchema.nullable().default(null),
   })
   .strict();
 

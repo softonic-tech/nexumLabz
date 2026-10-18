@@ -16,6 +16,7 @@ import type {
   Paginated,
   Refund,
   Shipment,
+  StoredAdAttribution,
   TaxClass,
 } from "@nexum/contracts";
 import { resolveUnitPrice } from "@nexum/contracts";
@@ -180,6 +181,11 @@ export interface CreateOrderFromCartInput {
    * callers that pre-date it keep compiling; checkout always sends it.
    */
   readonly fulfilment?: OrderFulfilmentSnapshot | undefined;
+  /**
+   * Consented ad-platform ids for server-side conversion reporting, or null
+   * without marketing consent. Optional so callers that pre-date it compile.
+   */
+  readonly adAttribution?: StoredAdAttribution | null | undefined;
 }
 
 /** Column-for-column the `Order` fulfilment snapshot (migration 20260925120000). */
@@ -583,6 +589,9 @@ export class OrdersService {
           shippingMethodName: input.shippingMethodName,
           acceptedTermsVersion: input.acceptedTermsVersion,
           ...(input.fulfilment === undefined ? {} : fulfilmentColumns(input.fulfilment)),
+          ...(input.adAttribution === undefined || input.adAttribution === null
+            ? {}
+            : { adAttribution: { ...input.adAttribution } }),
 
           items: { create: priced.lines.map((line) => ({ ...line })) },
           events: {

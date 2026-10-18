@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { AdsModule } from "../ads/ads.module";
+import { AdConversionsOutboxHandler } from "../ads/ad-conversions.outbox-handler";
 
 import { EmailModule } from "../email/email.module";
 import { EmailOutboxHandler } from "../email/email-outbox.handler";
@@ -57,7 +59,7 @@ import {
  * the server is listening.
  */
 @Module({
-  imports: [EmailModule, PaymentsModule, RevalidationModule, TrackingModule, LabelsModule],
+  imports: [EmailModule, PaymentsModule, RevalidationModule, TrackingModule, LabelsModule, AdsModule],
   providers: [
     PrismaOutboxRepository,
     { provide: OUTBOX_REPOSITORY, useExisting: PrismaOutboxRepository },
@@ -70,6 +72,7 @@ import {
         RevalidationOutboxHandler,
         ShipmentSyncOutboxHandler,
         OrderFulfilmentOutboxHandler,
+        AdConversionsOutboxHandler,
       ],
       useFactory: (
         email: EmailOutboxHandler,
@@ -78,7 +81,9 @@ import {
         shipmentSync: ShipmentSyncOutboxHandler,
         // `order-fulfilment` — Sendcloud labels, staff-triggered (fulfilment/labels).
         orderFulfilment: OrderFulfilmentOutboxHandler,
-      ): readonly OutboxHandler[] => [email, revalidation, shipmentSync, orderFulfilment],
+        // `ads.conversion` — server-side purchase reports (ads), every paid order.
+        adConversions: AdConversionsOutboxHandler,
+      ): readonly OutboxHandler[] => [email, revalidation, shipmentSync, orderFulfilment, adConversions],
     },
     OutboxDispatcher,
     OutboxRunner,
