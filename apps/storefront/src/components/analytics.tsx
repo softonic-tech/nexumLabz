@@ -14,6 +14,7 @@ import {
   type AnalyticsConsent,
 } from "@/lib/analytics/consent";
 import {
+  captureClickIds,
   consentTrackersConfigured,
   metaPixelId,
   tiktokPixelId,
@@ -50,6 +51,7 @@ export function Analytics() {
   const firstPath = useRef<string | null>(null);
 
   useEffect(() => {
+    captureClickIds();
     setConsent(readConsent());
     function reopen(): void {
       clearConsent();

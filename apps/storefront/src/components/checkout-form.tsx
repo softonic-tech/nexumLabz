@@ -27,7 +27,7 @@ import {
 import { countryOptions } from "@/lib/countries";
 import { TERMS_VERSION } from "@/lib/legal";
 import { rememberChosenServicePoint } from "@/lib/shipping/chosen-point";
-import { rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
+import { collectAdAttribution, rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
 
 /**
  * Checkout: the last page we own before the customer is on the payment
@@ -308,6 +308,8 @@ export function CheckoutForm() {
           vatNumber: blankToNull(vatNumber),
           locale,
           acceptedTermsVersion: TERMS_VERSION,
+          // Null without marketing consent: then the API reports nothing.
+          adAttribution: collectAdAttribution(),
         },
         // A conditional SPREAD, not `?? undefined`: under
         // `exactOptionalPropertyTypes` a key present with the value `undefined`

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toMinor } from "@nexum/money";
 
 import {
+  captureClickIds,
+  collectAdAttribution,
   consentTrackersConfigured,
   metaPixelId,
   rememberPendingPurchase,
@@ -109,5 +111,33 @@ describe("purchase hand-off", () => {
     reportConfirmedPurchase("NX-2026-000999");
 
     expect(fbq).not.toHaveBeenCalled();
+  });
+});
+
+describe("collectAdAttribution", () => {
+  afterEach(() => {
+    document.cookie = "_fbp=; max-age=0";
+    document.cookie = "_ttp=; max-age=0";
+  });
+
+  it("sends nothing without marketing consent", () => {
+    document.cookie = "_fbp=fb.1.123.456";
+
+    expect(collectAdAttribution()).toBeNull();
+  });
+
+  it("sends the pixels' cookies and the captured click id once the visitor accepted", () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    document.cookie = "_fbp=fb.1.123.456";
+    document.cookie = "_ttp=ttp-abc";
+    captureClickIds("?ttclid=click-1&utm_source=tiktok");
+
+    expect(collectAdAttribution()).toEqual({
+      fbp: "fb.1.123.456",
+      fbc: null,
+      ttp: "ttp-abc",
+      ttclid: "click-1",
+      sourceUrl: `${window.location.origin}${window.location.pathname}`,
+    });
   });
 });

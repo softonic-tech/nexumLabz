@@ -2,7 +2,8 @@ import { z } from "zod";
 import { currencyCodeSchema, nonNegativeMinorSchema } from "@nexum/contracts";
 import { toDecimalString, type CurrencyCode, type Minor } from "@nexum/money";
 
-import { measurementId } from "./consent";
+import { measurementId, readConsent } from "./consent";
+import type { AdAttribution } from "@nexum/contracts";
 
 /**
  * The storefront's third-party measurement, in one place.
@@ -201,4 +202,53 @@ export function reportConfirmedPurchase(orderNumber: string): void {
   } catch {
     // Storage unavailable or malformed: nothing reported, nothing broken.
   }
+}
+
+// ---------------------------------------------------------------------------
+// Server-side conversion hand-off (Meta Conversions API, TikTok Events API).
+// ---------------------------------------------------------------------------
+
+const TTCLID_KEY = "nexum_ttclid_v1";
+
+/**
+ * Keep TikTok's click id from the landing URL for this browser session. Stored
+ * locally only; it leaves the browser solely inside `collectAdAttribution`,
+ * which requires consent.
+ */
+export function captureClickIds(search: string = window.location.search): void {
+  try {
+    const ttclid = new URLSearchParams(search).get("ttclid");
+    if (ttclid !== null && ttclid.trim() !== "") window.sessionStorage.setItem(TTCLID_KEY, ttclid.trim().slice(0, 500));
+  } catch {
+    // Storage unavailable: nothing captured.
+  }
+}
+
+function cookie(name: string): string | null {
+  const match = document.cookie.split("; ").find((entry) => entry.startsWith(`${name}=`));
+  if (match === undefined) return null;
+  const value = decodeURIComponent(match.slice(name.length + 1)).trim();
+  return value === "" ? null : value.slice(0, 200);
+}
+
+/**
+ * The ad-platform ids sent with checkout so the API can report the purchase
+ * server-side — ONLY when the visitor accepted marketing cookies. Null
+ * otherwise, and the API then reports nothing about the order.
+ */
+export function collectAdAttribution(): AdAttribution | null {
+  if (typeof window === "undefined" || readConsent() !== "granted") return null;
+  let ttclid: string | null = null;
+  try {
+    ttclid = window.sessionStorage.getItem(TTCLID_KEY);
+  } catch {
+    ttclid = null;
+  }
+  return {
+    fbp: cookie("_fbp"),
+    fbc: cookie("_fbc")?.slice(0, 500) ?? null,
+    ttp: cookie("_ttp"),
+    ttclid,
+    sourceUrl: `${window.location.origin}${window.location.pathname}`.slice(0, 1000),
+  };
 }
