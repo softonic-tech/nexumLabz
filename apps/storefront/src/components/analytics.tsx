@@ -5,6 +5,7 @@ import Script from "next/script";
 import { useTranslations } from "next-intl";
 
 import { Link, usePathname } from "@/i18n/navigation";
+import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
 import {
   CONSENT_RESET_EVENT,
   clearConsent,
@@ -48,17 +49,28 @@ export function Analytics() {
   // undefined until mounted: storage is browser-only, and rendering the banner
   // on the server would flash it at visitors who already chose.
   const [consent, setConsent] = useState<AnalyticsConsent | null | undefined>(undefined);
+  // The banner waits for the age gate: while the gate is open the page is
+  // inert, so a banner over it covers the gate's button and cannot be clicked.
+  const [ageAccepted, setAgeAccepted] = useState(false);
   const firstPath = useRef<string | null>(null);
 
   useEffect(() => {
     captureClickIds();
     setConsent(readConsent());
+    setAgeAccepted(hasAcceptedAgeGate());
+    function ageGateAccepted(): void {
+      setAgeAccepted(true);
+    }
+    window.addEventListener(AGE_ACCEPTED_EVENT, ageGateAccepted);
     function reopen(): void {
       clearConsent();
       setConsent(null);
     }
     window.addEventListener(CONSENT_RESET_EVENT, reopen);
-    return () => window.removeEventListener(CONSENT_RESET_EVENT, reopen);
+    return () => {
+      window.removeEventListener(CONSENT_RESET_EVENT, reopen);
+      window.removeEventListener(AGE_ACCEPTED_EVENT, ageGateAccepted);
+    };
   }, []);
 
   // The landing page is recorded by each pixel's own init; every later route
@@ -118,7 +130,7 @@ export function Analytics() {
         />
       )}
 
-      {consent === null && consentTrackersConfigured() && (
+      {consent === null && ageAccepted && consentTrackersConfigured() && (
         <div className="cookie-banner" role="region" aria-label={t("title")}>
           <p className="cookie-banner__text">
             {t("message")}{" "}

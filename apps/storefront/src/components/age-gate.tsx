@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useLocale } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
+import { AGE_ACCEPTED_EVENT, AGE_GATE_STORAGE_KEY } from "@/lib/age-gate";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 import fr from "../../messages/fr.json";
@@ -37,7 +38,6 @@ import fr from "../../messages/fr.json";
  * the Escape-to-close branch removed rather than reused.
  */
 
-const STORAGE_KEY = "nexum_age_gate_ok_v2";
 
 /** Where "Salir" sends a visitor who declines. Off this site, deliberately. */
 const EXIT_URL = "https://www.google.com";
@@ -50,7 +50,7 @@ function focusableWithin(panel: HTMLElement): readonly HTMLElement[] {
 
 function readAccepted(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
+    return window.localStorage.getItem(AGE_GATE_STORAGE_KEY) === "1";
   } catch {
     // Storage disabled or unavailable (private browsing, quota, policy). Fails
     // open to "not accepted yet" rather than throwing — the gate still shows,
@@ -171,13 +171,13 @@ export function AgeGate() {
     const nextLocale = STOREFRONT_LOCALES.find((supported) => supported === selectedLocale);
     if (nextLocale === undefined) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, "1");
+      window.localStorage.setItem(AGE_GATE_STORAGE_KEY, "1");
     } catch {
       // Could not persist — the gate will simply show again next visit. Still
       // let this visitor through now; that failure is not theirs to carry.
     }
     setAccepted(true);
-    window.dispatchEvent(new Event("nexum:age-accepted"));
+    window.dispatchEvent(new Event(AGE_ACCEPTED_EVENT));
     if (nextLocale !== locale) {
       router.replace(pathname, { locale: nextLocale });
     }

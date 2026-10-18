@@ -8,8 +8,8 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { requestEmailOffer } from "@/lib/api";
 import { useModalDialog } from "@/lib/dialog/use-modal-dialog";
 import { TurnstileWidget, readTurnstileToken } from "./turnstile-widget";
+import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
 
-const AGE_KEY = "nexum_age_gate_ok_v2";
 const DISMISSED_KEY = "nexum_email_offer_dismissed_v1";
 const REQUESTED_KEY = "nexum_email_offer_requested_v1";
 const OPEN_DELAY_MS = 2_500;
@@ -53,7 +53,7 @@ export function EmailOfferPopup() {
     let acceptedInThisMount = false;
     function schedule(): void {
       if (!eligiblePath(pathname) || timerRef.current !== null) return;
-      if (!acceptedInThisMount && !storageHas("localStorage", AGE_KEY)) return;
+      if (!acceptedInThisMount && !hasAcceptedAgeGate()) return;
       if (storageHas("localStorage", REQUESTED_KEY) || storageHas("sessionStorage", DISMISSED_KEY)) return;
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
@@ -62,9 +62,9 @@ export function EmailOfferPopup() {
     }
     function accepted(): void { acceptedInThisMount = true; schedule(); }
     schedule();
-    window.addEventListener("nexum:age-accepted", accepted);
+    window.addEventListener(AGE_ACCEPTED_EVENT, accepted);
     return () => {
-      window.removeEventListener("nexum:age-accepted", accepted);
+      window.removeEventListener(AGE_ACCEPTED_EVENT, accepted);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;
     };
