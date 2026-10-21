@@ -1,7 +1,6 @@
 import type { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
 
 import { CART_TOKEN_HEADER } from "../modules/cart/cart.constants";
-import { CONTENT_SANITIZED_HEADER } from "../modules/catalog/catalog.constants";
 
 /**
  * The API's CORS policy, as ONE function `main.ts` applies and the api-e2e
@@ -35,10 +34,6 @@ export function buildCorsOptions(allowedOrigins: readonly string[]): CorsOptions
       // stripped from the fetch Response by the browser — present on the wire,
       // invisible to JS — so a guest could never persist their basket.
       CART_TOKEN_HEADER,
-      // Same failure mode, quieter consequences: the dashboard is a separate
-      // origin, so without this entry an admin is never told that their pasted
-      // description was rewritten on the way into the database.
-      CONTENT_SANITIZED_HEADER,
     ],
     maxAge: 86_400,
   };

@@ -11,11 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { Role } from "@nexum/contracts";
 import {
   AdminProductsController,
-  reportSanitizedContent,
-  type HeaderSink,
 } from "./admin-products.controller";
-import { CONTENT_SANITIZED_HEADER } from "./catalog.constants";
-import type { ProductWriteResult } from "./products.service";
 import { ProductsController } from "./products.controller";
 import { IS_PUBLIC_KEY } from "../../common/decorators/public.decorator";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -248,94 +244,6 @@ describe("ProductsController exposure", () => {
     );
 
     expect(method).toBe(RequestMethod.GET);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Reporting a write the API altered
-// ---------------------------------------------------------------------------
-
-/**
- * A recording response, typed rather than cast.
- *
- * `HeaderSink` is the narrow slice the reporter needs, and express's `Response`
- * is structurally assignable to it — so this double is honest about what it
- * stands in for instead of pretending to be a whole HTTP response.
- */
-function headerSink(): HeaderSink & { readonly headers: Map<string, string> } {
-  const headers = new Map<string, string>();
-  return {
-    headers,
-    setHeader(name: string, value: string): void {
-      headers.set(name, value);
-    },
-  };
-}
-
-/** The `Product` body is irrelevant here; only the header decision is under test. */
-function writeResult(sanitizedLocales: ProductWriteResult["sanitizedLocales"]): ProductWriteResult {
-  const product = productFixture();
-  return { product, sanitizedLocales };
-}
-
-function productFixture(): ProductWriteResult["product"] {
-  return {
-    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    slug: "creatina",
-    status: "ACTIVE",
-    taxClass: "STANDARD",
-    translations: [],
-    variants: [],
-    media: [],
-    categories: [],
-    addOns: [],
-    restrictedCountries: [],
-    listed: true,
-    offerOnNewProducts: false,
-    newProductDefaultVariantId: null,
-    stackDiscountEnabled: false,
-    kind: "SIMPLE",
-    packComponents: [],
-    form: "LYOPHILIZED",
-    showCoa: false,
-    coaUrl: null,
-    createdAt: "2026-03-01T00:00:00.000Z",
-    updatedAt: "2026-03-01T00:00:00.000Z",
-    deletedAt: null,
-  };
-}
-
-describe("reportSanitizedContent", () => {
-  /**
-   * An operator who pastes a <script>, gets a 200 and watches the markup vanish
-   * has learned nothing — least of all that the store was protected. The header
-   * is the API saying out loud that it stored something other than what it was
-   * given.
-   */
-  it("names the locales whose copy was rewritten", () => {
-    const response = headerSink();
-
-    reportSanitizedContent(writeResult(["es", "en"]), response);
-
-    expect(response.headers.get(CONTENT_SANITIZED_HEADER)).toBe("es,en");
-  });
-
-  /**
-   * ABSENCE is the "nothing changed" case. Emitting an empty or falsy value
-   * would give a client a warning-shaped thing to misread on every clean write.
-   */
-  it("sets no header at all when nothing was altered", () => {
-    const response = headerSink();
-
-    reportSanitizedContent(writeResult([]), response);
-
-    expect(response.headers.has(CONTENT_SANITIZED_HEADER)).toBe(false);
-  });
-
-  it("returns the product unchanged, so the body stays the resource", () => {
-    const result = writeResult(["es"]);
-
-    expect(reportSanitizedContent(result, headerSink())).toBe(result.product);
   });
 });
 

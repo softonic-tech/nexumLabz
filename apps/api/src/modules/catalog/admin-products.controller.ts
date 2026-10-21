@@ -10,9 +10,7 @@ import {
   Post,
   Put,
   Query,
-  Res,
 } from "@nestjs/common";
-import type { Response } from "express";
 import {
   createProductSchema,
   idSchema,
@@ -28,8 +26,7 @@ import {
   type ProductVariant,
   type UpdateProduct,
 } from "@nexum/contracts";
-import { ProductsService, type ProductWriteResult } from "./products.service";
-import { CONTENT_SANITIZED_HEADER } from "./catalog.constants";
+import { ProductsService } from "./products.service";
 import { ProductInventoryService } from "./product-inventory.service";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 
@@ -64,44 +61,6 @@ import {
   type CoaUploadUrlResponse,
   type CreateCoaUploadUrl,
 } from "../batches/batches.dto";
-
-/**
- * The one thing this file needs from an HTTP response.
- *
- * NARROWER THAN `Response` ON PURPOSE. Express's `Response` is structurally
- * assignable to this, so the controller passes its real one unchanged — but a
- * test can supply a recording double that is fully typed, with no cast through
- * `unknown` and no partial-mock fiction. The alternative is a helper that can
- * only be exercised by standing up an HTTP server to observe one header.
- */
-export interface HeaderSink {
-  setHeader(name: string, value: string): void;
-}
-
-/**
- * Announce that the stored copy differs from the submitted copy.
- *
- * The description sanitiser rewrites an operator's input, and a rewrite the API
- * does not mention is indistinguishable from an editor losing text. The body
- * stays exactly the `Product` resource — every admin client parses it against
- * the `.strict()` contract schema, so a warning field there would break them
- * all — and the notice rides beside it in a header whose value is a closed set
- * of `Locale` codes, never prose. `CONTENT_SANITIZED_HEADER` carries the full
- * argument, including why this is not a 400.
- *
- * The header is set ONLY when something actually changed: its absence is the
- * "nothing was altered" case, so there is no falsy value for a client to
- * misread as a warning.
- */
-export function reportSanitizedContent(
-  result: ProductWriteResult,
-  response: HeaderSink,
-): Product {
-  if (result.sanitizedLocales.length > 0) {
-    response.setHeader(CONTENT_SANITIZED_HEADER, result.sanitizedLocales.join(","));
-  }
-  return result.product;
-}
 
 /**
  * Every catalog write in the system.
@@ -153,30 +112,20 @@ export class AdminProductsController {
   // Product lifecycle
   // -------------------------------------------------------------------------
 
-  /**
-   * `@Res({ passthrough: true })` — Nest still serialises the returned value;
-   * without `passthrough` it would hand the response over entirely and the body
-   * would never be written.
-   */
   @Post()
   async create(
     @Body(new ZodValidationPipe(createProductSchema)) body: CreateProduct,
     @CurrentUser() user: Principal,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<Product> {
-    return reportSanitizedContent(
-      await this.products.create(body, user.customerId),
-      response,
-    );
+    return this.products.create(body, user.customerId);
   }
 
   @Patch(":id")
   async update(
     @Param("id", new ZodValidationPipe(idSchema)) id: string,
     @Body(new ZodValidationPipe(updateProductSchema)) body: UpdateProduct,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<Product> {
-    return reportSanitizedContent(await this.products.update(id, body), response);
+    return this.products.update(id, body);
   }
 
   @Post(":id/publish")

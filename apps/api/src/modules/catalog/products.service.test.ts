@@ -1867,7 +1867,7 @@ function addOnHydratedProduct() {
   };
 }
 
-describe("ProductsService — description sanitisation on write", () => {
+describe("ProductsService — full-HTML descriptions are stored verbatim", () => {
   async function harnessReadingBack(): Promise<Harness> {
     return buildHarness({
       product: { findUnique: vi.fn(async () => addOnHydratedProduct()) },
@@ -1875,146 +1875,57 @@ describe("ProductsService — description sanitisation on write", () => {
   }
 
   /**
-   * THE STORED COPY IS THE AUTHORITATIVE ONE.
-   *
-   * The storefront sanitises again at render, and that is defence in depth
-   * rather than the primary control: rows written before this existed, and rows
-   * written by a future consumer of the same column, only inherit the guarantee
-   * if the column itself is clean.
+   * NOT SANITISED ANY MORE, deliberately. Descriptions are full HTML (styles,
+   * video, scripts) that the storefront renders inside a sandboxed frame with
+   * no access to the shop — see @nexum/rich-text `buildDescriptionDocument`.
+   * Stripping markup here would silently destroy staff layouts.
    */
-  it("stores a description stripped of script, event handlers and javascript: hrefs", async () => {
+  it("stores exactly what was submitted on create, scripts and styles included", async () => {
     const harness = await harnessReadingBack();
 
     await harness.service.create(
       createInput({
         translations: [
-          {
-            locale: "es",
-            name: "Creatina",
-            shortDescription: "corta",
-            description: HOSTILE_DESCRIPTION,
-          },
+          { locale: "es", name: "Creatina", shortDescription: "corta", description: HOSTILE_DESCRIPTION },
         ],
       }),
       ACTOR_ID,
     );
 
     const data = createdTranslationsSchema.parse(harness.recorded.productCreates[0]);
-    const stored = data.translations.create[0]?.description ?? "";
-
-    expect(stored).not.toContain("<script");
-    // The CONTENTS go too, not just the tag — otherwise the payload survives as
-    // visible text and a second consumer that renders it unescaped is exploited.
-    expect(stored).not.toContain("document.cookie");
-    expect(stored).not.toContain("onerror");
-    expect(stored).not.toContain("javascript:");
-    expect(stored).not.toContain("<img");
-    // The legitimate markup an admin actually wrote is untouched.
-    expect(stored).toContain("<strong>pura</strong>");
+    expect(data.translations.create[0]?.description).toBe(HOSTILE_DESCRIPTION);
   });
 
-  it("names the locales it rewrote, so the change is not silent", async () => {
+  it("stores exactly what was submitted on update too", async () => {
     const harness = await harnessReadingBack();
+    const html = '<style>.hero{background:url(a.gif)}</style><div class="hero"><video src="a.mp4" autoplay muted></video></div>';
 
-    const result = await harness.service.create(
-      createInput({
-        translations: [
-          {
-            locale: "es",
-            name: "Creatina",
-            shortDescription: "corta",
-            description: HOSTILE_DESCRIPTION,
-          },
-          {
-            locale: "en",
-            name: "Creatine",
-            shortDescription: "short",
-            description: "<p>Nothing to remove</p>",
-          },
-        ],
-      }),
-      ACTOR_ID,
-    );
-
-    // Only the locale that actually changed. Reporting both would send an admin
-    // hunting through copy the sanitiser never touched.
-    expect(result.sanitizedLocales).toEqual(["es"]);
-  });
-
-  it("reports nothing when the submitted description was already safe", async () => {
-    const harness = await harnessReadingBack();
-
-    const result = await harness.service.create(
-      createInput({
-        translations: [
-          {
-            locale: "es",
-            name: "Creatina",
-            shortDescription: "corta",
-            description: "<p>Creatina monohidratada</p>",
-          },
-        ],
-      }),
-      ACTOR_ID,
-    );
-
-    // Absence is the signal the controller relies on: no locales, no header.
-    expect(result.sanitizedLocales).toEqual([]);
-  });
-
-  it("sanitises on update too, not only on create", async () => {
-    const harness = await harnessReadingBack();
-
-    const result = await harness.service.update(PRODUCT_ID, {
-      translations: [
-        {
-          locale: "es",
-          name: "Creatina",
-          shortDescription: "corta",
-          description: HOSTILE_DESCRIPTION,
-        },
-      ],
+    await harness.service.update(PRODUCT_ID, {
+      translations: [{ locale: "es", name: "Creatina", shortDescription: "corta", description: html }],
     });
 
     const upsert = translationUpsertSchema.parse(harness.recorded.translationUpserts[0]);
-
-    expect(upsert.create.description).not.toContain("<script");
-    // BOTH branches of the upsert. Sanitising only `create` leaves every EDIT of
-    // an existing translation unguarded, which is the common path.
-    expect(upsert.update.description).not.toContain("<script");
-    expect(result.sanitizedLocales).toEqual(["es"]);
+    // Both branches of the upsert: editing an existing translation is the common path.
+    expect(upsert.create.description).toBe(html);
+    expect(upsert.update.description).toBe(html);
   });
 
-  /**
-   * `shortDescription` renders as plain text, so escaping it would turn an
-   * admin's literal "10 < 20" into a visible "10 &lt; 20". Escaping is right for
-   * `description` for exactly the reason it is wrong here.
-   */
   it("leaves shortDescription byte-identical", async () => {
     const harness = await harnessReadingBack();
 
     await harness.service.create(
       createInput({
         translations: [
-          {
-            locale: "es",
-            name: "Creatina",
-            shortDescription: "10 < 20 & 5 > 1",
-            description: "<p>ok</p>",
-          },
+          { locale: "es", name: "Creatina", shortDescription: "10 < 20 & 5 > 1", description: "<p>ok</p>" },
         ],
       }),
       ACTOR_ID,
     );
 
     const data = z
-      .object({
-        translations: z.object({
-          create: z.array(z.object({ shortDescription: z.string() })),
-        }),
-      })
+      .object({ translations: z.object({ create: z.array(z.object({ shortDescription: z.string() })) }) })
+      .passthrough()
       .parse(harness.recorded.productCreates[0]);
-
     expect(data.translations.create[0]?.shortDescription).toBe("10 < 20 & 5 > 1");
   });
 });

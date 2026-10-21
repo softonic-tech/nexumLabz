@@ -18,7 +18,6 @@ import {
   type ProductAddOnInput,
   type ProductKind,
   type ProductListQuery,
-  type ProductTranslation,
   type ProductVariant,
   type PublicPackComponent,
   type PublicProduct,
@@ -26,7 +25,6 @@ import {
   type UpdateProduct,
 } from "@nexum/contracts";
 import { splitGross, toMinor } from "@nexum/money";
-import { sanitizeRichText } from "@nexum/rich-text";
 import { PrismaService } from "../prisma/prisma.service";
 import { SERVER_CONFIG } from "../config/config.module";
 import { CLOCK, type Clock } from "../auth/ports/clock.port";
@@ -76,33 +74,6 @@ const idRowsSchema = z.array(z.object({ id: z.string().uuid() }));
  * pushed over a limit the dedicated route would have refused.
  */
 const ADD_ON_MAX = 20;
-
-/**
- * The outcome of a write that stored product COPY.
- *
- * `product` is what the caller gets back. `sanitizedLocales` is the honest part:
- * descriptions are rewritten on the way into the column, and a write that
- * changed the operator's input without saying so is a silent edit of somebody
- * else's words. The controller turns a non-empty list into a response header
- * (see `CONTENT_SANITIZED_HEADER`, which carries the full reasoning) rather than
- * into a body field, so the resource representation stays exactly the `Product`
- * every existing admin client already parses.
- *
- * Only `create` and `update` return this. `setPublished`, `restore`, `addMedia`
- * and the rest write no translations, so there is nothing they could report and
- * no reason to make every caller unwrap a result that is always empty.
- */
-export interface ProductWriteResult {
-  readonly product: Product;
-  /** Locales whose `description` the sanitiser altered. Empty when it did not. */
-  readonly sanitizedLocales: readonly Locale[];
-}
-
-/** A translation ready for the column, paired with whether storing it changed it. */
-interface SanitizedTranslations {
-  readonly stored: readonly ProductTranslation[];
-  readonly sanitizedLocales: readonly Locale[];
-}
 
 /**
  * Products and variants: reads, writes, lifecycle.
@@ -723,7 +694,7 @@ export class ProductsService {
   // Writes
   // -------------------------------------------------------------------------
 
-  async create(input: CreateProduct, actorId: string): Promise<ProductWriteResult> {
+  async create(input: CreateProduct, actorId: string): Promise<Product> {
     this.assertUniqueSkus(input.variants.map((variant) => variant.sku));
 
     // BEFORE the transaction. The composite foreign key would catch a default
@@ -742,7 +713,9 @@ export class ProductsService {
     // Sanitised OUTSIDE the transaction: it is pure string work, and holding a
     // Postgres transaction open across a parse of up to 20,000 characters per
     // locale buys nothing and locks rows for longer.
-    const { stored, sanitizedLocales } = this.sanitizeTranslations(input.translations);
+    // Descriptions are stored VERBATIM: full HTML, rendered by the storefront
+    // in a sandboxed frame (see @nexum/rich-text `buildDescriptionDocument`).
+    const stored = input.translations;
 
     const priced = await Promise.all(
       input.variants.map(async (variant) => ({
@@ -834,10 +807,10 @@ export class ProductsService {
       return product.id;
     }, "Product");
 
-    return { product: await this.getByIdAdmin(created), sanitizedLocales };
+    return this.getByIdAdmin(created);
   }
 
-  async update(id: string, input: UpdateProduct): Promise<ProductWriteResult> {
+  async update(id: string, input: UpdateProduct): Promise<Product> {
     const existing = await this.prisma.product.findUnique({
       where: { id },
       select: { id: true, slug: true, deletedAt: true, kind: true },
@@ -890,10 +863,8 @@ export class ProductsService {
       ]);
     }
 
-    const { stored, sanitizedLocales } =
-      input.translations === undefined
-        ? { stored: [], sanitizedLocales: [] }
-        : this.sanitizeTranslations(input.translations);
+    // Stored verbatim (full HTML), like `create`.
+    const stored = input.translations ?? [];
 
     await this.runWrite(async (tx) => {
       // A slug change preserves the old value in history BEFORE the update, so
@@ -1002,7 +973,7 @@ export class ProductsService {
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
     }, "Product");
 
-    return { product: await this.getByIdAdmin(id), sanitizedLocales };
+    return this.getByIdAdmin(id);
   }
 
   /**
@@ -2160,56 +2131,6 @@ export class ProductsService {
         changedBy: price.actorId,
       },
     });
-  }
-
-  /**
-   * Sanitise translations on their way into the column, and say what changed.
-   *
-   * THE STORED COPY IS THE AUTHORITATIVE ONE. `description` is rendered as HTML
-   * on the storefront, and it is written by an admin — which the repo already
-   * treats as hostile input (see `httpUrlSchema`: a compromised staff account is
-   * exactly where stored XSS starts). Sanitising here means every consumer of
-   * the column inherits the guarantee without knowing the policy exists, and it
-   * means a payload is neutralised once at write rather than on every read. The
-   * storefront sanitises AGAIN at render, because rows written before this
-   * existed never passed through here and a direct database edit never will.
-   *
-   * `shortDescription` IS DELIBERATELY LEFT ALONE, and this is not an oversight.
-   * It renders as PLAIN TEXT, so running it through the sanitiser would escape
-   * an admin's literal "<" — turning "10 < 20" into a visible "10 &lt; 20". The
-   * escaping is correct for `description` for exactly the same reason it is
-   * wrong here: one is parsed as HTML by the browser, the other is not.
-   *
-   * THE REWRITE IS REPORTED, NOT SWALLOWED. Every locale whose description came
-   * out different from what was submitted is named in the result, and the
-   * controller turns that into a response header. Sanitising silently would
-   * mean an operator pastes a `<script>`, gets a 200, and concludes the editor
-   * ate their content at random — see `CONTENT_SANITIZED_HEADER` for why the
-   * report travels beside the resource rather than inside it, and why a 400
-   * would be the wrong kind of loud.
-   */
-  private sanitizeTranslations(
-    translations: readonly ProductTranslation[],
-  ): SanitizedTranslations {
-    const stored: ProductTranslation[] = [];
-    const sanitizedLocales: Locale[] = [];
-
-    for (const translation of translations) {
-      const description = sanitizeRichText(translation.description);
-
-      // Compared against the SUBMITTED string, not against a second pass of the
-      // sanitiser. `sanitizeRichText` is idempotent, so re-running it would
-      // report "unchanged" for every input including the one that just had a
-      // <script> taken out of it — which is precisely the case the operator
-      // needs to hear about.
-      if (description !== translation.description) {
-        sanitizedLocales.push(translation.locale);
-      }
-
-      stored.push({ ...translation, description });
-    }
-
-    return { stored, sanitizedLocales };
   }
 
   private assertUniqueSkus(skus: readonly string[]): void {

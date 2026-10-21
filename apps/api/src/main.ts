@@ -16,6 +16,12 @@ import {
 } from "./common/api-paths";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { createRawBodyMiddleware } from "./common/middleware/raw-body";
+import { createJsonBodyMiddleware } from "./common/middleware/json-body";
+
+/** The admin product write routes, which carry full-HTML descriptions. */
+const ADMIN_PRODUCTS_PATH = "/v1/admin/products";
+/** 2 MiB: three locales × 200k characters of HTML plus the rest of the product. */
+const ADMIN_PRODUCTS_MAX_BODY_BYTES = 2 * 1024 * 1024;
 import { buildCorsOptions } from "./common/cors-options";
 import { OutboxRunner } from "./modules/outbox/outbox.runner";
 import { ScheduledJobsRunner } from "./modules/queue/scheduled-jobs.runner";
@@ -89,6 +95,12 @@ async function bootstrap(): Promise<void> {
   // the tracking webhook needs the exact bytes too (spec 2026-09-24-sendcloud-
   // shipping §3.7).
   app.use(SENDCLOUD_WEBHOOK_PATH, createRawBodyMiddleware());
+
+  // Full-HTML product descriptions (up to 200k chars per locale, every locale
+  // in one save) exceed Nest's 100 kB JSON default. A larger limit on THIS path
+  // only, mounted before Nest's parser like the raw-body mounts above (and, like
+  // them, with the `v1` prefix spelled out).
+  app.use(ADMIN_PRODUCTS_PATH, createJsonBodyMiddleware({ maxBytes: ADMIN_PRODUCTS_MAX_BODY_BYTES }));
 
   // ---------------------------------------------------------------------------
   // 2. Validation.

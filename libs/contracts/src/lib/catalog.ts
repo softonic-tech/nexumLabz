@@ -29,7 +29,13 @@ export const productTranslationSchema = z
     locale: localeSchema,
     name: z.string().min(1).max(200),
     shortDescription: z.string().max(500),
-    description: z.string().max(20_000),
+    /**
+     * FULL HTML, stored verbatim and rendered by the storefront inside a
+     * sandboxed frame (see @nexum/rich-text `buildDescriptionDocument`) — so
+     * staff can use any layout, styles, video or GIFs. 200k leaves room for a
+     * fully custom page with inline CSS.
+     */
+    description: z.string().max(200_000),
   })
   .strict();
 
