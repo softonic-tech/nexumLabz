@@ -55,7 +55,6 @@ import {
   adminCertificateSchema,
   certificateUploadUrlResponseSchema,
 } from "@nexum/contracts";
-import { parseSanitizedLocales } from "./catalog-headers";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
   adminAffiliateLinkSchema,
@@ -295,32 +294,16 @@ export async function getProduct(
   return parseOrThrow(productSchema, response);
 }
 
-/**
- * What a product write hands back, beyond the resource itself.
- *
- * `sanitizedLocales` names every locale whose `description` the API's
- * sanitiser rewrote on this write — see `CONTENT_SANITIZED_HEADER`. Empty,
- * never absent, when nothing was rewritten, so a caller never has to branch
- * on presence versus length.
- */
-export interface ProductWrite {
-  readonly product: z.infer<typeof productSchema>;
-  readonly sanitizedLocales: readonly Locale[];
-}
-
 export async function createProduct(
   http: AdminHttp,
   body: CreateProduct,
-): Promise<ProductWrite> {
+): Promise<z.infer<typeof productSchema>> {
   const response = await http.request({
     method: "POST",
     path: "/admin/products",
     body,
   });
-  return {
-    product: parseOrThrow(productSchema, response),
-    sanitizedLocales: parseSanitizedLocales(response.headers),
-  };
+  return parseOrThrow(productSchema, response);
 }
 
 /**
@@ -352,16 +335,13 @@ export async function updateProduct(
   http: AdminHttp,
   id: string,
   body: UpdateProduct,
-): Promise<ProductWrite> {
+): Promise<z.infer<typeof productSchema>> {
   const response = await http.request({
     method: "PATCH",
     path: `/admin/products/${id}`,
     body,
   });
-  return {
-    product: parseOrThrow(productSchema, response),
-    sanitizedLocales: parseSanitizedLocales(response.headers),
-  };
+  return parseOrThrow(productSchema, response);
 }
 
 export async function publishProduct(

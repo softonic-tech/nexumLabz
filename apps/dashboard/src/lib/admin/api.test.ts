@@ -52,7 +52,6 @@ import {
   updateAffiliateRequestSchema,
   updateDiscountRequestSchema,
 } from "./schemas";
-import { CONTENT_SANITIZED_HEADER } from "./catalog-headers";
 
 /** A minimal, genuinely valid create/update body — only the header handling is under test. */
 function buildProductBody() {
@@ -85,8 +84,8 @@ function fakeHttp(
   };
 }
 
-function ok(body: unknown, headers?: Readonly<Record<string, string>>) {
-  return () => ({ status: 200, body, ...(headers === undefined ? {} : { headers }) });
+function ok(body: unknown) {
+  return () => ({ status: 200, body });
 }
 
 const ISO = "2026-07-20T10:00:00.000Z";
@@ -249,39 +248,23 @@ describe("listProducts", () => {
   });
 });
 
-/**
- * `createProduct`/`updateProduct` — the sanitisation-warning header.
- *
- * Before this, `CONTENT_SANITIZED_HEADER` reached the dashboard's transport
- * layer and was dropped there: the API already told the client when it
- * rewrote a pasted description, and nothing above `apiRequest` ever read it.
- */
 describe("createProduct", () => {
-  it("reports no sanitized locale when the header is absent", async () => {
+  it("returns the parsed product", async () => {
     const { http } = fakeHttp(ok(buildProduct()));
 
-    const result = await createProduct(http, buildProductBody());
+    const product = await createProduct(http, buildProductBody());
 
-    expect(result.sanitizedLocales).toEqual([]);
-    expect(result.product.id).toBe(buildProduct().id);
-  });
-
-  it("surfaces every locale the API's sanitiser rewrote", async () => {
-    const { http } = fakeHttp(ok(buildProduct(), { [CONTENT_SANITIZED_HEADER]: "es,en" }));
-
-    const result = await createProduct(http, buildProductBody());
-
-    expect(result.sanitizedLocales).toEqual(["es", "en"]);
+    expect(product.id).toBe(buildProduct().id);
   });
 });
 
 describe("updateProduct", () => {
-  it("surfaces the sanitized locale on an update too", async () => {
-    const { http } = fakeHttp(ok(buildProduct(), { [CONTENT_SANITIZED_HEADER]: "es" }));
+  it("returns the parsed product", async () => {
+    const { http } = fakeHttp(ok(buildProduct()));
 
-    const result = await updateProduct(http, buildProduct().id, buildProductBody());
+    const product = await updateProduct(http, buildProduct().id, buildProductBody());
 
-    expect(result.sanitizedLocales).toEqual(["es"]);
+    expect(product.id).toBe(buildProduct().id);
   });
 });
 

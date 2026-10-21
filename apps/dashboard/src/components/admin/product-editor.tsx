@@ -196,13 +196,6 @@ export function ProductEditor({
    */
   const [notice, setNotice] = useState<string | undefined>(undefined);
   /**
-   * Set when the API's sanitiser rewrote the description on this save — see
-   * `CONTENT_SANITIZED_HEADER`. SEPARATE from `notice`: this is a warning
-   * about what got stored, not a report that a fan-out succeeded, and the two
-   * must not silently overwrite one another.
-   */
-  const [sanitizedWarning, setSanitizedWarning] = useState<string | undefined>(undefined);
-  /**
    * Set when one or more variant-level writes (an existing row's edit, its
    * inventory policy, or a newly-added row) fail AFTER the product itself
    * already saved successfully. SEPARATE from `error`: this must never read as
@@ -430,7 +423,6 @@ export function ProductEditor({
   ): Promise<void> {
     setError(undefined);
     setNotice(undefined);
-    setSanitizedWarning(undefined);
     setVariantError(undefined);
 
     // SPLIT ON THE OPERATION rather than sharing one `result`. Only a create
@@ -448,10 +440,6 @@ export function ProductEditor({
         return;
       }
 
-      if (updated.data.sanitizedLocales.length > 0) {
-        setSanitizedWarning(t("descriptionSanitized"));
-      }
-
       await offerEverywhere(product.id, offer);
 
       if (variantChanges !== undefined) {
@@ -464,10 +452,6 @@ export function ProductEditor({
     if (!created.ok) {
       setError(messageFor(created.code, created.reason));
       return;
-    }
-
-    if (created.data.sanitizedLocales.length > 0) {
-      setSanitizedWarning(t("descriptionSanitized"));
     }
 
     const productId = created.data.id;
@@ -595,12 +579,6 @@ export function ProductEditor({
       {notice !== undefined && (
         <Notice tone="success" placement="inline">
           {notice}
-        </Notice>
-      )}
-
-      {sanitizedWarning !== undefined && (
-        <Notice tone="warning" placement="inline">
-          {sanitizedWarning}
         </Notice>
       )}
 

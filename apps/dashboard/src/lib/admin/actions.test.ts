@@ -1,7 +1,6 @@
 import { createProductSchema } from "@nexum/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CONTENT_SANITIZED_HEADER } from "./catalog-headers";
 import type { AdminHttpRequest, AdminHttpResponse } from "./http";
 import { translateCopyReasonOf } from "./translate-copy";
 
@@ -325,10 +324,6 @@ describe("translateProductCopyAction", () => {
   });
 });
 
-/**
- * `createProductAction`/`updateProductAction` — propagating the sanitisation
- * warning out of `api.ts` and into what the form actually reads.
- */
 describe("adjustInventoryAction", () => {
   const VARIANT = "11111111-1111-4111-8111-111111111111";
 
@@ -389,44 +384,26 @@ describe("adjustInventoryAction", () => {
 });
 
 describe("createProductAction", () => {
-  it("reports no sanitized locale on an ordinary save", async () => {
+  it("returns the new product's id and its variants", async () => {
     respond = () => ({ status: 201, body: productBody() });
 
     const result = await createProductAction(productInput());
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.sanitizedLocales).toEqual([]);
-  });
-
-  it("surfaces the locales the API's sanitiser rewrote", async () => {
-    respond = () => ({
-      status: 201,
-      body: productBody(),
-      headers: { [CONTENT_SANITIZED_HEADER]: "es" },
-    });
-
-    const result = await createProductAction(productInput());
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.sanitizedLocales).toEqual(["es"]);
+    expect(result.data.id).toBe(productBody().id);
   });
 });
 
 describe("updateProductAction", () => {
-  it("surfaces the locales the API's sanitiser rewrote on an update too", async () => {
-    respond = () => ({
-      status: 200,
-      body: productBody(),
-      headers: { [CONTENT_SANITIZED_HEADER]: "es,en" },
-    });
+  it("returns the product's id", async () => {
+    respond = () => ({ status: 200, body: productBody() });
 
     const result = await updateProductAction(productBody().id, productInput());
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.sanitizedLocales).toEqual(["es", "en"]);
+    expect(result.data).toEqual({ id: productBody().id });
   });
 });
 

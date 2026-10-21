@@ -5,12 +5,12 @@ import { useId, useMemo } from "react";
 import { sanitizeRichText } from "@nexum/rich-text";
 
 /**
- * What a product description will actually look like once it is stored.
+ * What SANITISED rich text (blog post bodies) will look like once it is stored.
  *
- * WHY THIS EXISTS AT ALL. The description field accepts HTML now, and an
- * operator typing `<ul><li>` into a plain `<textarea>` has no way to know
- * whether they got it right — or, worse, whether the tag they used survives the
- * policy. A preview is the only honest answer to "what will the shop show?".
+ * NOT FOR PRODUCT DESCRIPTIONS. Those are full, unsanitised HTML rendered in a
+ * sandboxed iframe, and are previewed by `DescriptionFramePreview` instead. Blog
+ * content is still put through `sanitizeRichText`, so this preview draws the
+ * policy rather than the input.
  *
  * WHY IT SANITISES RATHER THAN RENDERING WHAT WAS TYPED. A preview that is more
  * permissive than the storefront is a lie in the one direction that matters: it
@@ -21,10 +21,7 @@ import { sanitizeRichText } from "@nexum/rich-text";
  * so calling it a third time costs one parse and changes nothing.
  *
  * AND IT IS NOT THE ONLY SANITISER. This one exists so the operator can SEE the
- * policy; the API's write-side call is what ENFORCES it. `buildPayload` runs the
- * same function over the value it submits, so the string this component drew and
- * the string that goes on the wire are byte-identical — a preview that sanitised
- * while the form posted the raw value would be a sanitiser in name only.
+ * policy; the API's write-side call is what ENFORCES it.
  *
  * WHY `dangerouslySetInnerHTML` IS CORRECT HERE, given the repo forbids the
  * unguarded form. The value is not the string the operator typed: it is the

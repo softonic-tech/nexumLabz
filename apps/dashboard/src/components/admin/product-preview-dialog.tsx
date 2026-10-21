@@ -8,7 +8,7 @@ import { formatMoney, multiply } from "@nexum/money";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlay";
 
-import { RichTextPreview } from "./rich-text-preview";
+import { DescriptionFramePreview } from "./description-frame-preview";
 
 /**
  * The base row plus one row per tier, ascending — the storefront's
@@ -447,12 +447,12 @@ export function ProductPreviewDialog({
             <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
               {t("preview.descriptionHeading")}
             </h2>
-            {/* Through the same sanitiser the shop applies, so what is drawn here
-                is what will be stored and rendered. */}
-            <RichTextPreview
+            {/* In the same sandboxed frame the shop renders it in — full HTML,
+                styles and scripts included, isolated from this page. */}
+            <DescriptionFramePreview
               html={description}
+              lang={locale}
               label={t("previewLabel")}
-              emptyLabel={t("previewEmpty")}
             />
           </div>
         )}

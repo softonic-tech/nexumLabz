@@ -18,7 +18,6 @@ import {
   type ProductAddOnInput,
 } from "@nexum/contracts";
 import { formatMoney, toMinor } from "@nexum/money";
-import { sanitizeRichText } from "@nexum/rich-text";
 
 import { Button, IconButton } from "@/components/ui/button";
 import { MoneyField, PopupButton, TextArea, TextField } from "@/components/ui/field";
@@ -2712,20 +2711,12 @@ export function buildPayload(
         locale: translation.locale,
         name: translation.name.trim(),
         shortDescription: translation.shortDescription.trim(),
-        // SANITISED ON THE WAY OUT, with the same function the preview drew
-        // with and the API applies on write. Not because this client is
-        // trusted to be the last word — it is not, and the API sanitising
-        // again is what actually enforces the policy — but because a form
-        // that previews one string and posts another has a sanitiser in name
-        // only. `sanitizeRichText` is idempotent, so the API's own call over
-        // this value changes nothing and what the operator saw is what is
-        // stored, byte for byte.
-        //
-        // `shortDescription` is deliberately NOT put through it: the summary
-        // renders as plain text, so escaping would turn an operator's
-        // "10 < 20" into a visible "10 &lt; 20". Escaping is right for one for
-        // exactly the reason it is wrong for the other.
-        description: sanitizeRichText(translation.description.trim()),
+        // SENT AS TYPED. A description is full HTML — styles, scripts, video —
+        // and is deliberately NOT sanitised anywhere: the storefront renders it
+        // inside a sandboxed, opaque-origin iframe (`buildDescriptionDocument`
+        // in `@nexum/rich-text`), and that sandbox is the security boundary.
+        // Trimmed only, so stray whitespace around a paste is not stored.
+        description: translation.description.trim(),
       })),
     variants,
     categoryIds: values.categoryIds,

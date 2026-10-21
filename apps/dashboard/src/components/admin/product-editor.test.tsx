@@ -212,7 +212,6 @@ describe("ProductEditor variant images", () => {
           { id: "55555555-5555-4555-8555-555555555555", sku: "NX-OTHER" },
           { id: WANTED, sku: "NX-BPC-20" },
         ],
-        sanitizedLocales: [],
       },
     });
     uploadProductImage.mockResolvedValue({ ok: true });
@@ -265,121 +264,6 @@ describe("ProductEditor variant images", () => {
       productId: "44444444-4444-4444-8444-444444444444",
       variantId: WANTED,
     });
-  });
-});
-
-/**
- * The sanitisation warning — the visible half of the fix for "no lo pone
- * igual": before this, `CONTENT_SANITIZED_HEADER` reached the dashboard and
- * was silently dropped, so an operator whose pasted HTML was rewritten had no
- * way to learn that from the form itself.
- */
-describe("ProductEditor — sanitised-description warning", () => {
-  it("says nothing after an ordinary create", async () => {
-    const user = userEvent.setup();
-    createProductAction.mockResolvedValue({
-      ok: true,
-      data: {
-        id: "44444444-4444-4444-8444-444444444444",
-        variants: [{ id: "55555555-5555-4555-8555-555555555555", sku: "NX-BPC-20" }],
-        sanitizedLocales: [],
-      },
-    });
-
-    render(
-      <NextIntlClientProvider locale="es" messages={esMessages}>
-        <ToastProvider closeLabel={esMessages.ui.close}>
-          <ProductEditor currency={EUR} />
-        </ToastProvider>
-      </NextIntlClientProvider>,
-    );
-
-    await user.type(screen.getByLabelText(form.slugLabel), "bpc-157");
-    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
-    await user.type(screen.getByLabelText(form.summaryLabel), "Péptido");
-    await user.type(screen.getByLabelText(form.descriptionLabel), "Descripción");
-    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
-    await user.type(
-      screen.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
-      "49.99",
-    );
-
-    await user.click(screen.getByRole("button", { name: form.submitCreate }));
-
-    await waitFor(() => expect(createProductAction).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText(form.descriptionSanitized)).not.toBeInTheDocument();
-  });
-
-  it("warns after a create when the API's sanitiser rewrote the description", async () => {
-    const user = userEvent.setup();
-    createProductAction.mockResolvedValue({
-      ok: true,
-      data: {
-        id: "44444444-4444-4444-8444-444444444444",
-        variants: [{ id: "55555555-5555-4555-8555-555555555555", sku: "NX-BPC-20" }],
-        sanitizedLocales: ["es"],
-      },
-    });
-
-    render(
-      <NextIntlClientProvider locale="es" messages={esMessages}>
-        <ToastProvider closeLabel={esMessages.ui.close}>
-          <ProductEditor currency={EUR} />
-        </ToastProvider>
-      </NextIntlClientProvider>,
-    );
-
-    await user.type(screen.getByLabelText(form.slugLabel), "bpc-157");
-    await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
-    await user.type(screen.getByLabelText(form.summaryLabel), "Péptido");
-    await user.type(screen.getByLabelText(form.descriptionLabel), "<div style='color:blue'>x</div>");
-    await user.type(screen.getByLabelText(form.skuLabel), "NX-BPC-20");
-    await user.type(
-      screen.getByLabelText(form.priceLabel.replace("{currency}", EUR)),
-      "49.99",
-    );
-
-    await user.click(screen.getByRole("button", { name: form.submitCreate }));
-
-    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
-  });
-
-  it("warns after an update when the API's sanitiser rewrote the description", async () => {
-    const user = userEvent.setup();
-    updateProductAction.mockResolvedValue({
-      ok: true,
-      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: ["es", "en"] },
-    });
-
-    renderEditor();
-
-    await user.click(screen.getByRole("button", { name: form.submitSave }));
-
-    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
-    // An untouched variant section makes no variant-level request at all.
-    expect(updateVariantAction).not.toHaveBeenCalled();
-  });
-
-  it("clears a previous warning on the next save once nothing is rewritten", async () => {
-    const user = userEvent.setup();
-    updateProductAction
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: ["es"] },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
-      });
-
-    renderEditor();
-
-    await user.click(screen.getByRole("button", { name: form.submitSave }));
-    expect(await screen.findByText(form.descriptionSanitized)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: form.submitSave }));
-    await waitFor(() => expect(updateProductAction).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText(form.descriptionSanitized)).not.toBeInTheDocument();
   });
 });
 
@@ -497,7 +381,7 @@ describe("ProductEditor — existing-variant edits and new-variant creation", ()
     const user = userEvent.setup();
     updateProductAction.mockResolvedValue({
       ok: true,
-      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+      data: { id: "22222222-2222-4222-8222-222222222222" },
     });
     updateVariantAction.mockResolvedValue({ ok: true, data: null });
 
@@ -524,7 +408,7 @@ describe("ProductEditor — existing-variant edits and new-variant creation", ()
     const user = userEvent.setup();
     updateProductAction.mockResolvedValue({
       ok: true,
-      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+      data: { id: "22222222-2222-4222-8222-222222222222" },
     });
     updateVariantAction.mockResolvedValue({
       ok: false,
@@ -552,7 +436,7 @@ describe("ProductEditor — existing-variant edits and new-variant creation", ()
     const user = userEvent.setup();
     updateProductAction.mockResolvedValue({
       ok: true,
-      data: { id: "22222222-2222-4222-8222-222222222222", sanitizedLocales: [] },
+      data: { id: "22222222-2222-4222-8222-222222222222" },
     });
     const NEW_VARIANT_ID = "66666666-6666-4666-8666-666666666666";
     addVariantAction.mockResolvedValue({

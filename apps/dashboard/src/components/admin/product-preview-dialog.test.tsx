@@ -49,11 +49,11 @@ describe("<ProductPreviewDialog />", () => {
 
     expect(screen.getByText("Peptido 1")).toBeInTheDocument();
     expect(screen.getByText("Resumen")).toBeInTheDocument();
-    // Through the same sanitiser the shop uses, so what is drawn here is what
-    // will be stored — the region, not the raw markup.
-    expect(
-      screen.getByRole("region", { name: form.previewLabel }).textContent,
-    ).not.toContain("<p>");
+    // In the same sandboxed frame the shop uses: the markup goes into the
+    // frame's srcdoc verbatim, and the frame cannot reach this page's origin.
+    const frame = screen.getByRole("region", { name: form.previewLabel }).querySelector("iframe");
+    expect(frame?.getAttribute("srcdoc")).toContain("<p>Descripción</p>");
+    expect(frame?.getAttribute("sandbox")).not.toContain("allow-same-origin");
   });
 
   it("hides the picker unless the labels can tell the variants apart", () => {

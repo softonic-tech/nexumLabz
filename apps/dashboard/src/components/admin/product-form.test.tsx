@@ -387,7 +387,13 @@ describe("buildPayload", () => {
     expect(addOn.value.listed).toBe(false);
   });
 
-  it("sanitises the description, so what the preview drew is what is submitted", () => {
+  it("sends the description as typed — full HTML, not sanitised", () => {
+    // The storefront renders a description inside a sandboxed, opaque-origin
+    // iframe, and THAT is the security boundary. Styles, scripts and event
+    // handlers are staff's to use, so the payload must carry them verbatim.
+    const html =
+      '<style>.hero{background:#000}</style><div class="hero" onclick="go()">Perfil</div>' +
+      '<script>console.log(1)</script><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>';
     const values = validValues();
     const result = buildPayload(
       {
@@ -397,7 +403,7 @@ describe("buildPayload", () => {
             locale: "es",
             name: "BPC-157",
             shortDescription: "Péptido",
-            description: '<p onclick="steal()">Perfil</p><script>alert(1)</script>',
+            description: `  ${html}\n`,
           },
           { locale: "en", name: "", shortDescription: "", description: "" },
         ],
@@ -407,19 +413,13 @@ describe("buildPayload", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const description = result.value.translations[0]?.description;
-    // The API sanitises again on write, and that copy is the authoritative one.
-    // This assertion is about a different property: a form that previews one
-    // string and posts another has a sanitiser in name only.
-    expect(description).toBe("<p>Perfil</p>");
-    expect(description).not.toContain("onclick");
-    expect(description).not.toContain("alert");
+    // Trimmed, and otherwise byte for byte what the operator typed.
+    expect(result.value.translations[0]?.description).toBe(html);
   });
 
   it("leaves the summary alone, because it is not parsed as HTML", () => {
-    // Escaping is right for the description for exactly the reason it is wrong
-    // here: one is parsed as markup, the other is printed as text, and running
-    // the summary through the sanitiser would show a customer "10 &lt; 20".
+    // The summary is printed as text, so escaping or parsing it would show a
+    // customer "10 &lt; 20".
     const values = validValues();
     const result = buildPayload(
       {
@@ -1608,10 +1608,15 @@ describe("<ProductForm />", () => {
       await user.click(screen.getByRole("button", { name: esMessages.ui.close }));
     };
 
+    // In the shop's own sandboxed frame now, so the copy is in its srcdoc.
+    const previewSrcdoc = () =>
+      screen
+        .getByRole("region", { name: form.previewLabel })
+        .querySelector("iframe")
+        ?.getAttribute("srcdoc") ?? "";
+
     await openPreview();
-    expect(screen.getByRole("region", { name: form.previewLabel })).toHaveTextContent(
-      "Descripción",
-    );
+    expect(previewSrcdoc()).toContain("Descripción");
     await closePreview();
 
     // The preview belongs to the copy on screen, and it now mirrors the shop:
@@ -1629,19 +1634,8 @@ describe("<ProductForm />", () => {
 
     await user.type(screen.getByLabelText(form.descriptionLabel), "<p>Vial</p>");
     await openPreview();
-    await waitFor(() =>
-      expect(screen.getByRole("region", { name: form.previewLabel })).toHaveTextContent(
-        "Vial",
-      ),
-    );
-
-    // Rendered as MARKUP, not as the escaped text the field used to show.
-    // SCOPED TO THE PREVIEW: the textarea legitimately still holds the literal
-    // "<p>Vial</p>" the operator typed, so a document-wide query for that string
-    // finds the input and proves nothing about what was drawn.
-    expect(
-      screen.getByRole("region", { name: form.previewLabel }).textContent,
-    ).not.toContain("<p>");
+    // Handed to the frame as MARKUP, verbatim — not escaped into text.
+    await waitFor(() => expect(previewSrcdoc()).toContain("<p>Vial</p>"));
   });
 
   it("has no image column when the caller cannot store one", () => {

@@ -248,8 +248,6 @@ async function run<T>(operation: () => Promise<T>): Promise<ActionResult<T>> {
 export interface CreatedProduct {
   readonly id: string;
   readonly variants: readonly { readonly id: string; readonly sku: string }[];
-  /** Locales whose description the API's sanitiser rewrote. Empty when nothing changed. */
-  readonly sanitizedLocales: readonly Locale[];
 }
 
 export async function createProductAction(
@@ -257,12 +255,11 @@ export async function createProductAction(
 ): Promise<ActionResult<CreatedProduct>> {
   const result = await run(async () => {
     const http = await adminHttp();
-    const { product, sanitizedLocales } = await api.createProduct(http, input);
+    const product = await api.createProduct(http, input);
     revalidatePath("/admin/products");
     return {
       id: product.id,
       variants: product.variants.map((variant) => ({ id: variant.id, sku: variant.sku })),
-      sanitizedLocales,
     };
   });
 
@@ -272,7 +269,7 @@ export async function createProductAction(
 export async function updateProductAction(
   id: string,
   input: CreateProduct,
-): Promise<ActionResult<{ id: string; sanitizedLocales: readonly Locale[] }>> {
+): Promise<ActionResult<{ id: string }>> {
   return run(async () => {
     const http = await adminHttp();
 
@@ -293,7 +290,7 @@ export async function updateProductAction(
     const updatable: Record<string, unknown> = { ...input };
     delete updatable["variants"];
 
-    const { product, sanitizedLocales } = await api.updateProduct(
+    const product = await api.updateProduct(
       http,
       id,
       updateProductSchema.parse(updatable),
@@ -301,7 +298,7 @@ export async function updateProductAction(
 
     revalidatePath("/admin/products");
     revalidatePath(`/admin/products/${id}`);
-    return { id: product.id, sanitizedLocales };
+    return { id: product.id };
   });
 }
 
