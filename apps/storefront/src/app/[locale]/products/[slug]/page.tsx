@@ -258,22 +258,14 @@ export default async function ProductPage({
         </div>
       </SelectedVariantProvider>
       {translation && translation.description.length > 0 && (
-        <div className="mt-16 max-w-3xl border-t border-line pt-10">
+        <div className="mt-16 border-t border-line pt-10">
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
             {t("descriptionHeading")}
           </h2>
-          {/* RENDERED AS HTML, and guarded twice. `description` is still a plain
-              `z.string()` in the contract — a schema cannot tell safe markup
-              from an `onerror` — so the guarantee is the sanitiser, not the
-              type: the API sanitises on write and `<ProductDescription>`
-              sanitises again here, on the server, before anything reaches
-              `dangerouslySetInnerHTML`. Two passes because the write side is
-              not the only way a row reaches this column (a bulk import, a
-              migration, a console session), and because `sanitizeRichText` is
-              idempotent, so the second pass costs one parse. A description that
-              contains no markup at all still renders as plain text — see the
-              component. */}
-          <ProductDescription description={translation.description} />
+          {/* Plain text, or FULL HTML rendered in a sandboxed frame that is
+              isolated from the shop — see <ProductDescription>. The section is
+              full width so a custom layout or background can use the page. */}
+          <ProductDescription description={translation.description} locale={activeLocale} />
         </div>
       )}
       {related.length > 0 && (

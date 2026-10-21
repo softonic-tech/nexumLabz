@@ -280,6 +280,9 @@
     "inStock": "En stock",
     "lowStock": "Últimas unidades",
     "descriptionHeading": "Descripción",
+    "descriptionFrameTitle": "Descripción del producto",
+    "videoDialogLabel": "Vídeo",
+    "videoDialogClose": "Cerrar el vídeo",
     "addOns": {
       "heading": "Complementos",
       "intro": "Añádelos a tu pedido sin salir de esta página.",

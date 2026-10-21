@@ -280,6 +280,9 @@
     "inStock": "In stock",
     "lowStock": "Only a few left",
     "descriptionHeading": "Description",
+    "descriptionFrameTitle": "Product description",
+    "videoDialogLabel": "Video",
+    "videoDialogClose": "Close the video",
     "addOns": {
       "heading": "Add-ons",
       "intro": "Add them to your order without leaving this page.",

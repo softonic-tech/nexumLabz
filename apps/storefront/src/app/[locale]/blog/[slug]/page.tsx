@@ -9,7 +9,7 @@ import { absoluteUrl, localeAlternates } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { BlogPostJsonLd } from "@/components/blog/blog-post-json-ld";
 import { blogCategoryLabels } from "@/components/blog/category-labels";
-import { ProductDescription } from "@/components/product-description";
+import { RichText } from "@/components/rich-text";
 
 /**
  * `/blog/[slug]` — one published post.
@@ -22,8 +22,8 @@ import { ProductDescription } from "@/components/product-description";
  *    Spanish-only post does not advertise an English URL that 404s;
  *  - `generateStaticParams` pre-renders a post only under locales it has.
  *
- * The body renders through `ProductDescription` — the same server-side
- * `sanitizeRichText` path as a product description (the API sanitised on
+ * The body renders through `RichText` — the same server-side
+ * `sanitizeRichText` path products used to take (the API sanitised on
  * write; this is the render-side pass).
  */
 export const revalidate = 60;
@@ -123,7 +123,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           </div>
         )}
         <p className="lede">{copy.excerpt}</p>
-        <ProductDescription description={copy.bodyHtml} />
+        <RichText description={copy.bodyHtml} />
       </div>
     </article>
   );
