@@ -285,3 +285,12 @@ const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
 export function sanitizeRichText(html: string): string {
   return sanitizeHtml(html, RICH_TEXT_OPTIONS);
 }
+
+export {
+  DESCRIPTION_MESSAGE_SOURCE,
+  buildDescriptionDocument,
+  descriptionPlainText,
+  parseDescriptionMessage,
+  videoEmbedUrl,
+  type DescriptionMessage,
+} from "./description-document";
