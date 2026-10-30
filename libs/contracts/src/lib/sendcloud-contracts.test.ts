@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   adminOrderSchema,
+  adminUpdateShippingAddressSchema,
   checkoutShippingAddressSchema,
   createCheckoutSessionSchema,
   orderSchema,
@@ -263,11 +264,40 @@ describe("checkout shipping address", () => {
     }
   });
 
-  it("caps the house number at 16 characters", () => {
+  it("caps the house number at Sendcloud's 8 characters", () => {
     expect(
-      checkoutShippingAddressSchema.safeParse({ ...CHECKOUT_ADDRESS, houseNumber: "1".repeat(17) })
+      checkoutShippingAddressSchema.safeParse({ ...CHECKOUT_ADDRESS, houseNumber: "12345678" })
+        .success,
+    ).toBe(true);
+    // The production refusal: "Ensure that house number has at most 8 characters (it has 10)".
+    expect(
+      checkoutShippingAddressSchema.safeParse({ ...CHECKOUT_ADDRESS, houseNumber: "Batiment 8" })
         .success,
     ).toBe(false);
+  });
+
+  it("lets staff correct the recipient under the same rules, but never the country", () => {
+    const correction = {
+      firstName: "Ana",
+      lastName: "García",
+      company: null,
+      line1: "Calle Mayor",
+      line2: null,
+      city: "Zaragoza",
+      region: null,
+      postalCode: "50002",
+      phone: "+34 600 000 000",
+      houseNumber: "1",
+    };
+    expect(adminUpdateShippingAddressSchema.safeParse(correction).success).toBe(true);
+    // Destination VAT and the shipping rate were priced from the country.
+    expect(adminUpdateShippingAddressSchema.safeParse(CHECKOUT_ADDRESS).success).toBe(false);
+    expect(
+      adminUpdateShippingAddressSchema.safeParse({ ...correction, houseNumber: "Batiment 8" }).success,
+    ).toBe(false);
+    expect(adminUpdateShippingAddressSchema.safeParse({ ...correction, phone: null }).success).toBe(
+      false,
+    );
   });
 
   it("leaves the ADDRESS BOOK schema untouched: phone optional, no house number", () => {

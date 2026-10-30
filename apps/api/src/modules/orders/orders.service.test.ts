@@ -459,6 +459,122 @@ describe("OrdersService — operator transitions", () => {
   });
 });
 
+describe("OrdersService — staff shipping-address correction", () => {
+  let harness: ReturnType<typeof createPrismaFake>;
+  let service: OrdersService;
+
+  /** The recipient as staff resubmit it — the stored one with the house number fixed. */
+  const CORRECTION = {
+    firstName: "Ana",
+    lastName: "García",
+    company: null,
+    line1: "Calle Mayor",
+    houseNumber: "1",
+    line2: null,
+    postalCode: "28013",
+    city: "Madrid",
+    region: null,
+    phone: "+34 600 000 000",
+  };
+
+  function editableRow(
+    overrides: OrderRowOverrides & { readonly shipments?: readonly { status: string }[] } = {},
+  ): Record<string, unknown> {
+    return {
+      ...orderRow(overrides),
+      shipLine1: "Calle Mayor 1",
+      shipHouseNumber: "Batiment 1",
+      shipPhone: "+34 600 000 000",
+      shipments: overrides.shipments ?? [{ status: "FAILED" }],
+    };
+  }
+
+  beforeEach(async () => {
+    harness = createPrismaFake();
+    service = await buildService(harness.fake);
+  });
+
+  it("writes the corrected recipient under a version guard and keeps the country", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(editableRow({ version: 4 }))
+      .mockResolvedValueOnce(detailRow());
+
+    await service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF);
+
+    expect(harness.order.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: ORDER_ID, version: 4 },
+      data: {
+        shipLine1: "Calle Mayor",
+        shipHouseNumber: "1",
+        shipCountryCode: "ES",
+        version: { increment: 1 },
+      },
+    });
+  });
+
+  it("records what changed, before and after, as an INTERNAL event", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce(editableRow())
+      .mockResolvedValueOnce(detailRow());
+
+    await service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF);
+
+    expect(harness.orderEvent.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        type: "SHIPPING_ADDRESS_UPDATED",
+        isInternal: true,
+        actorId: STAFF.customerId,
+        message:
+          'Shipping address corrected: line1 "Calle Mayor 1" -> "Calle Mayor"; ' +
+          'houseNumber "Batiment 1" -> "1".',
+      },
+    });
+  });
+
+  it("writes and records nothing when nothing changed", async () => {
+    harness.order.findUnique
+      .mockResolvedValueOnce({ ...editableRow(), shipLine1: "Calle Mayor", shipHouseNumber: "1" })
+      .mockResolvedValueOnce(detailRow());
+
+    await service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF);
+
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+    expect(harness.orderEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("409s once a parcel carries goods — the old address is already on the label", async () => {
+    harness.order.findUnique.mockResolvedValue(
+      editableRow({ status: "FULFILLING", shipments: [{ status: "LABEL_CREATED" }] }),
+    );
+
+    await expect(
+      service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("409s outside PAID / FULFILLING", async () => {
+    for (const status of ["PENDING", "CANCELLED", "SHIPPED", "PAYMENT_MISMATCH"]) {
+      harness.order.findUnique.mockResolvedValue(editableRow({ status, shipments: [] }));
+      await expect(
+        service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF),
+        status,
+      ).rejects.toBeInstanceOf(ConflictException);
+    }
+    expect(harness.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("409s when the order changed while the form was open", async () => {
+    harness.order.findUnique.mockResolvedValue(editableRow());
+    harness.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.updateShippingAddressByAdmin(ORDER_NUMBER, CORRECTION, STAFF),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(harness.orderEvent.create).not.toHaveBeenCalled();
+  });
+});
+
 describe("OrdersService — markPaid", () => {
   let harness: ReturnType<typeof createPrismaFake>;
   let service: OrdersService;

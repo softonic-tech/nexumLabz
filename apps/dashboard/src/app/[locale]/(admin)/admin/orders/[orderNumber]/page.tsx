@@ -5,6 +5,7 @@ import { subtract } from "@nexum/money";
 
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { OrderShipments } from "@/components/admin/order-shipments";
+import { OrderShippingAddress } from "@/components/admin/order-shipping-address";
 import {
   OrderActions,
   ORDER_REFUND_PANEL_ID,
@@ -26,7 +27,12 @@ import { getOrder } from "@/lib/admin/api";
 import { AdminApiError } from "@/lib/admin/http";
 import { createAdminHttp } from "@/lib/admin/http-adapter";
 import { createServerApiClient } from "@/lib/api/client";
-import { canGenerateLabel, labelErrorKey } from "@/lib/admin/fulfilment-display";
+import {
+  canEditShippingAddress,
+  canGenerateLabel,
+  canRetryLabel,
+  labelErrorKey,
+} from "@/lib/admin/fulfilment-display";
 
 /**
  * One order, in full — and, when it is in PAYMENT_MISMATCH, the decision screen
@@ -97,6 +103,9 @@ export default async function AdminOrderDetailPage({
   // is an integer inside the range the ledger can settle.
   const remaining = subtract(order.grandTotal, order.refundedTotal);
   const isMismatch = order.status === "PAYMENT_MISMATCH";
+  // Oldest first, as the API sends them: a refused newest label is the one the
+  // address card tells staff how to fix.
+  const latestShipment = order.shipments.at(-1);
 
   const itemColumns: readonly Column<OrderItem>[] = [
     {
@@ -358,10 +367,12 @@ export default async function AdminOrderDetailPage({
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <AddressPanel
-                id="order-shipping-address"
-                title={t("shippingAddress")}
+              <OrderShippingAddress
+                orderNumber={order.orderNumber}
                 address={order.shippingAddress}
+                houseNumber={order.shippingHouseNumber}
+                editable={canEditShippingAddress(order)}
+                labelFailed={latestShipment !== undefined && canRetryLabel(latestShipment)}
               />
               <AddressPanel
                 id="order-billing-address"

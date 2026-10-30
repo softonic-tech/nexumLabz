@@ -40,6 +40,7 @@ import {
   updateAffiliate,
   updateCategory,
   updateDiscount,
+  updateOrderShippingAddress,
   updateProduct,
   updateSiteSettings,
   updateVariant,
@@ -615,6 +616,42 @@ describe("transitionOrder", () => {
 
     expect(calls[0]?.path).toBe("/admin/orders/NX-2026-000123/status");
     expect(calls[0]?.method).toBe("PATCH");
+  });
+});
+
+describe("updateOrderShippingAddress", () => {
+  it("PATCHes the shipping-address route and surfaces a 409 with its code", async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "Order NX-2026-000123 already has a parcel",
+          requestId: "req-4",
+          timestamp: ISO,
+        },
+      },
+    }));
+    const body = {
+      firstName: "Ana",
+      lastName: "García",
+      company: null,
+      line1: "Calle Mayor",
+      houseNumber: "1",
+      line2: null,
+      postalCode: "28013",
+      city: "Madrid",
+      region: null,
+      phone: "+34 600 000 000",
+    };
+
+    await expect(
+      updateOrderShippingAddress(http, "NX-2026-000123", body),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    expect(calls[0]?.path).toBe("/admin/orders/NX-2026-000123/shipping-address");
+    expect(calls[0]?.method).toBe("PATCH");
+    expect(calls[0]?.body).toEqual(body);
   });
 });
 

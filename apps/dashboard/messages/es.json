@@ -643,7 +643,37 @@
       "refundConfirmAction": "Reembolsar",
       "refundAboveZero": "Introduce un importe mayor que cero, o deja el campo vacío para reembolsar todo lo que queda.",
       "refundTooLarge": "Es más de los {amount} que quedan por reembolsar en este pedido.",
-      "refundFallback": "El reembolso no se ha registrado."
+      "refundFallback": "El reembolso no se ha registrado.",
+      "shippingEdit": {
+        "edit": "Corregir",
+        "formLabel": "Corregir la dirección de envío",
+        "optional": "opcional",
+        "fields": {
+          "firstName": "Nombre",
+          "lastName": "Apellidos",
+          "company": "Empresa",
+          "line1": "Calle",
+          "houseNumber": "Número",
+          "line2": "Piso, puerta, escalera",
+          "postalCode": "Código postal",
+          "city": "Ciudad",
+          "region": "Provincia",
+          "phone": "Teléfono"
+        },
+        "houseNumberHint": "Solo el número (máx. {max} caracteres). Bloque, piso o puerta van en la línea de abajo.",
+        "countryLocked": "País: {country}. No se puede cambiar: el IVA y el envío se calcularon con él.",
+        "labelFailedHint": "Sendcloud rechazó la última etiqueta. Corrige la dirección y vuelve a intentar la etiqueta.",
+        "save": "Guardar dirección",
+        "saving": "Guardando…",
+        "cancel": "Cancelar",
+        "saved": "Dirección de envío corregida.",
+        "errors": {
+          "required": "Obligatorio.",
+          "tooLong": "Demasiado largo.",
+          "houseNumberTooLong": "Máximo {max} caracteres: Sendcloud rechaza un número más largo.",
+          "phone": "Entre 7 y 20 caracteres: dígitos, espacios y un + inicial."
+        }
+      }
     },
     "products": {
       "title": "Productos",

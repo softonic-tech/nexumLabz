@@ -7,6 +7,7 @@ import {
   SKIP_REASON_KEY,
   asShippingFilter,
   canCancelLabel,
+  canEditShippingAddress,
   canGenerateLabel,
   canRetryLabel,
   labelErrorKey,
@@ -50,6 +51,27 @@ function lookup(messages: unknown, key: string): unknown {
     return value;
   }, messages);
 }
+
+describe("canEditShippingAddress", () => {
+  it("offers a correction while nothing ships the order — including after a refused label", () => {
+    expect(canEditShippingAddress({ status: "PAID", shipments: [] })).toBe(true);
+    expect(
+      canEditShippingAddress({ status: "PAID", shipments: [shipment({ status: "FAILED" })] }),
+    ).toBe(true);
+    expect(
+      canEditShippingAddress({ status: "FULFILLING", shipments: [shipment({ status: "CANCELLED" })] }),
+    ).toBe(true);
+  });
+
+  it("refuses once a parcel carries goods, and outside PAID / FULFILLING", () => {
+    expect(
+      canEditShippingAddress({ status: "FULFILLING", shipments: [shipment({ status: "LABEL_CREATED" })] }),
+    ).toBe(false);
+    for (const status of ["PENDING", "SHIPPED", "CANCELLED", "PAYMENT_MISMATCH"] as const) {
+      expect(canEditShippingAddress({ status, shipments: [] }), status).toBe(false);
+    }
+  });
+});
 
 describe("canGenerateLabel", () => {
   it("offers a label for a paid, mapped, weighed order with nothing shipping it", () => {

@@ -18,6 +18,8 @@ import {
   type OfferEverywhereResult,
   type OrderStatus,
   type UpdateSiteSettings,
+  adminUpdateShippingAddressSchema,
+  type AdminUpdateShippingAddress,
   countryCodeSchema,
   idSchema,
   type AdminShippingRate,
@@ -544,6 +546,25 @@ export async function transitionOrderAction(
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${orderNumber}`);
     return { status: order.status };
+  });
+}
+
+/**
+ * Staff correcting an order's shipping recipient so a refused label can be
+ * bought (the shipment card's retry does the buying). Parsed against the
+ * contract's own schema — the API applies the very same one.
+ */
+export async function updateOrderShippingAddressAction(
+  orderNumber: string,
+  input: AdminUpdateShippingAddress,
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    const body = adminUpdateShippingAddressSchema.parse(input);
+    const http = await adminHttp();
+    await api.updateOrderShippingAddress(http, orderNumber, body);
+
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    return null;
   });
 }
 

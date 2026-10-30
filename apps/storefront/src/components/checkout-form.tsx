@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   fulfilmentFailureReasonSchema,
   discountFailureReasonSchema,
+  SHIPPING_HOUSE_NUMBER_MAX,
   type ErrorCode,
   type FulfilmentFailureReason,
   type Locale,
@@ -440,7 +441,7 @@ export function CheckoutForm() {
             <input
               id="houseNumber"
               required
-              maxLength={16}
+              maxLength={SHIPPING_HOUSE_NUMBER_MAX}
               value={houseNumber}
               onChange={(e) => setHouseNumber(e.target.value)}
               className={INPUT_CLASS}

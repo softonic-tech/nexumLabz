@@ -643,7 +643,37 @@
       "refundConfirmAction": "Refund",
       "refundAboveZero": "Enter an amount above zero, or leave the field empty for a full refund.",
       "refundTooLarge": "That is more than the {amount} still refundable on this order.",
-      "refundFallback": "The refund was not recorded."
+      "refundFallback": "The refund was not recorded.",
+      "shippingEdit": {
+        "edit": "Correct",
+        "formLabel": "Correct the shipping address",
+        "optional": "optional",
+        "fields": {
+          "firstName": "First name",
+          "lastName": "Last name",
+          "company": "Company",
+          "line1": "Street",
+          "houseNumber": "House number",
+          "line2": "Floor, door, building",
+          "postalCode": "Postal code",
+          "city": "City",
+          "region": "Region",
+          "phone": "Phone"
+        },
+        "houseNumberHint": "Just the number (max. {max} characters). Building, floor or door go on the line below.",
+        "countryLocked": "Country: {country}. It can't be changed: VAT and shipping were priced from it.",
+        "labelFailedHint": "Sendcloud refused the last label. Correct the address, then retry the label.",
+        "save": "Save address",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "saved": "Shipping address corrected.",
+        "errors": {
+          "required": "Required.",
+          "tooLong": "Too long.",
+          "houseNumberTooLong": "At most {max} characters: Sendcloud refuses a longer house number.",
+          "phone": "7 to 20 characters: digits, spaces and a leading +."
+        }
+      }
     },
     "products": {
       "title": "Products",

@@ -1,4 +1,5 @@
 import {
+  adminUpdateShippingAddressSchema,
   idSchema,
   orderShippingFilterSchema,
   orderStatusSchema,
@@ -76,6 +77,13 @@ export const adminTransitionOrderSchema = z
   .strict();
 
 export type AdminTransitionOrder = z.infer<typeof adminTransitionOrderSchema>;
+
+/**
+ * Staff correcting the shipping recipient. Owned by @nexum/contracts because
+ * the dashboard validates against the very same rules before forwarding.
+ */
+export { adminUpdateShippingAddressSchema };
+export type { AdminUpdateShippingAddress } from "@nexum/contracts";
 
 /**
  * A parcel covering a subset of the order's lines.

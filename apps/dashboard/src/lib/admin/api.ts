@@ -28,6 +28,7 @@ import {
   type TranslateResponse,
   type UpdateProduct,
   type UpdateSiteSettings,
+  type AdminUpdateShippingAddress,
   adminCustomerSchema,
   adminOrderSchema,
   batchSchema,
@@ -525,6 +526,23 @@ export async function transitionOrder(
   // `adminOrderSchema`, not `orderSchema`: the admin endpoints send the
   // staff-only fulfilment fields (shipment provider, label, failure detail),
   // which the strict customer shape would reject.
+  return parseOrThrow(adminOrderSchema, response);
+}
+
+/**
+ * Correct the order's shipping recipient — the fix for a label Sendcloud
+ * refused over the address. The API refuses (409) once a parcel carries goods.
+ */
+export async function updateOrderShippingAddress(
+  http: AdminHttp,
+  orderNumber: string,
+  body: AdminUpdateShippingAddress,
+): Promise<z.infer<typeof adminOrderSchema>> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/orders/${orderNumber}/shipping-address`,
+    body,
+  });
   return parseOrThrow(adminOrderSchema, response);
 }
 

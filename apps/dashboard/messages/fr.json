@@ -643,7 +643,37 @@
       "refundConfirmAction": "Rembourser",
       "refundAboveZero": "Saisissez un montant supérieur à zéro, ou laissez le champ vide pour rembourser tout le solde restant.",
       "refundTooLarge": "C’est plus que les {amount} restant à rembourser sur cette commande.",
-      "refundFallback": "Le remboursement n’a pas été enregistré."
+      "refundFallback": "Le remboursement n’a pas été enregistré.",
+      "shippingEdit": {
+        "edit": "Corriger",
+        "formLabel": "Corriger l’adresse de livraison",
+        "optional": "facultatif",
+        "fields": {
+          "firstName": "Prénom",
+          "lastName": "Nom",
+          "company": "Société",
+          "line1": "Rue",
+          "houseNumber": "Numéro",
+          "line2": "Bâtiment, étage, porte",
+          "postalCode": "Code postal",
+          "city": "Ville",
+          "region": "Région",
+          "phone": "Téléphone"
+        },
+        "houseNumberHint": "Uniquement le numéro ({max} caractères max.). Bâtiment, étage ou porte vont sur la ligne suivante.",
+        "countryLocked": "Pays : {country}. Il ne peut pas être modifié : la TVA et la livraison ont été calculées à partir de lui.",
+        "labelFailedHint": "Sendcloud a refusé la dernière étiquette. Corrigez l’adresse, puis relancez l’étiquette.",
+        "save": "Enregistrer l’adresse",
+        "saving": "Enregistrement…",
+        "cancel": "Annuler",
+        "saved": "Adresse de livraison corrigée.",
+        "errors": {
+          "required": "Obligatoire.",
+          "tooLong": "Trop long.",
+          "houseNumberTooLong": "{max} caractères maximum : Sendcloud refuse un numéro plus long.",
+          "phone": "Entre 7 et 20 caractères : chiffres, espaces et un + initial."
+        }
+      }
     },
     "products": {
       "title": "Produits",

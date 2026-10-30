@@ -42,6 +42,7 @@ import {
 import type {
   AdminOrderListQuery,
   AdminTransitionOrder,
+  AdminUpdateShippingAddress,
   CreateRefundRequest,
   CreateShipmentRequest,
   CustomerOrderListQuery,
@@ -858,6 +859,82 @@ export class OrdersService {
   }
 
   /**
+   * Staff correcting the shipping recipient — the way out of a label Sendcloud
+   * refused over the address ("house number has at most 8 characters", a
+   * missing phone). The corrected order is then labelled again from the
+   * shipment card's retry.
+   *
+   * Only while NO parcel carries goods: once a label is bought the address is
+   * printed on it, and editing ours would make the order disagree with the box.
+   * Cancel the label first. And only PAID / FULFILLING — the same window in
+   * which a label can be bought at all (`labelSkipReason`).
+   *
+   * Version-guarded like every status write, so a label job that bought a
+   * label while the form was open turns this into a 409, not a silent edit of
+   * an address already on a parcel.
+   */
+  async updateShippingAddressByAdmin(
+    orderNumber: string,
+    body: AdminUpdateShippingAddress,
+    actor: Principal,
+  ): Promise<AdminOrder> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = assertFound(
+        await tx.order.findUnique({
+          where: { orderNumber },
+          include: { shipments: { select: { status: true } } },
+        }),
+        "Order",
+      );
+
+      if (order.status !== "PAID" && order.status !== "FULFILLING") {
+        throw new ConflictException(
+          `Order ${orderNumber} is ${order.status}; its shipping address can only be corrected while PAID or FULFILLING.`,
+        );
+      }
+      if (order.shipments.some((shipment) => carriesGoods(shipment.status))) {
+        throw new ConflictException(
+          `Order ${orderNumber} already has a parcel; cancel its label before correcting the address.`,
+        );
+      }
+
+      const changes = shippingAddressChanges(order, body);
+      if (changes.length === 0) {
+        return this.reloadForAdmin(tx, order.id);
+      }
+
+      const result = await tx.order.updateMany({
+        where: { id: order.id, version: order.version },
+        data: {
+          ...shippingColumns({ ...body, countryCode: order.shipCountryCode }),
+          shipHouseNumber: body.houseNumber,
+          version: { increment: 1 },
+        },
+      });
+      if (result.count === 0) {
+        throw new ConflictException(
+          `Order ${order.id} changed while this update was in flight ` +
+            `(expected version ${order.version}). Re-read the order and retry.`,
+        );
+      }
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          type: "SHIPPING_ADDRESS_UPDATED",
+          // Before and after, so the timeline is the record of what the
+          // customer originally typed — there is no audit module yet.
+          message: `Shipping address corrected: ${changes.join("; ")}.`,
+          isInternal: true,
+          actorId: actor.customerId,
+        },
+      });
+
+      return this.reloadForAdmin(tx, order.id);
+    });
+  }
+
+  /**
    * The ONLY path to PAID. Called by the Whop webhook handler, never by a
    * controller.
    *
@@ -1562,6 +1639,43 @@ function shippingColumns(
     shipCountryCode: address.countryCode,
     shipPhone: address.phone,
   };
+}
+
+/**
+ * `field "before" -> "after"` for every recipient field the correction changes,
+ * in form order. Compared on the stored snapshot columns, so an unchanged
+ * re-save writes nothing and records nothing.
+ */
+function shippingAddressChanges(
+  current: {
+    readonly shipFirstName: string;
+    readonly shipLastName: string;
+    readonly shipCompany: string | null;
+    readonly shipLine1: string;
+    readonly shipHouseNumber: string | null;
+    readonly shipLine2: string | null;
+    readonly shipPostalCode: string;
+    readonly shipCity: string;
+    readonly shipRegion: string | null;
+    readonly shipPhone: string | null;
+  },
+  next: AdminUpdateShippingAddress,
+): string[] {
+  const pairs: readonly (readonly [string, string | null, string | null])[] = [
+    ["firstName", current.shipFirstName, next.firstName],
+    ["lastName", current.shipLastName, next.lastName],
+    ["company", current.shipCompany, next.company],
+    ["line1", current.shipLine1, next.line1],
+    ["houseNumber", current.shipHouseNumber, next.houseNumber],
+    ["line2", current.shipLine2, next.line2],
+    ["postalCode", current.shipPostalCode, next.postalCode],
+    ["city", current.shipCity, next.city],
+    ["region", current.shipRegion, next.region],
+    ["phone", current.shipPhone, next.phone],
+  ];
+  return pairs
+    .filter(([, before, after]) => before !== after)
+    .map(([field, before, after]) => `${field} ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
 }
 
 function billingColumns(

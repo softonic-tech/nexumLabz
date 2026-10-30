@@ -409,6 +409,15 @@ const checkoutPhoneSchema = z
   });
 
 /**
+ * Sendcloud's own ceiling on `house_number` (spec §1 S17: "≤8 chars"). A
+ * longer value is not ours to truncate — the label is refused outright with
+ * `validation_error` — so it is refused here, before an order can carry it.
+ */
+export const SHIPPING_HOUSE_NUMBER_MAX = 8;
+
+const shippingHouseNumberSchema = z.string().trim().min(1).max(SHIPPING_HOUSE_NUMBER_MAX);
+
+/**
  * The SHIPPING address at checkout — stricter than the address book, and only
  * here (Sendcloud spec §3.4, decision D5):
  *  - `phone` is REQUIRED: several ES carriers refuse a label without it, and
@@ -422,12 +431,28 @@ const checkoutPhoneSchema = z
  */
 export const checkoutShippingAddressSchema = addressFieldsSchema
   .extend({
-    houseNumber: z.string().trim().min(1).max(16),
+    houseNumber: shippingHouseNumberSchema,
     phone: checkoutPhoneSchema,
   })
   .strict();
 
 export type CheckoutShippingAddress = z.infer<typeof checkoutShippingAddressSchema>;
+
+/**
+ * Staff correcting an order's SHIPPING recipient before its label is bought —
+ * the fix for a label Sendcloud refused over the address ("house number has at
+ * most 8 characters", a missing phone, a typo'd street).
+ *
+ * The same rules as checkout, because the label is the same label. The country
+ * is NOT editable: destination VAT and the shipping rate were both priced from
+ * it, so moving it would leave a charged total that no longer matches the
+ * order. A different country is a cancel and a new order.
+ */
+export const adminUpdateShippingAddressSchema = checkoutShippingAddressSchema
+  .omit({ countryCode: true })
+  .strict();
+
+export type AdminUpdateShippingAddress = z.infer<typeof adminUpdateShippingAddressSchema>;
 
 /**
  * Ad-platform identifiers for server-side conversion reporting (Meta

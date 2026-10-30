@@ -51,6 +51,20 @@ export function canGenerateLabel(
   );
 }
 
+/**
+ * Whether to OFFER correcting the shipping recipient: the same window in which
+ * a label can be bought (PAID / FULFILLING, nothing shipping it), regardless of
+ * whether the rate is mapped — a hand-shipped parcel needs a right address too.
+ * Once a label exists the address is printed on it; cancel the label first.
+ * The API enforces the same rule and answers 409.
+ */
+export function canEditShippingAddress(order: Pick<AdminOrder, "status" | "shipments">): boolean {
+  return (
+    (order.status === "PAID" || order.status === "FULFILLING") &&
+    !order.shipments.some((shipment) => CARRIES_GOODS[shipment.status])
+  );
+}
+
 /** Staff may cancel only a label the carrier has not scanned yet. */
 export function canCancelLabel(shipment: AdminOrder["shipments"][number]): boolean {
   return shipment.provider === "SENDCLOUD" && shipment.status === "LABEL_CREATED";

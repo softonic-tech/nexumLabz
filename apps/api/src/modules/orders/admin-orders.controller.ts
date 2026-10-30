@@ -5,10 +5,12 @@ import type { AdminOrder, AdminOrderSummary, Paginated, Refund, Shipment } from 
 import {
   type AdminOrderListQuery,
   type AdminTransitionOrder,
+  type AdminUpdateShippingAddress,
   type CreateRefundRequest,
   type CreateShipmentRequest,
   adminOrderListQuerySchema,
   adminTransitionOrderSchema,
+  adminUpdateShippingAddressSchema,
   createRefundRequestSchema,
   createShipmentRequestSchema,
   idParamSchema,
@@ -84,6 +86,23 @@ export class AdminOrdersController {
     @CurrentUser() actor: Principal,
   ): Promise<AdminOrder> {
     return this.orders.transitionByAdmin(orderNumber, body, actor);
+  }
+
+  @Patch(":orderNumber/shipping-address")
+  @ApiOperation({
+    summary: "Correct the shipping recipient before a label is bought",
+    description:
+      "Every recipient field except the country (VAT and the shipping rate were " +
+      "priced from it). 409 once a parcel carries goods, or outside PAID / " +
+      "FULFILLING. Recorded on the timeline as an internal before/after event.",
+  })
+  async updateShippingAddress(
+    @Param("orderNumber", new ZodValidationPipe(orderNumberParamSchema))
+    orderNumber: string,
+    @Body(new ZodValidationPipe(adminUpdateShippingAddressSchema)) body: AdminUpdateShippingAddress,
+    @CurrentUser() actor: Principal,
+  ): Promise<AdminOrder> {
+    return this.orders.updateShippingAddressByAdmin(orderNumber, body, actor);
   }
 
   @Post(":orderNumber/shipments")
