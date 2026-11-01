@@ -223,9 +223,10 @@ describe("AdminDiscountsPage", () => {
 
     // The detail route carries the usage figures and the archived notice the
     // inline panel has no room for, and it is where a newly created code lands.
+    // `/es/…`: English is the default language since NX-05, so Spanish is prefixed.
     expect(within(rowFor("VERANO26")).getByRole("link", { name: "ui.view" })).toHaveAttribute(
       "href",
-      `/admin/discounts/${SUMMER_ID}`,
+      `/es/admin/discounts/${SUMMER_ID}`,
     );
   });
 

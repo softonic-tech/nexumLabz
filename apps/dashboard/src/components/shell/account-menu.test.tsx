@@ -141,7 +141,8 @@ describe("<AccountMenu />", () => {
     await openMenu();
 
     expect(screen.getByRole("menuitem", { name: "Perfil…" })).toHaveAttribute("href", "/profile");
-    expect(screen.getAllByRole("menuitem", { name: /Idioma/ })).toHaveLength(2);
+    // One row per OTHER language: English, French and Dutch for a Spanish reader.
+    expect(screen.getAllByRole("menuitem", { name: /Idioma/ })).toHaveLength(3);
     expect(screen.getByRole("menuitem", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 

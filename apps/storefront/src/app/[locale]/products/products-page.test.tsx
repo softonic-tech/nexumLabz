@@ -185,9 +185,11 @@ describe("ProductsPage", () => {
   it("falls back to the default locale for an unroutable segment", async () => {
     fetchProducts.mockResolvedValue(page([]));
 
-    render(await ProductsPage(props("fr")));
+    // "de" is not a served language (fr and nl are); the default is English
+    // since November 2026 (NX-05).
+    render(await ProductsPage(props("de")));
 
-    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "es", kind: "SIMPLE" });
+    expect(fetchProducts).toHaveBeenCalledWith({ sort: "manual", limit: 24, locale: "en", kind: "SIMPLE" });
   });
 
   it("renders every product the API returned", async () => {

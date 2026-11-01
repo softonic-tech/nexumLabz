@@ -56,7 +56,12 @@ describe("planUpsReplacesDhl", () => {
     for (const c of created) {
       expect(c.rate.priceGross).toBe(UPS_RATE_PRICE_GROSS);
       expect(c.rate.freeOverSubtotal).toBe(25000);
-      expect(c.rate.name).toEqual({ es: "Envío en punto de recogida UPS", en: UPS_RATE_EN });
+      expect(c.rate.name).toEqual({
+        es: "Envío en punto de recogida UPS",
+        en: UPS_RATE_EN,
+        fr: "Livraison en point relais UPS",
+        nl: "Verzending naar UPS-afhaalpunt",
+      });
       expect(c.rate.sendcloudOptionCode).toBe("ups:standard/service_point");
       expect(c.rate.deliveryType).toBe("SERVICE_POINT");
     }

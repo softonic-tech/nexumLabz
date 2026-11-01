@@ -59,6 +59,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import { ApiError } from "@/lib/api/http";
+import { TERMS_VERSION } from "@/lib/legal";
 
 const cartState: { current: Cart | null } = { current: null };
 vi.mock("@/components/cart-provider", () => ({
@@ -389,7 +390,7 @@ describe("CheckoutForm", () => {
       billingAddress: null,
       vatNumber: null,
       locale: "es",
-      acceptedTermsVersion: "2026-01",
+      acceptedTermsVersion: TERMS_VERSION,
       shippingAddress: {
         company: null,
         line2: null,

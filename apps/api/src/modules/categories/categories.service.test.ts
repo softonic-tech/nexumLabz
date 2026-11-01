@@ -131,7 +131,8 @@ describe("mapCategory", () => {
 
   it("drops unknown locales rather than propagating them into the wire shape", () => {
     const mapped = mapCategory(
-      { id: RECOVERY.id, slug: "recovery", name: { es: "Recuperación", fr: "Récupération" }, sortOrder: 0 },
+      // German: not a served language (es, en, fr and nl are).
+      { id: RECOVERY.id, slug: "recovery", name: { es: "Recuperación", de: "Erholung" }, sortOrder: 0 },
       1,
     );
 

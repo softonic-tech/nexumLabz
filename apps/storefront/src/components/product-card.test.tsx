@@ -57,12 +57,12 @@ describe("ProductCard", () => {
     expect(screen.getByRole("link")).toHaveAttribute("href", "/products/nexum-pre");
   });
 
-  it("shows the category name and the variant SKU as the REF", () => {
-    // The REF is the SKU now, not a zero-padded numeric id: ids became UUIDs
-    // with the platform API and "REF 3f1a5f4e-…" is noise on a specimen label.
+  it("shows the category name, and no REF line", () => {
+    // The REF (the variant SKU) was taken off the card in the October client
+    // feedback round — the metadata strip is the category alone now.
     renderCard(product, "es");
     expect(screen.getByText("Pre-entreno")).toBeInTheDocument();
-    expect(screen.getByText("REF NX-PRE-500")).toBeInTheDocument();
+    expect(screen.queryByText(/REF\s/)).not.toBeInTheDocument();
   });
 
   it("resolves every user-facing string against the ACTIVE locale", () => {

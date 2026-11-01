@@ -89,7 +89,8 @@ describe("shippingOptionSchema", () => {
 
   it("rejects a name keyed by a locale we do not ship copy in", () => {
     expect(
-      shippingOptionSchema.safeParse({ ...option, name: { fr: "Standard" } }).success,
+      // German: not a served language (es, en, fr and nl are).
+      shippingOptionSchema.safeParse({ ...option, name: { de: "Standard" } }).success,
     ).toBe(false);
   });
 

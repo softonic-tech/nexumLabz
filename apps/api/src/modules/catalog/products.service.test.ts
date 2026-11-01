@@ -3,7 +3,7 @@ import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Prisma } from "@nexum/db";
-import type { CreateProduct, CreateVariant } from "@nexum/contracts";
+import { STACK_DISCOUNT_SCHEDULE, type CreateProduct, type CreateVariant } from "@nexum/contracts";
 import type { ServerEnv } from "@nexum/config";
 import { ProductsService } from "./products.service";
 import type { AddMedia } from "./dto/catalog.dto";
@@ -1235,13 +1235,17 @@ describe("ProductsService.update — stack discount", () => {
     await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: true });
     await harness.service.update(PRODUCT_ID, { stackDiscountEnabled: true });
 
+    // One row per schedule step per save — derived from the schedule itself,
+    // so a future change to it (NX-18 cut it from four steps to two) cannot
+    // silently turn this into a comparison of two empty slices.
+    const steps = STACK_DISCOUNT_SCHEDULE.length;
     const [first, second] = [
-      harness.recorded.priceTierCreateManyData.slice(0, 4),
-      harness.recorded.priceTierCreateManyData.slice(4, 8),
+      harness.recorded.priceTierCreateManyData.slice(0, steps),
+      harness.recorded.priceTierCreateManyData.slice(steps, steps * 2),
     ];
 
     expect(second).toEqual(first);
-    expect(second).toHaveLength(4);
+    expect(second).toHaveLength(steps);
   });
 
   it("true→false clears only the boolean, leaving tier rows untouched", async () => {

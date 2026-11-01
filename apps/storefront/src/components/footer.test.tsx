@@ -36,7 +36,10 @@ describe("Footer", () => {
     renderFooter();
     expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/es/terms");
     expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/es/privacy");
-    expect(screen.getByRole("link", { name: "Descargo de responsabilidad" })).toHaveAttribute("href", "/es/disclaimer");
+    // Twice on purpose: in the legal column and inside the compliance line itself.
+    for (const link of screen.getAllByRole("link", { name: "Descargo de responsabilidad" })) {
+      expect(link).toHaveAttribute("href", "/es/disclaimer");
+    }
     expect(screen.getByRole("link", { name: "Aviso legal" })).toHaveAttribute("href", "/es/notice");
     expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/es/shipping-returns");
     expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/es/returns");

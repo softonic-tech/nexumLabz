@@ -423,16 +423,19 @@ describe("reorderProductsAction", () => {
 });
 
 describe("createCategoryAction", () => {
-  it("POSTs the slug and both locale names, and reports the created category", async () => {
-    respond = () => ({
-      status: 201,
-      body: {
-        id: "11111111-1111-4111-8111-111111111111",
-        slug: "peptidos",
-        name: { es: "Péptidos", en: "Peptides" },
-        sortOrder: 4,
-      },
-    });
+  it("machine-translates the missing names (fr, nl), then POSTs every locale", async () => {
+    respond = (input) =>
+      input.path === "/admin/translations"
+        ? { status: 200, body: { translations: [{ key: "name", text: "Peptiden" }] } }
+        : {
+            status: 201,
+            body: {
+              id: "11111111-1111-4111-8111-111111111111",
+              slug: "peptidos",
+              name: { es: "Péptidos", en: "Peptides", fr: "Peptiden", nl: "Peptiden" },
+              sortOrder: 4,
+            },
+          };
 
     const result = await createCategoryAction({
       slug: "peptidos",
@@ -442,22 +445,29 @@ describe("createCategoryAction", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.slug).toBe("peptidos");
-    expect(calls[0]?.method).toBe("POST");
-    expect(calls[0]?.path).toBe("/admin/categories");
+    // English was supplied, so only French and Dutch went to the translator.
+    expect(calls.filter((call) => call.path === "/admin/translations")).toHaveLength(2);
+    const create = calls.at(-1);
+    expect(create?.method).toBe("POST");
+    expect(create?.path).toBe("/admin/categories");
+    expect(create?.body).toMatchObject({ name: { es: "Péptidos", en: "Peptides", nl: "Peptiden" } });
   });
 });
 
 describe("updateCategoryAction", () => {
   it("PATCHes the named category with the new name", async () => {
-    respond = () => ({
-      status: 200,
-      body: {
-        id: "11111111-1111-4111-8111-111111111111",
-        slug: "recuperacion",
-        name: { es: "Recuperación total", en: "Full recovery" },
-        sortOrder: 0,
-      },
-    });
+    respond = (input) =>
+      input.path === "/admin/translations"
+        ? { status: 200, body: { translations: [{ key: "name", text: "Herstel" }] } }
+        : {
+            status: 200,
+            body: {
+              id: "11111111-1111-4111-8111-111111111111",
+              slug: "recuperacion",
+              name: { es: "Recuperación total", en: "Full recovery", fr: "Herstel", nl: "Herstel" },
+              sortOrder: 0,
+            },
+          };
 
     const result = await updateCategoryAction("11111111-1111-4111-8111-111111111111", {
       name: { es: "Recuperación total", en: "Full recovery" },
@@ -465,9 +475,10 @@ describe("updateCategoryAction", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.name).toEqual({ es: "Recuperación total", en: "Full recovery" });
-    expect(calls[0]?.method).toBe("PATCH");
-    expect(calls[0]?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
+    expect(result.data.name).toMatchObject({ es: "Recuperación total", en: "Full recovery" });
+    const patch = calls.at(-1);
+    expect(patch?.method).toBe("PATCH");
+    expect(patch?.path).toBe("/admin/categories/11111111-1111-4111-8111-111111111111");
   });
 });
 

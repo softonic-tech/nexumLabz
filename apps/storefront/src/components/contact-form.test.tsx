@@ -106,13 +106,13 @@ describe("ContactForm", () => {
 
   it("falls back to the default locale for a segment we do not route", async () => {
     // `useLocale` is typed `string` — next-intl cannot know our vocabulary. An
-    // unexpected value must degrade to `es` rather than reach the request schema.
+    // unexpected value must degrade to the default (`en` since NX-05) rather than reach the request schema.
     renderForm("de");
 
     await fillAndSubmit(ES_LABELS);
 
     await waitFor(() =>
-      expect(sendContactMessage).toHaveBeenCalledWith(expect.objectContaining({ locale: "es" })),
+      expect(sendContactMessage).toHaveBeenCalledWith(expect.objectContaining({ locale: "en" })),
     );
   });
 

@@ -41,7 +41,7 @@
 | NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ✅ 2026-11-01 (🎥 not seen) |
 | NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
 | NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ✅ 2026-11-01 |
-| NX-21 | Mobile-first QA and release | 6 · QA | M | all | ⬜ |
+| NX-21 | Mobile-first QA and release | 6 · QA | M | all | 🟡 automated checks done; device checks and release pending |
 
 **Suggested order:** Phase 0, then 1, 2, 3, 4, 5. Do Phase 1 (languages) before the age gate, header and home work, because every new string has to be written in en, es, fr and nl.
 
@@ -313,7 +313,7 @@
 - [x] **Mobile (priority):** art direction through `<picture>` + `getImageProps`: phones get `public/banner/hero-mobile.jpg`, a crop of the vials alone (1072×941), with the text ABOVE the image on a sky gradient, so it never covers the vials. Text sizes with `clamp()`, buttons full width and stacked.
 - [x] Font: **Montserrat 800** via `next/font` (`--font-banner`), used only for the banner headline.
 - [x] Copy in all 4 locales. *Check by eye* that the French and Dutch headlines wrap well at 360 px.
-- [x] Performance: `priority` image, `sizes="100vw"`, quality 85, WebP through the Next optimiser (AVIF is not enabled site-wide). *Measure LCP after deploy* (Lighthouse mobile).
+- [x] Performance: `priority` image, `sizes="100vw"`, the optimiser's default quality (a custom one needs `images.qualities` from Next 16), WebP (AVIF is not enabled site-wide). *Measure LCP after deploy* (Lighthouse mobile).
 - [x] **Q11:** *default taken* — built from the 1672 px PDF copy with our own phone crop. A ≥2560 px source and a purpose-made vertical version are still welcome; dropping them in `public/banner/` is the whole change.
 
 **Acceptance**
@@ -512,10 +512,15 @@
 ### NX-21 · Mobile-first QA and release
 - [ ] Real devices: iPhone Safari and Android Chrome at 360/390/414 px. Cover the age gate, header and drawer, banner, trust strip, product grid, product page, cart and checkout.
 - [ ] Lighthouse mobile ≥ 90 performance on the home and product pages. The banner is the LCP element.
-- [ ] All 4 locales: no missing keys, no overflowing French/Dutch text on buttons or the banner.
-- [ ] `pnpm affected` (typecheck, lint, test, build) is green, and e2e specs are updated.
+- [x] All 4 locales: no missing keys — both apps' catalogue tests pass (key parity with Spanish; every literal key the dashboard reads resolves). *Still check by eye* that French/Dutch text doesn't overflow buttons or the banner.
+- [ ] `pnpm affected` (typecheck, lint, test, build) is green, and e2e specs are updated. **Partly verified in the build environment:**
+  - Typecheck: clean for contracts, storefront, storefront-e2e, dashboard and API (the API against a Prisma client generated from the current schema).
+  - Tests: Vitest itself can't run there (its bundler binaries are macOS builds), so the suites were run through a stand-in harness using Vitest's own matcher and spy packages. **Storefront and libs:** 106 of 108 files pass. **Dashboard:** 136 of 136. **API:** 147 of 152 — the other 5 load a native PDF renderer built for macOS and couldn't start there. A throwaway Nest DI check of the new TrafficModule passed.
+  - The run caught and fixed: 3 tests made stale by this work (NX-05 English default, NX-06 Dutch, NX-18 tier count) and ~10 that were already failing before this branch (French added in October, `TERMS_VERSION` 2026-10, the card's REF line removed, a fixture missing `priceTiers`, the Instagram QR share token). It also exposed a real gap: new categories were machine-translated to en/fr but not nl — fixed.
+  - **Not fixed (pre-existing, outside this work):** 2 `cart-provider.test.tsx` cases still expect a referral code to REPLACE the cart's code, while the code now stacks it as a second code. Needs the owner of that change to decide which is right.
+  - **Not verified:** `use-free-shipping-threshold.test.tsx` (needs `vi.resetModules`, which the harness can't do), ESLint, `next build` and the Playwright e2e suite. Run `pnpm affected` and `pnpm e2e` on a Mac before merging.
 - [ ] Tracking: GTM Preview works, and there are no Meta/TikTok requests.
-- [ ] Write the client update doc, like `docs/actualizacion-cliente-2026-09-13.md`.
+- [x] Client update doc: `docs/actualizacion-cliente-2026-11-01.md` (Spanish) — what's done, the defaults to confirm, and what's pending.
 
 ---
 
@@ -590,3 +595,5 @@ Steps outside the code that items need before or after they go live. Tick them w
 |---|---|
 | 2026-11-01 | Roadmap created from the client PDF (15 requests → 22 items). |
 | 2026-11-01 | Removed the GitHub repository handover item (not needed); QA renumbered to NX-21 / Phase 6. |
+| 2026-11-01 | NX-01 → NX-18 and NX-20 implemented on `feat/client-feedback-2026-11` (one commit per item or group); NX-19 blocked on Q17. |
+| 2026-11-01 | NX-21: typecheck and test runs in the build environment; stale tests fixed; client update doc written. |

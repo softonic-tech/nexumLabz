@@ -1297,6 +1297,8 @@ describe("OrdersService.createFromCart — packs", () => {
         id: variantId,
         sku: "NX-STANDALONE",
         priceGross,
+        // No volume pricing: the line charges its own live price.
+        priceTiers: [],
         currency: "EUR",
         isActive: true,
         deletedAt: null,

@@ -154,12 +154,14 @@ describe("BundlesPage", () => {
   it("falls back to the default locale for an unroutable segment", async () => {
     fetchProducts.mockResolvedValue(page([]));
 
-    render(await BundlesPage({ params: Promise.resolve({ locale: "fr" }) }));
+    // "de" is not a served language (fr and nl are); English is the default
+    // since November 2026 (NX-05).
+    render(await BundlesPage({ params: Promise.resolve({ locale: "de" }) }));
 
     expect(fetchProducts).toHaveBeenCalledWith({
       kind: "PACK",
       limit: 24,
-      locale: "es",
+      locale: "en",
     });
   });
 

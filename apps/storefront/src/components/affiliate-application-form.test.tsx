@@ -106,7 +106,7 @@ describe("AffiliateApplicationForm", () => {
 
     await waitFor(() =>
       expect(submitAffiliateApplication).toHaveBeenCalledWith(
-        expect.objectContaining({ locale: "es" }),
+        expect.objectContaining({ locale: "en" }),
       ),
     );
   });

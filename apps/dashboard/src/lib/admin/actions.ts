@@ -1032,7 +1032,10 @@ function revalidateCategorySurfaces(): void {
 }
 
 export async function createCategoryAction(
-  input: { readonly slug: string; readonly name: { readonly es: string; readonly en?: string; readonly fr?: string } },
+  input: {
+    readonly slug: string;
+    readonly name: { readonly es: string; readonly en?: string; readonly fr?: string; readonly nl?: string };
+  },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.createCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
@@ -1048,7 +1051,7 @@ export async function createCategoryAction(
 
 export async function updateCategoryAction(
   id: string,
-  input: { readonly name: { readonly es: string; readonly en?: string; readonly fr?: string } },
+  input: { readonly name: { readonly es: string; readonly en?: string; readonly fr?: string; readonly nl?: string } },
 ): Promise<ActionResult<Awaited<ReturnType<typeof api.updateCategory>>>> {
   const result = await run(async () => {
     const http = await adminHttp();
@@ -1066,8 +1069,8 @@ export async function updateCategoryAction(
 async function translateCategoryName(
   http: AdminHttp,
   sourceName: string,
-  overrides: { readonly en?: string; readonly fr?: string } = {},
-): Promise<{ readonly es: string; readonly en: string; readonly fr: string }> {
+  overrides: { readonly en?: string; readonly fr?: string; readonly nl?: string } = {},
+): Promise<{ readonly es: string; readonly en: string; readonly fr: string; readonly nl: string }> {
   const es = sourceName.trim();
   const translateTo = async (target: Locale): Promise<string> => {
     const body = translateRequestSchema.parse({
@@ -1085,7 +1088,10 @@ async function translateCategoryName(
 
   const en = overrides.en?.trim() || await translateTo("en");
   const fr = overrides.fr?.trim() || await translateTo("fr");
-  return { es, en, fr };
+  // Dutch since NX-06 (November 2026): without it a new category reads in
+  // Spanish on the /nl storefront until someone edits it.
+  const nl = overrides.nl?.trim() || await translateTo("nl");
+  return { es, en, fr, nl };
 }
 
 export async function reorderCategoriesAction(

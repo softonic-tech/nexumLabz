@@ -3,6 +3,8 @@
  * home page's community block, so a changed handle is a one-line edit.
  */
 export const TELEGRAM_URL = "https://t.me/nexumlabsgroup";
-export const INSTAGRAM_URL =
-  "https://www.instagram.com/nexumlabs.eu?stkn=MXI3YnQ0d21nZHlpNQ%3D%3D&utm_source=qr";
+// The bare profile URL: the address copied from Instagram's share sheet carried
+// its QR share token (`stkn=…&utm_source=qr`), which mislabels every footer
+// click as a QR scan.
+export const INSTAGRAM_URL = "https://www.instagram.com/nexumlabs.eu/";
 export const TIKTOK_URL = "https://www.tiktok.com/@nexumlabs.eu";

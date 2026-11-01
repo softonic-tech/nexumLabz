@@ -214,10 +214,11 @@ describe("Header", () => {
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://account.test/";
     renderHeaderWithMenuOpen({ firstName: "Ana", email: "ana@example.test" });
     // The trailing slash on the configured origin must not survive into a
-    // double-slashed path.
+    // double-slashed path. `/es/` because English is the default language
+    // since November 2026 (NX-05), so the Spanish dashboard is prefixed.
     expect(screen.getByTestId("account-dashboard-link")).toHaveAttribute(
       "href",
-      "https://account.test/",
+      "https://account.test/es/",
     );
   });
 

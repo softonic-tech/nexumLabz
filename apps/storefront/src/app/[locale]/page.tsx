@@ -126,10 +126,10 @@ export default async function HomePage({ params }: HomePageProps) {
   const bannerAlt = t("bannerImageAlt");
   const {
     props: { srcSet: desktopSrcSet },
-  } = getImageProps({ ...BANNER_DESKTOP, alt: bannerAlt, sizes: "100vw", quality: 85, priority: true });
+  } = getImageProps({ ...BANNER_DESKTOP, alt: bannerAlt, sizes: "100vw", priority: true });
   const {
     props: { srcSet: mobileSrcSet, ...bannerImg },
-  } = getImageProps({ ...BANNER_MOBILE, alt: bannerAlt, sizes: "100vw", quality: 85, priority: true });
+  } = getImageProps({ ...BANNER_MOBILE, alt: bannerAlt, sizes: "100vw", priority: true });
 
   return (
     <>

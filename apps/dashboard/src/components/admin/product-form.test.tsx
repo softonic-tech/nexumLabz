@@ -988,11 +988,12 @@ describe("toFormValues", () => {
     expect(rebuilt.value.listed).toBe(false);
   });
 
-  it("exposes both locales even when the product only has one", () => {
-    // Otherwise an operator can never ADD the English copy to a Spanish-only
-    // product — there would be no draft behind the English segment to type into.
+  it("exposes every locale even when the product only has one", () => {
+    // Otherwise an operator can never ADD the English (or French, or Dutch)
+    // copy to a Spanish-only product — there would be no draft behind that
+    // language's segment to type into.
     const values = toFormValues(buildProduct(), EUR);
-    expect(values.translations.map((t) => t.locale)).toEqual(["es", "en"]);
+    expect(values.translations.map((t) => t.locale)).toEqual(["es", "en", "fr", "nl"]);
   });
 
   it("carries a variant's per-locale name even though no input shows it", () => {
@@ -1882,12 +1883,14 @@ describe("<ProductForm />", () => {
     // stated on the English segment while the Spanish copy is on screen. This
     // is what the two side-by-side cards used to be for, and it is why the
     // count is a full sentence rather than a bare red dot.
+    // Read off the English segment itself: French and Dutch are empty too, so
+    // "3 campos vacíos" appears on their segments as well.
     const english = screen.getByRole("radio", { name: ENGLISH });
-    expect(screen.getByText("3 campos vacíos")).toBeInTheDocument();
+    expect(english.closest("label")).toHaveTextContent("3 campos vacíos");
 
     await user.click(english);
     await user.type(screen.getByLabelText(form.nameLabel), "BPC-157");
-    expect(screen.getByText("2 campos vacíos")).toBeInTheDocument();
+    expect(english.closest("label")).toHaveTextContent("2 campos vacíos");
   });
 
   it("switches to the offending locale when the rejected copy is off screen", async () => {
