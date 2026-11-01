@@ -180,7 +180,7 @@ describe("<MetricTile />", () => {
 
     expect(screen.getByRole("link", { name: /Ver los 2 pedidos/ })).toHaveAttribute(
       "href",
-      "/admin/orders?status=PAYMENT_MISMATCH",
+      "/es/admin/orders?status=PAYMENT_MISMATCH",
     );
     expect(screen.queryByRole("img", { name: "baja" })).toBeNull();
     expect(container.textContent).not.toContain("3,1 %");

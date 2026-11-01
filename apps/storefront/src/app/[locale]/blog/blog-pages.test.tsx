@@ -84,10 +84,12 @@ describe("/blog", () => {
   it("declares both locales as alternates of the index", async () => {
     const metadata = await indexMetadata({ params: Promise.resolve({ locale: "en" }) });
 
-    expect(metadata.alternates?.canonical).toBe("https://shop.test/en/blog");
+    expect(metadata.alternates?.canonical).toBe("https://shop.test/blog");
     expect(metadata.alternates?.languages).toEqual({
-      es: "https://shop.test/blog",
-      en: "https://shop.test/en/blog",
+      es: "https://shop.test/es/blog",
+      en: "https://shop.test/blog",
+      fr: "https://shop.test/fr/blog",
+      "x-default": "https://shop.test/blog",
     });
   });
 });
@@ -133,8 +135,8 @@ describe("/blog/[slug]", () => {
 
     const metadata = await generateMetadata(params("es"));
 
-    expect(metadata.alternates?.languages).toEqual({ es: "https://shop.test/blog/que-es-bpc-157" });
-    expect(metadata.alternates?.canonical).toBe("https://shop.test/blog/que-es-bpc-157");
+    expect(metadata.alternates?.languages).toEqual({ es: "https://shop.test/es/blog/que-es-bpc-157" });
+    expect(metadata.alternates?.canonical).toBe("https://shop.test/es/blog/que-es-bpc-157");
   });
 
   it("titles, describes and share-cards the page from the post", async () => {
@@ -151,8 +153,9 @@ describe("/blog/[slug]", () => {
       images: [{ url: "https://cdn.test/c.webp", alt: "BPC-157 vial" }],
     });
     expect(metadata.alternates?.languages).toEqual({
-      es: "https://shop.test/blog/que-es-bpc-157",
-      en: "https://shop.test/en/blog/que-es-bpc-157",
+      es: "https://shop.test/es/blog/que-es-bpc-157",
+      en: "https://shop.test/blog/que-es-bpc-157",
+      "x-default": "https://shop.test/blog/que-es-bpc-157",
     });
   });
 

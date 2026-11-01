@@ -68,12 +68,12 @@ describe("GET /api/admin/shipments/:id/label", () => {
     const english = await call("?order=NX-2026-000123&locale=en");
     expect(english.status).toBe(303);
     expect(english.headers.get("location")).toBe(
-      "http://dash.test/en/admin/orders/NX-2026-000123?labelError=LABEL_NOT_AVAILABLE",
+      "http://dash.test/admin/orders/NX-2026-000123?labelError=LABEL_NOT_AVAILABLE",
     );
 
     const spanish = await call("?order=NX-2026-000123&locale=es");
     expect(spanish.headers.get("location")).toBe(
-      "http://dash.test/admin/orders/NX-2026-000123?labelError=LABEL_NOT_AVAILABLE",
+      "http://dash.test/es/admin/orders/NX-2026-000123?labelError=LABEL_NOT_AVAILABLE",
     );
   });
 

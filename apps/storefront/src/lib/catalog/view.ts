@@ -5,7 +5,7 @@ import type {
   PublicProduct,
   PublicProductVariant,
 } from "@nexum/contracts";
-import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
+import { CONTENT_SOURCE_LOCALE } from "@nexum/i18n";
 import { formatMoney } from "@nexum/money";
 
 /**
@@ -43,7 +43,7 @@ export function pickLocaleText(
   values: Readonly<Partial<Record<Locale, string>>>,
   locale: Locale,
 ): string | null {
-  return values[locale] ?? values[DEFAULT_STOREFRONT_LOCALE] ?? null;
+  return values[locale] ?? values[CONTENT_SOURCE_LOCALE] ?? null;
 }
 
 /**
@@ -57,7 +57,7 @@ export function pickTranslation<T extends { readonly locale: Locale }>(
 ): T | undefined {
   return (
     owner.translations.find((entry) => entry.locale === locale) ??
-    owner.translations.find((entry) => entry.locale === DEFAULT_STOREFRONT_LOCALE) ??
+    owner.translations.find((entry) => entry.locale === CONTENT_SOURCE_LOCALE) ??
     owner.translations.at(0)
   );
 }

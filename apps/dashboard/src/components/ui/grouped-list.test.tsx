@@ -166,7 +166,7 @@ describe("<DisclosureRow />", () => {
     );
 
     const link = screen.getByRole("link", { name: "Direcciones" });
-    expect(link).toHaveAttribute("href", "/cuenta/direcciones");
+    expect(link).toHaveAttribute("href", "/es/cuenta/direcciones");
     // The chevron is decoration: it must not join the name it points at.
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });

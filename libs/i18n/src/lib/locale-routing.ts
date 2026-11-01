@@ -24,8 +24,28 @@ import { localeSchema, type Locale } from "@nexum/contracts";
 /** The locales the storefront serves, in `defineRouting` order. */
 export const STOREFRONT_LOCALES: readonly Locale[] = localeSchema.options;
 
-/** Spanish is the default and therefore the UNPREFIXED locale. */
-export const DEFAULT_STOREFRONT_LOCALE: Locale = "es";
+/**
+ * English is the default and therefore the UNPREFIXED locale (`/products`);
+ * every other language is prefixed (`/es/products`, `/fr/products`).
+ *
+ * It was Spanish until November 2026, when the client made English the main
+ * language of the site. Both Next apps and the API's URL builders read this one
+ * constant, so the switch moved every link at once.
+ */
+export const DEFAULT_STOREFRONT_LOCALE: Locale = "en";
+
+/**
+ * The language catalogue CONTENT is written in first — product copy, category
+ * names, blog posts — and therefore the fallback when a translation is missing.
+ *
+ * DELIBERATELY NOT the routing default above. Operators author in Spanish and
+ * translate outward with DeepL, so a product with no English row still has a
+ * Spanish one; falling back to the routing default would render it blank. The
+ * API's own fallbacks (`common/localized-text.ts`, `catalog/product-query.ts`)
+ * make the same choice, so the two sides agree on what a missing translation
+ * shows.
+ */
+export const CONTENT_SOURCE_LOCALE: Locale = "es";
 
 /**
  * `as-needed`: the default locale is served at `/`, every other locale at
@@ -43,8 +63,8 @@ export function isStorefrontLocale(value: string): value is Locale {
  * The path a given locale actually serves `pathname` at.
  *
  * THIS FUNCTION *IS* THE `as-needed` RULE. Under it the default locale is
- * unprefixed, so `localePathname("es", "/checkout/processing")` is
- * `/checkout/processing` and NOT `/es/checkout/processing`. The prefixed form is
+ * unprefixed, so `localePathname("en", "/checkout/processing")` is
+ * `/checkout/processing` and NOT `/en/checkout/processing`. The prefixed form is
  * not a 404 — next-intl's middleware redirects it — but it costs a redirect hop
  * on the one page a customer reaches with their card already charged, and it
  * quietly asserts a URL shape the app never generates for itself.

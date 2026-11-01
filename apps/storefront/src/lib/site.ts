@@ -1,5 +1,5 @@
 import type { Locale } from "@nexum/contracts";
-import { STOREFRONT_LOCALES, storefrontUrl } from "@nexum/i18n";
+import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, storefrontUrl } from "@nexum/i18n";
 
 /**
  * Where this storefront lives, from the outside.
@@ -23,7 +23,7 @@ export function siteOrigin(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3100").replace(/\/+$/, "");
 }
 
-/** An absolute, locale-correct storefront URL. `es` is unprefixed (`as-needed`). */
+/** An absolute, locale-correct storefront URL. The default locale (`en`) is unprefixed (`as-needed`). */
 export function absoluteUrl(locale: Locale, pathname: string): string {
   return storefrontUrl(siteOrigin(), locale, pathname);
 }
@@ -35,6 +35,11 @@ export function absoluteUrl(locale: Locale, pathname: string): string {
  * duplicate content, and the one Google picks is not necessarily the one the
  * visitor reads.
  *
+ * `x-default` names the page a visitor whose language matches none of them
+ * should get: the default-locale URL, which is also what `/` serves. It is only
+ * emitted when that page exists — a Spanish-only post has no English page to
+ * point at.
+ *
  * `locales` narrows the set for a page that does not exist in every language —
  * a Spanish-only blog post (decision D8c) must not advertise an English
  * alternate that 404s.
@@ -43,6 +48,11 @@ export function localeAlternates(
   pathname: string,
   locales: readonly Locale[] = STOREFRONT_LOCALES,
 ): Record<string, string> {
-  const entries = locales.map((locale) => [locale, absoluteUrl(locale, pathname)] as const);
-  return Object.fromEntries(entries);
+  const alternates: Record<string, string> = Object.fromEntries(
+    locales.map((locale) => [locale, absoluteUrl(locale, pathname)] as const),
+  );
+  if (locales.includes(DEFAULT_STOREFRONT_LOCALE)) {
+    alternates["x-default"] = absoluteUrl(DEFAULT_STOREFRONT_LOCALE, pathname);
+  }
+  return alternates;
 }

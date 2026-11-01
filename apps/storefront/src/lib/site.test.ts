@@ -19,16 +19,16 @@ describe("siteOrigin / absoluteUrl", () => {
   it("strips a trailing slash so a path never doubles it", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test/";
     expect(siteOrigin()).toBe("https://shop.test");
-    expect(absoluteUrl("es", "/products")).toBe("https://shop.test/products");
+    expect(absoluteUrl("en", "/products")).toBe("https://shop.test/products");
   });
 
-  it("follows the `as-needed` prefix rule: es is unprefixed, en is not", () => {
+  it("follows the `as-needed` prefix rule: en is unprefixed, es is not", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
-    expect(absoluteUrl("es", "/products/creatine")).toBe(
+    expect(absoluteUrl("en", "/products/creatine")).toBe(
       "https://shop.test/products/creatine",
     );
-    expect(absoluteUrl("en", "/products/creatine")).toBe(
-      "https://shop.test/en/products/creatine",
+    expect(absoluteUrl("es", "/products/creatine")).toBe(
+      "https://shop.test/es/products/creatine",
     );
   });
 
@@ -38,8 +38,17 @@ describe("siteOrigin / absoluteUrl", () => {
     // one a visitor reads.
     process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
     expect(localeAlternates("/faq")).toEqual({
-      es: "https://shop.test/faq",
-      en: "https://shop.test/en/faq",
+      es: "https://shop.test/es/faq",
+      en: "https://shop.test/faq",
+      fr: "https://shop.test/fr/faq",
+      "x-default": "https://shop.test/faq",
+    });
+  });
+
+  it("emits x-default only when the default-language page exists", () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
+    expect(localeAlternates("/blog/solo-espanol", ["es"])).toEqual({
+      es: "https://shop.test/es/blog/solo-espanol",
     });
   });
 });

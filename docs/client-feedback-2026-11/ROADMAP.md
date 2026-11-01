@@ -25,7 +25,7 @@
 | NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ✅ 2026-11-01 |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ✅ 2026-11-01 |
-| NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ⬜ |
+| NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ✅ 2026-11-01 |
 | NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ⬜ |
 | NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ⬜ |
 | NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ⬜ |
@@ -143,14 +143,14 @@
 - There are hard-coded `"es"` fallbacks: `age-gate.tsx` (`initialLocale`), `header.tsx` (`activeLocale`), and possibly the API email locale, the maintenance page and others.
 
 **Tasks**
-- [ ] Set `DEFAULT_STOREFRONT_LOCALE = "en"`. English then lives at `/` and Spanish moves to `/es/...`. The Whop return URL follows automatically because it uses the same constant.
-- [ ] **Q4:** decide on browser language detection. With next-intl's default detection, a Spanish browser visiting `/` is redirected to `/es`. The alternative is that everyone lands in English and picks a language in the age gate (NX-08).
-- [ ] Search for hard-coded `"es"` fallbacks across `apps/storefront`, `apps/api` and `libs` and switch them to the shared default constant.
-- [ ] Add a Prisma migration changing the `@default(es)` columns to `@default(en)`. This affects new rows only; existing customer preferences stay as they are.
-- [ ] **Content audit:** list every product, variant, category, add-on, certificate and blog post with missing `en` text, and fill the gaps with the existing DeepL module (`apps/api/src/modules/translation/`). Because English becomes the fallback, a missing `en` text would otherwise show blank.
-- [ ] SEO: update `sitemap.ts` and `robots.ts`, add `hreflang` alternates for every locale plus `x-default` pointing to `en`, and check that old `/en/...` URLs redirect to `/...`.
-- [ ] **Q5:** decide the dashboard language. Recommendation: the admin panel stays in Spanish for the operator, and the customer account area follows the storefront language.
-- [ ] Update the tests that assume `es` is the default (`locale-routing.test.ts`, `middleware.test.ts`, `sitemap.test.ts`, page tests).
+- [x] Set `DEFAULT_STOREFRONT_LOCALE = "en"`. English then lives at `/` and Spanish moves to `/es/...`. The Whop return URL follows automatically because it uses the same constant. A new `CONTENT_SOURCE_LOCALE = "es"` keeps Spanish as the fallback for missing product/blog translations (operators write in Spanish first), so the switch can't blank out untranslated content.
+- [x] **Q4:** *default taken* — the browser's language no longer redirects anyone (the storefront middleware hides `Accept-Language` from next-intl), so a first visit to `/` is English and the age gate asks. An explicit choice (the `NEXT_LOCALE` cookie set by the gate or the header switcher) still sticks on later visits.
+- [x] Search for hard-coded `"es"` fallbacks across `apps/storefront`, `apps/api` and `libs` and switch them to the shared default constant. Fixed: age gate, global error page, auth email links, the dashboard's label redirect, and the order links in customer emails (now in the order's own language — before, every one would have opened in English). Content and admin-only fallbacks to Spanish are deliberate and stay.
+- [x] ~~Prisma migration for `@default(es)` columns~~ — not needed: every writer passes the locale explicitly, so the column defaults never decide what a customer sees. Left as they are to avoid a migration with no visible effect.
+- [ ] **Content audit:** list every product, variant, category, add-on, certificate and blog post with missing `en` text, and fill the gaps with the existing DeepL module (`apps/api/src/modules/translation/`). Nothing shows blank now (Spanish is the content fallback), but an English page with Spanish product copy still looks wrong. Needs the production database — see the Deploy checklist.
+- [x] SEO: `hreflang` alternates now include `x-default` → the English URL (sitemap and page metadata), and `robots.ts` derives the cart/checkout disallows from the locale list instead of a hand-kept one. Old `/en/...` URLs redirect to `/...` through next-intl.
+- [x] **Q5:** the dashboard now reads the same routing constants as the storefront (it was a hand-kept copy that would have sent English customers to a Spanish account area). The dashboard keeps next-intl's browser-language detection, so an operator with a Spanish browser still gets the admin in Spanish.
+- [x] Update the tests that assume `es` is the default — unit tests in libs/i18n, storefront, dashboard and API, plus the storefront and dashboard e2e specs. (Several were already failing before this change because French had been added without updating them; those are fixed too.)
 
 **Acceptance**
 - A fresh browser at `nexumlabs.eu/` gets English.
@@ -531,8 +531,8 @@
 | Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | *Default taken:* browser pixels removed; server-side code kept but switched off by unsetting its env vars. |
 | Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | *Default taken:* both stay configurable by env. If GA4 goes into GTM, unset `NEXT_PUBLIC_GA_MEASUREMENT_ID` — no code change needed. |
 | Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | *Default taken:* URL unchanged. |
-| Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | |
-| Q5 | NX-05 | Does the admin panel stay in Spanish? | |
+| Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | *Default taken:* everyone lands in English and chooses in the gate; their choice is remembered. Reverting is one line in `apps/storefront/src/middleware.ts`. |
+| Q5 | NX-05 | Does the admin panel stay in Spanish? | *Default taken:* yes for operators with a Spanish browser (detection kept in the dashboard); `/es/admin` always works. |
 | Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | |
 | Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | |
 | Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | |
@@ -573,6 +573,8 @@ Steps outside the code that items need before or after they go live. Tick them w
 
 - [ ] **Run the full test suite** before merging: `pnpm affected` (typecheck, lint, test, build). These commits were typechecked, but Vitest, ESLint and the Next build could not run in the environment that wrote them.
 - [ ] NX-01 · Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from the storefront build args in Dokploy.
+- [ ] NX-05 · Content audit against production: find products, categories and blog posts with no English text and translate them with DeepL from the admin.
+- [ ] NX-05 · After deploy, check Google Search Console: Spanish URLs moved from `/…` to `/es/…`. The sitemap and hreflang already say so; no manual redirects are needed, but watch for crawl errors in the first weeks.
 - [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).

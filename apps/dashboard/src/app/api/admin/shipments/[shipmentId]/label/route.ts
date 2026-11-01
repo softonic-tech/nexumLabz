@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { idSchema, localeSchema } from "@nexum/contracts";
 import { z } from "zod";
+import { DEFAULT_STOREFRONT_LOCALE, localePathname } from "@nexum/i18n";
 
 import { apiBaseUrl } from "@/lib/api/client";
 import { createAdminRawHttp, labelDownloadUrl } from "@/lib/admin/fulfilment-api";
@@ -29,13 +30,14 @@ import { getSession } from "@/lib/session/server";
 
 const querySchema = z.object({
   order: z.string().regex(/^NX-\d{4}-\d{6}$/),
-  locale: localeSchema.catch("es"),
+  locale: localeSchema.catch(DEFAULT_STOREFRONT_LOCALE),
 });
 
 function orderPage(request: NextRequest, locale: string, orderNumber: string, error: string): URL {
-  // `as-needed` locale prefix: Spanish lives at the root.
-  const prefix = locale === "es" ? "" : `/${locale}`;
-  const url = new URL(`${prefix}/admin/orders/${orderNumber}`, request.nextUrl.origin);
+  // `as-needed` locale prefix, from the one shared rule: the default locale
+  // lives at the root, every other one under its prefix.
+  const parsed = localeSchema.catch(DEFAULT_STOREFRONT_LOCALE).parse(locale);
+  const url = new URL(localePathname(parsed, `/admin/orders/${orderNumber}`), request.nextUrl.origin);
   url.searchParams.set("labelError", error);
   return url;
 }
@@ -48,7 +50,7 @@ export async function GET(
   const shipmentId = idSchema.safeParse(rawId);
   const query = querySchema.safeParse({
     order: request.nextUrl.searchParams.get("order"),
-    locale: request.nextUrl.searchParams.get("locale") ?? "es",
+    locale: request.nextUrl.searchParams.get("locale") ?? DEFAULT_STOREFRONT_LOCALE,
   });
   if (!shipmentId.success || !query.success) {
     return NextResponse.json(

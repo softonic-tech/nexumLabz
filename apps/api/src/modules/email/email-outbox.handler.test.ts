@@ -156,7 +156,7 @@ describe("EmailOutboxHandler — reference (order) rows", () => {
     // Single-variant line drops variantName rather than sending null.
     expect(parsed.lines[1]?.variantName).toBeUndefined();
     expect(parsed.grandTotal).toEqual({ amount: 6449, currency: "EUR" });
-    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/es/orders/NX-2026-000123");
   });
 
   it("routes admin-new-order to the ops inbox with a schema-valid payload", async () => {
@@ -329,7 +329,7 @@ describe("EmailOutboxHandler — delivery-confirmation", () => {
     const parsed = parseTemplatePayload("delivery-confirmation", sends[0]?.data);
     // The LAST parcel to land is when the order was actually delivered.
     expect(parsed.deliveredAt).toBe("2026-07-23T14:30:00.000Z");
-    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/es/orders/NX-2026-000123");
     expect(sends[0]?.to).toBe("buyer@example.com");
   });
 

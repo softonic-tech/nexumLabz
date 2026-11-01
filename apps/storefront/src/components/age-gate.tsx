@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useLocale } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import { STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
+import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
 import { AGE_ACCEPTED_EVENT, AGE_GATE_STORAGE_KEY } from "@/lib/age-gate";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
@@ -62,7 +62,7 @@ function readAccepted(): boolean {
 export function AgeGate() {
   const locale = useLocale();
   const messages = { es, en, fr } as const;
-  const initialLocale = isStorefrontLocale(locale) ? locale : "es";
+  const initialLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const pathname = usePathname();
   const router = useRouter();
   const titleId = useId();

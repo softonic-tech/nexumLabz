@@ -40,7 +40,7 @@ describe("pickLocaleText", () => {
     expect(pickLocaleText({ es: "Recuperación", en: "Recovery" }, "en")).toBe("Recovery");
   });
 
-  it("falls back to the DEFAULT locale, not to the first key", () => {
+  it("falls back to Spanish, the content source locale, not to the first key", () => {
     // A product with Spanish-only copy must still render in English. Falling
     // back to "whatever key came first" would be non-deterministic across
     // payloads that serialise their records in a different order.

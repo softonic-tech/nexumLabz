@@ -5,7 +5,12 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 ## Project
 
 Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce platform.
-Bilingual throughout (Spanish default at `/`, English at `/en`, via next-intl).
+Multilingual throughout via next-intl: **English is the default at `/`** (since November 2026),
+other languages are prefixed (`/es`, `/fr`). The routing default
+(`DEFAULT_STOREFRONT_LOCALE`) and the CONTENT fallback (`CONTENT_SOURCE_LOCALE`, Spanish —
+operators author in Spanish and translate outward) are deliberately separate constants in
+`libs/i18n`. A first visit is not redirected by the browser's language; the visitor picks
+one in the age gate, and that choice (the `NEXT_LOCALE` cookie) sticks.
 
 **WORDPRESS AND WOOCOMMERCE ARE GONE, AND THIS IS SETTLED — do not relitigate it.**
 The NestJS API + PostgreSQL + Whop is THE source of truth for products, customers,
@@ -241,7 +246,7 @@ can never be swallowed into the Next.js program. `apps/api/tsconfig.app.json` pi
 destroys decorator metadata, producing opaque runtime DI failures rather than compile errors.
 
 **Everything user-facing is translated.** UI strings live in
-`apps/storefront/messages/{es,en}.json` — never hardcode user-visible text. Import
+`apps/storefront/messages/<locale>.json` (one per served locale) — never hardcode user-visible text. Import
 `Link` / `useRouter` / `usePathname` from `@/i18n/navigation`, never from `next/link` or
 `next/navigation`. ESLint enforces this; the navigation module itself is the one exemption.
 
@@ -290,7 +295,7 @@ world (`lib/api/contact.ts:13-29` records the same reasoning).
 
 **A locale-keyed value is resolved in ONE place.** `translations[]`, `media[].alt`,
 `category.name` and `variant.name` all arrive per-locale. `apps/storefront/src/lib/catalog/view.ts`
-owns the fallback chain (active locale → `es` → first row). Three pages had grown their
+owns the fallback chain (active locale → `CONTENT_SOURCE_LOCALE`, i.e. `es` → first row). Three pages had grown their
 own near-identical copies before it existed; do not write a fourth.
 
 ## Payments — this SUPERSEDES every earlier rule

@@ -24,24 +24,24 @@ describe("Footer", () => {
 
   it("links to legal pages", () => {
     renderFooter();
-    expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terms");
-    expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacy");
-    expect(screen.getByRole("link", { name: "Descargo de responsabilidad" })).toHaveAttribute("href", "/disclaimer");
-    expect(screen.getByRole("link", { name: "Aviso legal" })).toHaveAttribute("href", "/notice");
-    expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/shipping-returns");
-    expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/returns");
+    expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/es/terms");
+    expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/es/privacy");
+    expect(screen.getByRole("link", { name: "Descargo de responsabilidad" })).toHaveAttribute("href", "/es/disclaimer");
+    expect(screen.getByRole("link", { name: "Aviso legal" })).toHaveAttribute("href", "/es/notice");
+    expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/es/shipping-returns");
+    expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/es/returns");
   });
 
   it("links to shop pages", () => {
     renderFooter();
-    expect(screen.getByRole("link", { name: "Todos los productos" })).toHaveAttribute("href", "/products");
-    expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
-    expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/coa");
+    expect(screen.getByRole("link", { name: "Todos los productos" })).toHaveAttribute("href", "/es/products");
+    expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/es/bundles");
+    expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/es/coa");
   });
 
   it("links to the blog", () => {
     renderFooter();
-    expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
+    expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/es/blog");
   });
 
   it("links to the Instagram profile in a new tab", () => {
@@ -69,7 +69,7 @@ describe("Footer", () => {
 
     expect(screen.getByRole("link", { name: "Metabólico" })).toHaveAttribute(
       "href",
-      "/products?category=metabolico",
+      "/es/products?category=metabolico",
     );
     // "bundles" already has its own dedicated link in the shop column — it must
     // not also appear as a browsable category, or a shopper sees it twice.

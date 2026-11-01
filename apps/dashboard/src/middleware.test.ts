@@ -92,12 +92,14 @@ describe("anonymous visitors", () => {
     expect(response.cookies.get("nexum_csrf")?.value).toBeTruthy();
   });
 
-  it("keeps the locale prefix when redirecting an English visitor", async () => {
-    const response = await middleware(await request("/en/orders"));
+  it("keeps the locale prefix when redirecting a Spanish visitor", async () => {
+    // English is the unprefixed default (since November 2026), so Spanish is
+    // the prefixed case this has to preserve.
+    const response = await middleware(await request("/es/orders"));
 
     const location = new URL(response.headers.get("location") ?? "");
-    expect(location.pathname).toBe("/en/sign-in");
-    expect(location.searchParams.get("next")).toBe("/en/orders");
+    expect(location.pathname).toBe("/es/sign-in");
+    expect(location.searchParams.get("next")).toBe("/es/orders");
   });
 });
 

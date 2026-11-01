@@ -33,7 +33,7 @@ async function visibleCards(page: Page, cards: Locator): Promise<number> {
 
 test.describe("home blog rail on mobile", () => {
   test("shows exactly one card, and a swipe brings the next one into view", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/es");
 
     const section = page.getByTestId("home-blog");
     test.skip((await section.count()) === 0, "No published posts on this stack — the section is hidden.");
@@ -65,7 +65,7 @@ test.describe("home blog rail on mobile", () => {
   });
 
   test("links to the full blog", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/es");
     const section = page.getByTestId("home-blog");
     test.skip((await section.count()) === 0, "No published posts on this stack — the section is hidden.");
 

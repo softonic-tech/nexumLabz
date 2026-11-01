@@ -71,9 +71,10 @@ export const messageCatalogSchema = z.record(messageNodeSchema);
 /**
  * The catalog shape every locale must provide.
  *
- * Spanish is the default locale (`DEFAULT_STOREFRONT_LOCALE`) and therefore the
- * reference: the storefront cannot render at all without it, so it is the one
- * catalog whose completeness is not in question.
+ * Spanish is the reference catalog: it is the language the strings were first
+ * written in, so it is the one whose completeness is not in question. (The
+ * ROUTING default is English since November 2026 — that changes which catalog
+ * `/` serves, not which one every other catalog is checked against.)
  */
 export type MessageCatalog = typeof es;
 

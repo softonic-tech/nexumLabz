@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { STOREFRONT_LOCALES } from "@nexum/i18n";
 import { siteOrigin } from "@/lib/site";
 
 /**
@@ -21,7 +22,16 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/cart", "/checkout", "/en/cart", "/en/checkout", "/fr/cart", "/fr/checkout"],
+        // Every locale's prefix, derived rather than listed, so a new language
+        // (or a change of default) cannot leave its checkout indexable. The
+        // default locale's prefix is included too: `/en/checkout` is a real
+        // URL that redirects to `/checkout`.
+        disallow: [
+          "/api/",
+          "/cart",
+          "/checkout",
+          ...STOREFRONT_LOCALES.flatMap((locale) => [`/${locale}/cart`, `/${locale}/checkout`]),
+        ],
       },
     ],
     sitemap: `${origin}/sitemap.xml`,

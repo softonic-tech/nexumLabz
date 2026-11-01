@@ -34,11 +34,11 @@ describe("sitemap", () => {
     const entries = await sitemap();
     const urls = entries.map((entry) => entry.url);
 
-    // `as-needed` prefixing: Spanish at the root, English under /en.
+    // `as-needed` prefixing: English at the root, Spanish under /es.
     expect(urls).toContain("https://shop.test/");
-    expect(urls).toContain("https://shop.test/en/");
+    expect(urls).toContain("https://shop.test/es/");
     expect(urls).toContain("https://shop.test/products");
-    expect(urls).toContain("https://shop.test/en/products");
+    expect(urls).toContain("https://shop.test/es/products");
   });
 
   it("pages the API to exhaustion rather than taking the first 100", async () => {
@@ -50,7 +50,7 @@ describe("sitemap", () => {
 
     expect(fetchAllProducts).toHaveBeenCalledTimes(1);
     expect(urls).toContain("https://shop.test/products/creatine");
-    expect(urls).toContain("https://shop.test/en/products/omega-3");
+    expect(urls).toContain("https://shop.test/es/products/omega-3");
   });
 
   it("declares hreflang alternates in all storefront locales", async () => {
@@ -60,9 +60,10 @@ describe("sitemap", () => {
     );
 
     expect(entry?.alternates?.languages).toEqual({
-      es: "https://shop.test/products/creatine",
-      en: "https://shop.test/en/products/creatine",
+      es: "https://shop.test/es/products/creatine",
+      en: "https://shop.test/products/creatine",
       fr: "https://shop.test/fr/products/creatine",
+      "x-default": "https://shop.test/products/creatine",
     });
   });
 
@@ -101,7 +102,7 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
     const urls = (await sitemap()).map((entry) => entry.url);
 
     expect(urls).toContain("https://shop.test/blog");
-    expect(urls).toContain("https://shop.test/en/blog");
+    expect(urls).toContain("https://shop.test/es/blog");
     expect(urls).toContain("https://shop.test/fr/blog");
   });
 
@@ -109,12 +110,13 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
     fetchAllBlogPosts.mockResolvedValue([post("bilingue", ["es", "en"])]);
 
     const entries = await sitemap();
-    const spanish = entries.find((row) => row.url === "https://shop.test/blog/bilingue");
+    const spanish = entries.find((row) => row.url === "https://shop.test/es/blog/bilingue");
 
-    expect(entries.map((row) => row.url)).toContain("https://shop.test/en/blog/bilingue");
+    expect(entries.map((row) => row.url)).toContain("https://shop.test/blog/bilingue");
     expect(spanish?.alternates?.languages).toEqual({
-      es: "https://shop.test/blog/bilingue",
-      en: "https://shop.test/en/blog/bilingue",
+      es: "https://shop.test/es/blog/bilingue",
+      en: "https://shop.test/blog/bilingue",
+      "x-default": "https://shop.test/blog/bilingue",
     });
     expect(spanish?.lastModified).toEqual(new Date("2026-09-20T10:00:00.000Z"));
   });
@@ -124,10 +126,10 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
 
     const entries = await sitemap();
     const urls = entries.map((row) => row.url);
-    const spanish = entries.find((row) => row.url === "https://shop.test/blog/solo-espanol");
+    const spanish = entries.find((row) => row.url === "https://shop.test/es/blog/solo-espanol");
 
-    expect(urls).not.toContain("https://shop.test/en/blog/solo-espanol");
-    expect(spanish?.alternates?.languages).toEqual({ es: "https://shop.test/blog/solo-espanol" });
+    expect(urls).not.toContain("https://shop.test/blog/solo-espanol");
+    expect(spanish?.alternates?.languages).toEqual({ es: "https://shop.test/es/blog/solo-espanol" });
   });
 
   it("still emits everything else when the blog read fails", async () => {
@@ -155,8 +157,10 @@ describe("robots", () => {
 
     expect(disallow).toContain("/cart");
     expect(disallow).toContain("/checkout");
-    expect(disallow).toContain("/en/checkout");
-    expect(disallow).toContain("/fr/checkout");
+    for (const locale of ["es", "en", "fr"]) {
+      expect(disallow).toContain(`/${locale}/cart`);
+      expect(disallow).toContain(`/${locale}/checkout`);
+    }
     expect(disallow).toContain("/api/");
   });
 });

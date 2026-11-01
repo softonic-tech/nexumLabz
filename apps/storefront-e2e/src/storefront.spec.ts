@@ -15,20 +15,20 @@ import { expect, test } from "./fixtures";
  * below cannot detect a string it is not allowed to name.
  */
 
-test("home loads in Spanish (default locale)", async ({ page }) => {
-  await page.goto("/");
+test("home loads in Spanish at /es", async ({ page }) => {
+  await page.goto("/es");
   await expect(page.getByText("Enviado en frío.", { exact: false }).first()).toBeVisible();
 });
 
-test("English home at /en", async ({ page }) => {
-  await page.goto("/en");
+test("English home at / (the default locale)", async ({ page }) => {
+  await page.goto("/");
   await expect(page.getByText("Shipped cold.", { exact: false }).first()).toBeVisible();
 });
 
 test("compliance disclaimer present on every page", async ({ page }) => {
   // Structural: it renders in the ROOT LAYOUT's <Footer />, so no page can omit
   // it. This is the test that notices if someone moves it into a page.
-  for (const path of ["/", "/products", "/faq", "/terms", "/checkout"]) {
+  for (const path of ["/es", "/es/products", "/es/faq", "/es/terms", "/es/checkout"]) {
     await page.goto(path);
     await expect(page.getByTestId("compliance-disclaimer")).toContainText(
       "fines de investigación",
@@ -37,7 +37,7 @@ test("compliance disclaimer present on every page", async ({ page }) => {
 });
 
 test("prices are visible to guests on the catalog", async ({ page }) => {
-  await page.goto("/products");
+  await page.goto("/es/products");
   // Public pricing: no gate, no login. The currency symbol's position depends on
   // the locale, so match a digit adjacent to one either way.
   await expect(page.locator("main")).toContainText(/[€$£]\s?\d|\d[,.]\d{2}\s?[€$£]/);
@@ -62,7 +62,7 @@ test("no page reaches WordPress", async ({ page }) => {
 });
 
 test("a product detail page sells a VARIANT and shows a REF", async ({ page }) => {
-  await page.goto("/products");
+  await page.goto("/es/products");
   await page.locator("main a[href*='/products/']").first().click();
 
   // The SKU, not a numeric id — ids are UUIDs on the platform API.
@@ -71,7 +71,7 @@ test("a product detail page sells a VARIANT and shows a REF", async ({ page }) =
 });
 
 test("add to cart → cart → checkout handoff", async ({ page }) => {
-  await page.goto("/products");
+  await page.goto("/es/products");
   await page.locator("main a[href*='/products/']").first().click();
 
   const add = page.getByRole("button", { name: /Añadir al carrito/ });
@@ -79,7 +79,7 @@ test("add to cart → cart → checkout handoff", async ({ page }) => {
   await add.click();
   await expect(page.getByRole("button", { name: /Añadido/ })).toBeVisible();
 
-  await page.goto("/cart");
+  await page.goto("/es/cart");
   // A LINK, not a button that navigates off-site with the cart key in a query
   // string. The destination is this app's own checkout route.
   const checkout = page.getByRole("link", { name: /Finalizar compra/ });
@@ -93,12 +93,12 @@ test("add to cart → cart → checkout handoff", async ({ page }) => {
 });
 
 test("checkout prices shipping from the API once a destination is chosen", async ({ page }) => {
-  await page.goto("/products");
+  await page.goto("/es/products");
   await page.locator("main a[href*='/products/']").first().click();
   await page.getByRole("button", { name: /Añadir al carrito/ }).click();
   await expect(page.getByRole("button", { name: /Añadido/ })).toBeVisible();
 
-  await page.goto("/checkout");
+  await page.goto("/es/checkout");
   await page.getByLabel("Código postal").fill("28001");
   await page.getByLabel("País").selectOption("ES");
 

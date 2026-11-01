@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { localePathname } from "@nexum/i18n";
 
 import {
   emailSchema,
@@ -225,7 +226,7 @@ export class EmailOutboxHandler implements OutboxHandler {
             shippingTotal: money(order.shippingTotal),
             taxTotal: money(order.taxTotal),
             grandTotal: money(order.grandTotal),
-            orderUrl: `${base}/orders/${order.orderNumber}`,
+            orderUrl: `${base}${localePathname(locale, `/orders/${order.orderNumber}`)}`,
           },
         };
 
@@ -276,7 +277,7 @@ export class EmailOutboxHandler implements OutboxHandler {
                 ? "No pudimos procesar el pago."
                 : "We could not process the payment.",
             ),
-            retryUrl: `${base}/orders/${order.orderNumber}`,
+            retryUrl: `${base}${localePathname(locale, `/orders/${order.orderNumber}`)}`,
           },
         };
 
@@ -321,7 +322,7 @@ export class EmailOutboxHandler implements OutboxHandler {
             // later write, so a mail retried after an unrelated edit would
             // otherwise tell the customer the wrong delivery date.
             deliveredAt: (lastDelivery ?? order.updatedAt).toISOString(),
-            orderUrl: `${base}/orders/${order.orderNumber}`,
+            orderUrl: `${base}${localePathname(locale, `/orders/${order.orderNumber}`)}`,
           },
         };
       }
@@ -368,7 +369,7 @@ export class EmailOutboxHandler implements OutboxHandler {
             itemCount: order.items.reduce((total, item) => total + item.quantity, 0),
             grandTotal: money(order.grandTotal),
             placedAt: order.placedAt.toISOString(),
-            adminUrl: `${base}/admin/orders/${order.id}`,
+            adminUrl: `${base}${localePathname(locale, `/admin/orders/${order.id}`)}`,
           },
         };
 

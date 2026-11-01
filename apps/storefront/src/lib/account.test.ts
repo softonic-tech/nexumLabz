@@ -67,10 +67,10 @@ describe("accountUrl", () => {
     expect(accountUrl()).toBe("http://localhost:3101/");
   });
 
-  it("keeps the visitor's language — Spanish is the unprefixed default, like this app", () => {
+  it("keeps the visitor's language — English is the unprefixed default, like this app", () => {
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "http://localhost:3101";
-    expect(accountUrl("es")).toBe("http://localhost:3101/");
-    expect(accountUrl("en")).toBe("http://localhost:3101/en/");
+    expect(accountUrl("en")).toBe("http://localhost:3101/");
+    expect(accountUrl("es")).toBe("http://localhost:3101/es/");
     expect(accountUrl("fr")).toBe("http://localhost:3101/fr/");
   });
 });

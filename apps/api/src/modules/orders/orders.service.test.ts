@@ -1058,7 +1058,7 @@ describe("OrdersService — shipping-confirmation producer", () => {
     // mail must say 49,99 — quoting the order total on a partial shipment tells
     // the customer the whole order is on its way when half of it is not.
     expect(parsed.lines[0]?.lineTotal).toEqual({ amount: 4999, currency: "EUR" });
-    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/es/orders/NX-2026-000123");
     expect(parsed.carrier).toBe("SEUR");
   });
 
@@ -1081,7 +1081,7 @@ describe("OrdersService — shipping-confirmation producer", () => {
     const parsed = parseTemplatePayload("shipping-confirmation", payload);
     expect(parsed.trackingNumber).toBeUndefined();
     expect(parsed.trackingUrl).toBeUndefined();
-    expect(parsed.orderUrl).toBe("https://dash.nexum.test/orders/NX-2026-000123");
+    expect(parsed.orderUrl).toBe("https://dash.nexum.test/es/orders/NX-2026-000123");
   });
 });
 

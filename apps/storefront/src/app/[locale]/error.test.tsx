@@ -36,7 +36,7 @@ describe("[locale]/error.tsx", () => {
     renderError();
 
     const home = screen.getByRole("link", { name: "Volver al inicio" });
-    expect(home).toHaveAttribute("href", "/");
+    expect(home).toHaveAttribute("href", "/es");
   });
 
   it("logs the real error to the console for anyone who does have devtools open", () => {

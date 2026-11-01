@@ -88,14 +88,14 @@ describe("ProductJsonLd", () => {
     expect(parseLd(container)).toBeNull();
   });
 
-  it("uses the LOCALE-CORRECT absolute URL — /en is prefixed, /es is not", () => {
+  it("uses the LOCALE-CORRECT absolute URL — /es is prefixed, English (the default) is not", () => {
     const product = buildProduct({ slug: "creatine" });
 
-    expect(parseLd(render(<ProductJsonLd product={product} locale="es" />).container)).toMatchObject(
+    expect(parseLd(render(<ProductJsonLd product={product} locale="en" />).container)).toMatchObject(
       { url: "https://shop.test/products/creatine" },
     );
-    expect(parseLd(render(<ProductJsonLd product={product} locale="en" />).container)).toMatchObject(
-      { url: "https://shop.test/en/products/creatine" },
+    expect(parseLd(render(<ProductJsonLd product={product} locale="es" />).container)).toMatchObject(
+      { url: "https://shop.test/es/products/creatine" },
     );
   });
 

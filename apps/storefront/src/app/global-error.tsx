@@ -36,7 +36,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang="es">
+    <html lang="en">
       <body className="font-sans antialiased">
         <div className="mx-auto flex max-w-xl flex-col items-center px-6 py-24 text-center">
           <h1 className="text-2xl font-semibold text-ink">

@@ -118,6 +118,39 @@ describe("middleware", () => {
   });
 });
 
+describe("middleware — language negotiation", () => {
+  it("hides the browser's language from next-intl, so `/` opens in English", async () => {
+    isMaintenanceModeOn.mockResolvedValue(false);
+    intlHandler.mockClear();
+
+    await middleware(
+      new NextRequest(new URL("/", "https://shop.test"), {
+        headers: { "accept-language": "es-ES,es;q=0.9" },
+      }),
+    );
+
+    const seen: unknown = intlHandler.mock.calls.at(-1)?.[0];
+    if (!(seen instanceof NextRequest)) throw new Error("next-intl was not handed a NextRequest");
+    expect(seen.headers.get("accept-language")).toBeNull();
+    expect(seen.nextUrl.pathname).toBe("/");
+  });
+
+  it("keeps the visitor's own language choice — the NEXT_LOCALE cookie", async () => {
+    isMaintenanceModeOn.mockResolvedValue(false);
+    intlHandler.mockClear();
+
+    await middleware(
+      new NextRequest(new URL("/", "https://shop.test"), {
+        headers: { "accept-language": "fr-FR", cookie: "NEXT_LOCALE=es" },
+      }),
+    );
+
+    const seen: unknown = intlHandler.mock.calls.at(-1)?.[0];
+    if (!(seen instanceof NextRequest)) throw new Error("next-intl was not handed a NextRequest");
+    expect(seen.cookies.get("NEXT_LOCALE")?.value).toBe("es");
+  });
+});
+
 describe("middleware — maintenance mode", () => {
   it("passes an ordinary request straight through when maintenance is off", async () => {
     isMaintenanceModeOn.mockResolvedValue(false);
@@ -141,15 +174,15 @@ describe("middleware — maintenance mode", () => {
     expect(body).toContain("Nexum Labs");
   });
 
-  it("answers in Spanish by default and English under the /en prefix", async () => {
+  it("answers in English by default and Spanish under the /es prefix", async () => {
     isMaintenanceModeOn.mockResolvedValue(true);
     readSessionFrom.mockResolvedValue(null);
 
-    const es = await middleware(requestFor("/products"));
-    expect(await es.text()).toContain("Volvemos enseguida");
-
-    const en = await middleware(requestFor("/en/products"));
+    const en = await middleware(requestFor("/products"));
     expect(await en.text()).toContain("Back shortly");
+
+    const es = await middleware(requestFor("/es/products"));
+    expect(await es.text()).toContain("Volvemos enseguida");
   });
 
   it("lets a STAFF session through, unmodified from the ordinary path", async () => {
@@ -194,6 +227,8 @@ describe("middleware — maintenance mode", () => {
     readSessionFrom.mockResolvedValue(null);
 
     expect((await middleware(requestFor("/sign-in"))).status).toBe(200);
+    expect((await middleware(requestFor("/es/sign-in"))).status).toBe(200);
+    // The default locale's own prefix is a real URL too (next-intl redirects it).
     expect((await middleware(requestFor("/en/sign-in"))).status).toBe(200);
   });
 

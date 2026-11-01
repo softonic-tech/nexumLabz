@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import type { ServerEnv } from "@nexum/config";
-import type { ShipmentStatus } from "@nexum/contracts";
+import type { Locale, ShipmentStatus } from "@nexum/contracts";
+import { storefrontUrl } from "@nexum/i18n";
 import type { Prisma } from "@nexum/db";
 import { multiply, toMinor } from "@nexum/money";
 import type { Logger } from "@nexum/observability";
@@ -310,7 +311,7 @@ export class ShipmentSyncService {
       ...(trackingNumber === null ? {} : { trackingNumber }),
       ...(trackingUrl === null ? {} : { trackingUrl }),
       shippedAt: now.toISOString(),
-      orderUrl: this.orderUrl(order.orderNumber),
+      orderUrl: this.orderUrl(order.orderNumber, order.locale),
       lines: parcelLines.map(({ item, quantity }) => ({
         name: item.productName,
         ...(item.variantName === null ? {} : { variantName: item.variantName }),
@@ -376,7 +377,7 @@ export class ShipmentSyncService {
       carrier: shipment.carrier,
       ...(trackingNumber === null ? {} : { trackingNumber }),
       ...(trackingUrl === null ? {} : { trackingUrl }),
-      orderUrl: this.orderUrl(order.orderNumber),
+      orderUrl: this.orderUrl(order.orderNumber, order.locale),
       ...(servicePoint === null ? {} : { servicePoint }),
       ...(openingHours === undefined ? {} : { openingHours }),
     };
@@ -518,8 +519,9 @@ export class ShipmentSyncService {
     }
   }
 
-  private orderUrl(orderNumber: string): string {
-    return `${this.config.DASHBOARD_URL.replace(/\/+$/, "")}/orders/${orderNumber}`;
+  /** The customer's order page in the order's language (see `OrdersService.customerOrderUrl`). */
+  private orderUrl(orderNumber: string, locale: Locale): string {
+    return storefrontUrl(this.config.DASHBOARD_URL, locale, `/orders/${orderNumber}`);
   }
 }
 

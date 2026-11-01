@@ -380,14 +380,14 @@ describe("PaymentsService.startCheckout", () => {
     expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toContain(order.orderNumber);
   });
 
-  it("returns a Spanish buyer to the UNPREFIXED processing route", async () => {
-    const order = orderSnapshot({ locale: "es" });
+  it("returns an English buyer to the UNPREFIXED processing route", async () => {
+    const order = orderSnapshot({ locale: "en" });
     repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
-    // `as-needed` prefixing: es is the default locale and is served at the
-    // bare path. Pinned as a whole URL rather than a `toContain`, because the
+    // `as-needed` prefixing: en is the default locale (since November 2026)
+    // and is served at the bare path. Pinned as a whole URL rather than a `toContain`, because the
     // defect this replaces was a URL that contained every expected substring
     // and was still wrong.
     expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toBe(
@@ -395,23 +395,24 @@ describe("PaymentsService.startCheckout", () => {
     );
   });
 
-  it("returns an English buyer to the /en processing route", async () => {
-    const order = orderSnapshot({ locale: "en" });
+  it("returns a Spanish buyer to the /es processing route", async () => {
+    const order = orderSnapshot({ locale: "es" });
     repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);
 
     // THE REGRESSION THIS FILE EXISTS TO CATCH. The return URL used to be built
-    // with no locale segment at all, so an English customer who had just paid
-    // was handed a Spanish page. Every storefront route is locale-scoped; the
-    // return URL is not exempt because it happens to be minted server-side.
+    // with no locale segment at all, so a customer who had just paid in a
+    // non-default language was handed the default one. Every storefront route
+    // is locale-scoped; the return URL is not exempt because it happens to be
+    // minted server-side.
     expect(whop.checkoutConfigurations[0]?.params.redirectUrl).toBe(
-      "http://localhost:3000/en/checkout/processing?order=NX-2026-000123",
+      "http://localhost:3000/es/checkout/processing?order=NX-2026-000123",
     );
   });
 
   it("points the return URL at a route the storefront actually serves", async () => {
-    const order = orderSnapshot();
+    const order = orderSnapshot({ locale: "en" });
     repository.seedOrder(order, [orderLine()]);
 
     await service.startCheckout(order.id);

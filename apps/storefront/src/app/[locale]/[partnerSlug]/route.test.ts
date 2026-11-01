@@ -48,7 +48,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
   it("redirects home and sets the referral cookie when a code is returned", async () => {
     vi.mocked(api.visitPartnerLink).mockResolvedValue({ discountCode: "AMIGO10" });
 
-    const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
+    const res = await GET(request("/ana-recovers"), params("en", "ana-recovers"));
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
@@ -58,7 +58,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
   it("redirects home WITHOUT a cookie when the affiliate has no live code", async () => {
     vi.mocked(api.visitPartnerLink).mockResolvedValue({ discountCode: null });
 
-    const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
+    const res = await GET(request("/ana-recovers"), params("en", "ana-recovers"));
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
@@ -68,11 +68,11 @@ describe("GET /[locale]/[partnerSlug]", () => {
   it("redirects to the locale-prefixed home for a non-default locale", async () => {
     vi.mocked(api.visitPartnerLink).mockResolvedValue({ discountCode: null });
 
-    const res = await GET(request("/en/ana-recovers"), params("en", "ana-recovers"));
+    const res = await GET(request("/es/ana-recovers"), params("es", "ana-recovers"));
 
-    // `/en/`, trailing slash included — `localePathname`'s own tested shape
+    // `/es/`, trailing slash included — `localePathname`'s own tested shape
     // for the root path under a non-default locale.
-    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/en/");
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/es/");
   });
 
   it("NEVER builds the redirect from the request's own URL — the exact live bug this pins", async () => {
@@ -84,7 +84,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
 
     const res = await GET(
       new NextRequest("http://0.0.0.0:3000/ana-recovers"),
-      params("es", "ana-recovers"),
+      params("en", "ana-recovers"),
     );
 
     expect(res.headers.get("location")).toBe("https://nexumlabs.eu/");
@@ -93,7 +93,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
   it("calls notFound() for an unknown or retired slug, and sets no cookie", async () => {
     vi.mocked(api.visitPartnerLink).mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message: "Link not found", requestId: "req-1" }));
 
-    await expect(GET(request("/no-such-link"), params("es", "no-such-link"))).rejects.toThrow(
+    await expect(GET(request("/no-such-link"), params("en", "no-such-link"))).rejects.toThrow(
       "NEXT_NOT_FOUND",
     );
     expect(notFound).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
       new ApiError(500, { code: "INTERNAL_ERROR", message: "boom", requestId: "req-2" }),
     );
 
-    const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
+    const res = await GET(request("/ana-recovers"), params("en", "ana-recovers"));
 
     expect(notFound).not.toHaveBeenCalled();
     expect(res.status).toBe(307);
@@ -115,7 +115,7 @@ describe("GET /[locale]/[partnerSlug]", () => {
   it("degrades the same way for a network failure that never reached the API", async () => {
     vi.mocked(api.visitPartnerLink).mockRejectedValue(new TypeError("fetch failed"));
 
-    const res = await GET(request("/ana-recovers"), params("es", "ana-recovers"));
+    const res = await GET(request("/ana-recovers"), params("en", "ana-recovers"));
 
     expect(notFound).not.toHaveBeenCalled();
     expect(res.status).toBe(307);

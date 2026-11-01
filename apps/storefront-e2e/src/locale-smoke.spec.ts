@@ -12,21 +12,21 @@ import { expect, test } from "./fixtures";
  * Nothing else in CI catches that. This does.
  */
 test.describe("locale routing renders real translations", () => {
-  test("GET / renders Spanish copy", async ({ page }) => {
+  test("GET / renders English copy (the default locale)", async ({ page }) => {
     const response = await page.goto("/");
     expect(response?.status()).toBeLessThan(400);
 
-    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
     // A raw message key leaking into the DOM means the catalogue failed to load.
     await expect(page.locator("body")).not.toContainText("common.");
   });
 
-  test("GET /en renders English copy", async ({ page }) => {
-    const response = await page.goto("/en");
+  test("GET /es renders Spanish copy", async ({ page }) => {
+    const response = await page.goto("/es");
     expect(response?.status()).toBeLessThan(400);
 
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
     await expect(page.locator("body")).not.toContainText("common.");
   });
 });

@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 
 import type { ServerEnv } from "@nexum/config";
 import type { Locale } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
 import type { Logger } from "@nexum/observability";
 
 import { SERVER_CONFIG } from "../../config/config.module";
@@ -192,8 +193,10 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
 
   /**
    * The app whose `/verify-email` or `/reset-password` page the mailed link
-   * opens. `en` is prefixed, `es` is the root — the storefront and the dashboard
-   * share that rule (`STOREFRONT_LOCALE_PREFIX` in `@nexum/i18n`).
+   * opens. The default locale (`DEFAULT_STOREFRONT_LOCALE`, English since
+   * November 2026) is the root and every other locale is prefixed — the
+   * storefront and the dashboard share that rule (`STOREFRONT_LOCALE_PREFIX` in
+   * `@nexum/i18n`), so it is read from there rather than restated.
    *
    * Spec §8 said "auth lives in the dashboard" and this was hard-coded to
    * DASHBOARD_URL. It no longer does: the storefront hosts sign-up and
@@ -210,7 +213,7 @@ export class OutboxAuthEventPublisher implements AuthEventPublisher {
     const base = baseUrl(
       origin === "storefront" ? this.config.STOREFRONT_URL : this.config.DASHBOARD_URL,
     );
-    return locale === "es" ? base : `${base}/${locale}`;
+    return locale === DEFAULT_STOREFRONT_LOCALE ? base : `${base}/${locale}`;
   }
 
   /**

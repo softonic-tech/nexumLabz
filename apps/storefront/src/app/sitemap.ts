@@ -23,8 +23,8 @@ import { absoluteUrl, localeAlternates } from "@/lib/site";
  * catalog read, and a sitemap with the marketing pages beats a deploy that did
  * not happen.
  *
- * ALL LOCALES, WITH `alternates.languages`. Spanish is served unprefixed, while
- * English and French use `/en` and `/fr`; declaring them as alternates of one
+ * ALL LOCALES, WITH `alternates.languages`. English is served unprefixed, while
+ * the other languages use their prefix (`/es`, `/fr`, …); declaring them as alternates of one
  * another keeps translated pages from being treated as duplicate content.
  */
 export const revalidate = 3600;

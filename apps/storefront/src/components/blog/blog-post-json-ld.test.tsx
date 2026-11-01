@@ -29,7 +29,7 @@ describe("BlogPostJsonLd", () => {
       "@type": "BlogPosting",
       headline: "What is BPC-157",
       description: "An introduction to the peptide.",
-      url: "https://shop.test/en/blog/que-es-bpc-157",
+      url: "https://shop.test/blog/que-es-bpc-157",
       inLanguage: "en",
       datePublished: "2026-09-20T10:00:00.000Z",
       image: ["https://cdn.test/c.webp"],

@@ -432,7 +432,8 @@ describe("ProductsPage", () => {
     // that matcher is typed `any`, and the repo-wide no-`any` rule catches it
     // here exactly as it would in application code.
     const languages = metadata.alternates?.languages;
-    expect(String(languages?.["es"])).toContain("/products");
-    expect(String(languages?.["en"])).toContain("/en/products");
+    expect(String(languages?.["es"])).toContain("/es/products");
+    expect(String(languages?.["en"])).toMatch(/\/products$/);
+    expect(String(languages?.["en"])).not.toContain("/en/");
   });
 });

@@ -283,7 +283,7 @@ describe("ShipmentSyncService", () => {
         address: "Calle Delicias 12, 50002 Zaragoza",
       });
       expect(payload.trackingNumber).toBe("IP123456789");
-      expect(payload.orderUrl).toBe("https://app.nexum.test/orders/NX-2026-000123");
+      expect(payload.orderUrl).toBe("https://app.nexum.test/es/orders/NX-2026-000123");
       expect(payload.lines).toEqual([
         expect.objectContaining({ name: "Creatine Monohydrate", quantity: 2 }),
       ]);

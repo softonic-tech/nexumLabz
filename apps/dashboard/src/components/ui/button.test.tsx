@@ -204,7 +204,7 @@ describe("buttonClassName()", () => {
     // Right-click, middle-click and the screen reader's link rotor all hang off
     // the element, not the paint — so this must never become a <button>.
     const link = screen.getByRole("link", { name: "Iniciar Sesión" });
-    expect(link).toHaveAttribute("href", "/sign-in");
+    expect(link).toHaveAttribute("href", "/es/sign-in");
     expect(link.className).toContain("bg-[var(--accent)]");
     expect(link.className).toContain("w-full");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();

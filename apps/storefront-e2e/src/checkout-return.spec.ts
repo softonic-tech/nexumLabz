@@ -26,8 +26,8 @@ import { expect, test } from "./fixtures";
  * "paid" fails.
  */
 test.describe("the hosted-checkout return URL resolves", () => {
-  test("GET /checkout/processing serves the Spanish waiting state", async ({ page }) => {
-    const response = await page.goto("/checkout/processing?order=NX-2026-000123");
+  test("GET /es/checkout/processing serves the Spanish waiting state", async ({ page }) => {
+    const response = await page.goto("/es/checkout/processing?order=NX-2026-000123");
 
     expect(response?.status()).toBeLessThan(400);
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
@@ -35,10 +35,10 @@ test.describe("the hosted-checkout return URL resolves", () => {
     await expect(page.getByText("NX-2026-000123")).toBeVisible();
   });
 
-  test("GET /en/checkout/processing serves the English waiting state", async ({
+  test("GET /checkout/processing serves the English waiting state (the default locale)", async ({
     page,
   }) => {
-    const response = await page.goto("/en/checkout/processing?order=NX-2026-000123");
+    const response = await page.goto("/checkout/processing?order=NX-2026-000123");
 
     expect(response?.status()).toBeLessThan(400);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -46,7 +46,7 @@ test.describe("the hosted-checkout return URL resolves", () => {
   });
 
   test("never announces success without the API saying so", async ({ page }) => {
-    await page.goto("/checkout/processing?order=NX-2026-000123");
+    await page.goto("/es/checkout/processing?order=NX-2026-000123");
 
     // The return URL is forgeable; only a verified webhook makes an order PAID.
     // `polling` (no API, or the order genuinely still settling) and `notFound`
@@ -61,7 +61,7 @@ test.describe("the hosted-checkout return URL resolves", () => {
   test("a link with no order number degrades to an explanation, not a crash", async ({
     page,
   }) => {
-    const response = await page.goto("/checkout/processing");
+    const response = await page.goto("/es/checkout/processing");
 
     expect(response?.status()).toBeLessThan(400);
     await expect(page.getByText("Falta la referencia del pedido")).toBeVisible();

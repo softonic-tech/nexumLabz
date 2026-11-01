@@ -26,34 +26,34 @@ test.describe("route protection", () => {
     await expect(page).toHaveURL(/\/sign-in\?next=%2Forders$/);
   });
 
-  test("keeps an English visitor in English when redirecting", async ({ page }) => {
-    // A redirect that drops the locale prefix silently returns EN users to the
-    // Spanish default for the rest of the visit.
-    await page.goto("/en/admin/products");
-    await expect(page).toHaveURL(/\/en\/sign-in/);
+  test("keeps a Spanish visitor in Spanish when redirecting", async ({ page }) => {
+    // A redirect that drops the locale prefix silently returns ES users to the
+    // English default for the rest of the visit.
+    await page.goto("/es/admin/products");
+    await expect(page).toHaveURL(/\/es\/sign-in/);
   });
 });
 
 test.describe("bilingual auth shell", () => {
-  test("renders Spanish copy at the default locale", async ({ page }) => {
-    await page.goto("/sign-in");
+  test("renders Spanish copy under /es", async ({ page }) => {
+    await page.goto("/es/sign-in");
     await expect(page.getByRole("heading", { name: "Entra en tu cuenta" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
   });
 
-  test("renders English copy under /en", async ({ page }) => {
-    await page.goto("/en/sign-in");
+  test("renders English copy at the default locale", async ({ page }) => {
+    await page.goto("/sign-in");
     await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
 
   test("reaches sign-up and forgot-password from sign-in", async ({ page }) => {
-    await page.goto("/sign-in");
+    await page.goto("/es/sign-in");
 
     await page.getByRole("link", { name: "Crear cuenta" }).click();
     await expect(page).toHaveURL(/\/sign-up$/);
 
-    await page.goto("/sign-in");
+    await page.goto("/es/sign-in");
     await page.getByRole("link", { name: "¿Has olvidado tu contraseña?" }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);
   });

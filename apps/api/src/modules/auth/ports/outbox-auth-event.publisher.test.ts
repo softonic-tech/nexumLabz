@@ -49,7 +49,7 @@ describe("OutboxAuthEventPublisher — verification", () => {
       type: "auth.customer.registered",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       occurredAt: OCCURRED,
       verificationToken: "tok-abc-123",
       expiresAt: new Date(OCCURRED.getTime() + 24 * 60 * 60 * 1000),
@@ -71,13 +71,13 @@ describe("OutboxAuthEventPublisher — verification", () => {
     expect(parsed.firstName).toBe("buyer");
   });
 
-  it("prefixes the link with /en for English recipients", async () => {
+  it("prefixes the link with /es for Spanish recipients — English is the unprefixed default", async () => {
     const { publisher, create } = build();
     await publisher.publish({
       type: "auth.email_verification.requested",
       customerId: "c-1",
       email: "user@example.com",
-      locale: "en",
+      locale: "es",
       occurredAt: OCCURRED,
       verificationToken: "t2",
       expiresAt: new Date(OCCURRED.getTime() + 60 * 60 * 1000),
@@ -85,7 +85,7 @@ describe("OutboxAuthEventPublisher — verification", () => {
 
     const args = create.mock.calls[0]?.[0] as CreateArgs;
     const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
-    expect(parsed.verifyUrl).toBe("https://dash.nexum.test/en/verify-email?token=t2");
+    expect(parsed.verifyUrl).toBe("https://dash.nexum.test/es/verify-email?token=t2");
   });
 });
 
@@ -96,7 +96,7 @@ describe("OutboxAuthEventPublisher — password reset", () => {
       type: "auth.password_reset.requested",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       occurredAt: OCCURRED,
       resetToken: "reset-xyz",
       expiresAt: new Date(OCCURRED.getTime() + 30 * 60 * 1000),
@@ -156,7 +156,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
       type: "auth.customer.registered",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       origin: "storefront",
       occurredAt: OCCURRED,
       verificationToken: "shop-token",
@@ -174,7 +174,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
       type: "auth.email_verification.requested",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "en",
+      locale: "es",
       origin: "storefront",
       occurredAt: OCCURRED,
       verificationToken: "t3",
@@ -183,7 +183,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
 
     const args = create.mock.calls[0]?.[0] as CreateArgs;
     const parsed = parseTemplatePayload("verify-email", args.data.payload.payload);
-    expect(parsed.verifyUrl).toBe("https://shop.nexum.test/en/verify-email?token=t3");
+    expect(parsed.verifyUrl).toBe("https://shop.nexum.test/es/verify-email?token=t3");
   });
 
   it("sends a storefront password reset to the storefront as well", async () => {
@@ -192,7 +192,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
       type: "auth.password_reset.requested",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       origin: "storefront",
       occurredAt: OCCURRED,
       resetToken: "r1",
@@ -212,7 +212,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
       type: "auth.customer.registered",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       occurredAt: OCCURRED,
       verificationToken: "legacy",
       expiresAt: new Date(OCCURRED.getTime() + 24 * 60 * 60 * 1000),
@@ -229,7 +229,7 @@ describe("OutboxAuthEventPublisher — link origin", () => {
       type: "auth.email_verification.requested",
       customerId: "c-1",
       email: "buyer@example.com",
-      locale: "es",
+      locale: "en",
       origin: "dashboard",
       occurredAt: OCCURRED,
       verificationToken: "d1",

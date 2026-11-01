@@ -230,7 +230,7 @@ describe("<AffiliateForm />", () => {
 
     expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute(
       "href",
-      "/admin/affiliates",
+      "/es/admin/affiliates",
     );
   });
 

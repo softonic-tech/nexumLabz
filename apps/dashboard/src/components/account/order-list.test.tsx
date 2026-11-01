@@ -36,6 +36,10 @@ import enMessages from "../../../messages/en.json";
  * rendering it means.
  */
 
+/**
+ * Renders in SPANISH by default, so every href below carries `/es`: English is
+ * the unprefixed default locale since November 2026.
+ */
 function renderList(
   props: {
     orders: readonly OrderSummary[];
@@ -112,22 +116,22 @@ describe("OrderList", () => {
     // translated `viewDetail` sentence.
     expect(
       table().getByRole("link", { name: "Ver detalle del pedido NX-2026-000123" }),
-    ).toHaveAttribute("href", "/orders/NX-2026-000123");
+    ).toHaveAttribute("href", "/es/orders/NX-2026-000123");
   });
 
-  it("prefixes detail links with the locale when it is not the default", () => {
+  it("leaves detail links unprefixed in English, the default locale", () => {
     renderList({ orders: [buildOrderSummary()] }, "en");
 
     expect(
       table().getByRole("link", { name: "View details for order NX-2026-000123" }),
-    ).toHaveAttribute("href", "/en/orders/NX-2026-000123");
+    ).toHaveAttribute("href", "/orders/NX-2026-000123");
   });
 
   it("renders the same orders as phone rows, linking to the same detail page", () => {
     renderList({ orders: [buildOrderSummary()] });
 
     const row = phoneList().getByRole("link");
-    expect(row).toHaveAttribute("href", "/orders/NX-2026-000123");
+    expect(row).toHaveAttribute("href", "/es/orders/NX-2026-000123");
     // The whole row is the link on a phone, so its name is its content rather
     // than an aria-label — the number, the date, the count, the status and the
     // total all read out.
@@ -197,12 +201,12 @@ describe("OrderList pagination slot", () => {
     const nav = within(screen.getByRole("navigation", { name: "Paginación" }));
     expect(nav.getByRole("link", { name: "Pedidos más antiguos" })).toHaveAttribute(
       "href",
-      "/orders?limit=25&cursor=cursor-1&cursor=cursor-2",
+      "/es/orders?limit=25&cursor=cursor-1&cursor=cursor-2",
     );
     // "Previous" pops one level, which at depth 1 is the unparameterised list.
     expect(nav.getByRole("link", { name: "Pedidos anteriores" })).toHaveAttribute(
       "href",
-      "/orders?limit=25",
+      "/es/orders?limit=25",
     );
   });
 
@@ -223,6 +227,6 @@ describe("OrderList pagination slot", () => {
     expect(screen.getByText("Aún no hay pedidos")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Pedidos anteriores" }),
-    ).toHaveAttribute("href", "/orders");
+    ).toHaveAttribute("href", "/es/orders");
   });
 });

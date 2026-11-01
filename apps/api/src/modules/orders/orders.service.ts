@@ -20,6 +20,7 @@ import type {
   TaxClass,
 } from "@nexum/contracts";
 import { resolveUnitPrice } from "@nexum/contracts";
+import { storefrontUrl } from "@nexum/i18n";
 import { RecordNotFoundError, assertFound, ownedByOrderNumber } from "@nexum/db";
 import type { Prisma } from "@nexum/db";
 import { ZERO, allocate, multiply, sum, toMinor } from "@nexum/money";
@@ -225,9 +226,15 @@ export class OrdersService {
     @Inject(SERVER_CONFIG) private readonly config: ServerEnv,
   ) {}
 
-  /** The customer-facing order page. Trailing slash trimmed so no `//` appears. */
-  private customerOrderUrl(orderNumber: string): string {
-    return `${this.config.DASHBOARD_URL.replace(/\/+$/, "")}/orders/${orderNumber}`;
+  /**
+   * The customer-facing order page, in the ORDER's language. The dashboard
+   * shares the storefront's `as-needed` rule, so `storefrontUrl` builds its
+   * URLs too (and trims a trailing slash on the origin). Without the locale
+   * every link would open in the default language — English since November
+   * 2026 — whatever language the customer bought in.
+   */
+  private customerOrderUrl(orderNumber: string, locale: Locale): string {
+    return storefrontUrl(this.config.DASHBOARD_URL, locale, `/orders/${orderNumber}`);
   }
 
   // -------------------------------------------------------------------------
@@ -1203,7 +1210,7 @@ export class OrdersService {
                 ? {}
                 : { trackingUrl: shipment.trackingUrl }),
               shippedAt: (shipment.shippedAt ?? new Date()).toISOString(),
-              orderUrl: this.customerOrderUrl(order.orderNumber),
+              orderUrl: this.customerOrderUrl(order.orderNumber, order.locale),
               lines: body.items.map((line) => {
                 const item = orderItemById.get(line.orderItemId);
                 if (item === undefined) {

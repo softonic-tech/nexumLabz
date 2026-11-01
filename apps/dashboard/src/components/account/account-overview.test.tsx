@@ -103,7 +103,7 @@ describe("AccountOverview", () => {
       const section = screen.getByRole("region", { name: "Pedidos recientes" });
       expect(
         within(section).getByRole("link", { name: /NX-2026-000123/ }),
-      ).toHaveAttribute("href", "/orders/NX-2026-000123");
+      ).toHaveAttribute("href", "/es/orders/NX-2026-000123");
       expect(within(section).getByText("Entregado")).toBeInTheDocument();
       expect(within(section).getByText(/120,98/)).toBeInTheDocument();
     });
@@ -113,7 +113,7 @@ describe("AccountOverview", () => {
 
       expect(
         screen.getByRole("link", { name: "Ver todos los pedidos" }),
-      ).toHaveAttribute("href", "/orders");
+      ).toHaveAttribute("href", "/es/orders");
     });
 
     it("shows an empty state and hides the view-all link with no orders", () => {
@@ -148,21 +148,21 @@ describe("AccountOverview", () => {
       const nav = screen.getByRole("navigation", { name: "Mi cuenta" });
       expect(within(nav).getByRole("link", { name: "Editar perfil" })).toHaveAttribute(
         "href",
-        "/profile",
+        "/es/profile",
       );
       // The row's value is part of the link's accessible name — "Direcciones,
       // 2 guardadas" — which is the point of putting it inside the row.
       expect(within(nav).getByRole("link", { name: /Direcciones/ })).toHaveAttribute(
         "href",
-        "/addresses",
+        "/es/addresses",
       );
       expect(within(nav).getByRole("link", { name: /Devoluciones/ })).toHaveAttribute(
         "href",
-        "/returns",
+        "/es/returns",
       );
       expect(within(nav).getByRole("link", { name: /Seguridad/ })).toHaveAttribute(
         "href",
-        "/security",
+        "/es/security",
       );
     });
 

@@ -36,7 +36,7 @@ const messageNodeSchema: z.ZodType<MessageNode, z.ZodTypeDef, unknown> = z.lazy(
 /** A whole catalog: a namespace map whose leaves are message nodes. */
 export const messageCatalogSchema = z.record(messageNodeSchema);
 
-/** Spanish is the default locale, so its catalog is the reference shape. */
+/** Spanish is the reference catalog (the language the strings were first written in). */
 export type MessageCatalog = typeof es;
 
 /**

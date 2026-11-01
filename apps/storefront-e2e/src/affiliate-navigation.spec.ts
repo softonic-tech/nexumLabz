@@ -29,7 +29,7 @@ test.describe("header navigation after /affiliate", () => {
       }
     });
 
-    await page.goto("/affiliate");
+    await page.goto("/es/affiliate");
     await expect(page.getByRole("heading", { level: 1, name: "Programa de afiliados" })).toBeVisible();
     // The select is the component that used to diverge; make sure it rendered.
     await expect(page.locator("#affiliate-country option[value='ES']")).toHaveText("España");

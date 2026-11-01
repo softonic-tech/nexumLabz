@@ -1,5 +1,5 @@
 import createMiddleware from "next-intl/middleware";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { CSRF_COOKIE_NAME, createCsrfToken, isPrivileged } from "@nexum/session";
 import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES } from "@nexum/i18n";
 import type { Locale } from "@nexum/contracts";
@@ -79,7 +79,7 @@ export default async function middleware(request: NextRequest): Promise<NextResp
     return maintenanceResponse(localeOf(request));
   }
 
-  const response = intlMiddleware(request);
+  const response = intlMiddleware(withoutBrowserLanguage(request));
 
   if (request.cookies.get(CSRF_COOKIE_NAME) === undefined) {
     response.cookies.set(
@@ -90,6 +90,27 @@ export default async function middleware(request: NextRequest): Promise<NextResp
   }
 
   return response;
+}
+
+/**
+ * The request as next-intl should see it: WITHOUT `Accept-Language`.
+ *
+ * English is the front door (the client's decision, November 2026): a first
+ * visit to `/` is served in English and the age gate asks which language to
+ * continue in. Left alone, next-intl would read the browser's language first
+ * and bounce a Spanish browser straight to `/es` — the visitor would never see
+ * the English entrance the client asked for.
+ *
+ * The `NEXT_LOCALE` cookie is untouched, so an explicit choice still sticks:
+ * once a visitor picks Español in the gate (or the header switcher), coming
+ * back to `/` takes them to `/es`. That is the difference between ignoring the
+ * browser's guess and ignoring the person.
+ */
+function withoutBrowserLanguage(request: NextRequest): NextRequest {
+  if (!request.headers.has("accept-language")) return request;
+  const headers = new Headers(request.headers);
+  headers.delete("accept-language");
+  return new NextRequest(request.url, { headers, method: request.method });
 }
 
 /**
@@ -142,10 +163,16 @@ function localeOf(request: NextRequest): Locale {
   return DEFAULT_STOREFRONT_LOCALE;
 }
 
-/** `pathname` with any non-default locale prefix removed, for exemption matching. */
+/**
+ * `pathname` with any locale prefix removed, for exemption matching.
+ *
+ * The DEFAULT locale's prefix too: `/en/sign-in` is a real URL (next-intl
+ * redirects it to `/sign-in`), and this check runs BEFORE that redirect, so a
+ * maintenance gate that only knew the non-default prefixes would lock staff
+ * out at exactly the path that exists to let them in.
+ */
 function stripLocalePrefix(pathname: string): string {
   for (const locale of STOREFRONT_LOCALES) {
-    if (locale === DEFAULT_STOREFRONT_LOCALE) continue;
     const prefix = `/${locale}`;
     if (pathname === prefix) return "/";
     if (pathname.startsWith(`${prefix}/`)) return pathname.slice(prefix.length);
