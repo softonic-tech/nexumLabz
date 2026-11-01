@@ -55,6 +55,7 @@ interface Recorded {
   slugHistoryUpserts: Record<string, unknown>[];
   mediaCreates: Record<string, unknown>[];
   mediaDeleteWheres: Record<string, unknown>[];
+  mediaUpdates: { where: Record<string, unknown>; data: Record<string, unknown> }[];
   addOnCreateManyData: Record<string, unknown>[];
   addOnDeleteWheres: Record<string, unknown>[];
   packComponentCreateManyData: Record<string, unknown>[];
@@ -177,6 +178,12 @@ function buildTx(recorded: Recorded, overrides: Record<string, unknown> = {}) {
         recorded.mediaDeleteWheres.push(args.where);
         return { count: 1 };
       }),
+      updateMany: vi.fn(
+        async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          recorded.mediaUpdates.push({ where: args.where, data: args.data });
+          return { count: 1 };
+        },
+      ),
     },
     outboxMessage: {
       create: vi.fn(async (args: { data: { topic: string; payload: Record<string, unknown> } }) => {
@@ -236,6 +243,7 @@ function emptyRecorded(): Recorded {
     slugHistoryUpserts: [],
     mediaCreates: [],
     mediaDeleteWheres: [],
+    mediaUpdates: [],
     addOnCreateManyData: [],
     addOnDeleteWheres: [],
     packComponentCreateManyData: [],
@@ -1784,6 +1792,49 @@ describe("ProductsService.removeMedia", () => {
     await expect(harness.service.removeMedia(PRODUCT_ID, MEDIA_ID)).rejects.toThrow(
       /Media not found/,
     );
+    expect(harness.recorded.outbox).toEqual([]);
+  });
+});
+
+describe("ProductsService.updateMediaAlt", () => {
+  it("replaces the alt text scoped by product AND media id, and purges the storefront", async () => {
+    const harness = await buildHarness({
+      product: {
+        findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+        findUnique: vi.fn(async () => hydratedProduct()),
+      },
+    });
+
+    const alt = { es: "Bote", en: "Tub", fr: "Pot", nl: "Pot" };
+    await harness.service.updateMediaAlt(PRODUCT_ID, MEDIA_ID, { alt });
+
+    expect(harness.recorded.mediaUpdates).toEqual([
+      { where: { id: MEDIA_ID, productId: PRODUCT_ID }, data: { alt } },
+    ]);
+    expect(harness.recorded.outbox).toHaveLength(1);
+    expect(harness.recorded.outbox[0]?.topic).toBe(REVALIDATION_TOPIC);
+    expect(harness.recorded.outbox[0]?.payload["reason"]).toBe(CATALOG_TOPICS.productUpdated);
+  });
+
+  it("reports not found — and purges nothing — when the asset is another product's", async () => {
+    const harness = await buildHarness(
+      {
+        product: {
+          findFirst: vi.fn(async () => ({ id: PRODUCT_ID, slug: "creatina" })),
+          findUnique: vi.fn(async () => hydratedProduct()),
+        },
+      },
+      {
+        mediaAsset: {
+          // The productId clause matched nothing: a guessed id from another product.
+          updateMany: vi.fn(async () => ({ count: 0 })),
+        },
+      },
+    );
+
+    await expect(
+      harness.service.updateMediaAlt(PRODUCT_ID, MEDIA_ID, { alt: { es: "Bote" } }),
+    ).rejects.toThrow(/Media not found/);
     expect(harness.recorded.outbox).toEqual([]);
   });
 });

@@ -86,6 +86,7 @@ describe("<LiveProductMedia />", () => {
         onRequestUpload={vi.fn()}
         onAttach={vi.fn()}
         onRemove={vi.fn()}
+        onUpdateAlt={vi.fn()}
       />,
     );
 

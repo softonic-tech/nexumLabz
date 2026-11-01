@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { localeSchema, type Locale } from "@nexum/contracts";
 
 import { ImageDropzone } from "@/components/admin/image-dropzone";
 import { useRouter } from "@/i18n/navigation";
@@ -52,6 +53,60 @@ import { TOAST_DWELL_MS, useToast } from "./toast";
 // ---------------------------------------------------------------------------
 
 /**
+ * One image's alt text per store locale, as typed. A locale never typed is
+ * absent; an emptied one may be `""` until it is written (see `altForWrite`).
+ */
+export type AltDraft = Readonly<Partial<Record<Locale, string>>>;
+
+/** Every store locale gets a field, in the store's own order. */
+const ALT_LOCALES: readonly Locale[] = localeSchema.options;
+
+/**
+ * The locales an image may not be uploaded or saved without.
+ *
+ * Spanish because it is the content source every other language falls back to,
+ * English because it is the storefront's default language. French and Dutch
+ * stay optional: a blank one falls back to the Spanish text on the storefront
+ * (`lib/catalog/view.ts`), which is a weaker alt but never an empty one.
+ */
+const REQUIRED_ALT_LOCALES: readonly Locale[] = ["es", "en"];
+
+/**
+ * The alt text a write carries, with blank locales left out entirely.
+ *
+ * An empty string is not "no alt text": it is alt text that says nothing, and it
+ * would be stored and rendered into the storefront's `<img alt>`. Omitting the
+ * key keeps "we have no Dutch alt for this picture" distinguishable from a
+ * deliberately empty one, and lets the storefront fall back.
+ */
+export function altForWrite(alt: AltDraft): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const locale of ALT_LOCALES) {
+    const text = (alt[locale] ?? "").trim();
+    if (text !== "") {
+      out[locale] = text;
+    }
+  }
+  return out;
+}
+
+/** A stored record narrowed to the store's locales, ignoring anything else. */
+function altFromStored(alt: Readonly<Record<string, string>>): AltDraft {
+  const out: Partial<Record<Locale, string>> = {};
+  for (const locale of ALT_LOCALES) {
+    const text = alt[locale];
+    if (text !== undefined) {
+      out[locale] = text;
+    }
+  }
+  return out;
+}
+
+function sameAlt(a: AltDraft, b: AltDraft): boolean {
+  return ALT_LOCALES.every((locale) => (a[locale] ?? "").trim() === (b[locale] ?? "").trim());
+}
+
+/**
  * An image chosen BEFORE the product exists, held in the browser.
  *
  * Structurally identical to `admin/staged-image-picker`'s own `StagedImage`, so
@@ -60,8 +115,7 @@ import { TOAST_DWELL_MS, useToast } from "./toast";
 export interface StagedImage {
   readonly file: File;
   readonly previewUrl: string;
-  readonly altEs: string;
-  readonly altEn: string;
+  readonly alt: AltDraft;
 }
 
 /** An image already stored against a product. */
@@ -80,7 +134,12 @@ export interface ProductMediaItem {
  * `UploadFailure` comes from the upload lib, so a new failure mode there becomes
  * a missing key here — a compile error — rather than a blank alert.
  */
-export type MediaUploaderError = UploadFailure | "removeFailed" | "reorderFailed" | "generic";
+export type MediaUploaderError =
+  | UploadFailure
+  | "removeFailed"
+  | "reorderFailed"
+  | "altSaveFailed"
+  | "generic";
 
 export interface MediaUploaderLabels {
   /** No images at all. "Este producto no tiene imágenes todavía." */
@@ -115,10 +174,12 @@ export interface MediaUploaderLabels {
   readonly upload: string;
   /** Heading of the alt-text group. "Texto alternativo" */
   readonly altHeading: string;
-  readonly altEs: string;
-  readonly altEn: string;
-  /** Shown on whichever locale is blank. "Falta el texto alternativo en inglés." */
+  /** Each alt field's label: the language's name. "Español", "Nederlands"… */
+  readonly altLanguage: Readonly<Record<Locale, string>>;
+  /** Shown on a REQUIRED locale that is blank. "Falta el texto alternativo." */
   readonly altRequired: string;
+  /** Live mode: writes a stored image's edited alt text. "Guardar texto alternativo" */
+  readonly saveAlt: string;
   readonly errors: Readonly<Record<MediaUploaderError, string>>;
 }
 
@@ -146,6 +207,7 @@ export interface StagedMediaUploaderProps extends MediaUploaderCommonProps {
   readonly onRequestUpload?: undefined;
   readonly onAttach?: undefined;
   readonly onRemove?: undefined;
+  readonly onUpdateAlt?: undefined;
   readonly onReorder?: undefined;
 }
 
@@ -158,10 +220,23 @@ export interface LiveMediaUploaderProps extends MediaUploaderCommonProps {
   readonly onAttach: UploadDeps["attach"];
   readonly onRemove: (productId: string, mediaId: string) => Promise<ActionResult<unknown>>;
   /**
+   * Replaces a STORED image's alt text, every locale at once.
+   *
+   * Required rather than optional so no live surface quietly shows stored alt
+   * text as read-only: before this route existed an image could only get its
+   * alt at upload, so one uploaded before French and Dutch were added could
+   * never gain them.
+   */
+  readonly onUpdateAlt: (
+    productId: string,
+    mediaId: string,
+    alt: Record<string, string>,
+  ) => Promise<ActionResult<unknown>>;
+  /**
    * Persists a new order. OPTIONAL, and its absence hides the grips.
    *
-   * The API exposes exactly three media routes — presign, attach, delete — and
-   * none of them reorders. A grip that moves a tile the server will re-sort on
+   * The API's media routes — presign, attach, alt update, delete — include
+   * none that reorders. A grip that moves a tile the server will re-sort on
    * the next render is a lie about saved state, so when there is nothing to
    * persist to, there is no handle. Staged mode always has handles, because
    * there the order IS the value.
@@ -190,8 +265,7 @@ interface DraftUpload {
   readonly key: string;
   readonly file: File;
   readonly previewUrl: string;
-  readonly altEs: string;
-  readonly altEn: string;
+  readonly alt: AltDraft;
   readonly phase: UploadPhase;
 }
 
@@ -200,8 +274,7 @@ interface Tile {
   readonly key: string;
   readonly previewUrl: string;
   readonly name: string;
-  readonly altEs: string;
-  readonly altEn: string;
+  readonly alt: AltDraft;
   /** `null` once the image is stored. */
   readonly phase: UploadPhase | null;
   /** The server's id, when there is one. */
@@ -275,6 +348,14 @@ export function MediaUploader(props: MediaUploaderProps) {
   /** The tile whose grip is currently held down — see the grip's `onMouseDown`. */
   const [armed, setArmed] = useState<string | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  /**
+   * Unsaved alt edits to STORED images, by media id. Kept after a successful
+   * save rather than cleared, so the field never flashes back to the old text
+   * while the refresh is in flight; once the refreshed item matches, the edit
+   * is no longer "dirty" and the save button goes away by itself.
+   */
+  const [altEdits, setAltEdits] = useState<ReadonlyMap<string, AltDraft>>(new Map());
+  const [savingAlt, setSavingAlt] = useState<string | null>(null);
 
   const draftSeq = useRef(0);
   const objectUrls = useRef(new Set<string>());
@@ -326,8 +407,7 @@ export function MediaUploader(props: MediaUploaderProps) {
             key: `media:${item.id}`,
             previewUrl: item.url,
             name: fileNameFromUrl(item.url, item.id),
-            altEs: item.alt["es"] ?? "",
-            altEn: item.alt["en"] ?? "",
+            alt: altEdits.get(item.id) ?? altFromStored(item.alt),
             phase: null,
             mediaId: item.id,
           }))
@@ -340,8 +420,7 @@ export function MediaUploader(props: MediaUploaderProps) {
     key: image.previewUrl,
     previewUrl: image.previewUrl,
     name: image.file.name,
-    altEs: image.altEs,
-    altEn: image.altEn,
+    alt: image.alt,
     phase: "draft",
     mediaId: null,
   }));
@@ -350,8 +429,7 @@ export function MediaUploader(props: MediaUploaderProps) {
     key: draft.key,
     previewUrl: draft.previewUrl,
     name: draft.file.name,
-    altEs: draft.altEs,
-    altEn: draft.altEn,
+    alt: draft.alt,
     phase: draft.phase,
     mediaId: null,
   }));
@@ -387,7 +465,7 @@ export function MediaUploader(props: MediaUploaderProps) {
     setResetKey((key) => key + 1);
 
     if (props.mode === "staged") {
-      const added = chosen.map(({ file, previewUrl }) => ({ file, previewUrl, altEs: "", altEn: "" }));
+      const added = chosen.map(({ file, previewUrl }) => ({ file, previewUrl, alt: {} }));
       props.onChange([...props.images, ...added]);
       setSelectedKey(added[0]?.previewUrl ?? null);
       return;
@@ -399,8 +477,7 @@ export function MediaUploader(props: MediaUploaderProps) {
         key: `draft:${String(draftSeq.current)}`,
         file,
         previewUrl,
-        altEs: "",
-        altEn: "",
+        alt: {},
         phase: "draft" as const,
       };
     });
@@ -408,14 +485,41 @@ export function MediaUploader(props: MediaUploaderProps) {
     setSelectedKey(added[0]?.key ?? null);
   }
 
-  function patchAlt(tile: Tile, patch: { readonly altEs?: string; readonly altEn?: string }): void {
+  function patchAlt(tile: Tile, locale: Locale, text: string): void {
+    const alt: AltDraft = { ...tile.alt, [locale]: text };
     if (props.mode === "staged") {
       props.onChange(
-        props.images.map((image) => (image.previewUrl === tile.key ? { ...image, ...patch } : image)),
+        props.images.map((image) => (image.previewUrl === tile.key ? { ...image, alt } : image)),
       );
       return;
     }
-    setDrafts((current) => current.map((draft) => (draft.key === tile.key ? { ...draft, ...patch } : draft)));
+    const mediaId = tile.mediaId;
+    if (mediaId !== null) {
+      setAltEdits((current) => new Map(current).set(mediaId, alt));
+      return;
+    }
+    setDrafts((current) => current.map((draft) => (draft.key === tile.key ? { ...draft, alt } : draft)));
+  }
+
+  async function saveStoredAlt(tile: Tile): Promise<void> {
+    if (props.mode !== "live" || tile.mediaId === null) return;
+    const { onUpdateAlt, productId } = props;
+    const mediaId = tile.mediaId;
+
+    setErrorKey(null);
+    setSavingAlt(mediaId);
+    try {
+      const result = await onUpdateAlt(productId, mediaId, altForWrite(tile.alt));
+      if (!result.ok) {
+        setErrorKey("altSaveFailed");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setErrorKey("generic");
+    } finally {
+      setSavingAlt(null);
+    }
   }
 
   function moveTile(from: number, to: number): void {
@@ -550,7 +654,7 @@ export function MediaUploader(props: MediaUploaderProps) {
         {
           productId,
           file: draft.file,
-          alt: { es: draft.altEs.trim(), en: draft.altEn.trim() },
+          alt: altForWrite(draft.alt),
           // Appended. The storefront shows the LOWEST sortOrder, so a new upload
           // must not silently become the product's main image.
           sortOrder: storedTiles.length,
@@ -581,9 +685,22 @@ export function MediaUploader(props: MediaUploaderProps) {
   // -------------------------------------------------------------------------
 
   const selectedDraft = selected === undefined ? undefined : drafts.find((draft) => draft.key === selected.key);
-  const altEditable = selected !== undefined && (props.mode === "staged" || selectedDraft !== undefined);
-  const esMissing = selected !== undefined && selected.altEs.trim() === "";
-  const enMissing = selected !== undefined && selected.altEn.trim() === "";
+  // Every tile's alt is editable: staged and draft files before their one
+  // write, stored images through `onUpdateAlt`.
+  const missing = (locale: Locale): boolean =>
+    selected !== undefined &&
+    REQUIRED_ALT_LOCALES.includes(locale) &&
+    (selected.alt[locale] ?? "").trim() === "";
+  const requiredMissing = REQUIRED_ALT_LOCALES.some(missing);
+  // Compared only for a STORED tile: staged and draft tiles have a null id,
+  // and null === null would lock their fields while nothing is saving.
+  const savingSelectedAlt = savingAlt !== null && selected?.mediaId === savingAlt;
+  const storedItem =
+    props.mode === "live" && selected?.mediaId != null
+      ? props.items.find((item) => item.id === selected.mediaId)
+      : undefined;
+  const storedAltDirty =
+    storedItem !== undefined && selected !== undefined && !sameAlt(selected.alt, altFromStored(storedItem.alt));
   const busy = drafts.some((draft) => draft.phase !== "draft");
 
   return (
@@ -767,37 +884,43 @@ export function MediaUploader(props: MediaUploaderProps) {
           </p>
 
           <div className="grid gap-[10px] sm:grid-cols-2">
-            <TextField
-              label={labels.altEs}
-              name="alt-es"
-              value={selected.altEs}
-              onChange={(value) => patchAlt(selected, { altEs: value })}
-              maxLength={300}
-              disabled={disabled}
-              readOnly={!altEditable}
-              {...(altEditable && esMissing ? { error: labels.altRequired } : {})}
-            />
-            <TextField
-              label={labels.altEn}
-              name="alt-en"
-              value={selected.altEn}
-              onChange={(value) => patchAlt(selected, { altEn: value })}
-              maxLength={300}
-              disabled={disabled}
-              readOnly={!altEditable}
-              {...(altEditable && enMissing ? { error: labels.altRequired } : {})}
-            />
+            {ALT_LOCALES.map((locale) => (
+              <TextField
+                key={locale}
+                label={labels.altLanguage[locale]}
+                name={`alt-${locale}`}
+                value={selected.alt[locale] ?? ""}
+                onChange={(value) => patchAlt(selected, locale, value)}
+                maxLength={300}
+                disabled={disabled || savingSelectedAlt}
+                {...(missing(locale) ? { error: labels.altRequired } : {})}
+              />
+            ))}
           </div>
+
+          {storedAltDirty && (
+            <div className="justify-self-start">
+              <Button
+                variant="prominent"
+                onClick={() => void saveStoredAlt(selected)}
+                disabled={disabled || requiredMissing}
+                pending={savingSelectedAlt}
+                pendingLabel={labels.saving}
+              >
+                {labels.saveAlt}
+              </Button>
+            </div>
+          )}
 
           {selectedDraft !== undefined && (
             <div className="justify-self-start">
               <Button
                 variant="prominent"
                 onClick={() => void uploadDraft(selectedDraft)}
-                // BOTH locales before the only write that can carry them. There
-                // is no route that updates alt text after the fact, so an image
-                // attached without it stays without it.
-                disabled={disabled || esMissing || enMissing}
+                // The required locales before the upload. They CAN be edited
+                // afterwards now (`onUpdateAlt`), but an image should never go
+                // live on the storefront with no Spanish or English alt at all.
+                disabled={disabled || requiredMissing}
                 pending={selectedDraft.phase !== "draft"}
                 pendingLabel={selectedDraft.phase === "saving" ? labels.saving : labels.uploading}
               >

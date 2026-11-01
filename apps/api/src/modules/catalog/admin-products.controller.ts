@@ -35,6 +35,7 @@ import { CurrentUser, type Principal } from "../auth/security/principal";
 
 import {
   addMediaSchema,
+  updateMediaAltSchema,
   addVariantSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
@@ -45,6 +46,7 @@ import {
   setRestrictionsSchema,
   updateVariantSchema,
   type AddMedia,
+  type UpdateMediaAlt,
   type AdjustInventory,
   type AdminProductListQuery,
   type ReorderProducts,
@@ -231,6 +233,15 @@ export class AdminProductsController {
     @Body(new ZodValidationPipe(addMediaSchema)) body: AddMedia,
   ): Promise<Product> {
     return this.products.addMedia(id, body);
+  }
+
+  @Patch(":id/media/:mediaId")
+  async updateMediaAlt(
+    @Param("id", new ZodValidationPipe(idSchema)) id: string,
+    @Param("mediaId", new ZodValidationPipe(idSchema)) mediaId: string,
+    @Body(new ZodValidationPipe(updateMediaAltSchema)) body: UpdateMediaAlt,
+  ): Promise<Product> {
+    return this.products.updateMediaAlt(id, mediaId, body);
   }
 
   @Delete(":id/media/:mediaId")

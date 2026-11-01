@@ -141,6 +141,7 @@ function uploads(): VariantImageUploads & { readonly onAttach: ReturnType<typeof
     }),
     onAttach,
     onRemove: vi.fn().mockResolvedValue({ ok: true, data: { id: PRODUCT_ID } }),
+    onUpdateAlt: vi.fn().mockResolvedValue({ ok: true, data: { id: PRODUCT_ID } }),
   };
 }
 

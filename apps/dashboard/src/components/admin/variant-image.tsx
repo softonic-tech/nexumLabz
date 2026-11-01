@@ -7,6 +7,7 @@ import type { MediaAsset } from "@nexum/contracts";
 import { Button, IconButton } from "@/components/ui/button";
 import {
   MediaUploader,
+  type LiveMediaUploaderProps,
   type MediaUploaderLabels,
   type ProductMediaItem,
   type StagedImage,
@@ -54,6 +55,7 @@ export interface VariantImageUploads {
   readonly onRequestUpload: UploadDeps["requestUpload"];
   readonly onAttach: UploadDeps["attach"];
   readonly onRemove: (productId: string, mediaId: string) => Promise<ActionResult<unknown>>;
+  readonly onUpdateAlt: LiveMediaUploaderProps["onUpdateAlt"];
 }
 
 /**
@@ -216,6 +218,7 @@ export function VariantImageField(props: VariantImageFieldProps) {
                 props.uploads.onAttach(productId, { ...input, variantId: props.variantId })
               }
               onRemove={props.uploads.onRemove}
+              onUpdateAlt={props.uploads.onUpdateAlt}
               labels={labels}
               disabled={disabled}
             />

@@ -173,6 +173,18 @@ export const addMediaRequestSchema = z
 
 export type AddMediaRequest = z.infer<typeof addMediaRequestSchema>;
 
+/**
+ * Mirrors the API's `updateMediaAltSchema`: a stored image's alt text, every
+ * locale at once. A FULL replacement — a locale left out is cleared.
+ */
+export const updateMediaAltRequestSchema = z
+  .object({
+    alt: z.record(localeSchema, z.string().max(300)),
+  })
+  .strict();
+
+export type UpdateMediaAltRequest = z.infer<typeof updateMediaAltRequestSchema>;
+
 /** Full replacement, not a patch — ordering is part of the value being set. */
 export const setCategoriesRequestSchema = z
   .object({ categoryIds: z.array(idSchema).max(50) })

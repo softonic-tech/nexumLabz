@@ -142,9 +142,12 @@ interface VariantDraft {
    * saving an untouched form cannot erase a name the form never displayed. The
    * artboard draws a "Nombre" column for it; the message catalogue has no label
    * for one, so the input is a follow-up and the erasure is not.
+   *
+   * EVERY locale is carried, not just the two that existed when this was
+   * written: a save that round-tripped only Spanish and English would silently
+   * drop a stored French or Dutch name.
    */
-  readonly nameEs: string;
-  readonly nameEn: string;
+  readonly carriedName: Readonly<Partial<Record<Locale, string>>>;
   /**
    * The size on the label — "5" + "mg", "300" + "g" — as typed.
    *
@@ -152,7 +155,7 @@ interface VariantDraft {
    * when every variant label is null (`product-purchase-panel.tsx`), and the
    * label comes from `variant.name`, which this form never had an input for. So
    * every product built here shipped with unnamed variants and no way to choose
-   * between them. Size fills that name, in both locales, on submit.
+   * between them. Size fills that name, in every locale, on submit.
    *
    * NOT `weightGrams`, three fields below. That is the SHIPPING weight and it
    * feeds shipping-bracket selection; a 5 mg vial still posts as ~20 g of glass
@@ -572,7 +575,7 @@ export type SizeUnit = (typeof SIZE_UNITS)[number];
  * lookup, and that distinction is load-bearing.
  *
  * `useTranslations` resolves the OPERATOR's locale, and this label is not chrome
- * for the operator: it is written into `variant.name` for BOTH locales at once,
+ * for the operator: it is written into `variant.name` for EVERY locale at once,
  * so a shopper on the Spanish site reads "60 cápsulas" and one on the English
  * site reads "60 capsules" from the same save. A message lookup can only produce
  * whichever language the operator happened to be using. Same shape and same
@@ -761,7 +764,8 @@ export function ProductForm({
     previewImages !== undefined && previewImages.length > 0
       ? previewImages.map((image) => ({
           url: image.previewUrl,
-          alt: activeLocale === "es" ? image.altEs : image.altEn,
+          // The storefront's own fallback: the locale on screen, then Spanish.
+          alt: image.alt[activeLocale] || image.alt.es || "",
         }))
       : (product?.media ?? []).map((asset) => ({
           url: asset.url,
@@ -774,7 +778,9 @@ export function ProductForm({
     const compare =
       compareRaw === "" ? null : parseMajorUnitInput(compareRaw, values.currency);
     const size = variantSize(variant);
-    const carried = activeLocale === "es" ? variant.nameEs.trim() : variant.nameEn.trim();
+    const carried = (
+      variant.carriedName[activeLocale] ?? variant.carriedName.es ?? ""
+    ).trim();
 
     // The shop's four states and its threshold of five, mirrored.
     const typed = Number(variant.initialStock.trim());
@@ -3011,17 +3017,16 @@ function buildVariantName(
   if (size !== null) {
     // A size OVERRIDES the carried name, because the operator just typed it and
     // the carried value is whatever was stored before they did.
-    return {
-      es: buildSizeLabel(size.amount, size.unit, "es"),
-      en: buildSizeLabel(size.amount, size.unit, "en"),
-    };
+    return Object.fromEntries(
+      LOCALE_ORDER.map((locale) => [locale, buildSizeLabel(size.amount, size.unit, locale)]),
+    );
   }
   const name: Partial<Record<Locale, string>> = {};
-  if (variant.nameEs.trim().length > 0) {
-    name.es = variant.nameEs.trim();
-  }
-  if (variant.nameEn.trim().length > 0) {
-    name.en = variant.nameEn.trim();
+  for (const locale of LOCALE_ORDER) {
+    const carried = (variant.carriedName[locale] ?? "").trim();
+    if (carried.length > 0) {
+      name[locale] = carried;
+    }
   }
   // Null rather than {} for a single-variant product: the contract models "this
   // product has no variant-level name" as null, and an empty object would render
@@ -3107,8 +3112,7 @@ export function toFormValues(
       key: variant.id,
       version: variant.version,
       sku: variant.sku,
-      nameEs: variant.name?.es ?? "",
-      nameEn: variant.name?.en ?? "",
+      carriedName: variant.name ?? {},
       // Read the size back out of the stored name when it is one. A name that is
       // not a size ("Pack de inicio") leaves these blank and keeps being carried
       // by `buildVariantName`, so an untouched save cannot erase it.
@@ -3152,8 +3156,7 @@ function emptyVariant(): VariantDraft {
     // to `addVariant`, which has no version to send.
     version: 0,
     sku: "",
-    nameEs: "",
-    nameEn: "",
+    carriedName: {},
     sizeAmount: "",
     sizeUnit: "",
     priceGross: "",

@@ -335,7 +335,11 @@
     "altHeading": "Alt text",
     "altEs": "Spanish",
     "altEn": "English",
+    "altFr": "French",
+    "altNl": "Dutch",
     "altRequired": "Alt text is missing.",
+    "saveAlt": "Save alt text",
+    "altSaveFailed": "The alt text could not be saved. Please try again.",
     "reorderFailed": "The new order could not be saved."
   },
   "status": {

@@ -199,6 +199,22 @@ export const addMediaSchema = z
 
 export type AddMedia = z.infer<typeof addMediaSchema>;
 
+/**
+ * Replace a stored image's alt text, every locale at once.
+ *
+ * A FULL REPLACEMENT of the per-locale record, not a merge: the caller sends
+ * the whole set it means to keep, so clearing a locale is expressible (leave it
+ * out). Before this route existed alt text could only be written at upload, so
+ * an image attached before French and Dutch were added had no way to gain them.
+ */
+export const updateMediaAltSchema = z
+  .object({
+    alt: z.record(localeSchema, z.string().max(300)),
+  })
+  .strict();
+
+export type UpdateMediaAlt = z.infer<typeof updateMediaAltSchema>;
+
 /** Full replacement, not a patch — ordering is part of the value being set. */
 export const setCategoriesSchema = z
   .object({

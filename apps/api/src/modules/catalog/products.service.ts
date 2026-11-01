@@ -50,6 +50,7 @@ import { TaxRateResolver } from "./tax-rate.resolver";
 import { mapCategoryEntity } from "../categories/category.mapper";
 import type {
   AddMedia,
+  UpdateMediaAlt,
   AdminProductListQuery,
   CreateCategory,
   PublicAddOnListQuery,
@@ -1422,6 +1423,33 @@ export class ProductsService {
       // Dropping an image changes what the storefront renders — the hero falls
       // back to the product's primary the moment a variant image goes away —
       // so the purge belongs on the delete path as much as on the attach one.
+      await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
+    }, "Media");
+
+    return this.getByIdAdmin(productId);
+  }
+
+  /**
+   * Replace one stored image's alt text.
+   *
+   * Scoped by BOTH ids, like `removeMedia` and for the same reason: an admin
+   * holding one product's id must not rewrite another product's image by
+   * guessing a media uuid. A variant image keeps its `productId`, so this
+   * reaches both kinds.
+   */
+  async updateMediaAlt(productId: string, mediaId: string, input: UpdateMediaAlt): Promise<Product> {
+    await this.runWrite(async (tx) => {
+      const updated = await tx.mediaAsset.updateMany({
+        where: { id: mediaId, productId },
+        data: { alt: toJsonObject(input.alt) },
+      });
+
+      if (updated.count === 0) {
+        throw CatalogError.notFound("Media");
+      }
+
+      // The storefront renders the alt into its <img>, so the change has to
+      // purge the cached pages like any other media write.
       await this.enqueueRevalidation(tx, CATALOG_TOPICS.productUpdated);
     }, "Media");
 

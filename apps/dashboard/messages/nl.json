@@ -335,7 +335,11 @@
     "altHeading": "Alt-tekst",
     "altEs": "Spaans",
     "altEn": "Engels",
+    "altFr": "Frans",
+    "altNl": "Nederlands",
     "altRequired": "Alt-tekst ontbreekt.",
+    "saveAlt": "Alt-tekst opslaan",
+    "altSaveFailed": "De alt-tekst kon niet worden opgeslagen. Probeer het opnieuw.",
     "reorderFailed": "De nieuwe volgorde kon niet worden opgeslagen."
   },
   "status": {

@@ -14,7 +14,7 @@ import { useRouter } from "@/i18n/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import type { StagedImage } from "@/components/ui/media-uploader";
+import { altForWrite, type StagedImage } from "@/components/ui/media-uploader";
 import type { AddOnCandidate } from "./add-on-picker";
 import type { PackComponentCandidate } from "./pack-components-picker";
 import {
@@ -32,6 +32,7 @@ import {
   publishProductAction,
   removeProductCoaAction,
   removeProductMediaAction,
+  updateProductMediaAltAction,
   setVariantInventoryPolicyAction,
   unpublishProductAction,
   translateProductCopyAction,
@@ -398,7 +399,7 @@ export function ProductEditor({
           productId,
           variantId,
           file: staged.image.file,
-          alt: altOf(staged.image),
+          alt: altForWrite(staged.image.alt),
           sortOrder: 0,
         },
       );
@@ -474,7 +475,7 @@ export function ProductEditor({
         {
           productId,
           file: image.file,
-          alt: altOf(image),
+          alt: altForWrite(image.alt),
           sortOrder: index,
         },
       );
@@ -510,7 +511,7 @@ export function ProductEditor({
           productId,
           variantId,
           file: staged.image.file,
-          alt: altOf(staged.image),
+          alt: altForWrite(staged.image.alt),
           // A variant image is not in the gallery, so it has no position among
           // the others: the API partitions the two sets on `variantId`. Zero is
           // the required field's neutral value, not a claim about order.
@@ -634,6 +635,7 @@ export function ProductEditor({
                   onRequestUpload: createMediaUploadUrlAction,
                   onAttach: addProductMediaAction,
                   onRemove: removeProductMediaAction,
+                  onUpdateAlt: updateProductMediaAltAction,
                 },
               }
         }
@@ -663,24 +665,6 @@ export function ProductEditor({
       />
     </div>
   );
-}
-
-/**
- * The alt text an upload carries, with a blank locale left out entirely.
- *
- * An empty string is not "no alt text": it is alt text that says nothing, and it
- * would be stored as a per-locale value like any other and rendered into the
- * storefront's `<img alt>`. Omitting the key keeps "we have no Spanish alt for
- * this picture" distinguishable from "the Spanish alt is deliberately empty".
- */
-function altOf(image: StagedImage): Record<string, string> {
-  const es = image.altEs.trim();
-  const en = image.altEn.trim();
-
-  return {
-    ...(es === "" ? {} : { es }),
-    ...(en === "" ? {} : { en }),
-  };
 }
 
 /**

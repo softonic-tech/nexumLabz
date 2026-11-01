@@ -48,6 +48,7 @@ vi.mock("@/lib/admin/actions", () => ({
   createMediaUploadUrlAction: vi.fn(),
   addProductMediaAction: vi.fn(),
   removeProductMediaAction: vi.fn(),
+  updateProductMediaAltAction: vi.fn(),
 }));
 
 vi.mock("@/lib/admin/upload-product-image", () => ({

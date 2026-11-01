@@ -89,6 +89,7 @@ import {
   type TransitionOrderRequest,
   type UpdateAffiliateRequest,
   type UpdateDiscountRequest,
+  type UpdateMediaAltRequest,
   type UpdateVariantRequest,
 } from "./schemas";
 
@@ -1221,6 +1222,22 @@ export async function addProductMedia(
   const response = await http.request({
     method: "POST",
     path: `/admin/products/${productId}/media`,
+    body: input,
+  });
+
+  return parseOrThrow(productSchema, response);
+}
+
+/** Replace a stored image's alt text. Scoped by both ids on the server. */
+export async function updateProductMediaAlt(
+  http: AdminHttp,
+  productId: string,
+  mediaId: string,
+  input: UpdateMediaAltRequest,
+): Promise<z.infer<typeof productSchema>> {
+  const response = await http.request({
+    method: "PATCH",
+    path: `/admin/products/${productId}/media/${mediaId}`,
     body: input,
   });
 

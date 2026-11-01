@@ -69,6 +69,7 @@ import {
   transitionOrderRequestSchema,
   updateAffiliateRequestSchema,
   updateDiscountRequestSchema,
+  updateMediaAltRequestSchema,
   updateVariantRequestSchema,
   type AdminAffiliateLink,
   type CreateAffiliateLinkRequest,
@@ -868,6 +869,29 @@ export async function addProductMediaAction(
   if (result.ok) {
     // The product page is server-rendered, so without this the new image would
     // not appear until a manual reload.
+    revalidatePath(`/admin/products/${productId}`);
+  }
+  return result;
+}
+
+/**
+ * Rewrites a stored image's alt text — the only way an image uploaded before
+ * French and Dutch existed can gain them.
+ */
+export async function updateProductMediaAltAction(
+  productId: string,
+  mediaId: string,
+  alt: unknown,
+): Promise<ActionResult<{ id: string }>> {
+  const result = await run(async () => {
+    // Parsed, not trusted: a server action is a public endpoint.
+    const body = updateMediaAltRequestSchema.parse({ alt });
+    const http = await adminHttp();
+    await api.updateProductMediaAlt(http, productId, mediaId, body);
+    return { id: productId };
+  });
+
+  if (result.ok) {
     revalidatePath(`/admin/products/${productId}`);
   }
   return result;

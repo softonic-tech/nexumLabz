@@ -158,6 +158,8 @@ describe("AdminProductsController authorisation", () => {
     expect(ADMIN_ROUTES).toEqual(
       expect.arrayContaining(["createCoaUploadUrl", "attachCoa", "removeCoa"]),
     );
+    // Rewriting an image's alt text is a write to what the storefront renders.
+    expect(ADMIN_ROUTES).toContain("updateMediaAlt");
   });
 
   it.each(ADMIN_ROUTES)("denies CUSTOMER on %s with 403", (handlerName) => {

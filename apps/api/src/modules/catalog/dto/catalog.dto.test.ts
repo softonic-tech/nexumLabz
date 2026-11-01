@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addMediaSchema,
+  updateMediaAltSchema,
   adjustInventorySchema,
   adminProductListQuerySchema,
   createCategorySchema,
@@ -465,5 +466,19 @@ describe("publicAddOnListQuerySchema", () => {
   it("caps the page below the catalogue's ceiling", () => {
     expect(publicAddOnListQuerySchema.parse({ limit: "24" }).limit).toBe(24);
     expect(publicAddOnListQuerySchema.safeParse({ limit: 25 }).success).toBe(false);
+  });
+});
+
+describe("updateMediaAltSchema", () => {
+  it("accepts alt text in every store locale, Dutch and French included", () => {
+    expect(
+      updateMediaAltSchema.safeParse({ alt: { es: "Bote", en: "Tub", fr: "Pot", nl: "Pot" } }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a locale the store does not serve, an over-long text and unknown keys", () => {
+    expect(updateMediaAltSchema.safeParse({ alt: { de: "Dose" } }).success).toBe(false);
+    expect(updateMediaAltSchema.safeParse({ alt: { es: "x".repeat(301) } }).success).toBe(false);
+    expect(updateMediaAltSchema.safeParse({ alt: {}, url: "https://x.test/a.png" }).success).toBe(false);
   });
 });

@@ -55,10 +55,19 @@ const labels: MediaUploaderLabels = {
   saving: "Guardando…",
   upload: "Subir",
   altHeading: "Texto alternativo",
-  altEs: media.altEs,
-  altEn: media.altEn,
+  altLanguage: {
+    es: media.altEs,
+    en: media.altEn,
+    fr: "Texto alternativo (FR)",
+    nl: "Texto alternativo (NL)",
+  },
   altRequired: "Falta el texto alternativo.",
-  errors: { ...media.errors, reorderFailed: "No hemos podido cambiar el orden." },
+  saveAlt: "Guardar texto alternativo",
+  errors: {
+    ...media.errors,
+    reorderFailed: "No hemos podido cambiar el orden.",
+    altSaveFailed: "No hemos podido guardar el texto alternativo.",
+  },
 };
 
 /**
@@ -119,7 +128,7 @@ function StagedHarness({
 }
 
 function stagedImage(name: string, preview: string): StagedImage {
-  return { file: png(64, name), previewUrl: preview, altEs: "", altEn: "" };
+  return { file: png(64, name), previewUrl: preview, alt: {} };
 }
 
 function renderStaged(initial: readonly StagedImage[] = []) {
@@ -138,6 +147,7 @@ interface LiveOverrides {
   readonly onRequestUpload?: Mock;
   readonly onRemove?: Mock;
   readonly onReorder?: Mock;
+  readonly onUpdateAlt?: Mock;
 }
 
 function renderLive(overrides: LiveOverrides = {}) {
@@ -154,6 +164,8 @@ function renderLive(overrides: LiveOverrides = {}) {
     });
   const onAttach = vi.fn().mockResolvedValue({ ok: true, data: { id: "p1" } });
   const onRemove = overrides.onRemove ?? vi.fn().mockResolvedValue({ ok: true, data: { id: "p1" } });
+  const onUpdateAlt =
+    overrides.onUpdateAlt ?? vi.fn().mockResolvedValue({ ok: true, data: { id: "p1" } });
 
   render(
     wrap(
@@ -165,12 +177,13 @@ function renderLive(overrides: LiveOverrides = {}) {
         onRequestUpload={onRequestUpload}
         onAttach={onAttach}
         onRemove={onRemove}
+        onUpdateAlt={onUpdateAlt}
         {...(overrides.onReorder === undefined ? {} : { onReorder: overrides.onReorder })}
       />,
     ),
   );
 
-  return { onRequestUpload, onAttach, onRemove };
+  return { onRequestUpload, onAttach, onRemove, onUpdateAlt };
 }
 
 function item(id: string, sortOrder: number, url = `https://cdn.test/${id}.png`): ProductMediaItem {
@@ -357,11 +370,31 @@ describe("<MediaUploader mode='live' />", () => {
     expect(commit).toBeDisabled();
 
     await userEvent.type(screen.getByLabelText(media.altEs), "Bote de frente");
-    // Still short one locale — there is no route that adds alt text later.
+    // Still short a required locale: an image never goes live without both.
     expect(commit).toBeDisabled();
 
     await userEvent.type(screen.getByLabelText(media.altEn), "Tub, front");
     expect(commit).toBeEnabled();
+  });
+
+  it("offers French and Dutch too, optional, and sends only the locales typed", async () => {
+    const { onAttach } = renderLive();
+    await userEvent.upload(dropzone(), png());
+    await userEvent.type(screen.getByLabelText(media.altEs), "Bote de frente");
+    await userEvent.type(screen.getByLabelText(media.altEn), "Tub, front");
+
+    // Dutch left blank: it falls back to Spanish on the storefront, so it does
+    // not block the upload — and a blank is left OUT, never stored as "".
+    const dutch = screen.getByLabelText(labels.altLanguage.nl);
+    expect(dutch).not.toHaveAttribute("aria-invalid");
+    await userEvent.type(screen.getByLabelText(labels.altLanguage.fr), "Pot, face");
+    await userEvent.click(screen.getByRole("button", { name: labels.upload }));
+
+    await waitFor(() => expect(onAttach).toHaveBeenCalled());
+    expect(onAttach.mock.calls[0]?.[1]).toMatchObject({
+      alt: { es: "Bote de frente", en: "Tub, front", fr: "Pot, face" },
+    });
+    expect(onAttach.mock.calls[0]?.[1]).not.toHaveProperty("alt.nl");
   });
 
   it("appends rather than displacing the primary image", async () => {
@@ -447,6 +480,54 @@ describe("<MediaUploader mode='live' />", () => {
     // broken for a round trip.
     const tiles = screen.getAllByRole("listitem");
     expect(tiles[0]).toHaveTextContent("m2.png");
+  });
+});
+
+describe("<MediaUploader mode='live' /> stored alt text", () => {
+  it("edits a stored image's alt and saves every locale at once", async () => {
+    const { onUpdateAlt } = renderLive({ items: [item("m1", 0)] });
+
+    // Nothing to save until something changed.
+    expect(screen.queryByRole("button", { name: labels.saveAlt })).toBeNull();
+
+    await userEvent.type(screen.getByLabelText(labels.altLanguage.nl), "Voorkant");
+    await userEvent.click(screen.getByRole("button", { name: labels.saveAlt }));
+
+    await waitFor(() => expect(onUpdateAlt).toHaveBeenCalledTimes(1));
+    // The WHOLE record: the route replaces it, so a partial body would clear
+    // the locales it left out.
+    expect(onUpdateAlt).toHaveBeenCalledWith("p1", "m1", {
+      es: "Frente",
+      en: "Front",
+      nl: "Voorkant",
+    });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("will not save a stored image with a required locale emptied", async () => {
+    const { onUpdateAlt } = renderLive({ items: [item("m1", 0)] });
+
+    await userEvent.clear(screen.getByLabelText(media.altEn));
+
+    expect(screen.getByRole("button", { name: labels.saveAlt })).toBeDisabled();
+    expect(onUpdateAlt).not.toHaveBeenCalled();
+  });
+
+  it("says so when the save is refused, and keeps what was typed", async () => {
+    const onUpdateAlt = vi.fn().mockResolvedValue({
+      ok: false,
+      code: "NOT_FOUND",
+      reason: null,
+      message: "Media not found",
+    });
+    renderLive({ items: [item("m1", 0)], onUpdateAlt });
+
+    await userEvent.type(screen.getByLabelText(labels.altLanguage.fr), "Face");
+    await userEvent.click(screen.getByRole("button", { name: labels.saveAlt }));
+
+    expect(await screen.findByText(labels.errors.altSaveFailed)).toBeInTheDocument();
+    expect(screen.getByLabelText(labels.altLanguage.fr)).toHaveValue("Face");
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

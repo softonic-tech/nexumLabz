@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import { toMinor, type CurrencyCode, type Product } from "@nexum/contracts";
+import { toMinor, type CurrencyCode, type Locale, type Product } from "@nexum/contracts";
 
 import type { StagedImage } from "@/components/ui/media-uploader";
 import { ToastProvider } from "@/components/ui/toast";
@@ -192,10 +192,11 @@ function validValues() {
         key: "v1",
         version: 3,
         sku: "NX-BPC-10",
-        nameEs: "10 mg",
-        nameEn: "10 mg",
+        // Annotated so `withVariant({ carriedName: {} })` type-checks: a bare
+        // literal would infer exactly `{ es: string; en: string }`.
+        carriedName: { es: "10 mg", en: "10 mg" } as Readonly<Partial<Record<Locale, string>>>,
         // BLANK ON PURPOSE. A filled size overrides the carried name, so seeding
-        // one here would quietly rewrite `nameEs`/`nameEn` for every test in the
+        // one here would quietly rewrite `carriedName` for every test in the
         // file — including the one that clears them to assert a null name.
         // Annotated for the same reason `stagedImage` is: a bare "" infers as
         // `string`, which is not assignable to `SizeUnit | ""`.
@@ -231,8 +232,7 @@ function stagedImage(name: string): StagedImage {
   return {
     file: new File([new Uint8Array(8)], name, { type: "image/png" }),
     previewUrl: `blob:${name}`,
-    altEs: "",
-    altEn: "",
+    alt: {},
   };
 }
 
@@ -366,7 +366,7 @@ describe("buildPayload", () => {
   });
 
   it("sends null rather than {} when a variant has no per-locale name", () => {
-    const result = buildPayload(withVariant({ nameEs: "", nameEn: "" }), messages);
+    const result = buildPayload(withVariant({ carriedName: {} }), messages);
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -1003,7 +1003,13 @@ describe("toFormValues", () => {
     const rebuilt = buildPayload(values, messages);
     expect(rebuilt.ok).toBe(true);
     if (!rebuilt.ok) return;
-    expect(rebuilt.value.variants[0]?.name).toEqual({ es: "10 mg", en: "10 mg" });
+    // "10 mg" reads back as a size, and a size is written in every locale.
+    expect(rebuilt.value.variants[0]?.name).toEqual({
+      es: "10 mg",
+      en: "10 mg",
+      fr: "10 mg",
+      nl: "10 mg",
+    });
   });
 
   it("defaults stackDiscountEnabled to false for a new product", () => {
@@ -1314,8 +1320,7 @@ describe("classifyVariantChanges", () => {
           key: "new-1",
           version: 0,
           sku: "NX-BPC-20",
-          nameEs: "",
-          nameEn: "",
+          carriedName: {},
           sizeAmount: "20",
           sizeUnit: "mg" as SizeUnit,
           priceGross: "89.99",
@@ -2301,7 +2306,7 @@ function twoVariants(
 }
 
 describe("variant size", () => {
-  it("names a sized variant in BOTH locales, not just the one on screen", () => {
+  it("names a sized variant in EVERY locale, not just the one on screen", () => {
     // The name is what the storefront renders as the picker's label, and it
     // renders per shopper — so a save has to write both languages at once. An
     // operator editing Spanish copy cannot be asked to switch tabs to make the
@@ -2313,7 +2318,25 @@ describe("variant size", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.variants[0]?.name).toEqual({ es: "5 mg", en: "5 mg" });
+    expect(result.value.variants[0]?.name).toEqual({
+      es: "5 mg",
+      en: "5 mg",
+      fr: "5 mg",
+      nl: "5 mg",
+    });
+  });
+
+  it("writes a word unit in each shopper's language, French and Dutch included", () => {
+    const result = buildPayload(withVariant({ sizeAmount: "60", sizeUnit: "capsules" }), messages);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.name).toEqual({
+      es: "60 cápsulas",
+      en: "60 capsules",
+      fr: "60 gélules",
+      nl: "60 capsules",
+    });
   });
 
   it("writes the size into options, which is what keeps two variants distinct", () => {
@@ -2396,6 +2419,35 @@ describe("variant size", () => {
     expect(result.value.variants[0]?.name).toEqual({
       es: "Pack de inicio",
       en: "Starter pack",
+    });
+  });
+
+  it("keeps a stored French and Dutch name through an untouched save", () => {
+    // The form used to round-trip only es/en, so saving silently dropped any
+    // other locale's name.
+    const product = buildProduct();
+    const [variant] = product.variants;
+    if (variant === undefined) {
+      throw new Error("buildProduct() must define a variant");
+    }
+    const named: Product = {
+      ...product,
+      variants: [
+        {
+          ...variant,
+          name: { es: "Pack de inicio", en: "Starter pack", fr: "Pack de départ", nl: "Startpakket" },
+        },
+      ],
+    };
+
+    const result = buildPayload(toFormValues(named, EUR), messages);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.variants[0]?.name).toEqual({
+      es: "Pack de inicio",
+      en: "Starter pack",
+      fr: "Pack de départ",
+      nl: "Startpakket",
     });
   });
 });

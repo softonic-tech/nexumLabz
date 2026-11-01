@@ -16,6 +16,7 @@ import {
   addProductMediaAction,
   createMediaUploadUrlAction,
   removeProductMediaAction,
+  updateProductMediaAltAction,
 } from "@/lib/admin/actions";
 import { loadAddOnCandidates } from "@/lib/admin/add-on-candidates";
 import { loadPackComponentCandidates } from "@/lib/admin/pack-component-candidates";
@@ -233,6 +234,7 @@ export default async function EditProductPage({
               onRequestUpload={createMediaUploadUrlAction}
               onAttach={addProductMediaAction}
               onRemove={removeProductMediaAction}
+              onUpdateAlt={updateProductMediaAltAction}
             />
           }
         />

@@ -335,7 +335,11 @@
     "altHeading": "Texto alternativo",
     "altEs": "Español",
     "altEn": "Inglés",
+    "altFr": "Francés",
+    "altNl": "Neerlandés",
     "altRequired": "Falta el texto alternativo.",
+    "saveAlt": "Guardar texto alternativo",
+    "altSaveFailed": "No se ha podido guardar el texto alternativo. Inténtalo de nuevo.",
     "reorderFailed": "No hemos podido cambiar el orden."
   },
   "status": {

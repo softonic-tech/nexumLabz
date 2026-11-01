@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import {
   MediaUploader,
+  type LiveMediaUploaderProps,
   type MediaUploaderLabels,
   type ProductMediaItem,
   type StagedImage,
@@ -48,9 +49,14 @@ export function useMediaLabels(): MediaUploaderLabels {
     saving: ui("saving"),
     upload: ui("upload"),
     altHeading: ui("altHeading"),
-    altEs: ui("altEs"),
-    altEn: ui("altEn"),
+    altLanguage: {
+      es: ui("altEs"),
+      en: ui("altEn"),
+      fr: ui("altFr"),
+      nl: ui("altNl"),
+    },
     altRequired: ui("altRequired"),
+    saveAlt: ui("saveAlt"),
     errors: {
       // Total over `MediaUploaderError`, which is `UploadFailure` plus this
       // component's own three — so a new failure mode in the upload lib is a
@@ -62,6 +68,7 @@ export function useMediaLabels(): MediaUploaderLabels {
       attachFailed: media("errors.attachFailed"),
       removeFailed: media("errors.removeFailed"),
       reorderFailed: ui("reorderFailed"),
+      altSaveFailed: ui("altSaveFailed"),
       generic: media("errors.generic"),
     },
   };
@@ -102,13 +109,14 @@ export interface LiveProductMediaProps {
   readonly onRequestUpload: UploadDeps["requestUpload"];
   readonly onAttach: UploadDeps["attach"];
   readonly onRemove: (productId: string, mediaId: string) => Promise<ActionResult<unknown>>;
+  readonly onUpdateAlt: LiveMediaUploaderProps["onUpdateAlt"];
 }
 
 /**
  * Images for a product that already exists: presign → PUT → attach, immediately.
  *
- * NO `onReorder`. The API exposes exactly three media routes — presign, attach,
- * delete — and none of them reorders, so the uploader hides its grips rather
+ * NO `onReorder`. The API's media routes — presign, attach, alt update,
+ * delete — include none that reorders, so the uploader hides its grips rather
  * than offering a handle that moves a tile the server will re-sort on the next
  * render. Staged mode always has handles, because there the order is local.
  */
@@ -118,6 +126,7 @@ export function LiveProductMedia({
   onRequestUpload,
   onAttach,
   onRemove,
+  onUpdateAlt,
 }: LiveProductMediaProps) {
   const labels = useMediaLabels();
 
@@ -129,6 +138,7 @@ export function LiveProductMedia({
       onRequestUpload={onRequestUpload}
       onAttach={onAttach}
       onRemove={onRemove}
+      onUpdateAlt={onUpdateAlt}
       labels={labels}
     />
   );
