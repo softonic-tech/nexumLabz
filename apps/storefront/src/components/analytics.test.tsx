@@ -165,7 +165,7 @@ describe("<Analytics /> — Google Tag Manager", () => {
 
   it("never loads the container itself — the layout's head script does, under Consent Mode", async () => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     renderAnalytics();
 
     expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("<Analytics /> — Google Tag Manager", () => {
 
   it("grants consent to the container when the visitor accepts", async () => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     renderAnalytics();
 
     await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
@@ -190,7 +190,7 @@ describe("<Analytics /> — Google Tag Manager", () => {
 
   it("keeps consent denied for a visitor who rejects", async () => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     renderAnalytics();
 
     await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));

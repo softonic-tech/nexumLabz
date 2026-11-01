@@ -37,7 +37,7 @@ function matching(raw: string | undefined, pattern: RegExp): string | null {
   return pattern.test(value) ? value : null;
 }
 
-/** Google Tag Manager container ids look like `GTM-MHVFNRGS`. */
+/** Google Tag Manager container ids look like `GTM-KCDK35KC`. */
 export function gtmContainerId(raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID): string | null {
   return matching(raw, /^GTM-[A-Z0-9]{4,12}$/);
 }

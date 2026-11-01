@@ -16,7 +16,7 @@ function consentCommands(): unknown[][] {
 }
 
 /** Run the head script exactly as the browser would: as source text. */
-function runHeadScript(containerId = "GTM-MHVFNRGS"): void {
+function runHeadScript(containerId = "GTM-KCDK35KC"): void {
   // `Reflect.apply` rather than a direct call: `new Function` is typed as the
   // untyped `Function`, and the unit under test IS script source.
   Reflect.apply(new Function(gtmHeadScript(containerId)), undefined, []);
@@ -67,7 +67,7 @@ describe("gtmHeadScript", () => {
     runHeadScript();
 
     const script = document.head.querySelector("script");
-    expect(script?.src).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-MHVFNRGS");
+    expect(script?.src).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-KCDK35KC");
     expect(script?.async).toBe(true);
   });
 

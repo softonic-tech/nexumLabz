@@ -39,8 +39,8 @@ function strayPixelGlobals(): { fbq: ReturnType<typeof vi.fn>; ttqTrack: ReturnT
 
 describe("tracker ids", () => {
   it("accept only each platform's documented shape — they are inlined into scripts", () => {
-    expect(gtmContainerId("GTM-MHVFNRGS")).toBe("GTM-MHVFNRGS");
-    expect(gtmContainerId(" GTM-MHVFNRGS ")).toBe("GTM-MHVFNRGS");
+    expect(gtmContainerId("GTM-KCDK35KC")).toBe("GTM-KCDK35KC");
+    expect(gtmContainerId(" GTM-KCDK35KC ")).toBe("GTM-KCDK35KC");
     expect(gtmContainerId("GTM-1');alert(1)//")).toBeNull();
     expect(gtmContainerId("G-ABC123")).toBeNull();
     expect(umamiWebsiteId("4d5d0066-1606-4c32-bf7d-fa3b41e2b986")).toBe("4d5d0066-1606-4c32-bf7d-fa3b41e2b986");
@@ -56,7 +56,7 @@ describe("tracker ids", () => {
   });
 
   it("treats a Tag Manager container as a cookie-setting tracker", () => {
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     expect(consentTrackersConfigured()).toBe(true);
   });
 
@@ -117,7 +117,7 @@ describe("trackEvent", () => {
 
 describe("trackEvent — Tag Manager dataLayer", () => {
   it("pushes GA4-format ecommerce, resetting the previous ecommerce object first", () => {
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
 
     trackEvent({ name: "purchase", orderNumber: "NX-2026-000123", value: toMinor(14797), currency: "EUR" });
@@ -129,7 +129,7 @@ describe("trackEvent — Tag Manager dataLayer", () => {
   });
 
   it("includes the item for product events", () => {
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
 
     trackEvent({ name: "view_item", id: "BPC-10", itemName: "BPC-157 10 mg", value: toMinor(6499), currency: "EUR", quantity: 1 });
@@ -147,7 +147,7 @@ describe("trackEvent — Tag Manager dataLayer", () => {
   it("pushes before consent too — the container's tags read the consent state themselves", () => {
     // Consent Mode v2 advanced: a denied state turns Google's tags into
     // cookieless pings, which is what lets Google model declined visitors.
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
     expect(window.dataLayer?.[1]).toMatchObject({ event: "begin_checkout" });
   });

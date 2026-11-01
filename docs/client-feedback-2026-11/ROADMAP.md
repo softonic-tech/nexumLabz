@@ -22,7 +22,7 @@
 | ID | Item | Phase | Size | Blocked by | Status |
 |---|---|---|---|---|---|
 | NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ✅ 2026-11-01 |
-| NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
+| NX-02 | Add Google Tag Manager `GTM-KCDK35KC` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ✅ 2026-11-01 |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ✅ 2026-11-01 |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ✅ 2026-11-01 |
@@ -74,7 +74,7 @@
 
 ---
 
-### NX-02 · Add Google Tag Manager (`GTM-MHVFNRGS`)
+### NX-02 · Add Google Tag Manager (`GTM-KCDK35KC`)
 > *"añadir tag manager a la web … immediately after the `<head>` element. Don't add more than one Google tag to each page."*
 
 **Notes**
@@ -83,7 +83,7 @@
 - A Google tag is already on the site: GA4 loads directly through `NEXT_PUBLIC_GA_MEASUREMENT_ID` in `analytics.tsx`. If GA4 is going to be configured inside GTM, the direct tag has to go, or every pageview is counted twice (**Q2**).
 
 **Tasks**
-- [x] Add `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` (env-configurable, with a format check like the other tracker IDs). Wired into `.env.example`, `apps/storefront/.env.local.example` and the Dockerfile build args.
+- [x] Add `NEXT_PUBLIC_GTM_ID=GTM-KCDK35KC` (env-configurable, with a format check like the other tracker IDs). Wired into `.env.example`, `apps/storefront/.env.local.example` and the Dockerfile build args.
 - [x] Load GTM from the `<Analytics />` component in the root layout. **Deviation from Google's install note, on purpose:** the container loads only after the visitor accepts cookies (same basic-consent rule as GA4), not "immediately after `<head>`", and there is no `<noscript>` iframe — both would run the container before any consent. The client should know this when his marketer checks the install.
 - [x] Consent Mode v2: the loader declares the consent state on the dataLayer before `gtm.js` runs. Since the container only ever loads after "accept", the state is `granted` for all four signals; a visitor who declines never gets the container at all.
 - [x] Push ecommerce events to `dataLayer` in GA4 format (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) from `trackers.ts`, so tags inside GTM can use them.
@@ -580,7 +580,7 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-06 · Run the migration `20261101120000_add_dutch_locale` (`pnpm db:deploy`) **before** deploying the API, and `pnpm db:generate` locally so the Prisma client knows `nl`.
 - [ ] NX-06 · Translate existing products, categories and blog posts into Dutch from the admin (DeepL).
 - [ ] NX-06 · Have the Dutch legal pages reviewed.
-- [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
+- [x] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-KCDK35KC` in Dokploy and rebuild (2026-11-01; the client switched from `GTM-MHVFNRGS` to this container). Still to do: check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
 - [ ] NX-18 · Run the migration `20261101130000_cap_price_tiers_at_three` with the API deploy (`pnpm db:deploy`). It only deletes rows, so old and new code both work with it; if anyone saves a stack-discount product between the migration and the new API going live, save it again afterwards.
 - [ ] NX-20 · **Deploy the API before the storefront.** The migration `20261101140000_traffic_sources` runs with the API; the new storefront sends `traffic` at checkout, which an OLD API's strict schema would refuse with a 400. (Visits posted to an old API just 404, harmlessly.)
@@ -599,3 +599,4 @@ Steps outside the code that items need before or after they go live. Tick them w
 | 2026-11-01 | Removed the GitHub repository handover item (not needed); QA renumbered to NX-21 / Phase 6. |
 | 2026-11-01 | NX-01 → NX-18 and NX-20 implemented on `feat/client-feedback-2026-11` (one commit per item or group); NX-19 blocked on Q17. |
 | 2026-11-01 | NX-21: typecheck and test runs in the build environment; stale tests fixed; client update doc written. |
+| 2026-11-01 | NX-02: GTM moved to Google Consent Mode v2 advanced (container on every page, consent denied until "accept"), and the container changed to `GTM-KCDK35KC` at the client's request. |
