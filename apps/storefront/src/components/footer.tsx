@@ -126,6 +126,9 @@ export function Footer({ categories = [] }: FooterProps) {
               <li>
                 <Link href="/bundles">{tf("bundles")}</Link>
               </li>
+              <li>
+                <Link href="/coa">{tf("certificates")}</Link>
+              </li>
               {orders !== null && (
                 <li>
                   <a href={orders}>{tf("orders")}</a>

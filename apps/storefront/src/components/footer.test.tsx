@@ -36,6 +36,7 @@ describe("Footer", () => {
     renderFooter();
     expect(screen.getByRole("link", { name: "Todos los productos" })).toHaveAttribute("href", "/products");
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
+    expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/coa");
   });
 
   it("links to the blog", () => {

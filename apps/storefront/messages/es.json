@@ -17,7 +17,7 @@
     "nav": {
       "products": "Productos",
       "bundles": "Packs",
-      "coa": "Análisis COA",
+      "coa": "Certificados",
       "faq": "FAQ",
       "blog": "Blog",
       "contact": "Contacto"
@@ -57,6 +57,7 @@
     "legalHeading": "Legal",
     "allProducts": "Todos los productos",
     "bundles": "Packs",
+    "certificates": "Certificados",
     "faq": "FAQ",
     "contact": "Contacto",
     "blog": "Blog",

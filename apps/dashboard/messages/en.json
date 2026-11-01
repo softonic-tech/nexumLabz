@@ -1366,7 +1366,7 @@
     },
     "certificates": {
       "title": "Certificates",
-      "description": "The certificates of analysis shown on the shop's \"COA analysis\" page. Only published certificates with a document appear.",
+      "description": "The certificates of analysis shown on the shop's \"Certificates\" page. Only published certificates with a document appear.",
       "new": "New certificate",
       "back": "Back to certificates",
       "colSample": "Sample",
@@ -1387,12 +1387,12 @@
       "publishSwitch": "Publish {sample}",
       "publishFailed": "Couldn't change publication. Try again.",
       "emptyTitle": "No certificates yet",
-      "emptyBody": "Create a certificate, upload its document and publish it to show it on the \"COA analysis\" page.",
+      "emptyBody": "Create a certificate, upload its document and publish it to show it on the \"Certificates\" page.",
       "loadErrorTitle": "We couldn't load the certificates",
       "detailErrorTitle": "We couldn't load this certificate",
       "newTitle": "New certificate",
       "newDescription": "Fill in the certificate's details. The document is uploaded after it is created.",
-      "editDescription": "The certificate's details and document, as they appear on the \"COA analysis\" page.",
+      "editDescription": "The certificate's details and document, as they appear on the \"Certificates\" page.",
       "publishedWithoutFile": "This certificate is published but has no document, so the shop does not show it yet.",
       "state": {
         "LIVE": "Visible in the shop",

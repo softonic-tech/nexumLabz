@@ -1366,7 +1366,7 @@
     },
     "certificates": {
       "title": "Certificados",
-      "description": "Los certificados de análisis que publica la página «Análisis COA» de la tienda. Solo se muestran los publicados que tienen documento.",
+      "description": "Los certificados de análisis que publica la página «Certificados» de la tienda. Solo se muestran los publicados que tienen documento.",
       "new": "Nuevo certificado",
       "back": "Volver a los certificados",
       "colSample": "Muestra",
@@ -1387,12 +1387,12 @@
       "publishSwitch": "Publicar {sample}",
       "publishFailed": "No se ha podido cambiar la publicación. Inténtalo de nuevo.",
       "emptyTitle": "Todavía no hay certificados",
-      "emptyBody": "Crea un certificado, sube su documento y publícalo para que aparezca en la página «Análisis COA».",
+      "emptyBody": "Crea un certificado, sube su documento y publícalo para que aparezca en la página «Certificados».",
       "loadErrorTitle": "No hemos podido cargar los certificados",
       "detailErrorTitle": "No hemos podido cargar este certificado",
       "newTitle": "Nuevo certificado",
       "newDescription": "Rellena los datos del certificado. El documento se sube después de crearlo.",
-      "editDescription": "Datos del certificado y su documento, tal como aparecen en la página «Análisis COA».",
+      "editDescription": "Datos del certificado y su documento, tal como aparecen en la página «Certificados».",
       "publishedWithoutFile": "Este certificado está publicado pero no tiene documento, así que la tienda todavía no lo muestra.",
       "state": {
         "LIVE": "Visible en la tienda",

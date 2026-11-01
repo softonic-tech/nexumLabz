@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|
 | NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ✅ 2026-11-01 |
 | NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
-| NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ⬜ |
+| NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ✅ 2026-11-01 |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ⬜ |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ⬜ |
 | NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ⬜ |
@@ -105,10 +105,10 @@
 **Current state:** the label comes from `common.nav.coa` ("Análisis COA") and is used in `header.tsx`, the footer link columns and the `/coa` page.
 
 **Tasks**
-- [ ] Change `common.nav.coa` in every locale: en **Certificates** · es **Certificados** · fr **Certificats** · nl **Certificaten**.
-- [ ] Use the same wording in the footer link, the `/coa` page title/H1/meta, and the home buttons ("View certificates").
-- [ ] **Q3:** should the URL also change from `/coa` to `/certificates`? If yes, add a 301 from `/coa` (all locales) and update the sitemap and internal links.
-- [ ] Update `header.test.tsx`, `footer.test.tsx` and `coa-page.test.tsx`.
+- [x] Change `common.nav.coa` in every locale: en **Certificates** · es **Certificados** · fr **Certificats** · nl **Certificaten** (nl comes with NX-06).
+- [x] Use the same wording in the footer (a new "Certificates" link in the Shop column — there was none before) and in the admin's descriptions of that page. The `/coa` page title already read "Batch certificates of analysis", so it stays. The home buttons come with NX-11.
+- [x] **Q3:** *default taken* — the URL stays `/coa`, so no links or SEO break. Renaming it later is a redirect plus a find-and-replace.
+- [x] Update `header.test.tsx` and `footer.test.tsx` (`coa-page.test.tsx` doesn't assert the label).
 
 **Acceptance:** the menu shows "Certificates" in each language, and no "Análisis COA" is left on the site.
 
@@ -530,7 +530,7 @@
 |---|---|---|---|
 | Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | *Default taken:* browser pixels removed; server-side code kept but switched off by unsetting its env vars. |
 | Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | *Default taken:* both stay configurable by env. If GA4 goes into GTM, unset `NEXT_PUBLIC_GA_MEASUREMENT_ID` — no code change needed. |
-| Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | |
+| Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | *Default taken:* URL unchanged. |
 | Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | |
 | Q5 | NX-05 | Does the admin panel stay in Spanish? | |
 | Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | |

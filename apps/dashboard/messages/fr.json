@@ -1366,7 +1366,7 @@
     },
     "certificates": {
       "title": "Certificats",
-      "description": "Les certificats d’analyse affichés sur la page « Analyses COA » de la boutique. Seuls les certificats publiés avec un document apparaissent.",
+      "description": "Les certificats d’analyse affichés sur la page « Certificats » de la boutique. Seuls les certificats publiés avec un document apparaissent.",
       "new": "Nouveau certificat",
       "back": "Retour aux certificats",
       "colSample": "Échantillon",
@@ -1387,12 +1387,12 @@
       "publishSwitch": "Publier {sample}",
       "publishFailed": "Impossible de modifier la publication. Réessayez.",
       "emptyTitle": "Aucun certificat pour l’instant",
-      "emptyBody": "Créez un certificat, téléversez son document et publiez-le pour qu’il apparaisse sur la page « Analyses COA ».",
+      "emptyBody": "Créez un certificat, téléversez son document et publiez-le pour qu’il apparaisse sur la page « Certificats ».",
       "loadErrorTitle": "Impossible de charger les certificats",
       "detailErrorTitle": "Impossible de charger ce certificat",
       "newTitle": "Nouveau certificat",
       "newDescription": "Renseignez les informations du certificat. Le document se téléverse après sa création.",
-      "editDescription": "Les informations du certificat et son document, tels qu’ils apparaissent sur la page « Analyses COA ».",
+      "editDescription": "Les informations du certificat et son document, tels qu’ils apparaissent sur la page « Certificats ».",
       "publishedWithoutFile": "Ce certificat est publié mais n’a pas de document : la boutique ne l’affiche donc pas encore.",
       "state": {
         "LIVE": "Visible dans la boutique",

@@ -85,6 +85,12 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
   });
 
+  it("labels the certificates page 'Certificados', not 'Análisis COA' (client request, Nov 2026)", () => {
+    renderHeader();
+    expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/coa");
+    expect(screen.queryByRole("link", { name: /Análisis COA/ })).not.toBeInTheDocument();
+  });
+
   it("offers sign-in on THIS origin, with or without a dashboard configured", async () => {
     // The sign-in link used to point at the dashboard, so an unset
     // NEXT_PUBLIC_ACCOUNT_URL removed it entirely. It is now a storefront route
