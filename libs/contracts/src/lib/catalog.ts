@@ -196,6 +196,36 @@ export const priceTierSchema = z
 export type PriceTier = z.infer<typeof priceTierSchema>;
 
 /**
+ * The highest quantity a volume discount may start at.
+ *
+ * The client's rule (November 2026, roadmap NX-18): "descuento por cantidad
+ * solo hasta tres productos" — a quantity discount stops at three units. A
+ * fourth unit is still sold, at the three-unit price.
+ */
+export const MAX_PRICE_TIER_QUANTITY = 3;
+
+/**
+ * A tier as an admin may WRITE it: `priceTierSchema` capped at
+ * `MAX_PRICE_TIER_QUANTITY`.
+ *
+ * THE CAP IS ON INPUT ONLY, deliberately. `priceTierSchema` is also the
+ * RESPONSE shape, and the storefront deploys separately from the API: a
+ * response schema that refused a tier at 5 would fail every product carrying
+ * one for the length of a deploy (inside `next build` too, which pre-renders
+ * against the live API). Stored rows above the cap are removed by the
+ * `20261101130000_cap_price_tiers_at_three` migration instead.
+ */
+export const priceTierInputSchema = z
+  .object({
+    minQuantity: z.number().int().min(2).max(MAX_PRICE_TIER_QUANTITY),
+    unitPriceGross: nonNegativeMinorSchema,
+  })
+  .strict();
+
+/** At most one tier per quantity from 2 to the cap. */
+export const MAX_PRICE_TIERS = MAX_PRICE_TIER_QUANTITY - 1;
+
+/**
  * The unit price for a given quantity: the highest tier whose threshold the
  * quantity reaches, or the variant's own price when it reaches none.
  *
@@ -238,19 +268,19 @@ export const STACK_DISCOUNT_SCHEDULE: readonly {
 }[] = [
   { minQuantity: 2, percentOff: 10 },
   { minQuantity: 3, percentOff: 15 },
-  { minQuantity: 5, percentOff: 30 },
-  { minQuantity: 10, percentOff: 40 },
 ];
 
 /**
  * Which tile "Mejor precio" pins to when stack discount is enabled.
  *
- * DELIBERATELY NOT "whichever tier is objectively cheapest per unit" — 10
- * units at 40% off is a cheaper unit price than 5 at 30% off, and the badge
- * goes on 5 anyway. That is a merchandising choice the client made explicitly,
- * not a computation this constant tries to reproduce.
+ * A merchandising choice, not a computation: it used to be 5 while the
+ * schedule ran to 10 units (whose unit price was cheaper still). Since the
+ * schedule stops at three units (NX-18), the pin and the deepest tier are the
+ * same tile — but it stays a named constant, because the badge's position is
+ * the client's decision and the next schedule change should not move it
+ * silently.
  */
-export const STACK_DISCOUNT_BEST_PRICE_QUANTITY = 5;
+export const STACK_DISCOUNT_BEST_PRICE_QUANTITY = 3;
 
 /**
  * The stack-discount schedule, priced against one variant's own gross.
@@ -691,7 +721,7 @@ export const createVariantSchema = z
      * Volume pricing. Omitted means one price at every quantity, which is what
      * every existing caller sends — so this is additive for them.
      */
-    priceTiers: z.array(priceTierSchema).max(10).default([]),
+    priceTiers: z.array(priceTierInputSchema).max(MAX_PRICE_TIERS).default([]),
     initialStock: z.number().int().min(0).default(0),
     lowStockThreshold: z.number().int().min(0).default(5),
     allowBackorder: z.boolean().default(false),

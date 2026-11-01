@@ -6,6 +6,10 @@ import {
   categoryListResponseSchema,
   computeStackDiscountTiers,
   createProductSchema,
+  createVariantSchema,
+  MAX_PRICE_TIER_QUANTITY,
+  priceTierInputSchema,
+  priceTierSchema,
   productListQuerySchema,
   productSchema,
   productSortSchema,
@@ -474,20 +478,24 @@ describe("resolveUnitPrice", () => {
 
 describe("computeStackDiscountTiers", () => {
   it("computes the exact fixed schedule off the variant's own price", () => {
-    // 10/15/30/40% off €54.99 (5499 minor units).
+    // 10/15% off €54.99 (5499 minor units). The schedule stops at three units
+    // (NX-18: "descuento por cantidad solo hasta tres productos").
     expect(computeStackDiscountTiers(toMinor(5499))).toEqual([
       { minQuantity: 2, unitPriceGross: 4949 },
       { minQuantity: 3, unitPriceGross: 4674 },
-      { minQuantity: 5, unitPriceGross: 3849 },
-      { minQuantity: 10, unitPriceGross: 3299 },
     ]);
   });
 
-  it("pins the best-price quantity to 5, matching the schedule's own 30% tier", () => {
-    // Not "whichever tier is cheapest per unit" — 10 units is objectively
-    // cheaper than 5, and the badge goes on 5 anyway. This constant is the one
-    // place that choice lives; it must name a real tier in the schedule above.
-    expect(STACK_DISCOUNT_BEST_PRICE_QUANTITY).toBe(5);
+  it("never starts a tier above the cap the admin input is held to", () => {
+    for (const tier of computeStackDiscountTiers(toMinor(5499))) {
+      expect(tier.minQuantity).toBeLessThanOrEqual(MAX_PRICE_TIER_QUANTITY);
+    }
+  });
+
+  it("pins the best-price quantity to 3, the schedule's own deepest tier", () => {
+    // This constant is the one place that choice lives; it must name a real
+    // tier in the schedule above.
+    expect(STACK_DISCOUNT_BEST_PRICE_QUANTITY).toBe(3);
     expect(
       computeStackDiscountTiers(toMinor(5499)).some(
         (tier) => tier.minQuantity === STACK_DISCOUNT_BEST_PRICE_QUANTITY,
@@ -515,8 +523,50 @@ describe("computeStackDiscountTiers", () => {
     const tiers = computeStackDiscountTiers(base);
 
     expect(resolveUnitPrice(base, tiers, 1)).toBe(5499);
-    expect(resolveUnitPrice(base, tiers, 5)).toBe(3849);
-    expect(resolveUnitPrice(base, tiers, 10)).toBe(3299);
+    expect(resolveUnitPrice(base, tiers, 2)).toBe(4949);
+    // Past the last tier the discount stays where it stopped: a fourth or tenth
+    // unit costs the three-unit price, never less.
+    expect(resolveUnitPrice(base, tiers, 3)).toBe(4674);
+    expect(resolveUnitPrice(base, tiers, 10)).toBe(4674);
+  });
+});
+
+describe("priceTierInputSchema — what an admin may write", () => {
+  it("accepts tiers at 2 and 3 units", () => {
+    expect(priceTierInputSchema.safeParse({ minQuantity: 2, unitPriceGross: 4949 }).success).toBe(true);
+    expect(priceTierInputSchema.safeParse({ minQuantity: 3, unitPriceGross: 4674 }).success).toBe(true);
+  });
+
+  it("refuses a tier above three units, and one at a single unit", () => {
+    expect(priceTierInputSchema.safeParse({ minQuantity: 4, unitPriceGross: 4000 }).success).toBe(false);
+    expect(priceTierInputSchema.safeParse({ minQuantity: 1, unitPriceGross: 4000 }).success).toBe(false);
+  });
+
+  it("caps a variant's tiers in the create shape too", () => {
+    const base = {
+      sku: "SKU-1",
+      priceGross: 5499,
+      currency: "EUR",
+    };
+    expect(
+      createVariantSchema.safeParse({
+        ...base,
+        priceTiers: [{ minQuantity: 5, unitPriceGross: 3849 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createVariantSchema.safeParse({
+        ...base,
+        priceTiers: [
+          { minQuantity: 2, unitPriceGross: 4949 },
+          { minQuantity: 3, unitPriceGross: 4674 },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("leaves the RESPONSE shape uncapped, so a stored tier above 3 cannot fail a product mid-deploy", () => {
+    expect(priceTierSchema.safeParse({ minQuantity: 5, unitPriceGross: 3849 }).success).toBe(true);
   });
 });
 

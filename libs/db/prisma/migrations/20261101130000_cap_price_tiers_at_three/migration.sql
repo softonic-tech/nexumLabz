@@ -1,0 +1,13 @@
+-- Quantity discounts stop at three units (client request, November 2026;
+-- roadmap NX-18: "descuento por cantidad solo hasta tres productos").
+--
+-- The stack-discount schedule in `libs/contracts` now ends at 3 units, and the
+-- admin input schema refuses a tier above 3. This removes the rows written
+-- under the old rules: the 5- and 10-unit stack-discount tiers, and any manual
+-- tier above 3. A line of 4 or more units keeps the 3-unit price.
+--
+-- DATA ONLY: no schema change, so `schema.prisma` and the generated client are
+-- untouched. Deliberately no CHECK constraint for the cap — like the tier
+-- price, it is a merchandising rule that lives in the contract, not something
+-- the database should hold an opinion about.
+DELETE FROM "product_variant_price_tier" WHERE "minQuantity" > 3;

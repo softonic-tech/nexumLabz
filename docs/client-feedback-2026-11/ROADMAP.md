@@ -38,7 +38,7 @@
 | NX-15 | Certificates section | 3 · Header and home | S | — | ✅ 2026-11-01 |
 | NX-16 | "Join our Telegram community" block | 3 · Header and home | S | Q15 | ✅ 2026-11-01 |
 | NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ✅ 2026-11-01 (🎥 not seen) |
-| NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ⬜ |
+| NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ✅ 2026-11-01 (🎥 not seen) |
 | NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
 | NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ⬜ |
 | NX-21 | Mobile-first QA and release | 6 · QA | M | all | ⬜ |
@@ -437,15 +437,15 @@
 - The product page shows the tiers in `price-tier-picker.tsx` ("Stock up and save"). Product cards don't show the discount.
 
 **Tasks**
-- [ ] 🎥 Watch the video, and look at pepnova.uk on a phone for the exact presentation.
-- [ ] **Q16 (important):** is the discount for **units of the same product** (how it works today, per cart line) or for **any 3 products mixed** in the cart? Also confirm the percentages for 2 and 3 units (today −10% and −15%).
-- [ ] Trim the schedule to 1, 2 and 3 units. Remove the 5 and 10 tiers, and move the "Best price" badge to 3.
-- [ ] Data migration: delete or re-sync stored tier rows with `minQuantity > 3` for every variant. Add contract validation so the admin can't create tiers above 3 (if Q16 confirms).
-- [ ] If Q16 says mixed products: build a cart-level discount in the pricing module instead of per-variant tiers (bigger change; re-estimate).
-- [ ] Product page: restyle the tier tiles like pepnova (1 / 2 / 3 units with per-unit price, total and "Save X%"), placed directly above Add to cart. Clicking a tile sets the quantity.
-- [ ] Product cards (home and catalog): add a compact discount line or badge, e.g. *"Buy 2 −10% · Buy 3 −15%"*.
-- [ ] Check that the cart and checkout totals match, and that the coupon-vs-volume rule (`volumeDiscountActive`) still applies.
-- [ ] Update the FAQ and shipping/terms copy that mentions volume discounts.
+- [ ] 🎥 Watch the video. *We don't have it.* pepnova.uk was checked on a 375 px viewport instead: a "⚡ BUNDLE & SAVE" box with "Buy 2" / "Buy 3" rows (price each, total, saving) on both the cards and the product page, under the price.
+- [x] **Q16:** *default taken* — **units of the same product** (per cart line, how it already works), −10% at 2 and −15% at 3 (unchanged). If the client means any 3 products mixed, that is a cart-level discount — a bigger change to re-estimate.
+- [x] Schedule trimmed to 2 and 3 units (`STACK_DISCOUNT_SCHEDULE`); "Best price" pinned to 3 (`STACK_DISCOUNT_BEST_PRICE_QUANTITY`). A 4th unit and beyond keep the 3-unit price.
+- [x] Data migration `20261101130000_cap_price_tiers_at_three`: deletes every stored tier with `minQuantity > 3` (stack-discount 5/10 rows and any manual tier above 3). Data only, no schema change.
+- [x] Admin input capped at 3: `priceTierInputSchema` / `MAX_PRICE_TIER_QUANTITY` in contracts (create shape and the API's variant update DTO), the dashboard form refuses a quantity above 3 with a clear message, and "Add tier" disappears once tiers at 2 and 3 exist. The RESPONSE schema is deliberately left uncapped so a not-yet-migrated row cannot break a product during the deploy.
+- [x] Product page: the tier picker restyled as pepnova-style rows (`price-tier-picker.tsx`): "2×" chip, units, price each, struck full price, total, "Save X%", best-price badge; clicking a row sets the quantity. It sits under the variant picker and above add-ons, the stepper and Add to cart.
+- [x] Product cards (home and catalog): a compact "Buy more, save more" box with the 2× and 3× price each and saving (`product-card.tsx`). Card and page share one derivation (`lib/catalog/volume.ts`), built from the same tier rows the cart charges.
+- [x] Cart and checkout: untouched — they already resolve through `resolveUnitPrice` on the stored tiers, so totals match what is shown. The coupon-vs-volume rule (`volumeDiscountActive`) is unchanged.
+- [x] Copy: the admin's schedule note now reads "2 units −10% · 3 units −15% (Best price)". The storefront FAQ and legal texts don't mention the 5/10 tiers, so nothing else to change. Tier heading renamed "Buy more, save more" in all 4 locales.
 
 **Acceptance:** tiers stop at 3 units, the discount is visible on the cards and on the product page, and cart totals match what is displayed.
 
@@ -545,7 +545,7 @@
 | Q13 | NX-12 | "Same-day dispatch" or "24–48 h" (the current copy)? Is "18,000+ orders" accurate? | *Client's copy used as given.* ⚠️ Still needs an answer: FAQ/shipping policy say 24–48 h. |
 | Q14 | NX-14 | One image per category from the client, or designed icon tiles? | *Default taken:* designed tiles, no images. |
 | Q15 | NX-16 | Telegram link and the 4 bullet points? | *Default taken:* the footer's link; Optima's four points reworded. |
-| Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | |
+| Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | *Default taken:* same product, −10% at 2, −15% at 3. |
 | Q17 | NX-19 | OK to build **real verified reviews** instead of random counts (EU legal risk)? Any genuine reviews to import? | |
 | Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | |
 | Q20 | NX-01/02 | The privacy policy says the site uses no measurement cookies or ad trackers, which is untrue with GA/GTM. Who rewrites that section? | |
@@ -582,6 +582,7 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-06 · Have the Dutch legal pages reviewed.
 - [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
+- [ ] NX-18 · Run the migration `20261101130000_cap_price_tiers_at_three` with the API deploy (`pnpm db:deploy`). It only deletes rows, so old and new code both work with it; if anyone saves a stack-discount product between the migration and the new API going live, save it again afterwards.
 - [ ] NX-12 · Get Q13 answered (same-day vs 24–48 h; 18,000+ orders) and align the FAQ and shipping policy before launch.
 - [ ] NX-11 · Run Lighthouse mobile on the new home and check LCP < 2.5 s.
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).

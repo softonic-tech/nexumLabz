@@ -191,13 +191,15 @@
     },
     "breadcrumbHome": "Inicio",
     "tiers": {
-      "stockUpHeading": "Abastecerse y ahorrar",
-      "stockUpHint": "Toca para agregar",
+      "stockUpHeading": "Compra más, ahorra más",
+      "stockUpHint": "Toca para elegir",
       "perUnit": "unidad",
       "bestValue": "La mejor relación calidad-precio",
       "bestPrice": "Mejor precio",
       "savingBadge": "Ahorra un {percent}%",
-      "units": "{count, plural, one {# unidad} other {# unidades}}"
+      "units": "{count, plural, one {# unidad} other {# unidades}}",
+      "buy": "Llévate {count}",
+      "each": "{price} c/u"
     },
     "addOnsPicker": {
       "heading": "Completa tu pedido",

@@ -538,11 +538,24 @@ describe("buildPayload — volume tiers", () => {
     );
   });
 
+  it("refuses a tier above three units — quantity discounts stop at 3 (NX-18)", () => {
+    const result = buildPayload(
+      withVariant({ priceTiers: [tierDraft("4", "39.99")] }),
+      messages,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors["variants.0.priceTiers.0.minQuantity"]).toBe(
+      messages.tierQuantityInvalid,
+    );
+  });
+
   it("refuses two tiers starting at the same quantity", () => {
     // `(variantId, minQuantity)` is UNIQUE, so the second row is a lost write
     // rather than a second tier.
     const result = buildPayload(
-      withVariant({ priceTiers: [tierDraft("5", "44.99"), tierDraft("5", "42.00")] }),
+      withVariant({ priceTiers: [tierDraft("3", "44.99"), tierDraft("3", "42.00")] }),
       messages,
     );
 
@@ -557,7 +570,7 @@ describe("buildPayload — volume tiers", () => {
     // Not a discount. Shown in the shop's volume table it would render as
     // "−0 %", which is a false saving claim rather than a display quirk.
     const result = buildPayload(
-      withVariant({ priceTiers: [tierDraft("5", "49.99")] }),
+      withVariant({ priceTiers: [tierDraft("3", "49.99")] }),
       messages,
     );
 
@@ -570,7 +583,7 @@ describe("buildPayload — volume tiers", () => {
 
   it("reports an unparseable tier price through the money messages", () => {
     const result = buildPayload(
-      withVariant({ priceTiers: [tierDraft("5", "forty")] }),
+      withVariant({ priceTiers: [tierDraft("3", "forty")] }),
       messages,
     );
 
@@ -584,7 +597,7 @@ describe("buildPayload — volume tiers", () => {
   it("sorts tiers on the way out, whatever order they were entered in", () => {
     const result = buildPayload(
       withVariant({
-        priceTiers: [tierDraft("10", "39.99"), tierDraft("3", "44.99")],
+        priceTiers: [tierDraft("3", "42.49"), tierDraft("2", "44.99")],
       }),
       messages,
     );
@@ -592,7 +605,7 @@ describe("buildPayload — volume tiers", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.variants[0]?.priceTiers.map((tier) => tier.minQuantity)).toEqual([
-      3, 10,
+      2, 3,
     ]);
   });
 
@@ -607,12 +620,10 @@ describe("buildPayload — volume tiers", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // 49.99 EUR at -10/-15/-30/-40%.
+    // 49.99 EUR at -10/-15%.
     expect(result.value.variants[0]?.priceTiers).toEqual([
       { minQuantity: 2, unitPriceGross: 4499 },
       { minQuantity: 3, unitPriceGross: 4249 },
-      { minQuantity: 5, unitPriceGross: 3499 },
-      { minQuantity: 10, unitPriceGross: 2999 },
     ]);
   });
 
@@ -792,8 +803,6 @@ describe("<ProductForm /> — stack discount", () => {
     expect(value.variants[0]?.priceTiers).toEqual([
       { minQuantity: 2, unitPriceGross: 4499 },
       { minQuantity: 3, unitPriceGross: 4249 },
-      { minQuantity: 5, unitPriceGross: 3499 },
-      { minQuantity: 10, unitPriceGross: 2999 },
     ]);
   });
 });
@@ -1239,8 +1248,6 @@ describe("classifyVariantChanges", () => {
         priceTiers: [
           { minQuantity: 2, unitPriceGross: toMinor(4499) },
           { minQuantity: 3, unitPriceGross: toMinor(4249) },
-          { minQuantity: 5, unitPriceGross: toMinor(3499) },
-          { minQuantity: 10, unitPriceGross: toMinor(2999) },
         ],
       })),
     };
@@ -1250,14 +1257,12 @@ describe("classifyVariantChanges", () => {
       variants: values.variants.map((variant) => ({ ...variant, priceGross: "59.99" })),
     }));
 
-    // 59.99 EUR at -10/-15/-30/-40%.
+    // 59.99 EUR at -10/-15%.
     expect(result.updatedVariants[0]?.patch).toMatchObject({
       priceGross: 5999,
       priceTiers: [
         { minQuantity: 2, unitPriceGross: 5399 },
         { minQuantity: 3, unitPriceGross: 5099 },
-        { minQuantity: 5, unitPriceGross: 4199 },
-        { minQuantity: 10, unitPriceGross: 3599 },
       ],
     });
   });

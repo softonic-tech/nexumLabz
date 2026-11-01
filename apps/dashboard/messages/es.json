@@ -964,7 +964,7 @@
         "SIZE_REQUIRED": "Indica el tamaño de esta variante.",
         "SIZE_DUPLICATE": "Ya hay otra variante con este tamaño.",
         "SIZE_NOT_A_NUMBER": "Introduce una cantidad, por ejemplo 5 o 2,5.",
-        "TIER_QUANTITY_INVALID": "La cantidad de un tramo debe ser un número entero de 2 o más.",
+        "TIER_QUANTITY_INVALID": "La cantidad de un tramo debe ser 2 o 3: el descuento por cantidad llega hasta 3 unidades.",
         "TIER_DUPLICATE": "Ya hay un tramo que empieza en esa cantidad.",
         "TIER_PRICE_TOO_HIGH": "El precio del tramo debe ser menor que el precio unitario."
       },
@@ -1021,7 +1021,7 @@
       },
       "addOnsDraft": "Borrador — no aparecerá en la tienda hasta que se publique",
       "tiersLabel": "Precio por volumen",
-      "tiersHint": "Opcional. Un precio unitario menor a partir de una cantidad. Se aplica en el carrito, no solo en la ficha.",
+      "tiersHint": "Opcional. Un precio unitario menor a partir de 2 o 3 unidades (el descuento por cantidad llega hasta 3). Se aplica en el carrito, no solo en la ficha.",
       "tierQuantityLabel": "Desde (uds.)",
       "tierPriceLabel": "Precio unitario ({currency})",
       "addTier": "Añadir tramo",
@@ -1041,7 +1041,7 @@
       "stackDiscountTitle": "Descuento por volumen automático",
       "stackDiscountHint": "Un descuento fijo según la cantidad, calculado a partir del precio de cada variante. No se escribe ni el precio ni el porcentaje: se calculan solos.",
       "stackDiscountEnabled": "Activar descuento por volumen",
-      "stackDiscountScheduleNote": "2 uds. −10 % · 3 uds. −15 % · 5 uds. −30 % (Mejor precio) · 10 uds. −40 %",
+      "stackDiscountScheduleNote": "2 uds. −10 % · 3 uds. −15 % (Mejor precio). El descuento llega hasta 3 unidades.",
       "bestPriceBadge": "Mejor precio"
     },
     "customers": {

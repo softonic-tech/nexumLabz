@@ -191,13 +191,15 @@
     },
     "breadcrumbHome": "Home",
     "tiers": {
-      "stockUpHeading": "Stock up and save",
-      "stockUpHint": "Tap to add",
+      "stockUpHeading": "Buy more, save more",
+      "stockUpHint": "Tap to choose",
       "perUnit": "unit",
       "bestValue": "Best value for money",
       "bestPrice": "Best price",
       "savingBadge": "Save {percent}%",
-      "units": "{count, plural, one {# unit} other {# units}}"
+      "units": "{count, plural, one {# unit} other {# units}}",
+      "buy": "Buy {count}",
+      "each": "{price} each"
     },
     "addOnsPicker": {
       "heading": "Complete your order",

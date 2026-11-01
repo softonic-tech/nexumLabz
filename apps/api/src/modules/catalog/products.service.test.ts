@@ -492,12 +492,10 @@ describe("ProductsService.create", () => {
         create: { minQuantity: number; unitPriceGross: number }[];
       };
 
-      // 49.99 EUR at -10/-15/-30/-40%.
+      // 49.99 EUR at -10/-15%.
       expect(tiers.create).toEqual([
         { minQuantity: 2, unitPriceGross: 4499 },
         { minQuantity: 3, unitPriceGross: 4249 },
-        { minQuantity: 5, unitPriceGross: 3499 },
-        { minQuantity: 10, unitPriceGross: 2999 },
       ]);
     });
 
@@ -985,12 +983,10 @@ describe("ProductsService.updateVariant", () => {
       );
 
       expect(harness.recorded.priceTierDeleteWheres).toEqual([{ variantId: VARIANT_ID }]);
-      // 59.99 EUR at -10/-15/-30/-40%.
+      // 59.99 EUR at -10/-15%.
       expect(harness.recorded.priceTierCreateManyData).toEqual([
         { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 5399 },
         { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 5099 },
-        { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 4199 },
-        { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 3599 },
       ]);
     });
 
@@ -1015,8 +1011,6 @@ describe("ProductsService.updateVariant", () => {
       expect(harness.recorded.priceTierCreateManyData).toEqual([
         { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
         { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
-        { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 3499 },
-        { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 2999 },
       ]);
     });
 
@@ -1028,12 +1022,12 @@ describe("ProductsService.updateVariant", () => {
 
       await harness.service.updateVariant(
         VARIANT_ID,
-        { version: 7, priceTiers: [{ minQuantity: 4, unitPriceGross: 4000 as never }] },
+        { version: 7, priceTiers: [{ minQuantity: 3, unitPriceGross: 4000 as never }] },
         ACTOR_ID,
       );
 
       expect(harness.recorded.priceTierCreateManyData).toEqual([
-        { variantId: VARIANT_ID, minQuantity: 4, unitPriceGross: 4000 },
+        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 4000 },
       ]);
     });
   });
@@ -1173,8 +1167,6 @@ describe("ProductsService.addVariant", () => {
     expect(tiers.create).toEqual([
       { minQuantity: 2, unitPriceGross: 4499 },
       { minQuantity: 3, unitPriceGross: 4249 },
-      { minQuantity: 5, unitPriceGross: 3499 },
-      { minQuantity: 10, unitPriceGross: 2999 },
     ]);
   });
 
@@ -1221,16 +1213,12 @@ describe("ProductsService.update — stack discount", () => {
       { variantId: VARIANT_ID },
       { variantId: OTHER_VARIANT_ID },
     ]);
-    // 9.99 EUR and 49.99 EUR at -10/-15/-30/-40%.
+    // 9.99 EUR and 49.99 EUR at -10/-15%.
     expect(harness.recorded.priceTierCreateManyData).toEqual([
       { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 899 },
       { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 849 },
-      { variantId: VARIANT_ID, minQuantity: 5, unitPriceGross: 699 },
-      { variantId: VARIANT_ID, minQuantity: 10, unitPriceGross: 599 },
       { variantId: OTHER_VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
       { variantId: OTHER_VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
-      { variantId: OTHER_VARIANT_ID, minQuantity: 5, unitPriceGross: 3499 },
-      { variantId: OTHER_VARIANT_ID, minQuantity: 10, unitPriceGross: 2999 },
     ]);
   });
 

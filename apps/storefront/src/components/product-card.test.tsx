@@ -136,6 +136,40 @@ describe("ProductCard", () => {
     expect(screen.getByText("Verificado")).toBeInTheDocument();
   });
 
+  it("shows the 2- and 3-unit offers with their price each and saving (NX-18)", () => {
+    renderCard(
+      buildProduct({
+        slug: "with-tiers",
+        variants: [
+          buildVariant({
+            priceGross: 4999,
+            priceTiers: [
+              { minQuantity: 3, unitPriceGross: 4249 },
+              { minQuantity: 2, unitPriceGross: 4499 },
+            ],
+          }),
+        ],
+      }),
+      "es",
+    );
+
+    const box = screen.getByTestId("card-volume-offers");
+    expect(box).toHaveTextContent("Compra más, ahorra más");
+    const rows = Array.from(box.querySelectorAll("li")).map((row) =>
+      (row.textContent ?? "").replace(/\s+/g, " "),
+    );
+    // Ascending whatever the stored order, priced from the stored tier rows —
+    // the same figures the cart charges.
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/2×.*44,99.*−10%/);
+    expect(rows[1]).toMatch(/3×.*42,49.*−15%/);
+  });
+
+  it("shows no offers box for a flat-priced product", () => {
+    renderCard(product, "es");
+    expect(screen.queryByTestId("card-volume-offers")).not.toBeInTheDocument();
+  });
+
   it("labels the quick-add trigger with visible text, not an icon-only button", () => {
     // It used to be an icon-only circle with only an aria-label; the client
     // asked for the label to actually be readable on the card.

@@ -116,9 +116,9 @@ describe("PriceTierPicker", () => {
   });
 
   it("pins the best-price badge to the given quantity, not the deepest tier", () => {
-    // The stack-discount case: 10 units at -40% is a cheaper unit price than 5
-    // at -30%, and the badge goes on 5 anyway — a merchandising choice, not
-    // something this component is allowed to second-guess.
+    // The prop wins over "deepest tier": where the badge goes is a
+    // merchandising choice (STACK_DISCOUNT_BEST_PRICE_QUANTITY), not something
+    // this component is allowed to second-guess — even on legacy tiers above it.
     renderPicker(
       [tier(2, 4949), tier(3, 4674), tier(5, 3849), tier(10, 3299)],
       1,
@@ -138,7 +138,7 @@ describe("PriceTierPicker", () => {
   });
 
   it("falls back to the ordinary highest-quantity rule when no tile matches the pin", () => {
-    // Defensive: the API always writes all 4 stack-discount tiers, so this
+    // Defensive: the API always writes every stack-discount tier, so this
     // should not happen in practice, but a mismatched pin must not leave every
     // tile unbadged.
     renderPicker([tier(2, 4949), tier(10, 3299)], 1, 5499, vi.fn(), 5);
@@ -178,8 +178,14 @@ describe("bestValueQuantity", () => {
 
 describe("defaultSelectedQuantity", () => {
   it("pins to the stack-discount quantity when the product uses it and the tile exists", () => {
+    // The schedule since NX-18: 2 and 3 units, pinned to 3.
+    const tiers = [tier(2, 4949), tier(3, 4674)];
+    expect(defaultSelectedQuantity(tiers, true)).toBe(3);
+  });
+
+  it("still pins to 3 when legacy rows above it survive (before the cap migration runs)", () => {
     const tiers = [tier(2, 4949), tier(3, 4674), tier(5, 3849), tier(10, 3299)];
-    expect(defaultSelectedQuantity(tiers, true)).toBe(5);
+    expect(defaultSelectedQuantity(tiers, true)).toBe(3);
   });
 
   it("falls back to the highest tier when stack discount is off", () => {

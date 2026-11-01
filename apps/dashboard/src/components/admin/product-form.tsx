@@ -6,6 +6,8 @@ import { z } from "zod";
 import {
   computeStackDiscountTiers,
   createProductSchema,
+  MAX_PRICE_TIER_QUANTITY,
+  MAX_PRICE_TIERS,
   productFormSchema,
   STACK_DISCOUNT_BEST_PRICE_QUANTITY,
   type Category,
@@ -1781,20 +1783,24 @@ export function ProductForm({
                             </ul>
                           )}
 
-                          <div className="mt-2">
-                            <Button
-                              variant="standard"
-                              size="compact"
-                              icon="plus"
-                              onClick={() =>
-                                updateVariant(variant.key, {
-                                  priceTiers: [...variant.priceTiers, emptyTier()],
-                                })
-                              }
-                            >
-                              {t("addTier")}
-                            </Button>
-                          </div>
+                          {/* One tier per quantity from 2 to the cap (2 and 3), so
+                              the button goes once both exist. */}
+                          {variant.priceTiers.length < MAX_PRICE_TIERS && (
+                            <div className="mt-2">
+                              <Button
+                                variant="standard"
+                                size="compact"
+                                icon="plus"
+                                onClick={() =>
+                                  updateVariant(variant.key, {
+                                    priceTiers: [...variant.priceTiers, emptyTier()],
+                                  })
+                                }
+                              >
+                                {t("addTier")}
+                              </Button>
+                            </div>
+                          )}
                         </>
                       )}
                     </div>
@@ -2624,8 +2630,14 @@ export function buildPayload(
         const quantityRaw = tier.minQuantity.trim();
 
         // Digits only: `Number(" 5 ")` is 5 and `Number("5e3")` is 5000, neither
-        // of which is what an operator typed into a quantity box.
-        if (!/^\d+$/.test(quantityRaw) || Number(quantityRaw) < 2) {
+        // of which is what an operator typed into a quantity box. And at most
+        // MAX_PRICE_TIER_QUANTITY: quantity discounts stop at three units
+        // (NX-18), which `priceTierInputSchema` also enforces on the API.
+        if (
+          !/^\d+$/.test(quantityRaw) ||
+          Number(quantityRaw) < 2 ||
+          Number(quantityRaw) > MAX_PRICE_TIER_QUANTITY
+        ) {
           errors[`${field}.minQuantity`] = messages.tierQuantityInvalid;
           return;
         }

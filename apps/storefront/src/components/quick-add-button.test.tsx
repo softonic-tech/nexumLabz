@@ -172,7 +172,7 @@ describe("QuickAddButton", () => {
     expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
   });
 
-  it("pins the picker's quantity to the stack-discount tier on open, not the deepest one", async () => {
+  it("pins the picker's quantity to the stack-discount tier (3 units) on open", async () => {
     const user = userEvent.setup();
     renderButton(
       variants({
@@ -180,8 +180,6 @@ describe("QuickAddButton", () => {
         priceTiers: [
           { minQuantity: 2, unitPriceGross: 3105 },
           { minQuantity: 3, unitPriceGross: 2933 },
-          { minQuantity: 5, unitPriceGross: 2415 },
-          { minQuantity: 10, unitPriceGross: 2070 },
         ],
       }),
       { stackDiscountEnabled: true },
@@ -189,7 +187,7 @@ describe("QuickAddButton", () => {
 
     await user.click(screen.getByRole("button", { name: "Añadir al carrito" }));
 
-    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
+    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("3");
   });
 
   it("re-pins the quantity to the stack-discount tier when switching variants", async () => {
@@ -200,8 +198,6 @@ describe("QuickAddButton", () => {
         priceTiers: [
           { minQuantity: 2, unitPriceGross: 5310 },
           { minQuantity: 3, unitPriceGross: 5015 },
-          { minQuantity: 5, unitPriceGross: 4130 },
-          { minQuantity: 10, unitPriceGross: 3540 },
         ],
       }),
       { stackDiscountEnabled: true },
@@ -212,7 +208,7 @@ describe("QuickAddButton", () => {
     expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("1");
 
     await user.click(screen.getByRole("button", { name: /20 mg/ }));
-    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("5");
+    expect(screen.getByTestId("quick-add-quantity")).toHaveTextContent("3");
   });
 
   it("closes the picker without adding anything when cancelled", async () => {

@@ -3,15 +3,18 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { Locale, PublicProduct } from "@nexum/contracts";
+import { formatMoney } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { QuickAddButton } from "@/components/quick-add-button";
 import {
   categoryName,
   mediaAlt,
   primaryMedia,
+  primaryVariant,
   productName,
   productPrice,
 } from "@/lib/catalog/view";
+import { cardVolumeOffers } from "@/lib/catalog/volume";
 
 interface ProductCardProps {
   product: PublicProduct;
@@ -30,9 +33,15 @@ interface ProductCardProps {
  * Everything it renders is RESOLVED, not read: `name` comes from a
  * `translations[]` row, the category name and the image alt from per-locale
  * records, and the price from the primary variant's integer minor units through
- * `@nexum/money`. All six resolutions live in `@/lib/catalog/view` so this card,
- * the vial rail and the best-sellers carousel cannot disagree about which
- * variant is "the" price or which translation is "the" name.
+ * `@nexum/money`. All six resolutions live in `@/lib/catalog/view` so every
+ * surface that shows a product agrees about which variant is "the" price and
+ * which translation is "the" name.
+ *
+ * THE QUANTITY DISCOUNT IS ON THE CARD (NX-18, modelled on pepnova.uk): a
+ * small "buy more, save more" box listing the primary variant's 2- and 3-unit
+ * prices and savings, from the same derivation as the product page's picker
+ * (`cardVolumeOffers` → `volumeTiles`). Display only — the quantity is chosen
+ * in the quick-add picker or on the product page.
  */
 export function ProductCard({ product, locale }: ProductCardProps) {
   const t = useTranslations("product");
@@ -40,6 +49,8 @@ export function ProductCard({ product, locale }: ProductCardProps) {
   const image = primaryMedia(product);
   const category = product.categories.at(0);
   const price = productPrice(product, locale);
+  const offers = cardVolumeOffers(product);
+  const currency = primaryVariant(product)?.price.currency;
 
   return (
     // A DIV, NOT THE LINK, owns `group`/`relative` now. `QuickAddButton` below
@@ -88,6 +99,38 @@ export function ProductCard({ product, locale }: ProductCardProps) {
               <span className="text-sm text-muted2">—</span>
             )}
           </div>
+          {offers.length > 0 && currency !== undefined && (
+            <div
+              className="mt-3 rounded-lg border border-line bg-surface p-2"
+              data-testid="card-volume-offers"
+            >
+              <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-ink">
+                <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+                  <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" />
+                </svg>
+                {t("tiers.stockUpHeading")}
+              </p>
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {offers.map((offer) => (
+                  <li key={offer.quantity} className="flex items-center gap-1.5 text-[11px]">
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 rounded bg-paper px-1.5 py-0.5 font-mono font-semibold text-ink"
+                    >
+                      {offer.quantity}×
+                    </span>
+                    <span className="sr-only">{t("tiers.buy", { count: offer.quantity })}:</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-muted">
+                      {t("tiers.each", { price: formatMoney(offer.unit, currency, locale) })}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700">
+                      −{offer.savingPercent}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </Link>
       <div className="mt-auto">

@@ -1,11 +1,12 @@
 import { z } from "zod";
 import {
+  MAX_PRICE_TIERS,
   countryCodeSchema,
   createVariantSchema,
   idSchema,
   localeSchema,
   nonNegativeMinorSchema,
-  priceTierSchema,
+  priceTierInputSchema,
   productAddOnInputSchema,
   productKindSchema,
   productListQuerySchema,
@@ -58,7 +59,7 @@ export const updateVariantSchema = z
      * FULL REPLACEMENT when present, absent leaves them alone — the same shape
      * `setCategories` uses, because ordering and membership are one value.
      */
-    priceTiers: z.array(priceTierSchema).max(10).optional(),
+    priceTiers: z.array(priceTierInputSchema).max(MAX_PRICE_TIERS).optional(),
     isActive: z.boolean().optional(),
   })
   .strict();

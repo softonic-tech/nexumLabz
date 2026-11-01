@@ -964,7 +964,7 @@
         "SIZE_REQUIRED": "Give this variant a size.",
         "SIZE_DUPLICATE": "Another variant already has this size.",
         "SIZE_NOT_A_NUMBER": "Enter an amount, for example 5 or 2.5.",
-        "TIER_QUANTITY_INVALID": "A tier quantity must be a whole number of 2 or more.",
+        "TIER_QUANTITY_INVALID": "A tier quantity must be 2 or 3 — quantity discounts stop at 3 units.",
         "TIER_DUPLICATE": "Another tier already starts at that quantity.",
         "TIER_PRICE_TOO_HIGH": "A tier price must be lower than the unit price."
       },
@@ -1021,7 +1021,7 @@
       },
       "addOnsDraft": "Draft — it will not appear in the shop until it is published",
       "tiersLabel": "Volume pricing",
-      "tiersHint": "Optional. A lower unit price from a given quantity. Applied in the cart, not only on the page.",
+      "tiersHint": "Optional. A lower unit price from 2 or 3 units — quantity discounts stop at 3. Applied in the cart, not only on the page.",
       "tierQuantityLabel": "From (units)",
       "tierPriceLabel": "Unit price ({currency})",
       "addTier": "Add tier",
@@ -1041,7 +1041,7 @@
       "stackDiscountTitle": "Automatic volume discount",
       "stackDiscountHint": "A fixed discount by quantity, calculated from each variant's own price. Nothing to type — both the price and the percentage are computed.",
       "stackDiscountEnabled": "Enable volume discount",
-      "stackDiscountScheduleNote": "2 units −10% · 3 units −15% · 5 units −30% (Best price) · 10 units −40%",
+      "stackDiscountScheduleNote": "2 units −10% · 3 units −15% (Best price). Quantity discounts stop at 3 units.",
       "bestPriceBadge": "Best price"
     },
     "customers": {

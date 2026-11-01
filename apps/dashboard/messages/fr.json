@@ -964,7 +964,7 @@
         "SIZE_REQUIRED": "Indiquez la taille de cette variante.",
         "SIZE_DUPLICATE": "Une autre variante a déjà cette taille.",
         "SIZE_NOT_A_NUMBER": "Saisissez une quantité, par exemple 5 ou 2,5.",
-        "TIER_QUANTITY_INVALID": "La quantité d’un palier doit être un nombre entier supérieur ou égal à 2.",
+        "TIER_QUANTITY_INVALID": "La quantité d’un palier doit être 2 ou 3 : la remise par quantité s’arrête à 3 unités.",
         "TIER_DUPLICATE": "Un palier commence déjà à cette quantité.",
         "TIER_PRICE_TOO_HIGH": "Le prix du palier doit être inférieur au prix unitaire."
       },
@@ -1021,7 +1021,7 @@
       },
       "addOnsDraft": "Brouillon — n’apparaîtra pas dans la boutique avant sa publication",
       "tiersLabel": "Prix dégressif",
-      "tiersHint": "Facultatif. Un prix unitaire plus bas à partir d’une certaine quantité. Appliqué dans le panier, pas seulement sur la fiche.",
+      "tiersHint": "Facultatif. Un prix unitaire plus bas à partir de 2 ou 3 unités (la remise par quantité s’arrête à 3). Appliqué dans le panier, pas seulement sur la fiche.",
       "tierQuantityLabel": "À partir de (unités)",
       "tierPriceLabel": "Prix unitaire ({currency})",
       "addTier": "Ajouter un palier",
@@ -1041,7 +1041,7 @@
       "stackDiscountTitle": "Remise sur quantité automatique",
       "stackDiscountHint": "Une remise fixe selon la quantité, calculée à partir du prix de chaque variante. Ni le prix ni le pourcentage ne se saisissent : ils sont calculés automatiquement.",
       "stackDiscountEnabled": "Activer la remise sur quantité",
-      "stackDiscountScheduleNote": "2 unités −10 % · 3 unités −15 % · 5 unités −30 % (Meilleur prix) · 10 unités −40 %",
+      "stackDiscountScheduleNote": "2 unités −10 % · 3 unités −15 % (Meilleur prix). La remise par quantité s’arrête à 3 unités.",
       "bestPriceBadge": "Meilleur prix"
     },
     "customers": {

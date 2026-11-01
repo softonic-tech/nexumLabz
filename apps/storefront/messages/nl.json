@@ -191,13 +191,15 @@
     },
     "breadcrumbHome": "Home",
     "tiers": {
-      "stockUpHeading": "Sla in en bespaar",
-      "stockUpHint": "Tik om toe te voegen",
+      "stockUpHeading": "Meer kopen, meer besparen",
+      "stockUpHint": "Tik om te kiezen",
       "perUnit": "stuk",
       "bestValue": "Beste prijs-kwaliteitverhouding",
       "bestPrice": "Laagste prijs",
       "savingBadge": "Bespaar {percent}%",
-      "units": "{count, plural, one {# stuk} other {# stuks}}"
+      "units": "{count, plural, one {# stuk} other {# stuks}}",
+      "buy": "Koop er {count}",
+      "each": "{price} per stuk"
     },
     "addOnsPicker": {
       "heading": "Maak je bestelling compleet",
