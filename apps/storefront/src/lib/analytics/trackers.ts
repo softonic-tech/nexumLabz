@@ -12,8 +12,8 @@ import type { AdAttribution } from "@nexum/contracts";
  *   the cookie banner (`components/analytics.tsx`). Before that, `window.gtag`
  *   does not exist and every call below is a no-op.
  * - Google Tag Manager (`NEXT_PUBLIC_GTM_ID`) is the client's own container. It
- *   too loads only after "accept", and shop events reach it as GA4-format
- *   ecommerce pushes on `window.dataLayer`.
+ *   is on every page under Consent Mode v2 (`google-consent.ts`), and shop
+ *   events reach it as GA4-format ecommerce pushes on `window.dataLayer`.
  * - The Meta and TikTok browser pixels were removed at the client's request
  *   (November 2026). Do not add `fbq`/`ttq` calls back here; if those
  *   platforms are wanted again they belong inside the GTM container.
@@ -116,15 +116,19 @@ export function trackEvent(event: ShopEvent): void {
  * The same event for the Tag Manager container, in GA4's ecommerce shape so
  * the client's tags can use the standard "ecommerce" variables. `ecommerce:
  * null` first is Google's documented reset: without it, fields from the
- * previous push leak into this one. Only once the visitor accepted cookies —
- * the container itself is not on the page before that.
+ * previous push leak into this one.
+ *
+ * PUSHED WHATEVER THE BANNER SAID. Under Consent Mode the container's Google
+ * tags read the consent state themselves and, when it is denied, send only a
+ * cookieless ping — which is what lets Google model the conversions of
+ * visitors who declined. Gating the push here as well would throw that away.
  */
 function pushToDataLayer(
   event: ShopEvent,
   value: number,
   item: { readonly id: string; readonly name: string; readonly quantity: number } | null,
 ): void {
-  if (gtmContainerId() === null || readConsent() !== "granted") return;
+  if (gtmContainerId() === null) return;
   window.dataLayer = window.dataLayer ?? [];
   window.dataLayer.push({ ecommerce: null });
   window.dataLayer.push({

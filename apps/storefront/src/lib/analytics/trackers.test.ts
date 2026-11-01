@@ -116,7 +116,7 @@ describe("trackEvent", () => {
 });
 
 describe("trackEvent — Tag Manager dataLayer", () => {
-  it("pushes GA4-format ecommerce once the visitor accepted, resetting the previous ecommerce object first", () => {
+  it("pushes GA4-format ecommerce, resetting the previous ecommerce object first", () => {
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
     window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
 
@@ -144,11 +144,15 @@ describe("trackEvent — Tag Manager dataLayer", () => {
     });
   });
 
-  it("pushes nothing without consent, or without a container", () => {
+  it("pushes before consent too — the container's tags read the consent state themselves", () => {
+    // Consent Mode v2 advanced: a denied state turns Google's tags into
+    // cookieless pings, which is what lets Google model declined visitors.
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
     trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
-    expect(window.dataLayer).toBeUndefined();
+    expect(window.dataLayer?.[1]).toMatchObject({ event: "begin_checkout" });
+  });
 
+  it("pushes nothing without a container", () => {
     delete process.env.NEXT_PUBLIC_GTM_ID;
     window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
     trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });

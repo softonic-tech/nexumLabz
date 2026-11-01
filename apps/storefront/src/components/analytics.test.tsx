@@ -146,26 +146,62 @@ describe("<Analytics /> — Google Tag Manager", () => {
     return screen.queryAllByTestId("script").map((node) => node.dataset["id"] ?? node.dataset["src"]);
   }
 
-  it("asks first and loads the container only after the visitor accepts", async () => {
+  /** The consent updates the banner sent, as plain arrays. */
+  function consentUpdates(): unknown[][] {
+    return (window.dataLayer ?? [])
+      .filter((entry): entry is IArguments => Object.prototype.toString.call(entry) === "[object Arguments]")
+      .map((entry) => Array.from(entry, (value: unknown) => value))
+      .filter((command) => command[0] === "consent" && command[1] === "update");
+  }
+
+  beforeEach(() => {
+    // The root layout's head script creates the dataLayer before hydration.
+    window.dataLayer = [];
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, "dataLayer");
+  });
+
+  it("never loads the container itself — the layout's head script does, under Consent Mode", async () => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
     renderAnalytics();
 
     expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
     expect(scriptIds()).toEqual([]);
-
-    await userEvent.click(screen.getByRole("button", { name: "Aceptar" }));
-
-    expect(scriptIds()).toEqual(["gtm"]);
   });
 
-  it("never loads the container for a visitor who rejected", async () => {
+  it("grants consent to the container when the visitor accepts", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    renderAnalytics();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+
+    expect(consentUpdates()).toEqual([
+      [
+        "consent",
+        "update",
+        { ad_storage: "granted", analytics_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" },
+      ],
+    ]);
+  });
+
+  it("keeps consent denied for a visitor who rejects", async () => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
     renderAnalytics();
 
     await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
 
+    expect(consentUpdates()).toEqual([
+      [
+        "consent",
+        "update",
+        { ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+      ],
+    ]);
     expect(scriptIds()).toEqual([]);
   });
 

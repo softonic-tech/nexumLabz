@@ -1,10 +1,12 @@
 /**
  * The visitor's analytics-cookie choice.
  *
- * BASIC CONSENT: Google Analytics is not loaded AT ALL until the visitor
- * accepts — no tag, no cookieless pings — which is the reading of the EU
- * ePrivacy rules that needs no further legal argument. The cost is that a
- * visitor who declines (or ignores the banner) is invisible to GA.
+ * Two consumers read it differently:
+ * - The client's Tag Manager container runs Google Consent Mode v2 ADVANCED
+ *   (`google-consent.ts`): it is always on the page, and this choice decides
+ *   whether its tags may use cookies.
+ * - A direct GA4 tag (`NEXT_PUBLIC_GA_MEASUREMENT_ID`, unset in production)
+ *   keeps BASIC consent: it is not loaded at all until the visitor accepts.
  *
  * Stored in localStorage, per browser, like the age gate's answer. Every read
  * and write tolerates a storage that throws (private mode, blocked site data):
@@ -13,7 +15,9 @@
 
 export type AnalyticsConsent = "granted" | "denied";
 
-const STORAGE_KEY = "nexum_analytics_consent_v1";
+/** Exported for the Tag Manager head script, which reads it before hydration. */
+export const CONSENT_STORAGE_KEY = "nexum_analytics_consent_v1";
+const STORAGE_KEY = CONSENT_STORAGE_KEY;
 
 /** Fired by the footer's "cookie preferences" link to reopen the banner. */
 export const CONSENT_RESET_EVENT = "nexum:analytics-consent-reset";

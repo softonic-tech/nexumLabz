@@ -9,6 +9,8 @@ import { routing } from "@/i18n/routing";
 import { fetchCategories } from "@/lib/api";
 import { AgeGate } from "@/components/age-gate";
 import { Analytics } from "@/components/analytics";
+import { gtmHeadScript } from "@/lib/analytics/google-consent";
+import { gtmContainerId } from "@/lib/analytics/trackers";
 import { EmailOfferPopup } from "@/components/email-offer-popup";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
@@ -80,6 +82,8 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   // an API outage should still render the (cached, ISR) page shell — the footer
   // just loses one column rather than the whole layout 500ing.
   const categories = await fetchCategories({ locale: activeLocale }).catch(() => []);
+  // Validated against the documented GTM-XXXX shape: it is inlined into a script.
+  const gtmId = gtmContainerId();
 
   // THE SESSION IS DELIBERATELY NOT RESOLVED HERE, and this is load-bearing.
   //
@@ -97,6 +101,14 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       lang={locale}
       className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable}`}
     >
+      {gtmId !== null && (
+        <head>
+          {/* Tag Manager under Consent Mode v2: consent DENIED until the
+              banner says otherwise. Server-rendered so it runs before
+              hydration and Google's installation check can see it. */}
+          <script id="gtm-consent-mode" dangerouslySetInnerHTML={{ __html: gtmHeadScript(gtmId) }} />
+        </head>
+      )}
       <body className="font-sans antialiased">
         <NextIntlClientProvider>
           {/* MOUNTED FIRST, and outside `CartProvider` — it needs no cart
