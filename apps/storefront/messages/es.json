@@ -34,7 +34,8 @@
     "languages": {
       "es": "Español",
       "en": "Inglés",
-      "fr": "Francés"
+      "fr": "Francés",
+      "nl": "Neerlandés"
     },
     "menu": "Menú",
     "addToCart": "Añadir al carrito",
@@ -660,7 +661,8 @@
     "languagePlaceholder": "Elige un idioma",
     "spanish": "Español",
     "english": "English",
-    "french": "Français"
+    "french": "Français",
+    "dutch": "Nederlands"
   },
   "legal": {
     "terms": {

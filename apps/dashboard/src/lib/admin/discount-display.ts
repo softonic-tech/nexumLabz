@@ -82,5 +82,5 @@ export function formatDate(iso: string, locale: Locale): string {
 
 /** es-ES / fr-FR / en-IE, matching @nexum/money's own choice so figures agree. */
 export function intlLocale(locale: Locale): string {
-  return locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  return locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-IE";
 }

@@ -435,6 +435,7 @@ async function seedShipping(): Promise<void> {
       es: "Envío en punto de recogida INPOST",
       en: INPOST_RATE_EN,
       fr: "Livraison en point relais INPOST",
+      nl: "Verzending naar INPOST-afhaalpunt",
     },
     strategy: "FLAT",
     priceGross: 899,

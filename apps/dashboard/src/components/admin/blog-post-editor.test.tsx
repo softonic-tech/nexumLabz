@@ -95,10 +95,12 @@ describe("buildBlogPostPayload", () => {
     category: "PEPTIDES" as const,
     includeEnglish: false,
     includeFrench: false,
+    includeDutch: false,
     copy: {
       es: { ...EMPTY_BLOG_COPY, title: " Título ", excerpt: "Resumen", bodyHtml: "<p>x</p>" },
       en: EMPTY_BLOG_COPY,
       fr: EMPTY_BLOG_COPY,
+      nl: EMPTY_BLOG_COPY,
     },
   };
 
@@ -150,6 +152,15 @@ describe("buildBlogPostPayload", () => {
         "edit",
       ),
     ).toMatchObject({ ok: false, errors: { "es.bodyHtml": "REQUIRED" } });
+  });
+
+  it("requires every Dutch field once Dutch is included", () => {
+    const built = buildBlogPostPayload({ ...values, includeDutch: true }, "create");
+
+    expect(built).toEqual({
+      ok: false,
+      errors: { "nl.title": "REQUIRED", "nl.excerpt": "REQUIRED", "nl.bodyHtml": "REQUIRED" },
+    });
   });
 
   it("seeds English as included only when the post has an English row", () => {

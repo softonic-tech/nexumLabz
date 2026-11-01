@@ -30,6 +30,7 @@ const COPY: Readonly<Record<Locale, { title: string; excerpt: string; coverAlt: 
   es: { title: "Qué es BPC-157", excerpt: "Una introducción al péptido.", coverAlt: "Vial de BPC-157" },
   en: { title: "What is BPC-157", excerpt: "An introduction to the peptide.", coverAlt: "BPC-157 vial" },
   fr: { title: "Qu’est-ce que le BPC-157 ?", excerpt: "Introduction à ce peptide.", coverAlt: "Flacon de BPC-157" },
+  nl: { title: "Wat is BPC-157?", excerpt: "Een introductie tot het peptide.", coverAlt: "Flacon BPC-157" },
 };
 
 export function makeBlogSummary(options: BlogFixtureOptions = {}): PublicBlogPostSummary {

@@ -1,4 +1,5 @@
-import type { CurrencyCode, Locale, Minor } from "@nexum/contracts";
+import { localeSchema, type CurrencyCode, type Locale, type Minor } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
 import { formatMoney } from "@nexum/money";
 
 /**
@@ -18,7 +19,11 @@ import { formatMoney } from "@nexum/money";
  * discipline looks like applied to a widened primitive.
  */
 export function asLocale(value: string): Locale {
-  return value === "en" ? "en" : "es";
+  // Every served locale passes through — this used to map anything but "en"
+  // to Spanish, so French (and now Dutch) account pages formatted money and
+  // dates the Spanish way.
+  const parsed = localeSchema.safeParse(value);
+  return parsed.success ? parsed.data : DEFAULT_STOREFRONT_LOCALE;
 }
 
 export function formatAmount(
@@ -38,7 +43,7 @@ export function formatAmount(
  * visibly changes after the page loads.
  */
 export function formatDate(isoDateTime: string, locale: Locale): string {
-  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-IE";
   return new Intl.DateTimeFormat(languageTag, {
     day: "2-digit",
     month: "short",
@@ -48,7 +53,7 @@ export function formatDate(isoDateTime: string, locale: Locale): string {
 }
 
 export function formatDateTime(isoDateTime: string, locale: Locale): string {
-  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-IE";
   return new Intl.DateTimeFormat(languageTag, {
     day: "2-digit",
     month: "short",

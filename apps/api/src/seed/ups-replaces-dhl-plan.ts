@@ -26,7 +26,12 @@ import {
   type ZoneSnapshot,
 } from "./sendcloud-shipping-plan";
 
-export const UPS_RATE_NAME = { es: "Envío en punto de recogida UPS", en: UPS_RATE_EN, fr: "Livraison en point relais UPS" } as const;
+export const UPS_RATE_NAME = {
+  es: "Envío en punto de recogida UPS",
+  en: UPS_RATE_EN,
+  fr: "Livraison en point relais UPS",
+  nl: "Verzending naar UPS-afhaalpunt",
+} as const;
 export const UPS_RATE_PRICE_GROSS = 1999;
 
 /** Which UPS mapping each zone gets. A zone not listed here is left alone. */

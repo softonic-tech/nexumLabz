@@ -32,7 +32,7 @@ describe("<LanguageLinks />", () => {
     );
 
     const links = screen.getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("hreflang"))).toEqual(["es", "en", "fr"]);
+    expect(links.map((link) => link.getAttribute("hreflang"))).toEqual(["es", "en", "fr", "nl"]);
     for (const link of links) expect(link).toHaveAttribute("href", "/partner");
 
     expect(screen.getByRole("link", { name: "Français" })).toHaveAttribute("aria-current", "true");

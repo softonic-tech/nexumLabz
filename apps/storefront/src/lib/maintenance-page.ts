@@ -36,6 +36,11 @@ const COPY: Readonly<Record<Locale, { title: string; heading: string; body: stri
     heading: "De retour bientôt",
     body: "La boutique est en cours de mise à jour. Veuillez revenir dans quelques minutes.",
   },
+  nl: {
+    title: "Nexum Labs — Onderhoud",
+    heading: "Zo terug",
+    body: "We werken de winkel bij. Probeer het over een paar minuten opnieuw.",
+  },
 };
 
 export function maintenanceHtml(locale: Locale): string {

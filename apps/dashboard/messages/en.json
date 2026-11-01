@@ -280,7 +280,8 @@
     "localeName": {
       "es": "Español",
       "en": "English",
-      "fr": "Français"
+      "fr": "Français",
+      "nl": "Nederlands"
     },
     "resendVerification": "Resend the Link"
   },
@@ -1537,16 +1538,19 @@
         "coverAfterCreate": "The cover is added after the post is created.",
         "includeEnglish": "Include an English version (translated from Spanish when you save)",
         "includeFrench": "Include a French version (translated from Spanish when you save)",
+        "includeDutch": "Include a Dutch version (translated from Spanish when you save)",
         "autoTranslateNote": "Missing translations are generated when you save. Review machine-translated copy before publishing.",
         "locales": {
           "es": "Spanish",
           "en": "English",
-          "fr": "French"
+          "fr": "French",
+          "nl": "Dutch"
         },
         "languageNames": {
           "es": "Spanish",
           "en": "English",
-          "fr": "French"
+          "fr": "French",
+          "nl": "Dutch"
         },
         "titleLabel": "Title",
         "excerptLabel": "Summary",

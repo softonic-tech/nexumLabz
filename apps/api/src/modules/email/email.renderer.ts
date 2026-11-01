@@ -104,7 +104,7 @@ function formatDate(iso: string, locale: Locale): string {
   if (Number.isNaN(parsed.getTime())) {
     return iso;
   }
-  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-IE";
   return new Intl.DateTimeFormat(languageTag, {
     dateStyle: "long",
     timeZone: "UTC",
@@ -299,9 +299,10 @@ function wrapText(content: TemplateContent, locale: Locale): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Customer emails are authored in Spanish and English. French storefront
- * orders currently receive the English email copy, while dates and amounts use
- * the order's locale.
+ * Customer emails are authored in Spanish and English. French and Dutch
+ * storefront orders currently receive the English email copy, while dates and
+ * amounts use the order's locale. (The email-offer mail is the exception: it
+ * has its own copy in every served language.)
  */
 type Bilingual<T> = Readonly<Record<"es" | "en", T>>;
 
@@ -1216,6 +1217,15 @@ const renderEmailOffer: TemplateRenderer<"email-offer"> = (payload, locale) => {
       code: "Votre code",
       button: "Voir les produits",
       note: "Si vous avez aussi un code partenaire, saisissez les deux. Seul le code offrant la réduction la plus élevée s’appliquera.",
+    },
+    nl: {
+      subject: "Je code voor 10% korting op je eerste aankoop",
+      preheader: "Je persoonlijke korting van Nexum Labs staat klaar.",
+      heading: "Je 10% korting begint hier",
+      body: "Bedankt voor je aanvraag. Gebruik deze code bij je eerste aankoop met hetzelfde e-mailadres. Hij kan één keer worden gebruikt.",
+      code: "Je code",
+      button: "Bekijk producten",
+      note: "Heb je ook een partnercode? Vul ze allebei in. Alleen de code met de hoogste korting wordt toegepast.",
     },
   }[locale];
   return {

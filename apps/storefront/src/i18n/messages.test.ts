@@ -65,7 +65,7 @@ describe("loadMessages", () => {
   it("carries the compliance and locale-switch strings the layout depends on", () => {
     // The EU food-supplement disclaimer renders from the root layout's <Footer />
     // in both locales; a missing key there is a compliance defect, not a typo.
-    for (const locale of ["es", "en", "fr"] as const) {
+    for (const locale of ["es", "en", "fr", "nl"] as const) {
       expect(leafPaths(loadMessages(locale))).toContain("footer.disclaimer");
     }
   });

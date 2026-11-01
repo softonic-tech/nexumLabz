@@ -10,6 +10,7 @@ import { AGE_ACCEPTED_EVENT, AGE_GATE_STORAGE_KEY } from "@/lib/age-gate";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 import fr from "../../messages/fr.json";
+import nl from "../../messages/nl.json";
 
 /**
  * The mandatory age + terms gate, shown once per browser before anything else
@@ -61,7 +62,7 @@ function readAccepted(): boolean {
 
 export function AgeGate() {
   const locale = useLocale();
-  const messages = { es, en, fr } as const;
+  const messages = { es, en, fr, nl } as const;
   const initialLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const pathname = usePathname();
   const router = useRouter();
@@ -237,6 +238,7 @@ export function AgeGate() {
           <option value="es">{copy.spanish}</option>
           <option value="en">{copy.english}</option>
           <option value="fr">{copy.french}</option>
+          <option value="nl">{copy.dutch}</option>
         </select>
 
         <button

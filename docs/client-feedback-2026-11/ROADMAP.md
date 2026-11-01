@@ -26,7 +26,7 @@
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ✅ 2026-11-01 |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ✅ 2026-11-01 |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ✅ 2026-11-01 |
-| NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ⬜ |
+| NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ✅ 2026-11-01 |
 | NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ⬜ |
 | NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ⬜ |
 | NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ⬜ |
@@ -166,18 +166,18 @@
 **Precedent:** French was added in commits `9867ce7` (storefront, API, contracts, DB) and `e9ced86` (dashboard). Follow the same file list.
 
 **Tasks**
-- [ ] Contracts: add `"nl"` to `localeSchema` in `libs/contracts/src/lib/common.ts`.
-- [ ] DB: add `nl` to `enum Locale` in `schema.prisma`, with a migration `ALTER TYPE "Locale" ADD VALUE 'nl'` (copy `20261002120000_add_french_locale`).
-- [ ] Storefront strings: create `apps/storefront/messages/nl.json` (~2,000 lines, translated from `en.json`) and register it in `src/i18n/messages.ts`.
-- [ ] Dashboard strings: create `apps/dashboard/messages/nl.json`. The customer account pages are customer-facing, so they need Dutch.
-- [ ] **Legal pages** (terms, privacy, returns, shipping, disclaimer) in Dutch. Machine translation needs a human review (**Q6**).
-- [ ] Emails: add an `nl` copy block in `apps/api/src/modules/email/email.renderer.ts` and use the `nl-NL` date/money format.
-- [ ] DeepL: map `nl` in `apps/api/src/modules/translation/deepl.gateway.ts` and accept it in `translation.controller.ts`.
-- [ ] Admin editors: add Dutch fields/tabs and "Translate with DeepL" for nl in `apps/dashboard/src/components/admin/product-form.tsx`, `blog-post-editor.tsx`, and the category and certificate editors.
-- [ ] Backfill Dutch content for every existing product, category and blog post with DeepL.
-- [ ] Dutch country names in `apps/storefront/src/lib/countries.data.ts`, plus `libs/money` formatting, `lib/site.ts`, `lib/maintenance-page.ts`, and `sitemap.ts`/`robots.ts` hreflang.
-- [ ] Header language switcher (`header.tsx`): add an NL flag and "Nederlands". Replace the local `SiteLocale = "es" | "en" | "fr"` type and the `siteLocales` array with the shared `Locale`/`STOREFRONT_LOCALES`, so the next language doesn't need manual edits.
-- [ ] Tests: message-key parity (`src/i18n/messages.test.ts`) must include `nl`, plus locale-routing tests.
+- [x] Contracts: add `"nl"` to `localeSchema` in `libs/contracts/src/lib/common.ts`.
+- [x] DB: add `nl` to `enum Locale` in `schema.prisma`, with migration `20261101120000_add_dutch_locale`.
+- [x] Storefront strings: `apps/storefront/messages/nl.json`, translated from `en.json` (informal "je" for the shop, formal "u" for the legal pages), validated for identical keys, placeholders and links.
+- [x] Dashboard strings: `apps/dashboard/messages/nl.json`. Everything customers see (sign-in, account, orders, returns, partner area) is Dutch; the **admin** section is left in English on purpose — operators work in Spanish or English.
+- [x] **Legal pages** (terms, privacy, returns, shipping, disclaimer) translated in full. They are machine translations and **need a review by a Dutch speaker / the client's lawyer before going live** (**Q6**). Like the Spanish and French versions, a few clauses stay in English on purpose (the US FDA statement and the capital-letter liability clauses).
+- [x] Emails: Dutch orders get dates and amounts in `nl-NL`, and the 10% offer email has Dutch copy. The other customer emails fall back to **English** for Dutch orders — exactly how French orders work today; writing full Dutch (and French) email copy is a follow-up.
+- [x] DeepL: `nl` mapped in `apps/api/src/modules/translation/deepl.gateway.ts` (the controller already accepts any served locale).
+- [x] Admin editors: the product form gets a Dutch tab (with "translate from Spanish"), and the blog editor an "Include a Dutch version" toggle like the French one.
+- [ ] Backfill Dutch content for every existing product, category and blog post with DeepL — needs production data (Deploy checklist). Until then Dutch pages show the Spanish product copy (the content fallback).
+- [x] Dutch country names and sort order in `apps/storefront/src/lib/countries.data.ts` (generated with the same ICU/CLDR as the rest), `nl-NL` money/date formatting, a Dutch maintenance page, and hreflang/sitemap/robots (they derive from the locale list).
+- [x] Header language switcher (`header.tsx`): NL flag and "Nederlands", and the locale list now comes from `STOREFRONT_LOCALES`.
+- [x] Tests: message-key parity, countries, locale routing, sitemap/hreflang, blog editor and the dashboard language links include `nl`. Also fixed two dashboard tests that had been failing since French was added.
 
 **Acceptance**
 - `/nl` serves the whole storefront in Dutch: pages, product content, checkout, emails and legal pages.
@@ -533,7 +533,7 @@
 | Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | *Default taken:* URL unchanged. |
 | Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | *Default taken:* everyone lands in English and chooses in the gate; their choice is remembered. Reverting is one line in `apps/storefront/src/middleware.ts`. |
 | Q5 | NX-05 | Does the admin panel stay in Spanish? | *Default taken:* yes for operators with a Spanish browser (detection kept in the dashboard); `/es/admin` always works. |
-| Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | |
+| Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | *Translated by machine;* still needs a human review before launch. |
 | Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | |
 | Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | |
 | Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | |
@@ -575,6 +575,9 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-01 · Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from the storefront build args in Dokploy.
 - [ ] NX-05 · Content audit against production: find products, categories and blog posts with no English text and translate them with DeepL from the admin.
 - [ ] NX-05 · After deploy, check Google Search Console: Spanish URLs moved from `/…` to `/es/…`. The sitemap and hreflang already say so; no manual redirects are needed, but watch for crawl errors in the first weeks.
+- [ ] NX-06 · Run the migration `20261101120000_add_dutch_locale` (`pnpm db:deploy`) **before** deploying the API, and `pnpm db:generate` locally so the Prisma client knows `nl`.
+- [ ] NX-06 · Translate existing products, categories and blog posts into Dutch from the admin (DeepL).
+- [ ] NX-06 · Have the Dutch legal pages reviewed.
 - [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).

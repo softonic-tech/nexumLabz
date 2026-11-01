@@ -252,7 +252,7 @@ export function formatPostDate(iso: string, locale: Locale): string {
 
 /** The Intl language tag for a storefront locale. */
 export function languageTag(locale: Locale): string {
-  return locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-GB";
+  return locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-GB";
 }
 
 /** A measured purity for display: 99.74 → "99,74 %" (es) / "99.74%" (en). */

@@ -89,6 +89,7 @@ describe("/blog", () => {
       es: "https://shop.test/es/blog",
       en: "https://shop.test/blog",
       fr: "https://shop.test/fr/blog",
+      nl: "https://shop.test/nl/blog",
       "x-default": "https://shop.test/blog",
     });
   });

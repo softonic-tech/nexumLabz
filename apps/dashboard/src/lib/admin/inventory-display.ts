@@ -1,4 +1,5 @@
 import { localeSchema, type InventoryRow, type Locale } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
 
 /**
  * Pure display logic for the stock list.
@@ -46,7 +47,7 @@ export function resolveStockState(row: InventoryRow): StockState {
 /** Narrows a route param to the locale union, falling back to the default. */
 export function asLocale(raw: string): Locale {
   const parsed = localeSchema.safeParse(raw);
-  return parsed.success ? parsed.data : "es";
+  return parsed.success ? parsed.data : DEFAULT_STOREFRONT_LOCALE;
 }
 
 /**

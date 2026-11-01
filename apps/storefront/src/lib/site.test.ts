@@ -41,6 +41,7 @@ describe("siteOrigin / absoluteUrl", () => {
       es: "https://shop.test/es/faq",
       en: "https://shop.test/faq",
       fr: "https://shop.test/fr/faq",
+      nl: "https://shop.test/nl/faq",
       "x-default": "https://shop.test/faq",
     });
   });

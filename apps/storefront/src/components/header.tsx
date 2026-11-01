@@ -11,6 +11,8 @@ import { accountUrl } from "@/lib/account";
 import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { asArray } from "@/lib/messages";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
+import type { Locale } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
 
 function IconCart() {
   return (
@@ -72,7 +74,7 @@ function IconMenu() {
   );
 }
 
-type SiteLocale = "es" | "en" | "fr";
+type SiteLocale = Locale;
 
 /** Small, self-contained country flag artwork. The adjacent language name is the accessible label. */
 function LanguageFlag({ locale }: { readonly locale: SiteLocale }) {
@@ -81,6 +83,15 @@ function LanguageFlag({ locale }: { readonly locale: SiteLocale }) {
       <svg viewBox="0 0 24 16" className="language-flag" aria-hidden="true">
         <path fill="#AA151B" d="M0 0h24v16H0z" />
         <path fill="#F1BF00" d="M0 4h24v8H0z" />
+      </svg>
+    );
+  }
+  if (locale === "nl") {
+    return (
+      <svg viewBox="0 0 24 16" className="language-flag" aria-hidden="true">
+        <path fill="#21468B" d="M0 0h24v16H0z" />
+        <path fill="#fff" d="M0 0h24v10.667H0z" />
+        <path fill="#AE1C28" d="M0 0h24v5.333H0z" />
       </svg>
     );
   }
@@ -254,9 +265,9 @@ export function Header({ viewer = null }: HeaderProps) {
 
   // Null when no dashboard origin is configured, in which case the control is
   // not rendered at all — see `@/lib/account`.
-  const activeLocale: SiteLocale = locale === "en" || locale === "fr" ? locale : "es";
+  const activeLocale: SiteLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const account = accountUrl(activeLocale);
-  const siteLocales: readonly SiteLocale[] = ["es", "en", "fr"];
+  const siteLocales: readonly SiteLocale[] = STOREFRONT_LOCALES;
 
   useEffect(() => {
     if (!languageOpen) return;

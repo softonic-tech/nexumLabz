@@ -40,7 +40,7 @@ export const countryCodeSchema = z
 export type CountryCode = z.infer<typeof countryCodeSchema>;
 
 /** The store's supported locales. The routing default lives in `@nexum/i18n` (`en` since November 2026). */
-export const localeSchema = z.enum(["es", "en", "fr"]);
+export const localeSchema = z.enum(["es", "en", "fr", "nl"]);
 export type Locale = z.infer<typeof localeSchema>;
 
 /** Serialised as an ISO-8601 string on the wire; never a Date across JSON. */

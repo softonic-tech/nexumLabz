@@ -203,6 +203,7 @@ enum Locale {
   es
   en
   fr
+  nl
 }
 
 /// A blog post is either a draft only operators see, or published.

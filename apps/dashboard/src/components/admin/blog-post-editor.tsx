@@ -70,6 +70,8 @@ export interface BlogFormValues {
   readonly includeEnglish: boolean;
   /** Include the French translation, generated from Spanish on save. */
   readonly includeFrench: boolean;
+  /** Include the Dutch translation, generated from Spanish on save. */
+  readonly includeDutch: boolean;
   readonly copy: Readonly<Record<Locale, BlogCopy>>;
 }
 
@@ -97,7 +99,7 @@ const TRANSLATE_ERROR_KEYS = {
   EMPTY_SOURCE: "translateErrors.EMPTY_SOURCE",
 } as const;
 
-const LOCALES: readonly Locale[] = ["es", "en", "fr"];
+const LOCALES: readonly Locale[] = ["es", "en", "fr", "nl"];
 
 const LEGEND_CLASS =
   "mb-2 p-0 text-[11px] font-semibold tracking-[0.06em] text-[var(--label-secondary)] uppercase";
@@ -165,7 +167,7 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const sourceBuilt = buildBlogPostPayload(
-      { ...values, includeEnglish: false, includeFrench: false },
+      { ...values, includeEnglish: false, includeFrench: false, includeDutch: false },
       mode,
     );
     if (!sourceBuilt.ok) {
@@ -184,7 +186,8 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
       const targets = LOCALES.filter(
         (locale) =>
           (locale === "en" && values.includeEnglish) ||
-          (locale === "fr" && values.includeFrench),
+          (locale === "fr" && values.includeFrench) ||
+          (locale === "nl" && values.includeDutch),
       );
 
       for (const target of targets) {
@@ -312,8 +315,15 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
         onChange={(checked) => setValues((current) => ({ ...current, includeFrench: checked }))}
         disabled={submitting}
       />
+      <Checkbox
+        label={t("form.includeDutch")}
+        name="includeDutch"
+        checked={values.includeDutch}
+        onChange={(checked) => setValues((current) => ({ ...current, includeDutch: checked }))}
+        disabled={submitting}
+      />
 
-      {values.includeEnglish || values.includeFrench ? (
+      {values.includeEnglish || values.includeFrench || values.includeDutch ? (
         <Notice tone="warning" placement="inline">
           {t("form.autoTranslateNote")}
         </Notice>
@@ -329,7 +339,8 @@ export function BlogPostEditor({ post }: BlogPostEditorProps) {
         (locale) =>
           locale === "es" ||
           (locale === "en" && values.includeEnglish) ||
-          (locale === "fr" && values.includeFrench),
+          (locale === "fr" && values.includeFrench) ||
+          (locale === "nl" && values.includeDutch),
       ).map((locale) => {
         const copy = values.copy[locale];
         const other: Locale = "es";
@@ -498,18 +509,21 @@ export function toBlogFormValues(post: AdminBlogPost | undefined): BlogFormValue
       category: "PEPTIDES",
       includeEnglish: false,
       includeFrench: false,
-      copy: { es: EMPTY_BLOG_COPY, en: EMPTY_BLOG_COPY, fr: EMPTY_BLOG_COPY },
+      includeDutch: false,
+      copy: { es: EMPTY_BLOG_COPY, en: EMPTY_BLOG_COPY, fr: EMPTY_BLOG_COPY, nl: EMPTY_BLOG_COPY },
     };
   }
   const es = post.translations.find((entry) => entry.locale === "es");
   const en = post.translations.find((entry) => entry.locale === "en");
   const fr = post.translations.find((entry) => entry.locale === "fr");
+  const nl = post.translations.find((entry) => entry.locale === "nl");
   return {
     slug: post.slug,
     category: post.category,
     includeEnglish: en !== undefined,
     includeFrench: fr !== undefined,
-    copy: { es: toBlogCopy(es), en: toBlogCopy(en), fr: toBlogCopy(fr) },
+    includeDutch: nl !== undefined,
+    copy: { es: toBlogCopy(es), en: toBlogCopy(en), fr: toBlogCopy(fr), nl: toBlogCopy(nl) },
   };
 }
 
@@ -548,6 +562,7 @@ export function buildBlogPostPayload(
     "es",
     ...(values.includeEnglish ? (["en"] as const) : []),
     ...(values.includeFrench ? (["fr"] as const) : []),
+    ...(values.includeDutch ? (["nl"] as const) : []),
   ];
   const translations: BlogPostTranslationInput[] = [];
 

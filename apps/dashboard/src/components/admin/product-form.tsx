@@ -553,6 +553,7 @@ const LANGUAGE_NAME: Readonly<Record<Locale, string>> = {
   es: "Español",
   en: "English",
   fr: "Français",
+  nl: "Nederlands",
 };
 
 /**
@@ -579,19 +580,19 @@ export type SizeUnit = (typeof SIZE_UNITS)[number];
  * and translating a unit symbol would be a bug wearing a localisation.
  */
 const UNIT_LABEL: Readonly<Record<SizeUnit, Readonly<Record<Locale, string>>>> = {
-  mg: { es: "mg", en: "mg", fr: "mg" },
-  g: { es: "g", en: "g", fr: "g" },
-  kg: { es: "kg", en: "kg", fr: "kg" },
-  ml: { es: "ml", en: "ml", fr: "ml" },
-  l: { es: "l", en: "l", fr: "l" },
-  lb: { es: "lb", en: "lb", fr: "lb" },
-  oz: { es: "oz", en: "oz", fr: "oz" },
-  capsules: { es: "cápsulas", en: "capsules", fr: "gélules" },
-  servings: { es: "raciones", en: "servings", fr: "portions" },
+  mg: { es: "mg", en: "mg", fr: "mg", nl: "mg" },
+  g: { es: "g", en: "g", fr: "g", nl: "g" },
+  kg: { es: "kg", en: "kg", fr: "kg", nl: "kg" },
+  ml: { es: "ml", en: "ml", fr: "ml", nl: "ml" },
+  l: { es: "l", en: "l", fr: "l", nl: "l" },
+  lb: { es: "lb", en: "lb", fr: "lb", nl: "lb" },
+  oz: { es: "oz", en: "oz", fr: "oz", nl: "oz" },
+  capsules: { es: "cápsulas", en: "capsules", fr: "gélules", nl: "capsules" },
+  servings: { es: "raciones", en: "servings", fr: "portions", nl: "porties" },
 };
 
 /** Spanish first, because it is the storefront's default and the source copy. */
-const LOCALE_ORDER: readonly Locale[] = ["es", "en", "fr"];
+const LOCALE_ORDER: readonly Locale[] = ["es", "en", "fr", "nl"];
 
 const DEFAULT_LOCALE: Locale = "es";
 

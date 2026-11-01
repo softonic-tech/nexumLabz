@@ -134,7 +134,7 @@ describe("worldCountryOptions", () => {
   });
 
   it("offers every code in ALL_COUNTRY_CODES, once, in all locales", () => {
-    for (const locale of ["es", "en", "fr"] as const) {
+    for (const locale of ["es", "en", "fr", "nl"] as const) {
       expect(worldCountryOptions(locale).map((entry) => entry.code).sort()).toEqual(
         [...ALL_COUNTRY_CODES].sort(),
       );

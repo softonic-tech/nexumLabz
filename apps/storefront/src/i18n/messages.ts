@@ -3,6 +3,7 @@ import type { Locale } from "@nexum/contracts";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 import fr from "../../messages/fr.json";
+import nl from "../../messages/nl.json";
 
 /**
  * The storefront's message catalogs, loaded STATICALLY and checked twice.
@@ -85,7 +86,7 @@ export type MessageCatalog = typeof es;
  * with it the exact key set of each catalog — survives for callers, while the
  * per-locale parity check still runs.
  */
-const catalogs = { es, en, fr } satisfies Record<Locale, MessageCatalog>;
+const catalogs = { es, en, fr, nl } satisfies Record<Locale, MessageCatalog>;
 
 /**
  * Expand union failures down to the leaf that actually failed.

@@ -63,6 +63,7 @@ describe("sitemap", () => {
       es: "https://shop.test/es/products/creatine",
       en: "https://shop.test/products/creatine",
       fr: "https://shop.test/fr/products/creatine",
+      nl: "https://shop.test/nl/products/creatine",
       "x-default": "https://shop.test/products/creatine",
     });
   });
@@ -104,6 +105,7 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
     expect(urls).toContain("https://shop.test/blog");
     expect(urls).toContain("https://shop.test/es/blog");
     expect(urls).toContain("https://shop.test/fr/blog");
+    expect(urls).toContain("https://shop.test/nl/blog");
   });
 
   it("lists a bilingual post in both locales, with both as alternates", async () => {
@@ -157,7 +159,7 @@ describe("robots", () => {
 
     expect(disallow).toContain("/cart");
     expect(disallow).toContain("/checkout");
-    for (const locale of ["es", "en", "fr"]) {
+    for (const locale of ["es", "en", "fr", "nl"]) {
       expect(disallow).toContain(`/${locale}/cart`);
       expect(disallow).toContain(`/${locale}/checkout`);
     }

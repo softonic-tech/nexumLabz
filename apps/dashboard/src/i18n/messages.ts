@@ -2,6 +2,7 @@ import { z } from "zod";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 import fr from "../../messages/fr.json";
+import nl from "../../messages/nl.json";
 import { routing } from "./routing";
 
 /**
@@ -53,7 +54,7 @@ export type MessageCatalog = typeof es;
  * source for namespace and key literals and resolves each against `es`, which
  * is what makes a retirement commit safe to write.
  */
-const catalogs = { es, en, fr } satisfies Record<DashboardLocale, MessageCatalog>;
+const catalogs = { es, en, fr, nl } satisfies Record<DashboardLocale, MessageCatalog>;
 
 /**
  * Expand union failures down to the leaf that actually failed — a `z.union`

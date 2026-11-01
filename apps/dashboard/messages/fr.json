@@ -280,7 +280,8 @@
     "localeName": {
       "es": "Español",
       "en": "English",
-      "fr": "Français"
+      "fr": "Français",
+      "nl": "Nederlands"
     },
     "resendVerification": "Renvoyer le lien"
   },
@@ -1537,16 +1538,19 @@
         "coverAfterCreate": "La couverture s’ajoute après la création de l’article.",
         "includeEnglish": "Inclure une version anglaise (traduite depuis l’espagnol à l’enregistrement)",
         "includeFrench": "Inclure une version française (traduite depuis l’espagnol à l’enregistrement)",
+        "includeDutch": "Inclure une version néerlandaise (traduite depuis l’espagnol à l’enregistrement)",
         "autoTranslateNote": "Les traductions manquantes sont générées à l’enregistrement. Relisez le contenu automatique avant de publier.",
         "locales": {
           "es": "Espagnol",
           "en": "Anglais",
-          "fr": "Français"
+          "fr": "Français",
+          "nl": "Néerlandais"
         },
         "languageNames": {
           "es": "espagnol",
           "en": "anglais",
-          "fr": "français"
+          "fr": "français",
+          "nl": "néerlandais"
         },
         "titleLabel": "Titre",
         "excerptLabel": "Résumé",

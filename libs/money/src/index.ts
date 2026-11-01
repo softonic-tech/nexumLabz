@@ -358,7 +358,7 @@ function formatMinorUnits(
 
   // en-IE rather than en-US: English-speaking EU formatting keeps the euro
   // symbol leading without importing US thousand-separator conventions.
-  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : "en-IE";
+  const languageTag = locale === "es" ? "es-ES" : locale === "fr" ? "fr-FR" : locale === "nl" ? "nl-NL" : "en-IE";
   return new Intl.NumberFormat(languageTag, {
     style: "currency",
     currency,

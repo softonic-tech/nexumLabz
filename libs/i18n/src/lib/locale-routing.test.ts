@@ -12,7 +12,7 @@ import {
 
 describe("storefront locale routing constants", () => {
   it("serves exactly the locales the contract vocabulary declares", () => {
-    expect([...STOREFRONT_LOCALES]).toEqual(["es", "en", "fr"]);
+    expect([...STOREFRONT_LOCALES]).toEqual(["es", "en", "fr", "nl"]);
   });
 
   it("serves English unprefixed — the client's main language since November 2026", () => {
@@ -42,6 +42,7 @@ describe("isStorefrontLocale", () => {
     expect(isStorefrontLocale("es")).toBe(true);
     expect(isStorefrontLocale("en")).toBe(true);
     expect(isStorefrontLocale("fr")).toBe(true);
+    expect(isStorefrontLocale("nl")).toBe(true);
   });
 
   it("rejects anything else, including near-misses", () => {

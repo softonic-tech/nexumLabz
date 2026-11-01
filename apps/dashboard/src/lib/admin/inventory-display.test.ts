@@ -107,11 +107,15 @@ describe("asLocale", () => {
   it("accepts the supported locales", () => {
     expect(asLocale("es")).toBe("es");
     expect(asLocale("en")).toBe("en");
+    expect(asLocale("fr")).toBe("fr");
+    expect(asLocale("nl")).toBe("nl");
   });
 
-  it("falls back rather than passing an arbitrary segment to the API", () => {
-    expect(asLocale("fr")).toBe("es");
-    expect(asLocale("")).toBe("es");
+  it("falls back to the default locale rather than passing an arbitrary segment to the API", () => {
+    // `fr` used to be listed here as unsupported; it has been served since
+    // October, and this assertion had been failing since then.
+    expect(asLocale("de")).toBe("en");
+    expect(asLocale("")).toBe("en");
   });
 });
 
