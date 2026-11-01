@@ -12,6 +12,7 @@
 - When you finish a subtask, change `- [ ]` to `- [x]`.
 - When **all** subtasks of an item are done, update its row in the status table below: set it to ✅ and add the date and commit hash.
 - Status legend: ⬜ Not started · 🟡 In progress · ⛔ Blocked (waiting on the client, see the questions) · ✅ Done
+- Production steps an item needs (env vars, migrations, uploads) are collected in the [Deploy checklist](#deploy-checklist) so nothing gets lost between the code and the server.
 - Client decisions are tracked in the [Open questions](#open-questions-for-the-client) section. Mark each one answered and write the answer there.
 
 ---
@@ -20,7 +21,7 @@
 
 | ID | Item | Phase | Size | Blocked by | Status |
 |---|---|---|---|---|---|
-| NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ⬜ |
+| NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ✅ 2026-11-01 |
 | NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ⬜ |
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ⬜ |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ⬜ |
@@ -59,13 +60,13 @@
 - Server-side purchase reporting to the Meta Conversions API and the TikTok Events API lives in `apps/api/src/modules/ads/` (commits `487f70f`, `34c06ff`). It uses `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID` and `TIKTOK_EVENTS_ACCESS_TOKEN` from `libs/config/src/schema.ts`.
 
 **Tasks**
-- [ ] Remove the Meta Pixel and TikTok Pixel `<Script>` blocks from `analytics.tsx`.
-- [ ] Remove `fbq`/`ttq` dispatch, `metaPixelId()` and `tiktokPixelId()` from `trackers.ts`. Update `consentTrackersConfigured()`. Keep the GA, dataLayer and Umami events.
-- [ ] Keep `captureClickIds()` (fbclid/ttclid). NX-20 needs it to recognise visits that came from Meta or TikTok.
-- [ ] Server side (**Q1**): either unset the four API env vars in production and confirm the `ads.conversion` outbox handler then no-ops, or delete the module.
-- [ ] Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from `.env.example`, `apps/storefront/.env.local.example` and the production hosting env.
-- [ ] Update the cookie banner copy `cookies.message` in every locale. It currently says *"Google Analytics, Meta and TikTok"*. Update the privacy policy paragraphs that list Meta and TikTok too.
-- [ ] Update `analytics.test.tsx` and `trackers.test.ts`.
+- [x] Remove the Meta Pixel and TikTok Pixel `<Script>` blocks from `analytics.tsx`.
+- [x] Remove `fbq`/`ttq` dispatch, `metaPixelId()` and `tiktokPixelId()` from `trackers.ts`. Update `consentTrackersConfigured()`. Keep the GA, dataLayer and Umami events.
+- [x] Keep `captureClickIds()` (fbclid/ttclid). NX-20 needs it to recognise visits that came from Meta or TikTok.
+- [x] Server side (**Q1**): default taken — the module stays in code and only runs when its four API env vars are set. Unsetting them in production is in the Deploy checklist; delete the module later if the client confirms.
+- [x] Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from `.env.example`, `apps/storefront/.env.local.example` and the storefront `Dockerfile` build args. (Production env: Deploy checklist.)
+- [x] Update the cookie banner copy `cookies.message` in every locale. It no longer names vendors. The privacy policy never listed Meta or TikTok — but it says the site uses **no** measurement cookies at all, which is already untrue with GA and will stay untrue with GTM. That legal text needs the client's own correction (see Q20).
+- [x] Update `analytics.test.tsx` and `trackers.test.ts`.
 
 **Acceptance**
 - On production there are no requests to `connect.facebook.net` or `analytics.tiktok.com` in DevTools, and Meta Pixel Helper finds no pixel.
@@ -527,7 +528,7 @@
 
 | # | Item | Question | Answer |
 |---|---|---|---|
-| Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | |
+| Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | *Default taken:* browser pixels removed; server-side code kept but switched off by unsetting its env vars. |
 | Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | |
 | Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | |
 | Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | |
@@ -545,6 +546,7 @@
 | Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | |
 | Q17 | NX-19 | OK to build **real verified reviews** instead of random counts (EU legal risk)? Any genuine reviews to import? | |
 | Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | |
+| Q20 | NX-01/02 | The privacy policy says the site uses no measurement cookies or ad trackers, which is untrue with GA/GTM. Who rewrites that section? | |
 | 🎥 | NX-17/18/19 | **We need the client's video** for the footer, the discount presentation and the reviews placement. | |
 
 ---
@@ -562,6 +564,16 @@
 | `assets/07-footer-reference-optima.jpg` | Optima footer, with icon and text circled | NX-17 |
 | `assets/08-trust-strip-reference-case-peptides.jpg` | case-peptides trust strip (mobile) | NX-12 |
 | `assets/09-source-analytics-reference-optima.jpg` | Optima admin per-source analytics (mobile) | NX-20 |
+
+---
+
+## Deploy checklist
+
+Steps outside the code that items need before or after they go live. Tick them when done on the server.
+
+- [ ] **Run the full test suite** before merging: `pnpm affected` (typecheck, lint, test, build). These commits were typechecked, but Vitest, ESLint and the Next build could not run in the environment that wrote them.
+- [ ] NX-01 · Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from the storefront build args in Dokploy.
+- [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).
 
 ---
 

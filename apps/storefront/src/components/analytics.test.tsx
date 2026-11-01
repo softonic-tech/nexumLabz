@@ -133,23 +133,20 @@ describe("<Analytics />", () => {
   });
 });
 
-describe("<Analytics /> — pixels and Umami", () => {
+describe("<Analytics /> — no ad pixels, cookieless Umami", () => {
   function scriptIds(): (string | undefined)[] {
     return screen.queryAllByTestId("script").map((node) => node.dataset["id"] ?? node.dataset["src"]);
   }
 
-  it("loads the Meta and TikTok pixels only after the visitor accepts", async () => {
-    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  it("never loads a Meta or TikTok pixel, even with their old ids still set", async () => {
     process.env.NEXT_PUBLIC_META_PIXEL_ID = "1141781928804319";
     process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DB8ASIRC77UC7FTGKS60";
     renderAnalytics();
 
-    expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
-    expect(scriptIds()).toEqual([]);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Aceptar" }));
-
-    expect(scriptIds()).toEqual(expect.arrayContaining(["meta-pixel", "tiktok-pixel"]));
+    expect(scriptIds()).not.toContain("meta-pixel");
+    expect(scriptIds()).not.toContain("tiktok-pixel");
   });
 
   it("loads cookieless Umami for everyone, without asking", () => {

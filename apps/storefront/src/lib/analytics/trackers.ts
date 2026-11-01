@@ -8,10 +8,11 @@ import type { AdAttribution } from "@nexum/contracts";
 /**
  * The storefront's third-party measurement, in one place.
  *
- * - Google Analytics 4, the Meta (Facebook) pixel and the TikTok pixel set
- *   cookies, so they load ONLY after the visitor accepts the cookie banner
- *   (`components/analytics.tsx`). Before that, `window.gtag/fbq/ttq` do not
- *   exist and every call below is a no-op.
+ * - Google Analytics 4 sets cookies, so it loads ONLY after the visitor accepts
+ *   the cookie banner (`components/analytics.tsx`). Before that, `window.gtag`
+ *   does not exist and every call below is a no-op.
+ * - The Meta and TikTok browser pixels were removed at the client's request
+ *   (November 2026). Do not add `fbq`/`ttq` calls back here.
  * - Umami is cookieless, so it loads for everyone.
  *
  * Every id is a PUBLIC value baked in at build time (NEXT_PUBLIC_*) and
@@ -22,8 +23,6 @@ import type { AdAttribution } from "@nexum/contracts";
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
-    fbq?: (...args: unknown[]) => void;
-    ttq?: { track: (event: string, data?: Record<string, unknown>) => void; page: () => void };
     umami?: { track: (event: string, data?: Record<string, unknown>) => void };
   }
 }
@@ -31,16 +30,6 @@ declare global {
 function matching(raw: string | undefined, pattern: RegExp): string | null {
   const value = raw?.trim() ?? "";
   return pattern.test(value) ? value : null;
-}
-
-/** Meta pixel ids are 15–16 digits. */
-export function metaPixelId(raw: string | undefined = process.env.NEXT_PUBLIC_META_PIXEL_ID): string | null {
-  return matching(raw, /^\d{10,20}$/);
-}
-
-/** TikTok pixel ids are 20 upper-case alphanumerics. */
-export function tiktokPixelId(raw: string | undefined = process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID): string | null {
-  return matching(raw, /^[A-Z0-9]{16,24}$/);
 }
 
 /** Umami website ids are UUIDs. */
@@ -60,10 +49,10 @@ export function umamiScriptUrl(raw: string | undefined = process.env.NEXT_PUBLIC
  * module, not the client component's, so the server-rendered footer can call it.
  */
 export function consentTrackersConfigured(): boolean {
-  return measurementId() !== null || metaPixelId() !== null || tiktokPixelId() !== null;
+  return measurementId() !== null;
 }
 
-/** A shop event worth reporting to the ad and analytics platforms. */
+/** A shop event worth reporting to the analytics platforms. */
 export type ShopEvent =
   | {
       readonly name: "view_item" | "add_to_cart";
@@ -87,20 +76,6 @@ export type ShopEvent =
       readonly currency: CurrencyCode;
     };
 
-const META_EVENT: Readonly<Record<ShopEvent["name"], string>> = {
-  view_item: "ViewContent",
-  add_to_cart: "AddToCart",
-  begin_checkout: "InitiateCheckout",
-  purchase: "Purchase",
-};
-
-const TIKTOK_EVENT: Readonly<Record<ShopEvent["name"], string>> = {
-  view_item: "ViewContent",
-  add_to_cart: "AddToCart",
-  begin_checkout: "InitiateCheckout",
-  purchase: "CompletePayment",
-};
-
 /**
  * Report one shop event to every tracker the visitor allowed. Values cross to
  * the platforms in MAJOR units (they want 64.99, not 6499), converted through
@@ -119,39 +94,9 @@ export function trackEvent(event: ShopEvent): void {
       ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
     });
 
-    window.fbq?.(
-      "track",
-      META_EVENT[event.name],
-      {
-        ...base,
-        ...(item === null ? {} : { content_ids: [item.id], content_name: item.name, content_type: "product" }),
-        ...(event.name === "begin_checkout" ? { num_items: event.quantity } : {}),
-      },
-      event.name === "purchase" ? { eventID: event.orderNumber } : undefined,
-    );
-
-    window.ttq?.track(TIKTOK_EVENT[event.name], {
-      ...base,
-      ...(item === null
-        ? {}
-        : { contents: [{ content_id: item.id, content_name: item.name, quantity: item.quantity }], content_type: "product" }),
-      ...(event.name === "purchase" ? { event_id: event.orderNumber } : {}),
-    });
-
     window.umami?.track(event.name, { ...base, ...(event.name === "purchase" ? { order: event.orderNumber } : {}) });
   } catch {
     // A tracker's own failure is not the shopper's problem.
-  }
-}
-
-/** A client-side route change: GA4 records these itself; the pixels need telling. */
-export function trackPageView(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.fbq?.("track", "PageView");
-    window.ttq?.page();
-  } catch {
-    // As above.
   }
 }
 

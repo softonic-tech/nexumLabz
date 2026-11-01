@@ -570,7 +570,7 @@
   },
   "cookies": {
     "title": "Cookies",
-    "message": "Usamos cookies de análisis y de publicidad (Google Analytics, Meta y TikTok) para medir el uso de la web y nuestras campañas, solo si las aceptas.",
+    "message": "Usamos cookies de análisis y de publicidad para medir el uso de la web y de nuestras campañas, solo si las aceptas.",
     "privacyLink": "Política de privacidad",
     "accept": "Aceptar",
     "reject": "Rechazar",
