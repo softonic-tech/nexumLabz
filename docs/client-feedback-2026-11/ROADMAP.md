@@ -37,7 +37,7 @@
 | NX-14 | Categories section (well ordered, good design) | 3 · Header and home | M | Q14 | ✅ 2026-11-01 |
 | NX-15 | Certificates section | 3 · Header and home | S | — | ✅ 2026-11-01 |
 | NX-16 | "Join our Telegram community" block | 3 · Header and home | S | Q15 | ✅ 2026-11-01 |
-| NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ⬜ |
+| NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ✅ 2026-11-01 (🎥 not seen) |
 | NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ⬜ |
 | NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
 | NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ⬜ |
@@ -415,10 +415,11 @@
 **Reference:** `assets/07-footer-reference-optima.jpg`. The client circled Optima's round brand icon and the description under it.
 
 **Tasks**
-- [ ] 🎥 Watch the video for the exact details.
-- [ ] Footer brand block: the **favicon icon** (NX-04) in place of the wide logo, plus a short description in the style of Optima's. Draft: *"Nexum Labs supplies peptides intended exclusively for scientific research, selected to strict standards of quality, purity and reliability."* Translate it to all 4 locales and confirm the wording with the client.
-- [ ] Keep the Telegram card, social icons and link columns. Rename the COA link (NX-03).
-- [ ] Check the mobile layout of the footer.
+- [ ] 🎥 Watch the video for the exact details. *We don't have it — built from the circled reference image. Revisit if the video says otherwise.*
+- [x] Footer brand block: the **favicon mark** (`/icon-192.png`, shown at 56 px) in place of the wide logo, then a description in the style of Optima's, reworded rather than copied: *"Nexum Labs supplies peptides intended solely for scientific research: every batch is independently tested and held to strict standards of purity, quality and traceability."* (`footer.blurb`, all 4 locales). Wording still to be confirmed by the client.
+- [x] Telegram card, social icons and link columns kept. The COA link already reads "Certificates" (NX-03).
+- [x] Mobile layout unchanged (the brand block already spans the full width under 1100 px). *Check by eye on a phone.*
+- [x] `footer.test.tsx`: the mark and the description.
 
 **Acceptance:** the footer matches the reference on mobile and desktop in all 4 locales.
 

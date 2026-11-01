@@ -15,6 +15,16 @@ function renderFooter(categories: readonly CategoryListItem[] = []) {
 }
 
 describe("Footer", () => {
+  it("opens with the brand mark and the brand description, as in the client's reference", () => {
+    renderFooter();
+    const mark = screen.getByTestId("footer-mark");
+    expect(mark).toHaveAttribute("alt", "Nexum Labs");
+    expect(mark.getAttribute("src")).toContain("icon-192.png");
+    expect(
+      screen.getByText(/Nexum Labs suministra péptidos destinados únicamente a la investigación científica/),
+    ).toBeInTheDocument();
+  });
+
   it("always renders the research-use-only compliance disclaimer", () => {
     renderFooter();
     expect(screen.getByTestId("compliance-disclaimer")).toHaveTextContent(

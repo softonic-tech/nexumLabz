@@ -68,15 +68,17 @@ export function Footer({ categories = [] }: FooterProps) {
       <div className="wrap">
         <div className="footer__top">
           <div className="footer__brand">
-            <span className="brand">
-              <Image
-                src="/logo.png"
-                alt="NexumLabs"
-                width={1200}
-                height={322}
-                className="brand__logo brand__logo--on-dark"
-              />
-            </span>
+            {/* The brand MARK (the favicon), not the wide wordmark — the client
+                circled Optima's round icon + description (roadmap NX-17). The
+                description names the brand, so the mark needs no wordmark. */}
+            <Image
+              src="/icon-192.png"
+              alt="Nexum Labs"
+              width={56}
+              height={56}
+              className="footer__mark"
+              data-testid="footer-mark"
+            />
             <p>{tf("blurb")}</p>
 
             <a className="footer__telegram" href={TELEGRAM_URL} target="_blank" rel="noreferrer">
