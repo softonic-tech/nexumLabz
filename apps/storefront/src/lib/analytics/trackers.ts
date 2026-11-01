@@ -11,8 +11,12 @@ import type { AdAttribution } from "@nexum/contracts";
  * - Google Analytics 4 sets cookies, so it loads ONLY after the visitor accepts
  *   the cookie banner (`components/analytics.tsx`). Before that, `window.gtag`
  *   does not exist and every call below is a no-op.
+ * - Google Tag Manager (`NEXT_PUBLIC_GTM_ID`) is the client's own container. It
+ *   too loads only after "accept", and shop events reach it as GA4-format
+ *   ecommerce pushes on `window.dataLayer`.
  * - The Meta and TikTok browser pixels were removed at the client's request
- *   (November 2026). Do not add `fbq`/`ttq` calls back here.
+ *   (November 2026). Do not add `fbq`/`ttq` calls back here; if those
+ *   platforms are wanted again they belong inside the GTM container.
  * - Umami is cookieless, so it loads for everyone.
  *
  * Every id is a PUBLIC value baked in at build time (NEXT_PUBLIC_*) and
@@ -23,6 +27,7 @@ import type { AdAttribution } from "@nexum/contracts";
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
+    dataLayer?: unknown[];
     umami?: { track: (event: string, data?: Record<string, unknown>) => void };
   }
 }
@@ -30,6 +35,11 @@ declare global {
 function matching(raw: string | undefined, pattern: RegExp): string | null {
   const value = raw?.trim() ?? "";
   return pattern.test(value) ? value : null;
+}
+
+/** Google Tag Manager container ids look like `GTM-MHVFNRGS`. */
+export function gtmContainerId(raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID): string | null {
+  return matching(raw, /^GTM-[A-Z0-9]{4,12}$/);
 }
 
 /** Umami website ids are UUIDs. */
@@ -49,7 +59,7 @@ export function umamiScriptUrl(raw: string | undefined = process.env.NEXT_PUBLIC
  * module, not the client component's, so the server-rendered footer can call it.
  */
 export function consentTrackersConfigured(): boolean {
-  return measurementId() !== null;
+  return measurementId() !== null || gtmContainerId() !== null;
 }
 
 /** A shop event worth reporting to the analytics platforms. */
@@ -94,10 +104,38 @@ export function trackEvent(event: ShopEvent): void {
       ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
     });
 
+    pushToDataLayer(event, value, item);
+
     window.umami?.track(event.name, { ...base, ...(event.name === "purchase" ? { order: event.orderNumber } : {}) });
   } catch {
     // A tracker's own failure is not the shopper's problem.
   }
+}
+
+/**
+ * The same event for the Tag Manager container, in GA4's ecommerce shape so
+ * the client's tags can use the standard "ecommerce" variables. `ecommerce:
+ * null` first is Google's documented reset: without it, fields from the
+ * previous push leak into this one. Only once the visitor accepted cookies —
+ * the container itself is not on the page before that.
+ */
+function pushToDataLayer(
+  event: ShopEvent,
+  value: number,
+  item: { readonly id: string; readonly name: string; readonly quantity: number } | null,
+): void {
+  if (gtmContainerId() === null || readConsent() !== "granted") return;
+  window.dataLayer = window.dataLayer ?? [];
+  window.dataLayer.push({ ecommerce: null });
+  window.dataLayer.push({
+    event: event.name,
+    ecommerce: {
+      currency: event.currency,
+      value,
+      ...(event.name === "purchase" ? { transaction_id: event.orderNumber } : {}),
+      ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------

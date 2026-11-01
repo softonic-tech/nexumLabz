@@ -50,6 +50,7 @@ afterEach(() => {
   delete process.env.NEXT_PUBLIC_META_PIXEL_ID;
   delete process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID;
   delete process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
+  delete process.env.NEXT_PUBLIC_GTM_ID;
   window.localStorage.clear();
 });
 
@@ -130,6 +131,45 @@ describe("<Analytics />", () => {
 
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
     expect(screen.queryAllByTestId("script")).toHaveLength(0);
+  });
+});
+
+describe("<Analytics /> — Google Tag Manager", () => {
+  function scriptIds(): (string | undefined)[] {
+    return screen.queryAllByTestId("script").map((node) => node.dataset["id"] ?? node.dataset["src"]);
+  }
+
+  it("asks first and loads the container only after the visitor accepts", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    renderAnalytics();
+
+    expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
+    expect(scriptIds()).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Aceptar" }));
+
+    expect(scriptIds()).toEqual(["gtm"]);
+  });
+
+  it("never loads the container for a visitor who rejected", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    renderAnalytics();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+
+    expect(scriptIds()).toEqual([]);
+  });
+
+  it("ignores a malformed container id instead of inlining it", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-1');alert(1)//";
+    renderAnalytics();
+
+    // Nothing valid is configured, so there is nothing to ask about either.
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(scriptIds()).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   captureClickIds,
   collectAdAttribution,
   consentTrackersConfigured,
+  gtmContainerId,
   rememberPendingPurchase,
   reportConfirmedPurchase,
   trackEvent,
@@ -23,7 +24,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete window.gtag;
+  delete window.dataLayer;
   delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  delete process.env.NEXT_PUBLIC_GTM_ID;
 });
 
 /** The Meta/TikTok pixels are gone; nothing may call them even if a stray global exists. */
@@ -36,6 +39,10 @@ function strayPixelGlobals(): { fbq: ReturnType<typeof vi.fn>; ttqTrack: ReturnT
 
 describe("tracker ids", () => {
   it("accept only each platform's documented shape — they are inlined into scripts", () => {
+    expect(gtmContainerId("GTM-MHVFNRGS")).toBe("GTM-MHVFNRGS");
+    expect(gtmContainerId(" GTM-MHVFNRGS ")).toBe("GTM-MHVFNRGS");
+    expect(gtmContainerId("GTM-1');alert(1)//")).toBeNull();
+    expect(gtmContainerId("G-ABC123")).toBeNull();
     expect(umamiWebsiteId("4d5d0066-1606-4c32-bf7d-fa3b41e2b986")).toBe("4d5d0066-1606-4c32-bf7d-fa3b41e2b986");
     expect(umamiWebsiteId("not-a-uuid")).toBeNull();
     expect(umamiScriptUrl(undefined)).toBe("https://cloud.umami.is/script.js");
@@ -45,6 +52,11 @@ describe("tracker ids", () => {
   it("asks for consent only when a cookie-setting tracker is configured", () => {
     expect(consentTrackersConfigured()).toBe(false);
     process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = "G-TEST1234";
+    expect(consentTrackersConfigured()).toBe(true);
+  });
+
+  it("treats a Tag Manager container as a cookie-setting tracker", () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
     expect(consentTrackersConfigured()).toBe(true);
   });
 
@@ -100,6 +112,47 @@ describe("trackEvent", () => {
     expect(() =>
       trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 }),
     ).not.toThrow();
+  });
+});
+
+describe("trackEvent — Tag Manager dataLayer", () => {
+  it("pushes GA4-format ecommerce once the visitor accepted, resetting the previous ecommerce object first", () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+
+    trackEvent({ name: "purchase", orderNumber: "NX-2026-000123", value: toMinor(14797), currency: "EUR" });
+
+    expect(window.dataLayer).toEqual([
+      { ecommerce: null },
+      { event: "purchase", ecommerce: { currency: "EUR", value: 147.97, transaction_id: "NX-2026-000123" } },
+    ]);
+  });
+
+  it("includes the item for product events", () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+
+    trackEvent({ name: "view_item", id: "BPC-10", itemName: "BPC-157 10 mg", value: toMinor(6499), currency: "EUR", quantity: 1 });
+
+    expect(window.dataLayer?.[1]).toEqual({
+      event: "view_item",
+      ecommerce: {
+        currency: "EUR",
+        value: 64.99,
+        items: [{ item_id: "BPC-10", item_name: "BPC-157 10 mg", quantity: 1 }],
+      },
+    });
+  });
+
+  it("pushes nothing without consent, or without a container", () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-MHVFNRGS";
+    trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
+    expect(window.dataLayer).toBeUndefined();
+
+    delete process.env.NEXT_PUBLIC_GTM_ID;
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
+    expect(window.dataLayer).toBeUndefined();
   });
 });
 

@@ -22,7 +22,7 @@
 | ID | Item | Phase | Size | Blocked by | Status |
 |---|---|---|---|---|---|
 | NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ✅ 2026-11-01 |
-| NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ⬜ |
+| NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ⬜ |
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ⬜ |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ⬜ |
@@ -83,14 +83,14 @@
 - A Google tag is already on the site: GA4 loads directly through `NEXT_PUBLIC_GA_MEASUREMENT_ID` in `analytics.tsx`. If GA4 is going to be configured inside GTM, the direct tag has to go, or every pageview is counted twice (**Q2**).
 
 **Tasks**
-- [ ] Add `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` (env-configurable, with a format check like the other tracker IDs).
-- [ ] Load GTM in `apps/storefront/src/app/[locale]/layout.tsx`: the head snippet plus the body `<noscript>`.
-- [ ] Before GTM loads, push the Consent Mode v2 defaults (`ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` all `denied`). Wire the existing cookie banner's accept and decline to `gtag('consent','update',…)`.
-- [ ] Push ecommerce events to `dataLayer` in GA4 format (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) from `trackers.ts`, so tags inside GTM can use them.
-- [ ] Unify the `window.dataLayer`/`gtag` bootstrap so there is only one. Remove the direct GA4 tag if **Q2** says GA4 moves into GTM.
-- [ ] Make sure the cookie banner shows whenever GTM is configured (`consentTrackersConfigured()`).
-- [ ] Check that no CSP header blocks `www.googletagmanager.com`.
-- [ ] Tests for the loader and consent defaults.
+- [x] Add `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` (env-configurable, with a format check like the other tracker IDs). Wired into `.env.example`, `apps/storefront/.env.local.example` and the Dockerfile build args.
+- [x] Load GTM from the `<Analytics />` component in the root layout. **Deviation from Google's install note, on purpose:** the container loads only after the visitor accepts cookies (same basic-consent rule as GA4), not "immediately after `<head>`", and there is no `<noscript>` iframe — both would run the container before any consent. The client should know this when his marketer checks the install.
+- [x] Consent Mode v2: the loader declares the consent state on the dataLayer before `gtm.js` runs. Since the container only ever loads after "accept", the state is `granted` for all four signals; a visitor who declines never gets the container at all.
+- [x] Push ecommerce events to `dataLayer` in GA4 format (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) from `trackers.ts`, so tags inside GTM can use them.
+- [x] The GTM loader uses a local consent helper and never defines a global `gtag`, so it can't collide with the direct GA4 tag. Whether the direct GA4 tag stays is now pure config (**Q2**): unset `NEXT_PUBLIC_GA_MEASUREMENT_ID` if GA4 is configured inside GTM.
+- [x] Make sure the cookie banner shows whenever GTM is configured (`consentTrackersConfigured()`).
+- [x] Check that no CSP header blocks `www.googletagmanager.com` (the storefront sets none).
+- [x] Tests for the loader, consent gating and dataLayer pushes.
 
 **Acceptance**
 - GTM Preview / Tag Assistant connects to production.
@@ -529,7 +529,7 @@
 | # | Item | Question | Answer |
 |---|---|---|---|
 | Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | *Default taken:* browser pixels removed; server-side code kept but switched off by unsetting its env vars. |
-| Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | |
+| Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | *Default taken:* both stay configurable by env. If GA4 goes into GTM, unset `NEXT_PUBLIC_GA_MEASUREMENT_ID` — no code change needed. |
 | Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | |
 | Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | |
 | Q5 | NX-05 | Does the admin panel stay in Spanish? | |
@@ -573,6 +573,8 @@ Steps outside the code that items need before or after they go live. Tick them w
 
 - [ ] **Run the full test suite** before merging: `pnpm affected` (typecheck, lint, test, build). These commits were typechecked, but Vitest, ESLint and the Next build could not run in the environment that wrote them.
 - [ ] NX-01 · Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from the storefront build args in Dokploy.
+- [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
+- [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).
 
 ---
