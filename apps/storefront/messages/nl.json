@@ -651,18 +651,21 @@
     }
   },
   "ageGate": {
-    "eyebrow": "Uitsluitend voor laboratoriumonderzoek",
-    "heading": "Je moet 18 jaar of ouder zijn om verder te gaan",
-    "body": "Producten op deze site worden uitsluitend geleverd voor laboratoriumonderzoek: ze zijn niet bedoeld voor menselijke consumptie, medisch gebruik of veterinair gebruik. Door verder te gaan, bevestig je dat je minimaal 18 jaar oud en een gekwalificeerde onderzoeker bent, en ga je akkoord met onze",
-    "termsLink": "algemene voorwaarden",
-    "enter": "Ik ben 18 of ouder — Doorgaan",
-    "exit": "Verlaten",
+    "heading": "Voordat je verdergaat",
+    "body": "Onze producten zijn uitsluitend bedoeld voor wetenschappelijk en laboratoriumonderzoek. Ze zijn niet geschikt voor menselijke consumptie of voor medisch of veterinair gebruik.",
     "languageLabel": "Kies je taal",
-    "languagePlaceholder": "Selecteer een taal",
+    "ageQuestion": "Ben je 18 jaar of ouder?",
+    "yes": "Ja",
+    "no": "Nee",
+    "underage": "Sorry, je moet 18 jaar of ouder zijn om deze site te bezoeken.",
+    "exit": "Site verlaten",
+    "enter": "Naar de winkel",
+    "legalPrefix": "Door verder te gaan, bevestig je dat je een gekwalificeerde onderzoeker bent en ga je akkoord met onze",
+    "termsLink": "algemene voorwaarden",
     "spanish": "Español",
     "english": "English",
     "french": "Français",
-    "dutch": "Nederlands"
+    "dutch": "Dutch"
   },
   "legal": {
     "terms": {

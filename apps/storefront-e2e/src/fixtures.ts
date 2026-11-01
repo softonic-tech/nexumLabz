@@ -24,7 +24,7 @@ import { test as base, expect } from "@playwright/test";
  * rather than silently, which is the property that duplication-with-a-comment
  * trades for not being able to share the constant directly.
  */
-const AGE_GATE_STORAGE_KEY = "nexum_age_gate_ok";
+const AGE_GATE_STORAGE_KEY = "nexum_age_gate_ok_v3";
 
 export const test = base.extend<object>({
   page: async ({ page }, use) => {

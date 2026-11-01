@@ -10,7 +10,12 @@
  * answer (private mode) and so never reads it back from storage.
  */
 
-export const AGE_GATE_STORAGE_KEY = "nexum_age_gate_ok_v2";
+/**
+ * `_v3` since the November 2026 redesign: the gate is now also where a visitor
+ * picks their language, so everyone — including browsers that had passed the
+ * old gate — sees it once more.
+ */
+export const AGE_GATE_STORAGE_KEY = "nexum_age_gate_ok_v3";
 export const AGE_ACCEPTED_EVENT = "nexum:age-accepted";
 
 export function hasAcceptedAgeGate(): boolean {

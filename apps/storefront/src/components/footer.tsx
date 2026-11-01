@@ -84,8 +84,8 @@ export function Footer({ categories = [] }: FooterProps) {
               <Image
                 src="/logo.png"
                 alt="NexumLabs"
-                width={1240}
-                height={270}
+                width={1200}
+                height={322}
                 className="brand__logo brand__logo--on-dark"
               />
             </span>

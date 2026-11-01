@@ -188,6 +188,86 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .language-switcher__option[aria-current="true"] { font-weight: 600; }
 .language-switcher__check { margin-left: auto; color: var(--accent); }
 .language-switcher__trigger:focus-visible, .language-switcher__option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── AGE GATE (NX-08) ─────────────────────────────────────────────────────────
+   The entrance the client asked for: the site stays visible but blurred, a
+   centred card asks for the language (flag tiles) and the 18+ answer. Mobile
+   first — most traffic is phones — so the card fits a 360×640 screen and the
+   flags fall to a 2×2 grid below 380px. */
+.agegate {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; overflow-y: auto; outline: none;
+  background: rgb(10 11 18 / 0.38);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  /* No blur available: a denser scrim keeps the card readable. */
+  .agegate { background: rgb(10 11 18 / 0.82); }
+}
+.agegate__card {
+  width: 100%; max-width: 440px; margin: auto;
+  padding: 28px 22px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--card); color: var(--ink);
+  text-align: center;
+  box-shadow: 0 24px 64px rgb(10 11 18 / 0.28);
+}
+.agegate__logo { display: block; width: 172px; height: auto; margin: 0 auto; }
+.agegate__rule { display: block; width: 36px; height: 2px; margin: 16px auto 0; border-radius: 2px; background: var(--accent); opacity: 0.45; }
+.agegate__title { margin-top: 14px; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+.agegate__body { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.agegate__label { margin-top: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); text-align: left; }
+.agegate__languages { margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 380px) { .agegate__languages { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.agegate__language {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  min-height: 68px; padding: 10px 4px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--ink);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  cursor: pointer; transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+.agegate__language:hover { border-color: rgb(43 47 217 / 0.35); }
+.agegate__language[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent); }
+.language-flag.agegate__flag { width: 32px; height: 22px; border-radius: 3px; }
+.agegate__age { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.agegate__choice {
+  min-height: 46px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+.agegate__choice:hover { border-color: rgb(43 47 217 / 0.35); }
+.agegate__choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent); }
+.agegate__underage { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: rgb(194 68 47 / 0.08); color: var(--warn); font-size: 13px; line-height: 1.45; text-align: left; }
+.agegate__underage button { padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.agegate__enter {
+  margin-top: 20px; width: 100%; min-height: 50px;
+  border: 0; border-radius: var(--radius-sm);
+  background: var(--accent); color: var(--paper);
+  font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color 0.15s;
+}
+.agegate__enter:hover:not(:disabled) { background: var(--accent-ink); }
+.agegate__enter:disabled { background: var(--line); color: var(--muted-2); cursor: not-allowed; }
+.agegate__legal { margin-top: 12px; font-size: 11.5px; line-height: 1.5; color: var(--muted-2); }
+.agegate__legal a { color: var(--accent-ink); text-decoration: underline; }
+.agegate__language:focus-visible, .agegate__choice:focus-visible, .agegate__enter:focus-visible, .agegate__legal a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Small phones (≤379px, e.g. 360×640 Android): flags sit beside their name in
+   a 2×2 grid and the card tightens, so the whole gate fits without scrolling. */
+@media (max-width: 379px) {
+  .agegate { padding: 12px; }
+  .agegate__card { padding: 22px 16px 16px; }
+  .agegate__logo { width: 150px; }
+  .agegate__rule { margin-top: 12px; }
+  .agegate__title { margin-top: 10px; font-size: 20px; }
+  .agegate__body { font-size: 13px; line-height: 1.5; }
+  .agegate__label { margin-top: 14px; }
+  .agegate__language { flex-direction: row; min-height: 46px; gap: 8px; }
+  .language-flag.agegate__flag { width: 24px; height: 16px; }
+  .agegate__choice { min-height: 44px; }
+  .agegate__enter { margin-top: 14px; min-height: 48px; }
+}
 .header__cta { display: flex; align-items: center; gap: 14px; }
 .header__cart-btn { position: relative; }
 .header__cart-icon { width: 17px; height: 17px; flex: none; }

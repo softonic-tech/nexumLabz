@@ -651,18 +651,21 @@
     }
   },
   "ageGate": {
-    "eyebrow": "Solo para uso en investigación de laboratorio",
-    "heading": "Debes tener 18 años o más para entrar",
-    "body": "Los productos de este sitio se suministran exclusivamente para uso en investigación de laboratorio: no son aptos para consumo humano, uso médico ni veterinario. Al continuar, confirmas que tienes al menos 18 años y que eres investigador cualificado, y aceptas nuestros",
-    "termsLink": "Términos y condiciones",
-    "enter": "Tengo 18 años o más — Entrar",
-    "exit": "Salir",
+    "heading": "Antes de entrar",
+    "body": "Nuestros productos están destinados exclusivamente a la investigación científica y de laboratorio. No son aptos para el consumo humano ni para uso médico o veterinario.",
     "languageLabel": "Selecciona el idioma",
-    "languagePlaceholder": "Elige un idioma",
+    "ageQuestion": "¿Tienes 18 años o más?",
+    "yes": "Sí",
+    "no": "No",
+    "underage": "Lo sentimos: debes tener 18 años o más para entrar en esta web.",
+    "exit": "Salir de la web",
+    "enter": "Entrar en la tienda",
+    "legalPrefix": "Al entrar, confirmas que eres un investigador cualificado y aceptas nuestros",
+    "termsLink": "Términos y condiciones",
     "spanish": "Español",
     "english": "English",
     "french": "Français",
-    "dutch": "Nederlands"
+    "dutch": "Dutch"
   },
   "legal": {
     "terms": {

@@ -41,7 +41,7 @@ function scriptSources(): (string | undefined)[] {
 beforeEach(() => {
   window.localStorage.clear();
   // Most cases are about the banner itself, after the age gate was answered.
-  window.localStorage.setItem("nexum_age_gate_ok_v2", "1");
+  window.localStorage.setItem("nexum_age_gate_ok_v3", "1");
   process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = "G-TEST1234";
 });
 
@@ -72,7 +72,7 @@ describe("measurementId", () => {
 
 describe("<Analytics /> — waits for the age gate", () => {
   it("shows no banner while the age gate is unanswered, then appears once it is accepted", async () => {
-    window.localStorage.removeItem("nexum_age_gate_ok_v2");
+    window.localStorage.removeItem("nexum_age_gate_ok_v3");
     renderAnalytics();
 
     // The gate makes the page inert; a banner over it would cover the gate's

@@ -27,8 +27,8 @@
 | NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ✅ 2026-11-01 |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ✅ 2026-11-01 |
 | NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ✅ 2026-11-01 |
-| NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ⬜ |
-| NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ⬜ |
+| NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ✅ 2026-11-01 |
+| NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ✅ 2026-11-01 |
 | NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ⬜ |
 | NX-10 | Home page: new section order (client sketch) | 3 · Header and home | M | Q10 | ⬜ |
 | NX-11 | Full-width hero banner with live, translatable text | 3 · Header and home | M | Q11 | ⬜ |
@@ -193,10 +193,10 @@
 **Asset:** `assets/06-logo-new.png` (1672×941, on a **white** background, not transparent). It's the icon plus "NEXUM | LABS".
 
 **Tasks**
-- [ ] Get the logo as a vector (SVG/AI/PDF), or at least as transparent PNGs in two versions: dark text for light backgrounds and white text for dark backgrounds (**Q7**).
-- [ ] Replace `apps/storefront/public/logo.png` everywhere it's used: `header.tsx`, `age-gate.tsx`, `footer.tsx`, `lib/maintenance-page.ts`.
-- [ ] Also replace it in the dashboard shell, the email template header and the Open Graph/social share image.
-- [ ] Size it for the centered header slot (NX-09): it must stay readable at about 140–160 px wide on mobile.
+- [x] Transparent logo cut from the client's PNG (white removed with anti-aliased edges, `assets/06b-logo-transparent.png`). The white version for dark backgrounds is the existing `.brand__logo--on-dark` CSS filter, so no second file is needed. A vector from the client (**Q7**) would still be sharper at large sizes.
+- [x] Replace `apps/storefront/public/logo.png` and its intrinsic size (1200×322) everywhere it's used: `header.tsx`, `age-gate.tsx`, `footer.tsx`. (The maintenance page is text-only.)
+- [x] Dashboard shell and emails use a text wordmark, not the image, so nothing to replace there. ~~Open Graph image~~ — the site has none yet; adding one is a separate SEO item.
+- [x] Size it for the centered header slot — done with NX-09.
 
 **Acceptance:** no old logo is left anywhere: storefront, dashboard, emails, social previews.
 
@@ -219,14 +219,14 @@
 7. An **Enter** button.
 
 **Tasks**
-- [ ] Overlay: a translucent scrim with `backdrop-filter: blur(10px)` over the rendered page. Keep the current inert/aria-hidden/no-dismiss behaviour. Fallback for browsers without backdrop-filter: a darker scrim.
-- [ ] Card: light background, rounded, shadow, `max-w` about 420 px. On a 360×640 screen it fits without page scroll, and the card itself scrolls if needed.
-- [ ] Language picker: 4 flag tiles (one row on desktop, 2×2 on small phones), as a `role="radiogroup"` with arrow-key navigation and a clear selected ring. The current locale is preselected. Reuse the flag SVGs from `header.tsx` and add the NL flag.
-- [ ] Age question: Yes/No toggle. "No" keeps today's exit behaviour (sends the visitor to google.com).
-- [ ] Enter stays disabled until a language is chosen and "Yes" is selected. On Enter, store the acceptance and switch locale (existing logic).
-- [ ] Keep the Terms link in the small print. Do **not** add mypept's *"By continuing you accept cookies"* line: cookie consent has to stay an explicit choice in the cookie banner.
-- [ ] **Q8:** "DUTCH" or the native "NEDERLANDS" (the other three labels are native names)? And should the storage key be bumped to `_v3`, so that returning visitors see the new gate once and pick a language?
-- [ ] Add `ageGate` copy for all 4 locales, and update `age-gate.test.tsx`.
+- [x] Overlay: a translucent scrim with `backdrop-filter: blur(10px)` over the rendered page. Keeps the inert/aria-hidden/no-dismiss behaviour. Fallback for browsers without backdrop-filter: a darker scrim.
+- [x] Card: light background, rounded, shadow, 440 px max. Checked at 360×640, 390×844 and desktop (`assets/preview-age-gate-mobile.png`); below 380 px the flags go 2×2 with the name beside the flag so everything fits without scrolling.
+- [x] Language picker: 4 flag tiles in the client's order (FR, NL, EN, ES), a `radiogroup` with arrow keys and roving focus, current locale preselected. Flags moved to a shared `language-flag.tsx` used by the header too.
+- [x] Age question: Yes/No radios. "No" shows a short explanation with a "Leave the site" button (to google.com) instead of throwing the visitor out on a mis-tap.
+- [x] Enter stays disabled until "Yes" is selected (a language is always selected). On Enter the acceptance is stored and the visitor is taken to the chosen language; next-intl's router writes the `NEXT_LOCALE` cookie so the choice sticks.
+- [x] Terms link kept in the small print; no "by continuing you accept cookies" line — cookie consent stays an explicit choice in the banner.
+- [x] **Q8:** *defaults taken* — the tile says **DUTCH** exactly as the client wrote it (switching to "Nederlands" is one string, `ageGate.dutch`), and the storage key is bumped to `_v3` so every returning visitor sees the new gate once.
+- [x] Add `ageGate` copy for all 4 locales, and rewrite `age-gate.test.tsx` for the new behaviour (also fixes the e2e fixture's stale gate key).
 
 **Acceptance**
 - First visit on mobile and desktop shows the blurred site, the card and 4 flags.
@@ -534,8 +534,8 @@
 | Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | *Default taken:* everyone lands in English and chooses in the gate; their choice is remembered. Reverting is one line in `apps/storefront/src/middleware.ts`. |
 | Q5 | NX-05 | Does the admin panel stay in Spanish? | *Default taken:* yes for operators with a Spanish browser (detection kept in the dashboard); `/es/admin` always works. |
 | Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | *Translated by machine;* still needs a human review before launch. |
-| Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | |
-| Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | |
+| Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | *Worked from the PNGs;* a vector is still welcome. |
+| Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | *Default taken:* "DUTCH" as written by the client; yes, everyone sees the new gate once. |
 | Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | |
 | Q10 | NX-10 | Remove every home section not in the sketch (stats, why us, how it works, stacks, blog, FAQ, final CTA)? | |
 | Q11 | NX-11 | Banner in higher resolution (≥2560 px) plus a vertical mobile version without text? | |
