@@ -1,0 +1,573 @@
+# Nexum Labs: Client Feedback Roadmap (November 2026)
+
+**Source:** client PDF "Documento sin título (10)", received 2026-11-01. The images from the PDF are saved in [`assets/`](./assets).
+**Also referenced:** a client video that isn't in this repo. Items marked 🎥 depend on it, so watch it before you start those.
+**Reference sites the client named:** [optima-labs.eu](https://optima-labs.eu) (layout, header, footer, admin analytics), [mypept.eu](https://mypept.eu) (age gate), [pepnova.uk](https://pepnova.uk) (reviews and quantity discount), [case-peptides.com](https://case-peptides.com) (trust strip).
+
+---
+
+## How to use this file
+
+- Every item has an ID (`NX-xx`), a checklist of subtasks and acceptance criteria.
+- When you finish a subtask, change `- [ ]` to `- [x]`.
+- When **all** subtasks of an item are done, update its row in the status table below: set it to ✅ and add the date and commit hash.
+- Status legend: ⬜ Not started · 🟡 In progress · ⛔ Blocked (waiting on the client, see the questions) · ✅ Done
+- Client decisions are tracked in the [Open questions](#open-questions-for-the-client) section. Mark each one answered and write the answer there.
+
+---
+
+## Status overview
+
+| ID | Item | Phase | Size | Blocked by | Status |
+|---|---|---|---|---|---|
+| NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ⬜ |
+| NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ⬜ |
+| NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ⬜ |
+| NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ⬜ |
+| NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ⬜ |
+| NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ⬜ |
+| NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ⬜ |
+| NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ⬜ |
+| NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ⬜ |
+| NX-10 | Home page: new section order (client sketch) | 3 · Header and home | M | Q10 | ⬜ |
+| NX-11 | Full-width hero banner with live, translatable text | 3 · Header and home | M | Q11 | ⬜ |
+| NX-12 | Trust strip under the banner (4 items) | 3 · Header and home | S | Q12, Q13 | ⬜ |
+| NX-13 | Featured products: 8, in admin order, no bundles | 3 · Header and home | S | — | ⬜ |
+| NX-14 | Categories section (well ordered, good design) | 3 · Header and home | M | Q14 | ⬜ |
+| NX-15 | Certificates section | 3 · Header and home | S | — | ⬜ |
+| NX-16 | "Join our Telegram community" block | 3 · Header and home | S | Q15 | ⬜ |
+| NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ⬜ |
+| NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ⬜ |
+| NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
+| NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ⬜ |
+| NX-21 | Mobile-first QA and release | 6 · QA | M | all | ⬜ |
+
+**Suggested order:** Phase 0, then 1, 2, 3, 4, 5. Do Phase 1 (languages) before the age gate, header and home work, because every new string has to be written in en, es, fr and nl.
+
+**Mobile first, always.** The client was explicit that most traffic comes from mobile. Every UI item below must be designed and checked at 360–414 px width first.
+
+---
+
+## Phase 0: Quick wins
+
+### NX-01 · Remove the Meta (Facebook) and TikTok pixels
+> *"quitame el pixel de facebook y el pixel de tiktok que tengo actualmente conectados a la web."*
+
+**Current state**
+- Browser pixels are injected after cookie consent in `apps/storefront/src/components/analytics.tsx`, using `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID`.
+- `apps/storefront/src/lib/analytics/trackers.ts` sends `fbq`/`ttq` events: ViewContent, AddToCart, InitiateCheckout, Purchase.
+- Server-side purchase reporting to the Meta Conversions API and the TikTok Events API lives in `apps/api/src/modules/ads/` (commits `487f70f`, `34c06ff`). It uses `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID` and `TIKTOK_EVENTS_ACCESS_TOKEN` from `libs/config/src/schema.ts`.
+
+**Tasks**
+- [ ] Remove the Meta Pixel and TikTok Pixel `<Script>` blocks from `analytics.tsx`.
+- [ ] Remove `fbq`/`ttq` dispatch, `metaPixelId()` and `tiktokPixelId()` from `trackers.ts`. Update `consentTrackersConfigured()`. Keep the GA, dataLayer and Umami events.
+- [ ] Keep `captureClickIds()` (fbclid/ttclid). NX-20 needs it to recognise visits that came from Meta or TikTok.
+- [ ] Server side (**Q1**): either unset the four API env vars in production and confirm the `ads.conversion` outbox handler then no-ops, or delete the module.
+- [ ] Remove `NEXT_PUBLIC_META_PIXEL_ID` and `NEXT_PUBLIC_TIKTOK_PIXEL_ID` from `.env.example`, `apps/storefront/.env.local.example` and the production hosting env.
+- [ ] Update the cookie banner copy `cookies.message` in every locale. It currently says *"Google Analytics, Meta and TikTok"*. Update the privacy policy paragraphs that list Meta and TikTok too.
+- [ ] Update `analytics.test.tsx` and `trackers.test.ts`.
+
+**Acceptance**
+- On production there are no requests to `connect.facebook.net` or `analytics.tiktok.com` in DevTools, and Meta Pixel Helper finds no pixel.
+- The cookie banner and privacy policy no longer mention Meta or TikTok.
+
+---
+
+### NX-02 · Add Google Tag Manager (`GTM-MHVFNRGS`)
+> *"añadir tag manager a la web … immediately after the `<head>` element. Don't add more than one Google tag to each page."*
+
+**Notes**
+- The snippet the client pasted is a mix of the GTM loader (`gtm.js?id=GTM-…`) and the gtag bootstrap. Implement the **standard GTM container snippet** in `<head>` plus the `<noscript>` iframe right after `<body>`, with the same container ID.
+- The site sells across the EU, so tags that set cookies must not fire before consent (GDPR/ePrivacy). Use **Google Consent Mode v2**: default everything to `denied` before GTM loads, then update to `granted` when the visitor accepts in the existing cookie banner.
+- A Google tag is already on the site: GA4 loads directly through `NEXT_PUBLIC_GA_MEASUREMENT_ID` in `analytics.tsx`. If GA4 is going to be configured inside GTM, the direct tag has to go, or every pageview is counted twice (**Q2**).
+
+**Tasks**
+- [ ] Add `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` (env-configurable, with a format check like the other tracker IDs).
+- [ ] Load GTM in `apps/storefront/src/app/[locale]/layout.tsx`: the head snippet plus the body `<noscript>`.
+- [ ] Before GTM loads, push the Consent Mode v2 defaults (`ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` all `denied`). Wire the existing cookie banner's accept and decline to `gtag('consent','update',…)`.
+- [ ] Push ecommerce events to `dataLayer` in GA4 format (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) from `trackers.ts`, so tags inside GTM can use them.
+- [ ] Unify the `window.dataLayer`/`gtag` bootstrap so there is only one. Remove the direct GA4 tag if **Q2** says GA4 moves into GTM.
+- [ ] Make sure the cookie banner shows whenever GTM is configured (`consentTrackersConfigured()`).
+- [ ] Check that no CSP header blocks `www.googletagmanager.com`.
+- [ ] Tests for the loader and consent defaults.
+
+**Acceptance**
+- GTM Preview / Tag Assistant connects to production.
+- Before consent, only consent-exempt tags fire. After "Accept", consent updates to granted.
+- There is exactly one Google tag per page.
+
+---
+
+### NX-03 · Menu: "Análisis COA" becomes "Certificates"
+> *"donde pone análisis COA en el MENÚ que ponga: CERTIFICATES"*
+
+**Current state:** the label comes from `common.nav.coa` ("Análisis COA") and is used in `header.tsx`, the footer link columns and the `/coa` page.
+
+**Tasks**
+- [ ] Change `common.nav.coa` in every locale: en **Certificates** · es **Certificados** · fr **Certificats** · nl **Certificaten**.
+- [ ] Use the same wording in the footer link, the `/coa` page title/H1/meta, and the home buttons ("View certificates").
+- [ ] **Q3:** should the URL also change from `/coa` to `/certificates`? If yes, add a 301 from `/coa` (all locales) and update the sitemap and internal links.
+- [ ] Update `header.test.tsx`, `footer.test.tsx` and `coa-page.test.tsx`.
+
+**Acceptance:** the menu shows "Certificates" in each language, and no "Análisis COA" is left on the site.
+
+---
+
+### NX-04 · Favicon
+> *"poner favicon en la web"*
+
+**Asset:** `assets/05-favicon-source.png` (1254×1254). It sits on a **white** background, so it needs a transparent export with the rounded-square icon.
+
+**Current state:** there is no favicon at all, neither in `public/` nor as an `app/icon` file.
+
+**Tasks**
+- [ ] Export a transparent PNG from the source (or get the vector, **Q7**).
+- [ ] Add Next.js file-convention icons to `apps/storefront/src/app/`: `favicon.ico` (16/32/48), `icon.png` (512) and `apple-icon.png` (180).
+- [ ] Add a web manifest with 192/512 icons and `theme_color` set to the brand blue.
+- [ ] Optional: use the same favicon for the dashboard (`apps/dashboard/src/app/`).
+
+**Acceptance:** the icon shows in desktop browser tabs, on the iOS "Add to Home Screen" icon and on Android Chrome.
+
+---
+
+## Phase 1: Languages
+
+### NX-05 · English as the main language
+> *"cambiar la web a idioma principal a inglés"*
+
+**Current state**
+- `libs/i18n/src/lib/locale-routing.ts` has `DEFAULT_STOREFRONT_LOCALE = "es"` with the `as-needed` prefix. Spanish is served at `/`, English at `/en` and French at `/fr`.
+- In Prisma, `preferredLocale` and four other `locale` columns default to `es`.
+- Content fallback (`pickLocaleText` in `apps/storefront/src/lib/catalog/view.ts`) falls back to the default locale.
+- There are hard-coded `"es"` fallbacks: `age-gate.tsx` (`initialLocale`), `header.tsx` (`activeLocale`), and possibly the API email locale, the maintenance page and others.
+
+**Tasks**
+- [ ] Set `DEFAULT_STOREFRONT_LOCALE = "en"`. English then lives at `/` and Spanish moves to `/es/...`. The Whop return URL follows automatically because it uses the same constant.
+- [ ] **Q4:** decide on browser language detection. With next-intl's default detection, a Spanish browser visiting `/` is redirected to `/es`. The alternative is that everyone lands in English and picks a language in the age gate (NX-08).
+- [ ] Search for hard-coded `"es"` fallbacks across `apps/storefront`, `apps/api` and `libs` and switch them to the shared default constant.
+- [ ] Add a Prisma migration changing the `@default(es)` columns to `@default(en)`. This affects new rows only; existing customer preferences stay as they are.
+- [ ] **Content audit:** list every product, variant, category, add-on, certificate and blog post with missing `en` text, and fill the gaps with the existing DeepL module (`apps/api/src/modules/translation/`). Because English becomes the fallback, a missing `en` text would otherwise show blank.
+- [ ] SEO: update `sitemap.ts` and `robots.ts`, add `hreflang` alternates for every locale plus `x-default` pointing to `en`, and check that old `/en/...` URLs redirect to `/...`.
+- [ ] **Q5:** decide the dashboard language. Recommendation: the admin panel stays in Spanish for the operator, and the customer account area follows the storefront language.
+- [ ] Update the tests that assume `es` is the default (`locale-routing.test.ts`, `middleware.test.ts`, `sitemap.test.ts`, page tests).
+
+**Acceptance**
+- A fresh browser at `nexumlabs.eu/` gets English.
+- `/es`, `/fr` and `/nl` work.
+- Checkout return works in every locale.
+- New customers get English emails by default.
+
+---
+
+### NX-06 · Add Dutch (Nederlands)
+> *"añadir el idioma neerlandés (holanda) en la web"*
+
+**Precedent:** French was added in commits `9867ce7` (storefront, API, contracts, DB) and `e9ced86` (dashboard). Follow the same file list.
+
+**Tasks**
+- [ ] Contracts: add `"nl"` to `localeSchema` in `libs/contracts/src/lib/common.ts`.
+- [ ] DB: add `nl` to `enum Locale` in `schema.prisma`, with a migration `ALTER TYPE "Locale" ADD VALUE 'nl'` (copy `20261002120000_add_french_locale`).
+- [ ] Storefront strings: create `apps/storefront/messages/nl.json` (~2,000 lines, translated from `en.json`) and register it in `src/i18n/messages.ts`.
+- [ ] Dashboard strings: create `apps/dashboard/messages/nl.json`. The customer account pages are customer-facing, so they need Dutch.
+- [ ] **Legal pages** (terms, privacy, returns, shipping, disclaimer) in Dutch. Machine translation needs a human review (**Q6**).
+- [ ] Emails: add an `nl` copy block in `apps/api/src/modules/email/email.renderer.ts` and use the `nl-NL` date/money format.
+- [ ] DeepL: map `nl` in `apps/api/src/modules/translation/deepl.gateway.ts` and accept it in `translation.controller.ts`.
+- [ ] Admin editors: add Dutch fields/tabs and "Translate with DeepL" for nl in `apps/dashboard/src/components/admin/product-form.tsx`, `blog-post-editor.tsx`, and the category and certificate editors.
+- [ ] Backfill Dutch content for every existing product, category and blog post with DeepL.
+- [ ] Dutch country names in `apps/storefront/src/lib/countries.data.ts`, plus `libs/money` formatting, `lib/site.ts`, `lib/maintenance-page.ts`, and `sitemap.ts`/`robots.ts` hreflang.
+- [ ] Header language switcher (`header.tsx`): add an NL flag and "Nederlands". Replace the local `SiteLocale = "es" | "en" | "fr"` type and the `siteLocales` array with the shared `Locale`/`STOREFRONT_LOCALES`, so the next language doesn't need manual edits.
+- [ ] Tests: message-key parity (`src/i18n/messages.test.ts`) must include `nl`, plus locale-routing tests.
+
+**Acceptance**
+- `/nl` serves the whole storefront in Dutch: pages, product content, checkout, emails and legal pages.
+- There are no missing message keys.
+
+---
+
+## Phase 2: Brand and entry
+
+### NX-07 · New logo
+> *"poner nuevo logo"*
+
+**Asset:** `assets/06-logo-new.png` (1672×941, on a **white** background, not transparent). It's the icon plus "NEXUM | LABS".
+
+**Tasks**
+- [ ] Get the logo as a vector (SVG/AI/PDF), or at least as transparent PNGs in two versions: dark text for light backgrounds and white text for dark backgrounds (**Q7**).
+- [ ] Replace `apps/storefront/public/logo.png` everywhere it's used: `header.tsx`, `age-gate.tsx`, `footer.tsx`, `lib/maintenance-page.ts`.
+- [ ] Also replace it in the dashboard shell, the email template header and the Open Graph/social share image.
+- [ ] Size it for the centered header slot (NX-09): it must stay readable at about 140–160 px wide on mobile.
+
+**Acceptance:** no old logo is left anywhere: storefront, dashboard, emails, social previews.
+
+---
+
+### NX-08 · Age gate redesign
+> *"Lo primero que sale en la web quiero que sea así de este estilo, que se vea borroso de fondo la web, el logo de nexum y texto de arriba igual en inglés y que salga la opción que diga: SELECT LANGUAGE y debajo que no salga un desplegable, que se vean las banderas francia, holanda, españa y que elijan una … FRANÇAIS / DUTCH / ENGLISH / ESPAÑOL y después la opción de si tienen más de 18 años"*
+
+**Reference:** `assets/01-age-gate-reference-mypept.jpg` (mypept.eu).
+
+**Current state:** `apps/storefront/src/components/age-gate.tsx` is a full-screen **solid dark** overlay with a `<select>` for the language and Enter/Exit buttons. The answer is stored in localStorage under `nexum_age_gate_ok_v2`. The cookie banner and email offer wait for `AGE_ACCEPTED_EVENT` (`lib/age-gate.ts`).
+
+**Target layout (top to bottom)**
+1. The site is visible behind the gate, **blurred**.
+2. A centered light card containing:
+3. The **new Nexum logo**.
+4. A heading and short text in English, for example *"Before you enter. Our products are exclusively intended for scientific and laboratory research purposes."* The text switches live to the language the visitor picks.
+5. **SELECT LANGUAGE**, followed by 4 flag tiles with **no dropdown**: 🇫🇷 FRANÇAIS · 🇳🇱 DUTCH · 🇬🇧 ENGLISH · 🇪🇸 ESPAÑOL.
+6. **ARE YOU 18 OR OLDER?** with Yes / No buttons.
+7. An **Enter** button.
+
+**Tasks**
+- [ ] Overlay: a translucent scrim with `backdrop-filter: blur(10px)` over the rendered page. Keep the current inert/aria-hidden/no-dismiss behaviour. Fallback for browsers without backdrop-filter: a darker scrim.
+- [ ] Card: light background, rounded, shadow, `max-w` about 420 px. On a 360×640 screen it fits without page scroll, and the card itself scrolls if needed.
+- [ ] Language picker: 4 flag tiles (one row on desktop, 2×2 on small phones), as a `role="radiogroup"` with arrow-key navigation and a clear selected ring. The current locale is preselected. Reuse the flag SVGs from `header.tsx` and add the NL flag.
+- [ ] Age question: Yes/No toggle. "No" keeps today's exit behaviour (sends the visitor to google.com).
+- [ ] Enter stays disabled until a language is chosen and "Yes" is selected. On Enter, store the acceptance and switch locale (existing logic).
+- [ ] Keep the Terms link in the small print. Do **not** add mypept's *"By continuing you accept cookies"* line: cookie consent has to stay an explicit choice in the cookie banner.
+- [ ] **Q8:** "DUTCH" or the native "NEDERLANDS" (the other three labels are native names)? And should the storage key be bumped to `_v3`, so that returning visitors see the new gate once and pick a language?
+- [ ] Add `ageGate` copy for all 4 locales, and update `age-gate.test.tsx`.
+
+**Acceptance**
+- First visit on mobile and desktop shows the blurred site, the card and 4 flags.
+- Enter is impossible without a language and "Yes".
+- The chosen language is applied.
+- The cookie banner appears only after the gate.
+
+---
+
+## Phase 3: Header and home page
+
+### NX-09 · Header: hamburger left, logo center, search and cart right
+> *"cambiar el orden de la barrita superior de la web, logo en el centro, barrita en la izquierda y búsqueda y carrito a la derecha" (optima-labs.eu)*
+
+**Current state** (`apps/storefront/src/components/header.tsx`):
+- Logo on the left.
+- Inline nav (Products, Packs, Análisis COA, FAQ, Blog, Contact) with the language switcher and account in `nav__util`.
+- Search and cart in `header__cta`.
+- The menu button shows on mobile only.
+- The marquee topbar sits above.
+
+**Tasks**
+- [ ] Three-column layout `1fr auto 1fr`: **[☰ menu] [logo, truly centered] [🔍 search, 🛒 cart]**.
+- [ ] Menu drawer sliding in from the left. It holds the nav links (Products, Packs, Certificates, FAQ, Blog, Contact), a category list (like Optima's "Catégories"), the language switcher with 4 flags, and sign-in/account. Add a focus trap, Escape to close and `aria-expanded`.
+- [ ] Search opens a full-width overlay, like Optima's, instead of the small inline input. It must be usable on mobile.
+- [ ] Cart: icon plus count badge, and the drawer still opens. Drop the "Cart" text label so both sides stay balanced.
+- [ ] **Q9:** on desktop, hamburger only, or also show the nav links in a row under the logo? And where should the account/sign-in go: in the drawer or as an icon on the right?
+- [ ] Sticky header on scroll. Keep the marquee topbar unless the client says otherwise.
+- [ ] Update `header.test.tsx` and the storefront e2e specs.
+
+**Acceptance**
+- At 360 px and 1440 px the logo is centered, the menu is on the left, and search and cart are on the right.
+- Nothing overlaps, and every nav destination is reachable from the drawer.
+
+---
+
+### NX-10 · Home page: new section order (client sketch)
+> *"poner esta distribución en el front de la web, guíate por la distribución que tiene optima-labs.eu ahora"*
+
+**Reference:** `assets/02-home-layout-sketch.jpg`.
+
+**Target order**
+
+| # | Section | Item |
+|---|---|---|
+| 1 | Full-width banner with **"View catalog"** and **"View certificates"** buttons | NX-11 |
+| 2 | Trust strip (purity, shipping…), joined to the banner (sketch: *"unificado"*) | NX-12 |
+| 3 | Featured products: 8 products, clear CTA, in admin order, no bundles or categories | NX-13 |
+| 4 | Categories: well ordered, good design | NX-14 |
+| 5 | Certificates | NX-15 |
+| 6 | Join the Telegram community (like Optima's) | NX-16 |
+| 7 | Footer | NX-17 |
+
+**Current state:** `apps/storefront/src/app/[locale]/page.tsx` renders, in order: hero, category chips, vial rail, stats, best sellers carousel, manifesto/compare, why Nexum (6 reasons), how it works (3 steps), COA, bundles/stacks, latest blog posts, FAQ, final CTA.
+
+**Tasks**
+- [ ] **Q10:** confirm that the sections missing from the sketch are removed: vial rail, stats, manifesto/compare, why Nexum, how it works, bundles/stacks, blog, FAQ, final CTA. Optima still keeps stacks, blog, FAQ and newsletter; the sketch doesn't.
+- [ ] Rebuild `page.tsx` in the order above, using the components from NX-11 to NX-16.
+- [ ] Delete the components and message keys that are no longer used (`vial-rail`, `best-sellers-carousel`, `home.*` keys…), or keep them if Q10 says so.
+- [ ] Update `home-page.test.tsx`.
+
+**Acceptance:** the home page matches the sketch order on mobile and desktop, with no leftover sections.
+
+---
+
+### NX-11 · Full-width hero banner with live text
+> *"poner banner en la web que ocupe todo el banner, SIN COSTADOS LATERALES y texto encima … ponlo en letra, así cuando se traduzca se traduzca el banner también, que se vea bien en móvil y ordenador, es importante el móvil"*
+
+**Assets**
+- `assets/03-banner-clean.png` (1672×941, no text). This is the image to use.
+- `assets/04-banner-text-mockup.png` is the **typography reference only**. Don't use it as an image: the text must be real HTML so it can be translated.
+
+**Text (en)**
+- **PREMIUM PEPTIDES ACROSS EUROPE** (heavy, uppercase, navy)
+- A thin divider line with a small notch in the middle
+- *Precision, purity and uncompromising standards.*
+- **Quality you can trust.** (bold)
+- Buttons from the sketch: **View catalog** (`/products`) and **View certificates** (`/coa`)
+
+**Tasks**
+- [ ] Full-bleed section at 100vw with no `.wrap` side margins. Replace the current `hero__grid` (`/hero-image.png`, pill, RUO note).
+- [ ] Desktop: text sits on the left over the light part of the image, with the vials on the right.
+- [ ] **Mobile (priority):** art direction. Use a separate mobile crop (`<picture>` or two `next/image` sources) so the text never covers the vials. Text size with `clamp()`, buttons full width and stacked.
+- [ ] Font: a heavy geometric sans that matches the mockup (e.g. Montserrat 800), loaded with `next/font`. Check it against the brand font.
+- [ ] Add the copy to all 4 locales. Check that the longer French and Dutch headlines wrap well at 360 px.
+- [ ] Performance: `priority` image, AVIF/WebP, correct `sizes`. LCP under 2.5 s on mobile 4G.
+- [ ] **Q11:** ask for a higher-resolution source (≥2560 px wide; the PDF copy is 1672 px) and a vertical mobile version without text.
+
+**Acceptance**
+- Edge-to-edge on every screen.
+- The text is selectable and changes with the language.
+- Readable at 360 px with no overlap on the vials.
+- Lighthouse mobile: LCP is good.
+
+---
+
+### NX-12 · Trust strip under the banner
+> *"después de banner poner estas 4 cosas con sus correspondientes iconos, los títulos de arriba en azul y lo de abajo en gris o negro, como case-peptides.com"*
+
+**Reference:** `assets/08-trust-strip-reference-case-peptides.jpg`.
+
+| Icon | Title (blue) | Subtitle (grey/black) |
+|---|---|---|
+| ⚗️ flask | Purity greater than 99% | Tested by a third party |
+| 🚚 truck | Fast shipping | Same-day dispatch |
+| ✔️ badge | 18,000+ Orders Completed | Trusted by thousands of customers. |
+| 📦 package/pin | Discreet Shipping & Order Tracking | We ship throughout Europe. |
+
+**Tasks**
+- [ ] Component attached directly under the banner (no gap; the sketch says *"unificado"*).
+- [ ] Layout: 4 columns on desktop, a **2×2 grid on mobile** (as in the case-peptides screenshot), with thin dividers.
+- [ ] Line icons in the brand blue, titles blue, subtitles grey.
+- [ ] Copy in all 4 locales.
+- [ ] **Q12:** next to this row the sketch says *"esto fondo en negro"* (black background), but the written request says blue titles with grey/black text, which is the white case-peptides style. Confirm which one.
+- [ ] **Q13:** the site currently promises **"Dispatched within 24–48 h"** in several places (home stats, FAQ, shipping policy). "Same-day dispatch" contradicts that, so confirm and align all copy. Also confirm that **18,000+ orders** is accurate, because it's a factual claim made to consumers.
+
+**Acceptance:** four items with icons, correct colours, 2×2 on mobile, translated, and consistent with the shipping policy.
+
+---
+
+### NX-13 · Featured products
+> Sketch: *"PRODUCTOS DESTACADOS: que salgan productos por el orden que los tengo en el panel → 8 productos (clear CTA) → no bundles o categorías"*
+
+**Current state**
+- The home page fetches `sort: "best_selling"` and takes 8 (`BEST_SELLERS_COUNT`) into a carousel.
+- The admin already has **Products → Reorder** (`apps/dashboard/src/app/[locale]/(admin)/admin/products/reorder`), which writes `Product.sortOrder`.
+- The `"manual"` product sort already exists in `productSortSchema`.
+
+**Tasks**
+- [ ] Fetch with `sort: "manual"` and exclude `kind === "PACK"` (bundles). Take the first 8.
+- [ ] Layout: a grid of 2 columns × 4 rows on mobile and 4 × 2 on desktop, rather than a carousel, so all 8 are visible.
+- [ ] Each card gets a **clear CTA** button (Add to cart / View product). Reuse `quick-add-button.tsx`. Add a **"View all products"** button under the grid.
+- [ ] Cards show the quantity discount line (NX-18) and, if approved, ratings (NX-19).
+
+**Acceptance:** changing the order in the admin's Reorder page changes the order on the home page after revalidation (≤60 s), and no bundles appear.
+
+---
+
+### NX-14 · Categories section
+> Sketch: *"CATEGORÍAS (bien ordenadas, con buen diseño)"*, like Optima's 7 image tiles.
+
+**Current state:** categories are shown as small text chips. `Category` has `name` and `sortOrder`, and the admin can already reorder categories, but there is **no image field**.
+
+**Tasks**
+- [ ] **Q14:** will the client provide one image per category, or should we use designed icon tiles?
+- [ ] If images: add `imageId` to `Category` (Prisma migration plus the contracts), with upload in the admin categories page (reuse `media-uploader.tsx`).
+- [ ] Home section: a tile grid ordered by `sortOrder`, showing only categories with products and excluding the `bundles` category. Each tile links to `/products?category=…`. Mobile: 2-column grid.
+- [ ] Translate the section title.
+
+**Acceptance:** the tiles follow the admin order and look good at 360 px.
+
+---
+
+### NX-15 · Certificates section
+> Sketch: *"CERTIFICADOS"*
+
+**Current state:** the home `data-testid="home-coa"` section shows 3 `CertificateCard`s from `fetchCertificates()`.
+
+**Tasks**
+- [ ] Redesign it like Optima: a short three-point explainer (**Identity · Purity · Concentration**), then a swipeable carousel of certificate cards (product, purity %, batch), then a **"View all certificates"** link to the certificates page.
+- [ ] Show 6–8 certificates instead of 3.
+- [ ] Copy in all 4 locales.
+
+**Acceptance:** the carousel swipes on mobile, the cards open the COA viewer, and the link works.
+
+---
+
+### NX-16 · "Join our Telegram community" block
+> Sketch: *"ÚNETE A LA COMUNIDAD DE TELEGRAM (como el de Optima)"*
+
+**Optima's block:** a title, a short text, 4 bullets (previews and new arrivals, restock alerts, no spam, direct support) and a **"Join the channel"** button.
+
+**Tasks**
+- [ ] A full-width section with the Telegram icon, title, text, 4 bullets and a button linking to `https://t.me/nexumlabsgroup` (the same link `footer.tsx` already uses).
+- [ ] **Q15:** confirm the link and the bullet wording.
+- [ ] Copy in all 4 locales. On mobile the button is full width.
+
+**Acceptance:** the block renders in all locales and the button opens Telegram (the app on mobile).
+
+---
+
+### NX-17 · Footer: brand icon and description text 🎥
+> *"abajo en el footer poner el favicon también y el texto como de optima, en el video te lo digo."*
+
+**Reference:** `assets/07-footer-reference-optima.jpg`. The client circled Optima's round brand icon and the description under it.
+
+**Tasks**
+- [ ] 🎥 Watch the video for the exact details.
+- [ ] Footer brand block: the **favicon icon** (NX-04) in place of the wide logo, plus a short description in the style of Optima's. Draft: *"Nexum Labs supplies peptides intended exclusively for scientific research, selected to strict standards of quality, purity and reliability."* Translate it to all 4 locales and confirm the wording with the client.
+- [ ] Keep the Telegram card, social icons and link columns. Rename the COA link (NX-03).
+- [ ] Check the mobile layout of the footer.
+
+**Acceptance:** the footer matches the reference on mobile and desktop in all 4 locales.
+
+---
+
+## Phase 4: Conversion
+
+### NX-18 · Quantity discount up to 3 units, on cards and product page 🎥
+> *"añade lo de descuento por cantidad solo hasta tres productos, y que salga como te he dicho en el video en el front y en la página de producto como pepnova.uk"*
+
+**Current state**
+- Volume pricing is per variant (`ProductVariantPriceTier`) and generated from the stack-discount schedule in `libs/contracts/src/lib/catalog.ts`.
+- `STACK_DISCOUNT_SCHEDULE` is currently 2 units −10%, 3 units −15%, **5 units −30%, 10 units −40%**.
+- The "Best price" badge is pinned to **5** (`STACK_DISCOUNT_BEST_PRICE_QUANTITY`).
+- The product page shows the tiers in `price-tier-picker.tsx` ("Stock up and save"). Product cards don't show the discount.
+
+**Tasks**
+- [ ] 🎥 Watch the video, and look at pepnova.uk on a phone for the exact presentation.
+- [ ] **Q16 (important):** is the discount for **units of the same product** (how it works today, per cart line) or for **any 3 products mixed** in the cart? Also confirm the percentages for 2 and 3 units (today −10% and −15%).
+- [ ] Trim the schedule to 1, 2 and 3 units. Remove the 5 and 10 tiers, and move the "Best price" badge to 3.
+- [ ] Data migration: delete or re-sync stored tier rows with `minQuantity > 3` for every variant. Add contract validation so the admin can't create tiers above 3 (if Q16 confirms).
+- [ ] If Q16 says mixed products: build a cart-level discount in the pricing module instead of per-variant tiers (bigger change; re-estimate).
+- [ ] Product page: restyle the tier tiles like pepnova (1 / 2 / 3 units with per-unit price, total and "Save X%"), placed directly above Add to cart. Clicking a tile sets the quantity.
+- [ ] Product cards (home and catalog): add a compact discount line or badge, e.g. *"Buy 2 −10% · Buy 3 −15%"*.
+- [ ] Check that the cart and checkout totals match, and that the coupon-vs-volume rule (`volumeDiscountActive`) still applies.
+- [ ] Update the FAQ and shipping/terms copy that mentions volume discounts.
+
+**Acceptance:** tiers stop at 3 units, the discount is visible on the cards and on the product page, and cart totals match what is displayed.
+
+---
+
+### NX-19 · Star ratings and reviews ⚠️ 🎥
+> *"poniendo las reseñas arriba de cada producto, 5 estrellas y random reseñas muchas 500, 459, 783, etc…"*
+
+**Current state:** no reviews feature exists (no model, no contract, no UI).
+
+**⚠️ Needs a client decision before any work (Q17).** Showing invented star ratings or made-up review counts as if they came from customers is a **banned practice in the EU**: Unfair Commercial Practices Directive, Annex I, points 23b–23c, added by the Omnibus Directive (EU) 2019/2161. The shop sells across the EU, and fines can reach 4% of annual turnover. The same rules require telling shoppers how reviews are verified.
+
+**Recommended alternative:** real, verified reviews. With 18,000+ past orders (if accurate), collecting genuine ones should be quick.
+
+**Tasks (verified-reviews version)**
+- [ ] `ProductReview` model: product, order line, customer, rating 1–5, text, locale, status (pending/approved/hidden), `verifiedPurchase`. Migration and contracts.
+- [ ] A review-request email N days after delivery (outbox job), with a signed link to a review form. Only real buyers can review.
+- [ ] Optional one-time campaign emailing past customers for reviews, and import of existing **genuine** reviews (e.g. Telegram testimonials, with permission).
+- [ ] Admin moderation page: approve/hide, plus an optional reply.
+- [ ] Storefront: stars and count **above the product name** on cards and on the product page, shown only when the product has approved reviews. A review list on the product page. A disclosure line, *"Reviews from verified purchases"*.
+- [ ] Add `aggregateRating` to `product-json-ld.tsx` for Google review stars.
+
+**Acceptance:** stars and counts reflect real approved reviews, and verification is disclosed.
+
+---
+
+## Phase 5: Admin analytics
+
+### NX-20 · Sales and clicks by source (TikTok, Instagram, Facebook, Organic SEO)
+> *"DENTRO DE LA WEB: poner un apartado donde ponga tiktok, instagram, facebook, orgánico SEO, y que dé datos de ventas generadas de cada fuente y los clicks en cada día o fechas."*
+
+**Reference:** `assets/09-source-analytics-reference-optima.jpg` (Optima's admin on a phone). Each source gets a card with spend, clicks, visitors, carts (% of visitors), orders (% of carts), net revenue, cost per order and revenue per € spent.
+
+**Current state**
+- The admin Analytics page (`apps/dashboard/src/app/[locale]/(admin)/admin/analytics/page.tsx`) only embeds the Umami share link (`UMAMI_SHARE_URL`).
+- Umami (cookieless) runs on the storefront.
+- Orders store `adAttribution` (fbclid/ttclid plus user agent, consented only), but **no source, UTM or referrer** is stored, and nothing reports by source.
+
+**Tasks**
+- [ ] **Source capture (storefront):** on landing, classify the visit from `utm_source`/`utm_medium`, click IDs (fbclid, ttclid, gclid) and `document.referrer`:
+  - instagram.com / l.instagram.com → Instagram
+  - facebook.com / m./l.facebook.com → Facebook
+  - tiktok.com → TikTok
+  - google/bing/duckduckgo/yahoo without gclid → Organic SEO
+  - t.me → Telegram
+  - empty → Direct
+  - anything else → Referral
+
+  Keep the last non-direct source for 30 days. Check this storage against the cookie-consent rules.
+- [ ] Store the source on the order at checkout: `trafficSource`, `utmSource`, `utmMedium`, `utmCampaign`, `referrerHost`, `landingPath`. Prisma migration plus checkout contract.
+- [ ] **Clicks/visits per source per day:** Option A is to query the **Umami API**, which already records referrer and UTM per visit. Option B is a first-party visits table. Recommendation: A.
+- [ ] API: `GET /v1/admin/analytics/sources?from&to` returning, per source, visits/clicks, carts, paid orders, net revenue (minus refunds), conversion % and AOV, plus a daily series. Contracts go in `libs/contracts`.
+- [ ] Dashboard page "Sources" under Analytics:
+  - A date-range picker: today, 7 days, 30 days, custom.
+  - One card per source: TikTok, Instagram, Facebook, Organic SEO, plus Telegram, Direct, Other.
+  - A daily chart of clicks and sales.
+  - **Mobile-friendly**, since the client checks it on his phone.
+- [ ] A **UTM guide for the client**, e.g. Instagram bio links `?utm_source=instagram&utm_medium=social`, TikTok `?utm_source=tiktok&utm_medium=social`, ads `utm_medium=paid`. In-app browsers often strip the referrer, so without UTMs Instagram and Facebook can't be told apart reliably.
+- [ ] **Q18:** does the client also need **ad spend / cost per order / ROAS** (Optima shows them)? That needs Meta Ads and TikTok Ads API connections, so it's out of scope unless confirmed. Which sources should be shown besides the 4 he named?
+
+**Acceptance**
+- For a date range the admin shows, per source, clicks per day, orders and revenue.
+- A test order made through a `?utm_source=tiktok` link is counted under TikTok.
+
+**Note:** historical orders have no source, so the data starts on the day this ships.
+
+---
+
+## Phase 6: QA and release
+
+### NX-21 · Mobile-first QA and release
+- [ ] Real devices: iPhone Safari and Android Chrome at 360/390/414 px. Cover the age gate, header and drawer, banner, trust strip, product grid, product page, cart and checkout.
+- [ ] Lighthouse mobile ≥ 90 performance on the home and product pages. The banner is the LCP element.
+- [ ] All 4 locales: no missing keys, no overflowing French/Dutch text on buttons or the banner.
+- [ ] `pnpm affected` (typecheck, lint, test, build) is green, and e2e specs are updated.
+- [ ] Tracking: GTM Preview works, and there are no Meta/TikTok requests.
+- [ ] Write the client update doc, like `docs/actualizacion-cliente-2026-09-13.md`.
+
+---
+
+## Open questions for the client
+
+| # | Item | Question | Answer |
+|---|---|---|---|
+| Q1 | NX-01 | Remove only the browser pixels, or also the **server-side** Meta/TikTok purchase reporting? | |
+| Q2 | NX-02 | Will GA4 be configured **inside GTM**? If yes, the direct GA tag is removed to avoid double counting. Who manages the tags in GTM? | |
+| Q3 | NX-03 | Also change the URL `/coa` to `/certificates` (with a redirect)? | |
+| Q4 | NX-05 | Should visitors with a Spanish/French/Dutch browser be auto-redirected to their language, or should everyone land in English and choose in the age gate? | |
+| Q5 | NX-05 | Does the admin panel stay in Spanish? | |
+| Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | |
+| Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | |
+| Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | |
+| Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | |
+| Q10 | NX-10 | Remove every home section not in the sketch (stats, why us, how it works, stacks, blog, FAQ, final CTA)? | |
+| Q11 | NX-11 | Banner in higher resolution (≥2560 px) plus a vertical mobile version without text? | |
+| Q12 | NX-12 | Trust strip background black (sketch note) or white (case-peptides)? | |
+| Q13 | NX-12 | "Same-day dispatch" or "24–48 h" (the current copy)? Is "18,000+ orders" accurate? | |
+| Q14 | NX-14 | One image per category from the client, or designed icon tiles? | |
+| Q15 | NX-16 | Telegram link and the 4 bullet points? | |
+| Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | |
+| Q17 | NX-19 | OK to build **real verified reviews** instead of random counts (EU legal risk)? Any genuine reviews to import? | |
+| Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | |
+| 🎥 | NX-17/18/19 | **We need the client's video** for the footer, the discount presentation and the reviews placement. | |
+
+---
+
+## Assets from the PDF
+
+| File | What it is | Used in |
+|---|---|---|
+| `assets/01-age-gate-reference-mypept.jpg` | mypept.eu age gate | NX-08 |
+| `assets/02-home-layout-sketch.jpg` | Client's hand-drawn home layout | NX-10 to NX-17 |
+| `assets/03-banner-clean.png` | Banner image without text (**the one to use**) | NX-11 |
+| `assets/04-banner-text-mockup.png` | Banner with text (typography reference only) | NX-11 |
+| `assets/05-favicon-source.png` | Favicon/icon (white background) | NX-04, NX-17 |
+| `assets/06-logo-new.png` | New logo (white background) | NX-07 |
+| `assets/07-footer-reference-optima.jpg` | Optima footer, with icon and text circled | NX-17 |
+| `assets/08-trust-strip-reference-case-peptides.jpg` | case-peptides trust strip (mobile) | NX-12 |
+| `assets/09-source-analytics-reference-optima.jpg` | Optima admin per-source analytics (mobile) | NX-20 |
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-01 | Roadmap created from the client PDF (15 requests → 22 items). |
+| 2026-11-01 | Removed the GitHub repository handover item (not needed); QA renumbered to NX-21 / Phase 6. |
