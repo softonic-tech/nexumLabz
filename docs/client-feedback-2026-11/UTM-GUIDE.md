@@ -36,11 +36,12 @@ La venta cuenta igualmente en **TikTok** (o la red que pongas en `utm_source`); 
 - Valores reconocidos en `utm_source`: `tiktok`, `instagram` (o `ig`), `facebook` (o `fb`), `telegram`, `google`, `newsletter`. Cualquier otro valor cuenta como "Otras webs".
 - **Google no necesita etiquetas**: las visitas desde el buscador se cuentan solas como "Búsqueda orgánica (SEO)".
 - Los datos empiezan el día en que se activó el informe. Los pedidos anteriores aparecen como "sin fuente registrada".
+- **Privacidad:** las visitas se cuentan siempre, de forma anónima. La fuente de un **pedido** solo se guarda si el cliente **aceptó las cookies**; si no, el pedido cuenta en los totales pero aparece como "sin fuente registrada".
 
 ## Qué es cada número del panel
 
 - **Visitas**: personas que entraron en la tienda desde esa fuente (una por entrada; recargar la página no cuenta dos veces).
 - **Pagos iniciados**: pedidos creados al pulsar pagar, se completen o no.
 - **Pedidos pagados** e **ingresos netos**: lo realmente cobrado, menos reembolsos.
-- **Conversión**: pedidos pagados ÷ visitas.
+- **Conversión**: pedidos pagados ÷ visitas. Por fuente, solo cuenta los pedidos con fuente (clientes que aceptaron las cookies), así que sale algo más baja que la real; el total de arriba sí incluye todos los pedidos.
 - **Pedido medio**: ingresos netos ÷ pedidos pagados.

@@ -101,11 +101,13 @@ export const THROTTLE_RULES = {
   /**
    * A storefront landing reported for the sales-by-source counter (NX-20).
    * Sends nothing and moves no money — the only cost of a burst is a counter
-   * that reads high — so it is sized for a real visitor opening a handful of
-   * tabs, not for a form. Posted by the browser itself, so the key is the
-   * visitor's own IP.
+   * that reads high. Posted by the browser itself, so the key is meant to be
+   * the visitor's own IP; but if the API sits behind a proxy whose address is
+   * the socket's (trust proxy is deliberately unset), every visitor shares ONE
+   * key, and a tight limit would silently drop real landings during a TikTok
+   * spike. So it is sized between "one visitor" and "the whole site".
    */
-  visit: { name: "visit", limit: 30, windowMs: MINUTE_MS },
+  visit: { name: "visit", limit: 120, windowMs: MINUTE_MS },
 } as const satisfies Readonly<Record<string, ThrottleRule>>;
 
 export type ThrottleBucket = keyof typeof THROTTLE_RULES;

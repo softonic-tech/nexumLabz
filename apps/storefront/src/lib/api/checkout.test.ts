@@ -184,6 +184,26 @@ describe("startCheckout", () => {
     });
   });
 
+  it("leaves `traffic` out when there is none, so an API older than NX-20 still accepts the body", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(SESSION, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await startCheckout(VALID);
+
+    const body = JSON.parse(String(initOf(fetchMock).body)) as Record<string, unknown>;
+    expect("traffic" in body).toBe(false);
+  });
+
+  it("sends `traffic` when the visit has a source", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(SESSION, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await startCheckout({ ...VALID, traffic: { utmSource: "tiktok" } });
+
+    const body = JSON.parse(String(initOf(fetchMock).body)) as Record<string, unknown>;
+    expect(body["traffic"]).toMatchObject({ utmSource: "tiktok", referrerHost: null });
+  });
+
   it("carries NO amount of any kind", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(SESSION, 201));
     vi.stubGlobal("fetch", fetchMock);

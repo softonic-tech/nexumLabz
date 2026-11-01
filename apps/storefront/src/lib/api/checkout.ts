@@ -124,11 +124,16 @@ export async function startCheckout(
   input: z.input<typeof createCheckoutSessionSchema>,
   options: StartCheckoutOptions = {},
 ): Promise<z.output<typeof checkoutSessionResponseSchema>> {
+  const parsed = createCheckoutSessionSchema.parse(input);
+  // `traffic` (NX-20) travels only when there is something in it: an API that
+  // predates the field refuses unknown keys, so a null one would fail every
+  // checkout for the length of a deploy that ships the storefront first.
+  const { traffic, ...withoutTraffic } = parsed;
   const { data } = await apiRequest({
     method: "POST",
     path: "/checkout",
     schema: checkoutSessionResponseSchema,
-    body: createCheckoutSessionSchema.parse(input),
+    body: traffic === null ? withoutTraffic : parsed,
     headers: {
       ...cartTokenHeader(options),
       ...(options.idempotencyKey === undefined

@@ -11,17 +11,19 @@ import {
 const SHOP = "https://nexumlabs.eu";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function clearStorage(): void {
+function reset(): void {
+  // Rejecting clears the module's in-memory landing as well as both stores.
+  applyTrafficConsent(false);
   window.sessionStorage.clear();
   window.localStorage.clear();
 }
 
 beforeEach(() => {
-  clearStorage();
+  reset();
 });
 
 afterEach(() => {
-  clearStorage();
+  reset();
 });
 
 describe("readLandingSignals", () => {
@@ -47,6 +49,12 @@ describe("readLandingSignals", () => {
     expect(readLandingSignals(`${SHOP}/es`, "https://www.nexumlabs.eu/products")).toBeNull();
   });
 
+  it("is not a landing when the visitor comes back from the dashboard or the payment page", () => {
+    // "Back to the shop" from the account area must not turn a TikTok customer into a referral.
+    expect(readLandingSignals(`${SHOP}/`, "https://app.nexumlabs.eu/")).toBeNull();
+    expect(readLandingSignals(`${SHOP}/checkout/processing`, "https://whop.com/")).toBeNull();
+  });
+
   it("is a DIRECT landing — no signal at all — for a typed URL or a bookmark", () => {
     expect(readLandingSignals(`${SHOP}/`, "")).toEqual({
       utmSource: null,
@@ -59,7 +67,31 @@ describe("readLandingSignals", () => {
   });
 });
 
-describe("captureTraffic and collectTrafficSignals", () => {
+describe("captureTraffic — the visit count", () => {
+  it("reports every new landing as a visit, consent or not", () => {
+    expect(captureTraffic(`${SHOP}/?utm_source=tiktok`, "", 0)?.utmSource).toBe("tiktok");
+  });
+
+  it("reports nothing for an internal page load", () => {
+    expect(captureTraffic(`${SHOP}/cart`, `${SHOP}/products`, 0)).toBeNull();
+  });
+});
+
+describe("attribution without cookie consent", () => {
+  it("stores nothing on the device and attaches nothing to the order", () => {
+    captureTraffic(`${SHOP}/?utm_source=tiktok`, "", 0);
+
+    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.length).toBe(0);
+    expect(collectTrafficSignals(0)).toBeNull();
+  });
+});
+
+describe("attribution with cookie consent", () => {
+  beforeEach(() => {
+    writeConsent("granted");
+  });
+
   it("labels this session's checkout with its landing", () => {
     captureTraffic(`${SHOP}/?utm_source=instagram`, "", 0);
     expect(collectTrafficSignals(0)?.utmSource).toBe("instagram");
@@ -77,34 +109,39 @@ describe("captureTraffic and collectTrafficSignals", () => {
     expect(collectTrafficSignals(0)?.utmSource).toBe("tiktok");
   });
 
-  it("keeps nothing beyond the session without cookie consent", () => {
-    captureTraffic(`${SHOP}/?utm_source=tiktok`, "", 0);
-    window.sessionStorage.clear(); // the tab was closed
-
-    expect(collectTrafficSignals(DAY_MS)).toBeNull();
-  });
-
-  it("keeps the source for 30 days once the visitor accepts the banner, and drops it after", () => {
-    writeConsent("granted");
+  it("keeps the source for 30 days, and drops it after", () => {
     captureTraffic(`${SHOP}/?utm_source=tiktok`, "", 0);
     window.sessionStorage.clear();
+    applyTrafficConsentKeepingConsent();
 
     expect(collectTrafficSignals(29 * DAY_MS)?.utmSource).toBe("tiktok");
     expect(collectTrafficSignals(31 * DAY_MS)).toBeNull();
   });
+});
 
-  it("persists this session's source when consent is given after landing, and deletes it on rejection", () => {
+describe("answering the banner after landing", () => {
+  it("keeps the landing once the visitor accepts, and forgets every copy when they reject", () => {
     captureTraffic(`${SHOP}/?utm_source=facebook`, "", 0);
+    expect(window.localStorage.length).toBe(0);
+
     writeConsent("granted");
     applyTrafficConsent(true, 0);
-    window.sessionStorage.clear();
     expect(collectTrafficSignals(DAY_MS)?.utmSource).toBe("facebook");
 
     applyTrafficConsent(false);
     expect(collectTrafficSignals(DAY_MS)).toBeNull();
   });
-
-  it("reports nothing as a visit for an internal page load", () => {
-    expect(captureTraffic(`${SHOP}/cart`, `${SHOP}/products`, 0)).toBeNull();
-  });
 });
+
+/**
+ * A new page load in the same browser: the module's memory is gone, only what
+ * the device kept remains. Simulated by forgetting the in-memory landing
+ * without touching the stores (rejecting would wipe them too).
+ */
+function applyTrafficConsentKeepingConsent(): void {
+  const kept = window.localStorage.getItem("nexum_traffic_v1");
+  const consent = window.localStorage.getItem("nexum_analytics_consent_v1");
+  applyTrafficConsent(false);
+  if (kept !== null) window.localStorage.setItem("nexum_traffic_v1", kept);
+  if (consent !== null) window.localStorage.setItem("nexum_analytics_consent_v1", consent);
+}

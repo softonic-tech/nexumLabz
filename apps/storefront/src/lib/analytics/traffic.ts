@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { trafficSignalsSchema, type ClickIdKind, type TrafficSignals } from "@nexum/contracts";
 
+import { accountOrigin } from "@/lib/account";
 import { readConsent } from "./consent";
 
 /**
@@ -10,20 +11,26 @@ import { readConsent } from "./consent";
  * WHAT IS READ: the landing URL's `utm_source` / `utm_medium` / `utm_campaign`,
  * WHICH ad click id it carried (the kind only, never the id), the referring
  * HOST (never the full referrer URL) and the landing PATH (never its query
- * string). Nothing here identifies a person; the API classifies these signals
- * itself (`classifyTrafficSource`), so the browser never names its own source.
+ * string). The API classifies these itself (`classifyTrafficSource`), so the
+ * browser never names its own source.
  *
- * WHERE IT IS KEPT, and the consent line:
- *  - for the browser SESSION in `sessionStorage`, like the TikTok click id in
- *    `trackers.ts` — gone when the tab closes, read only to label this
- *    visit's own checkout;
- *  - for 30 DAYS in `localStorage` ONLY after the visitor accepted the cookie
- *    banner — so a customer who comes back a week later from a bookmark is
- *    still credited to the TikTok video that brought them. Rejecting the
- *    banner deletes it.
+ * TWO USES, TWO CONSENT RULES:
+ *  - THE VISIT COUNT (`POST /v1/visits`) is an anonymous per-day counter: no
+ *    identifier is sent and nothing is written to the device, so every landing
+ *    is counted, consent or not.
+ *  - ATTRIBUTING AN ORDER joins these signals to a named customer, and keeping
+ *    them across page loads means device storage — so both wait for the
+ *    cookie banner's "accept", exactly like the ad ids in `trackers.ts`
+ *    (`collectAdAttribution`). Until then the landing lives only in this
+ *    module's memory, which a client-side navigation keeps and a reload drops.
+ *    Accepting then keeps it for the session and 30 days; rejecting deletes
+ *    every copy. Without consent the order is "unattributed" in the report.
  *
- * "LAST NON-DIRECT WINS": a landing with no signal at all (typed URL, bookmark)
- * never overwrites a remembered source; any landing WITH a signal does.
+ * "LAST NON-DIRECT WINS": a landing with no signal (typed URL, bookmark) never
+ * replaces a remembered source; a landing WITH a signal does. And a hop from
+ * our OWN systems — the dashboard on its subdomain, the Whop payment page —
+ * is not a landing at all, or "Back to the shop" would turn every TikTok
+ * customer into a referral from app.nexumlabs.eu.
  */
 
 const SESSION_KEY = "nexum_traffic_v1";
@@ -32,7 +39,21 @@ const PERSIST_MS = 30 * 24 * 60 * 60 * 1000;
 
 const CLICK_ID_PARAMS: readonly ClickIdKind[] = ["gclid", "fbclid", "ttclid"];
 
+/** The payment provider's hosted checkout: returning from it continues the visit. */
+const PAYMENT_DOMAINS = ["whop.com"];
+
+/**
+ * Well-known crawlers and audit tools. A list, not a /bot/ pattern: "CUBOT" is
+ * a phone brand, and dropping a real customer's landing is worse than counting
+ * an obscure crawler.
+ */
+const BOT_PATTERN =
+  /googlebot|bingbot|yandexbot|duckduckbot|baiduspider|applebot|petalbot|semrushbot|ahrefsbot|mj12bot|dotbot|headlesschrome|lighthouse|pagespeed/i;
+
 const persistedSchema = z.object({ savedAt: z.number(), signals: trafficSignalsSchema }).strict();
+
+/** This page load's landing, in memory only — see the consent note above. */
+let landing: TrafficSignals | null = null;
 
 /** A URL parameter, trimmed, cut to the contract's length, or null when blank. */
 function param(params: URLSearchParams, name: string, max: number): string | null {
@@ -49,16 +70,28 @@ function hostOf(url: string): string | null {
   }
 }
 
-/** `www.nexumlabs.eu` and `nexumlabs.eu` are the same site. */
-function sameSite(a: string, b: string): boolean {
-  const strip = (host: string): string => (host.startsWith("www.") ? host.slice(4) : host);
-  return strip(a) === strip(b);
+/** `host` is `domain` or one of its subdomains. */
+function onDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
 }
 
 /**
- * The signals of one landing. Null when it is not a landing at all: a full
- * page load whose referrer is our own site (a new tab opened from the shop,
- * a language switch) is the same visit, not a new one.
+ * A referrer that is the same visit, not a new landing: the shop's own domain
+ * and every subdomain of it (the dashboard), the configured account origin if
+ * it lives elsewhere, and the payment page.
+ */
+function isOwnHop(referrerHost: string, shopHost: string): boolean {
+  const shopDomain = shopHost.startsWith("www.") ? shopHost.slice(4) : shopHost;
+  if (onDomain(referrerHost, shopDomain)) return true;
+  const account = accountOrigin();
+  const accountHost = account === null ? null : hostOf(account);
+  if (accountHost !== null && onDomain(referrerHost, accountHost)) return true;
+  return PAYMENT_DOMAINS.some((domain) => onDomain(referrerHost, domain));
+}
+
+/**
+ * The signals of one landing, or null when this load is not a landing at all
+ * (it came from our own systems — see `isOwnHop`).
  */
 export function readLandingSignals(href: string, referrer: string): TrafficSignals | null {
   let url: URL;
@@ -69,7 +102,7 @@ export function readLandingSignals(href: string, referrer: string): TrafficSigna
   }
 
   const referrerHost = referrer === "" ? null : hostOf(referrer);
-  if (referrerHost !== null && sameSite(referrerHost, url.hostname.toLowerCase())) return null;
+  if (referrerHost !== null && isOwnHop(referrerHost, url.hostname.toLowerCase())) return null;
 
   const params = url.searchParams;
   const parsed = trafficSignalsSchema.safeParse({
@@ -91,6 +124,15 @@ export function hasSignal(signals: TrafficSignals): boolean {
     signals.referrerHost !== null ||
     signals.clickId !== null
   );
+}
+
+/** A crawler or an automated browser, whose page loads are not visits. */
+export function isLikelyBot(): boolean {
+  try {
+    return navigator.webdriver === true || BOT_PATTERN.test(navigator.userAgent);
+  } catch {
+    return false;
+  }
 }
 
 function readSession(): TrafficSignals | null {
@@ -119,11 +161,17 @@ function readPersisted(now: number): TrafficSignals | null {
   }
 }
 
-function persist(signals: TrafficSignals, now: number): void {
+/** Keep `signals` for the session and, when they carry a signal, for 30 days. Consent only. */
+function keep(signals: TrafficSignals, now: number): void {
   try {
-    window.localStorage.setItem(PERSIST_KEY, JSON.stringify({ savedAt: now, signals }));
+    if (hasSignal(signals) || readSession() === null) {
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signals));
+    }
+    if (hasSignal(signals)) {
+      window.localStorage.setItem(PERSIST_KEY, JSON.stringify({ savedAt: now, signals }));
+    }
   } catch {
-    // Storage blocked: the session copy still labels this visit.
+    // Storage blocked: the in-memory copy still labels this page's checkout.
   }
 }
 
@@ -144,55 +192,50 @@ export function isNewNavigation(): boolean {
 
 /**
  * Handle this page load as a possible landing. Returns the signals to report
- * as a visit, or null when this load is not a new landing.
+ * as a visit, or null when this load is not a new landing (or is a bot).
  */
 export function captureTraffic(
   href: string = window.location.href,
   referrer: string = document.referrer,
   now: number = Date.now(),
 ): TrafficSignals | null {
-  if (!isNewNavigation()) return null;
+  if (!isNewNavigation() || isLikelyBot()) return null;
   const signals = readLandingSignals(href, referrer);
   if (signals === null) return null;
 
-  if (hasSignal(signals) || readSession() === null) {
-    try {
-      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signals));
-    } catch {
-      // Storage blocked: nothing remembered, the visit is still counted.
-    }
-  }
-  if (hasSignal(signals) && readConsent() === "granted") persist(signals, now);
+  if (hasSignal(signals) || landing === null) landing = signals;
+  if (readConsent() === "granted") keep(signals, now);
 
   return signals;
 }
 
 /**
- * The visitor answered the cookie banner. Accepting keeps this session's
- * source for 30 days; rejecting deletes any kept copy.
+ * The visitor answered the cookie banner. Accepting keeps this visit's source
+ * (session and 30 days); rejecting forgets every copy, memory included.
  */
 export function applyTrafficConsent(granted: boolean, now: number = Date.now()): void {
-  if (!granted) {
-    try {
-      window.localStorage.removeItem(PERSIST_KEY);
-    } catch {
-      // Nothing to remove.
-    }
+  if (granted) {
+    if (landing !== null) keep(landing, now);
     return;
   }
-  const session = readSession();
-  if (session !== null && hasSignal(session)) persist(session, now);
+  landing = null;
+  try {
+    window.sessionStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(PERSIST_KEY);
+  } catch {
+    // Nothing stored that could be removed.
+  }
 }
 
 /**
- * The signals sent with checkout: this session's landing, else the source
- * kept from an earlier visit (only with consent, only within 30 days), else
- * null — "unattributed" in the report.
+ * The signals sent with checkout — ONLY with cookie consent, since they are
+ * joined to the customer's order. This session's landing, else the source kept
+ * from an earlier visit (within 30 days), else null: "unattributed".
  */
 export function collectTrafficSignals(now: number = Date.now()): TrafficSignals | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || readConsent() !== "granted") return null;
   const session = readSession();
   if (session !== null && hasSignal(session)) return session;
-  const persisted = readConsent() === "granted" ? readPersisted(now) : null;
-  return persisted ?? session;
+  if (landing !== null && hasSignal(landing)) return landing;
+  return readPersisted(now) ?? session ?? landing;
 }

@@ -1389,7 +1389,7 @@
       "totalRevenueHint": "Commandes payées moins remboursements",
       "conversion": "Conversion",
       "conversionHint": "Commandes par visite",
-      "unattributed": "{orders, plural, one {# commande payée} other {# commandes payées}} ({amount}) sur cette période n’ont pas de source enregistrée : passées avant le début du suivi des sources, ou depuis un navigateur qui n’a rien conservé. Elles comptent dans les totaux ci-dessus, pas dans une source.",
+      "unattributed": "{orders, plural, one {# commande payée} other {# commandes payées}} ({amount}) sur cette période n’ont pas de source enregistrée : passées avant le début du suivi des sources, ou par un visiteur qui n’a pas accepté les cookies (la source n’est rattachée à une commande qu’avec son accord). Elles comptent dans les totaux ci-dessus, pas dans une source.",
       "bySourceTitle": "Par source",
       "sources": {
         "TIKTOK": "TikTok",

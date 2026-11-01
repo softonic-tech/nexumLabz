@@ -1389,7 +1389,7 @@
       "totalRevenueHint": "Paid orders minus refunds",
       "conversion": "Conversion",
       "conversionHint": "Orders per visit",
-      "unattributed": "{orders, plural, one {# paid order} other {# paid orders}} ({amount}) in this period have no recorded source: placed before source tracking started, or from a browser that kept nothing. They count in the totals above, not under any source.",
+      "unattributed": "{orders, plural, one {# paid order} other {# paid orders}} ({amount}) in this period have no recorded source: placed before source tracking started, or by a visitor who did not accept cookies (a source is only attached to an order with consent). They count in the totals above, not under any source.",
       "bySourceTitle": "By source",
       "sources": {
         "TIKTOK": "TikTok",

@@ -108,4 +108,17 @@ describe("dailyRows", () => {
   it("narrows to one source", () => {
     expect(dailyRows(withDaily, window, "INSTAGRAM").map((row) => row.visits)).toEqual([0, 0, 5]);
   });
+
+  it("counts unattributed orders under every source together, never under one", () => {
+    const withUnattributed = report({
+      daily: [...withDaily.daily, { day: "2026-11-02", source: null, visits: 0, orders: 2, revenue: 9_000 }],
+    });
+    expect(dailyRows(withUnattributed, window, null)[1]).toEqual({
+      day: "2026-11-02",
+      visits: 0,
+      orders: 2,
+      revenue: 9_000,
+    });
+    expect(dailyRows(withUnattributed, window, "TIKTOK")[1]?.orders).toBe(0);
+  });
 });

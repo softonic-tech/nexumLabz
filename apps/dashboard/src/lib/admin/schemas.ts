@@ -11,7 +11,8 @@ import {
   nonNegativeMinorSchema,
   orderSchema,
   paginatedSchema,
-  priceTierSchema,
+  MAX_PRICE_TIERS,
+  priceTierInputSchema,
   productSchema,
   productTranslationSchema,
   refundSchema,
@@ -85,7 +86,7 @@ export const updateVariantRequestSchema = z
      * been rejected by THIS mirror before ever reaching the API's own (correct)
      * one.
      */
-    priceTiers: z.array(priceTierSchema).max(10).optional(),
+    priceTiers: z.array(priceTierInputSchema).max(MAX_PRICE_TIERS).optional(),
     isActive: z.boolean().optional(),
   })
   .strict();

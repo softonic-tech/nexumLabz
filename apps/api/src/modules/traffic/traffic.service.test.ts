@@ -121,6 +121,25 @@ describe("TrafficService.report", () => {
     ]);
   });
 
+  it("keeps the unattributed orders in the daily series, last in their day", async () => {
+    const { service, queries } = build({
+      dailyOrders: [
+        { day: "2026-11-02", source: null, orders: 1, revenue: 5_000 },
+        { day: "2026-11-02", source: "TIKTOK", orders: 2, revenue: 9_998 },
+      ],
+    });
+
+    const { daily } = await service.report(WINDOW);
+
+    expect(daily).toEqual([
+      { day: "2026-11-02", source: "TIKTOK", visits: 0, orders: 2, revenue: 9_998 },
+      { day: "2026-11-02", source: null, visits: 0, orders: 1, revenue: 5_000 },
+    ]);
+    // No source filter on the daily orders query any more.
+    const dailyQuery = queries.find((query) => sqlText(query).includes("date_trunc"));
+    expect(sqlText(dailyQuery as SqlQuery)).not.toContain("IS NOT NULL");
+  });
+
   it("uses the admin overview's revenue rule and bigint-safe sums", async () => {
     const { service, queries } = build();
 

@@ -62,6 +62,24 @@ describe("classifyTrafficSource — the referring host", () => {
     expect(classifyTrafficSource(signals({ referrerHost }))).toBe(expected);
   });
 
+  it("counts only the search FRONT PAGES of Google and Yahoo as search", () => {
+    expect(classifyTrafficSource(signals({ referrerHost: "docs.google.com" }))).toBe("REFERRAL");
+    expect(classifyTrafficSource(signals({ referrerHost: "accounts.google.com" }))).toBe("REFERRAL");
+    expect(classifyTrafficSource(signals({ referrerHost: "google.com.br" }))).toBe("ORGANIC_SEARCH");
+    expect(classifyTrafficSource(signals({ referrerHost: "es.search.yahoo.com" }))).toBe("ORGANIC_SEARCH");
+  });
+
+  it.each([
+    ["com.google.android.gm", "EMAIL"],
+    ["com.google.android.googlequicksearchbox", "ORGANIC_SEARCH"],
+    ["com.instagram.android", "INSTAGRAM"],
+    ["com.zhiliaoapp.musically", "TIKTOK"],
+    ["com.facebook.katana", "FACEBOOK"],
+    ["org.telegram.messenger", "TELEGRAM"],
+  ] as const)("reads the Android app %s as %s", (referrerHost, expected) => {
+    expect(classifyTrafficSource(signals({ referrerHost }))).toBe(expected);
+  });
+
   it("does not mistake a look-alike domain for the platform", () => {
     expect(classifyTrafficSource(signals({ referrerHost: "nottiktok.com" }))).toBe("REFERRAL");
     expect(classifyTrafficSource(signals({ referrerHost: "googleusercontent.com" }))).toBe("REFERRAL");

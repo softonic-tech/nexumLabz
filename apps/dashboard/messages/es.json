@@ -1389,7 +1389,7 @@
       "totalRevenueHint": "Pedidos pagados menos reembolsos",
       "conversion": "Conversión",
       "conversionHint": "Pedidos por visita",
-      "unattributed": "{orders, plural, one {# pedido pagado} other {# pedidos pagados}} ({amount}) de este periodo no tienen fuente registrada: se hicieron antes de empezar a medir las fuentes o desde un navegador que no guardó nada. Cuentan en los totales de arriba, no en ninguna fuente.",
+      "unattributed": "{orders, plural, one {# pedido pagado} other {# pedidos pagados}} ({amount}) de este periodo no tienen fuente registrada: se hicieron antes de empezar a medir las fuentes o por un visitante que no aceptó las cookies (la fuente solo se guarda en el pedido con su consentimiento). Cuentan en los totales de arriba, no en ninguna fuente.",
       "bySourceTitle": "Por fuente",
       "sources": {
         "TIKTOK": "TikTok",

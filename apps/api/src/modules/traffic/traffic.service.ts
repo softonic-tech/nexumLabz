@@ -53,7 +53,8 @@ const sourceTotalsRowSchema = z
 const dailyOrdersRowSchema = z
   .object({
     day: z.string(),
-    source: trafficSourceSchema,
+    /** Null: orders with no recorded source, kept so the day rows add up to the totals. */
+    source: trafficSourceSchema.nullable(),
     orders: bigintish,
     revenue: bigintish,
   })
@@ -155,7 +156,6 @@ export class TrafficService {
         WHERE "placedAt" >= ${window.from}
           AND "placedAt" <  ${window.to}
           AND "currency"  = ${window.currency}
-          AND "trafficSource" IS NOT NULL
           AND "status"::text = ANY(${statuses})
         GROUP BY 1, 2
         ORDER BY 1
@@ -194,9 +194,12 @@ export class TrafficService {
 
     const unattributedRow = totals.find((entry) => entry.source === null);
 
-    // Merge the two sparse series on (day, source).
+    // Merge the two sparse series on (day, source); a null source is the
+    // unattributed orders, which have no visits to merge with.
     const daily = new Map<string, TrafficSourceDaily>();
-    const key = (day: string, source: TrafficSource): string => `${day}|${source}`;
+    const key = (day: string, source: TrafficSource | null): string => `${day}|${source ?? "-"}`;
+    const rank = (source: TrafficSource | null): number =>
+      source === null ? TRAFFIC_SOURCES.length : TRAFFIC_SOURCES.indexOf(source);
     for (const row of dailyVisits) {
       daily.set(key(row.day, row.source), {
         day: row.day,
@@ -223,11 +226,7 @@ export class TrafficService {
       currency: window.currency,
       sources,
       daily: [...daily.values()].sort((a, b) =>
-        a.day === b.day
-          ? TRAFFIC_SOURCES.indexOf(a.source) - TRAFFIC_SOURCES.indexOf(b.source)
-          : a.day < b.day
-            ? -1
-            : 1,
+        a.day === b.day ? rank(a.source) - rank(b.source) : a.day < b.day ? -1 : 1,
       ),
       unattributed: {
         checkouts: count(unattributedRow?.checkouts ?? null),

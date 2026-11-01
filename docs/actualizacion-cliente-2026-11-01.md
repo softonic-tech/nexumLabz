@@ -76,6 +76,9 @@ Se quitaron las secciones que no estaban en tu boceto (estadísticas, comparativ
   está dentro del propio apartado.
 - Los datos empiezan a contar desde el día que se publique; los pedidos anteriores
   aparecen como "sin fuente".
+- Por privacidad, **las visitas se cuentan siempre de forma anónima**, pero la fuente
+  de un **pedido** solo se guarda si el cliente aceptó las cookies. Los pedidos de
+  quien no las acepta cuentan en los totales como "sin fuente".
 
 ---
 

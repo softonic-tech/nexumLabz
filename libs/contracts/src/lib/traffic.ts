@@ -106,7 +106,7 @@ const WEBMAIL_HOSTS = [
   "outlook.office.com",
   "outlook.office365.com",
 ];
-/** Search engines by registrable name; `google.` and `yahoo.` match any country domain. */
+/** Search engines by registrable name. */
 const SEARCH_DOMAINS = [
   "bing.com",
   "duckduckgo.com",
@@ -116,7 +116,35 @@ const SEARCH_DOMAINS = [
   "search.brave.com",
   "baidu.com",
 ];
-const SEARCH_PATTERNS = [/(^|\.)google\.[a-z.]+$/, /(^|\.)yahoo\.[a-z.]+$/, /(^|\.)yandex\.[a-z.]+$/];
+/**
+ * The search FRONT PAGES of the engines with a domain per country — `google.es`,
+ * `www.google.co.uk`, `search.yahoo.com` — and nothing else on those domains:
+ * `docs.google.com` or `accounts.google.com` linking to the shop is a referral,
+ * not a search.
+ */
+const SEARCH_PATTERNS = [
+  /^(www\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/,
+  /^([a-z]{2}\.)?search\.yahoo\.[a-z.]+$/,
+  /^(www\.)?yandex\.[a-z.]+$/,
+];
+
+/**
+ * Android apps, which send `android-app://<package>/` as the referrer — the
+ * host the storefront reads is the package name. Gmail's app is an email click,
+ * not a Google search.
+ */
+const ANDROID_APPS: Readonly<Record<string, TrafficSource>> = {
+  "com.google.android.gm": "EMAIL",
+  "com.google.android.googlequicksearchbox": "ORGANIC_SEARCH",
+  "com.instagram.android": "INSTAGRAM",
+  "com.zhiliaoapp.musically": "TIKTOK",
+  "com.ss.android.ugc.trill": "TIKTOK",
+  "com.facebook.katana": "FACEBOOK",
+  "com.facebook.lite": "FACEBOOK",
+  "com.facebook.orca": "FACEBOOK",
+  "org.telegram.messenger": "TELEGRAM",
+  "org.telegram.messenger.web": "TELEGRAM",
+};
 
 const PAID_MEDIUMS = new Set(["cpc", "ppc", "paid", "paidsearch", "paid_search", "paid-search", "sem"]);
 const EMAIL_TAGS = new Set(["email", "e-mail", "newsletter", "mail"]);
@@ -132,6 +160,8 @@ function socialFromTag(tag: string): TrafficSource | null {
 const SEARCH_TAGS = ["google", "bing", "duckduckgo", "yahoo", "ecosia", "qwant", "yandex", "baidu", "brave"];
 
 function platformFromHost(host: string): TrafficSource | null {
+  const app = ANDROID_APPS[host];
+  if (app !== undefined) return app;
   if (TIKTOK_DOMAINS.some((domain) => onDomain(host, domain))) return "TIKTOK";
   if (INSTAGRAM_DOMAINS.some((domain) => onDomain(host, domain))) return "INSTAGRAM";
   if (FACEBOOK_DOMAINS.some((domain) => onDomain(host, domain))) return "FACEBOOK";
@@ -254,7 +284,12 @@ export const trafficSourceDailySchema = z
   .object({
     /** `YYYY-MM-DD`, a UTC day — the same day boundary as the admin revenue series. */
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    source: trafficSourceSchema,
+    /**
+     * Null for orders with no recorded source, so the "all sources" day rows
+     * add up to the report's totals (which include them) — never visits,
+     * which always have a source.
+     */
+    source: trafficSourceSchema.nullable(),
     visits: countSchema,
     orders: countSchema,
     revenue: aggregateMinorSchema,
@@ -270,7 +305,7 @@ export const trafficSourceReportSchema = z
     currency: currencyCodeSchema,
     /** EVERY source, in `TRAFFIC_SOURCES` order, zeros included — one card each. */
     sources: z.array(trafficSourceStatsSchema),
-    /** Sparse: only (day, source) pairs with a visit or an order, ascending by day. */
+    /** Sparse: only (day, source) pairs with a visit or an order, ascending by day; null source last. */
     daily: z.array(trafficSourceDailySchema),
     /**
      * Orders in the window with no recorded source — everything placed before
