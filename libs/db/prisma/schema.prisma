@@ -96,6 +96,21 @@ enum OrderStatus {
   FAILED
 }
 
+/// Where a visit, or the order it led to, came from (NX-20). Mirrors
+/// `TRAFFIC_SOURCES` in libs/contracts, whose `classifyTrafficSource` is the
+/// only thing that ever picks a value.
+enum TrafficSource {
+  TIKTOK
+  INSTAGRAM
+  FACEBOOK
+  ORGANIC_SEARCH
+  PAID_SEARCH
+  TELEGRAM
+  EMAIL
+  REFERRAL
+  DIRECT
+}
+
 enum PaymentProvider {
   /// ONE MEMBER, ON PURPOSE. A value no code can produce is a value that only
   /// ever appears in a query someone forgot to update.
@@ -1283,6 +1298,20 @@ model AffiliateLinkClick {
   @@map("affiliate_link_click")
 }
 
+/// Landings per UTC day and traffic source (NX-20) — the "clicks" half of the
+/// admin's sales-by-source report. ANONYMOUS COUNTERS, by design: no visitor
+/// id, no IP, no user agent, no URL — one row per (day, source), incremented
+/// atomically by `POST /v1/visits` (`INSERT … ON CONFLICT DO UPDATE`).
+model TrafficVisitDaily {
+  /// The UTC calendar day, matching the admin revenue series' day boundary.
+  day    DateTime      @db.Date
+  source TrafficSource
+  visits Int           @default(0)
+
+  @@id([day, source])
+  @@map("traffic_visit_daily")
+}
+
 model DiscountRedemption {
   id         String  @id @default(uuid()) @db.Uuid
   discountId String  @db.Uuid
@@ -1468,6 +1497,19 @@ model Order {
   /// nothing about this order is sent to Meta or TikTok. Parsed on read.
   adAttribution Json?
 
+  /// --- Traffic source (NX-20). Classified by the API from the raw signals the
+  /// storefront sent at checkout (`classifyTrafficSource`); the raw tags are
+  /// kept beside it for drilling into a campaign later. All null on orders
+  /// placed before source capture shipped, or from a browser that kept nothing
+  /// — the report counts those as "unattributed". No identifiers: never a click
+  /// id, never a full URL with its query string.
+  trafficSource TrafficSource?
+  utmSource     String?        @db.VarChar(100)
+  utmMedium     String?        @db.VarChar(100)
+  utmCampaign   String?        @db.VarChar(150)
+  referrerHost  String?        @db.VarChar(255)
+  landingPath   String?        @db.VarChar(500)
+
   /// --- Fulfilment snapshot (spec §3.3/§3.4). All nullable: orders placed
   /// before Sendcloud keep nulls and stay manually fulfillable.
   ///
@@ -1527,6 +1569,7 @@ model Order {
   @@index([status, placedAt])
   @@index([email])
   @@index([placedAt])
+  @@index([trafficSource, placedAt])
   @@index([shippingRateId])
   @@map("order")
 }

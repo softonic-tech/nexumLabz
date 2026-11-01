@@ -17,6 +17,7 @@ import type {
   Refund,
   Shipment,
   StoredAdAttribution,
+  TrafficAttribution,
   TaxClass,
 } from "@nexum/contracts";
 import { resolveUnitPrice } from "@nexum/contracts";
@@ -188,6 +189,12 @@ export interface CreateOrderFromCartInput {
    * without marketing consent. Optional so callers that pre-date it compile.
    */
   readonly adAttribution?: StoredAdAttribution | null | undefined;
+  /**
+   * Where the visit came from (NX-20), already classified by
+   * `toTrafficAttribution`. Null or absent leaves the six columns null —
+   * "unattributed" in the sales-by-source report.
+   */
+  readonly traffic?: TrafficAttribution | null | undefined;
 }
 
 /** Column-for-column the `Order` fulfilment snapshot (migration 20260925120000). */
@@ -600,6 +607,16 @@ export class OrdersService {
           ...(input.adAttribution === undefined || input.adAttribution === null
             ? {}
             : { adAttribution: { ...input.adAttribution } }),
+          ...(input.traffic === undefined || input.traffic === null
+            ? {}
+            : {
+                trafficSource: input.traffic.trafficSource,
+                utmSource: input.traffic.utmSource,
+                utmMedium: input.traffic.utmMedium,
+                utmCampaign: input.traffic.utmCampaign,
+                referrerHost: input.traffic.referrerHost,
+                landingPath: input.traffic.landingPath,
+              }),
 
           items: { create: priced.lines.map((line) => ({ ...line })) },
           events: {

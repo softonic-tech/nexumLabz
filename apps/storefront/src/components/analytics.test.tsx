@@ -24,6 +24,13 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
+// The landing counter (NX-20) posts to the API on mount; this suite is about
+// consent and tags, so the network call is a recorded no-op here.
+const { recordVisit } = vi.hoisted(() => ({
+  recordVisit: vi.fn(async () => ({ source: "DIRECT" as const })),
+}));
+vi.mock("@/lib/api", () => ({ recordVisit }));
+
 const { Analytics } = await import("./analytics");
 
 function renderAnalytics() {

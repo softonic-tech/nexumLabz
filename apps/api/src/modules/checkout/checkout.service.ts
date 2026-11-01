@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   checkoutSessionResponseSchema,
+  toTrafficAttribution,
   type CreateCheckoutSession,
   type Order,
 } from "@nexum/contracts";
@@ -233,6 +234,9 @@ export class CheckoutService {
           request.adAttribution === null
             ? null
             : { ...request.adAttribution, userAgent: context.userAgent?.slice(0, 500) ?? null },
+        // Classified HERE, from the raw signals — the browser never names its
+        // own source (NX-20). No consent gate: it carries no identifier.
+        traffic: request.traffic === null ? null : toTrafficAttribution(request.traffic),
       });
     } catch (error) {
       await this.releaseAll(reservationIds);

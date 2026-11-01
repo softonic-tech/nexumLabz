@@ -1363,7 +1363,86 @@
       "description": "Store traffic and behaviour, measured with Umami: visits, pages, referrers, countries, devices and purchase events.",
       "notConfigured": "Umami is not connected yet. In Umami, open Websites → Edit → Share URL, enable the share URL and set it as UMAMI_SHARE_URL on the dashboard.",
       "openInUmami": "Open in Umami",
-      "frameTitle": "Umami dashboard"
+      "frameTitle": "Umami dashboard",
+      "tabsLabel": "Analytics views",
+      "tabSources": "By source",
+      "tabUmami": "Umami"
+    },
+    "trafficSources": {
+      "title": "Sales by source",
+      "description": "Visits, orders and revenue per traffic source over the last {days} days.",
+      "descriptionRange": "Visits, orders and revenue per traffic source from {from} to {to}.",
+      "windowLabel": "Period",
+      "window7d": "7 days",
+      "window30d": "30 days",
+      "window90d": "90 days",
+      "exactRangeLabel": "Exact dates",
+      "fromLabel": "From",
+      "toLabel": "To",
+      "applyRange": "Apply",
+      "errorTitle": "The source report could not be loaded",
+      "totalVisits": "Visits",
+      "totalVisitsHint": "Landings on the store",
+      "totalOrders": "Orders",
+      "totalOrdersHint": "Paid orders, from {checkouts} checkouts started",
+      "totalRevenue": "Net revenue",
+      "totalRevenueHint": "Paid orders minus refunds",
+      "conversion": "Conversion",
+      "conversionHint": "Orders per visit",
+      "unattributed": "{orders, plural, one {# paid order} other {# paid orders}} ({amount}) in this period have no recorded source: placed before source tracking started, or from a browser that kept nothing. They count in the totals above, not under any source.",
+      "bySourceTitle": "By source",
+      "sources": {
+        "TIKTOK": "TikTok",
+        "INSTAGRAM": "Instagram",
+        "FACEBOOK": "Facebook",
+        "ORGANIC_SEARCH": "Organic search (SEO)",
+        "PAID_SEARCH": "Paid search (Google Ads)",
+        "TELEGRAM": "Telegram",
+        "EMAIL": "Email",
+        "REFERRAL": "Other websites",
+        "DIRECT": "Direct"
+      },
+      "visits": "Visits",
+      "checkouts": "Checkouts started",
+      "orders": "Paid orders",
+      "revenue": "Net revenue",
+      "conversionShort": "Conversion",
+      "averageOrder": "Average order",
+      "noRate": "—",
+      "dailyTitle": "Day by day",
+      "dailySourceLabel": "Source",
+      "allSources": "All sources",
+      "columns": {
+        "day": "Day",
+        "visits": "Visits",
+        "orders": "Orders",
+        "revenue": "Revenue"
+      },
+      "utmTitle": "How to tag your links",
+      "utmBody": "Instagram's and TikTok's in-app browsers often hide where a visitor came from. Add these tags to every link you post, so each sale lands under the right source:",
+      "utmExamples": {
+        "instagram": {
+          "label": "Instagram (bio, stories)",
+          "value": "https://nexumlabs.eu/?utm_source=instagram&utm_medium=social"
+        },
+        "tiktok": {
+          "label": "TikTok (bio, videos)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=social"
+        },
+        "facebook": {
+          "label": "Facebook (posts, page)",
+          "value": "https://nexumlabs.eu/?utm_source=facebook&utm_medium=social"
+        },
+        "telegram": {
+          "label": "Telegram channel",
+          "value": "https://nexumlabs.eu/?utm_source=telegram&utm_medium=social"
+        },
+        "ads": {
+          "label": "Paid ads (any platform)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=paid&utm_campaign=black-friday"
+        }
+      },
+      "utmNote": "Lowercase, no spaces. Visits from Google without tags are counted as organic search automatically. Sources are counted from the day this report went live."
     },
     "certificates": {
       "title": "Certificates",

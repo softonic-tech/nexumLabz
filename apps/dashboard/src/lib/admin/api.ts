@@ -55,6 +55,8 @@ import {
   adminCertificateListSchema,
   adminCertificateSchema,
   certificateUploadUrlResponseSchema,
+  trafficSourceReportSchema,
+  type TrafficSourceReport,
 } from "@nexum/contracts";
 import { parseOrThrow, type AdminHttp } from "./http";
 import {
@@ -709,6 +711,23 @@ export async function getEmailSummary(
     query: { from: params.from, to: params.to, currency: params.currency },
   });
   return parseOrThrow(emailDeliverySummarySchema, response);
+}
+
+/**
+ * Sales and visits per traffic source over a window (NX-20) — every source,
+ * zeros included, a sparse daily series and the unattributed remainder.
+ * Parsed against the CONTRACT schema the API builds it from.
+ */
+export async function getTrafficSourceReport(
+  http: AdminHttp,
+  params: MetricsWindowParams,
+): Promise<TrafficSourceReport> {
+  const response = await http.request({
+    method: "GET",
+    path: "/admin/analytics/traffic-sources",
+    query: { from: params.from, to: params.to, currency: params.currency },
+  });
+  return parseOrThrow(trafficSourceReportSchema, response);
 }
 
 /** The series behind the revenue tiles — one point per UTC day in the window. */

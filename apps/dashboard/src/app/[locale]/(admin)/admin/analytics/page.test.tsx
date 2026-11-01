@@ -18,6 +18,14 @@ vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(async () => (key: string) => key),
 }));
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 const { default: AdminAnalyticsPage } = await import("./page");
 
 const BASE = {
@@ -46,6 +54,16 @@ describe("AdminAnalyticsPage", () => {
 
     expect(screen.getByTitle("frameTitle")).toHaveAttribute("src", "https://cloud.umami.is/share/abc123/nexumlabs.eu");
     expect(screen.getByRole("link", { name: /openInUmami/ })).toHaveAttribute("target", "_blank");
+  });
+
+  it("links to the by-source sales report beside the Umami view (NX-20)", async () => {
+    setEnv({ UMAMI_SHARE_URL: "https://cloud.umami.is/share/abc123/nexumlabs.eu" });
+
+    renderWithIntl(await AdminAnalyticsPage());
+
+    const tabs = screen.getByRole("navigation", { name: "tabsLabel" });
+    expect(tabs.querySelector('a[href="/admin/analytics/sources"]')).not.toBeNull();
+    expect(tabs.querySelector('a[aria-current="page"]')).toHaveTextContent("tabUmami");
   });
 
   it("explains how to connect Umami when no share URL is set (a blank variable counts as unset)", async () => {

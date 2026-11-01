@@ -2149,6 +2149,7 @@ describe("CartService", () => {
           locale: "es",
           acceptedTermsVersion: "2026-01",
           adAttribution: null,
+          traffic: null,
         }),
       ).rejects.toBeInstanceOf(StopAfterShipping);
 

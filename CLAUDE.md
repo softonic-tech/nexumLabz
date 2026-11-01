@@ -171,7 +171,9 @@ constant.
 
 Implemented and tested: `auth`, `payments`, `cart`, `catalog`, `orders`, `users`, `blog`, `batches`,
 `admin`, `email`, `discounts`, `shipping`, `checkout`, `categories`, `media`, `outbox`,
-`tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`, `returns`.
+`tax`, `revalidation`, `contact`, `health`, `idempotency`, `throttler`, `queue`, `returns`,
+`traffic` (sales and visits by source: `POST /v1/visits`, the admin report, and the one
+classifier `classifyTrafficSource` in `libs/contracts/src/lib/traffic.ts`).
 
 `returns` is implemented — controller, service and a closed six-state transition map — and
 was long mislisted above as an empty placeholder. It sends NO email of any kind, so a

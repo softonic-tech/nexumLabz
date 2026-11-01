@@ -29,6 +29,7 @@ import { countryOptions } from "@/lib/countries";
 import { TERMS_VERSION } from "@/lib/legal";
 import { rememberChosenServicePoint } from "@/lib/shipping/chosen-point";
 import { collectAdAttribution, rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
+import { collectTrafficSignals } from "@/lib/analytics/traffic";
 
 /**
  * Checkout: the last page we own before the customer is on the payment
@@ -311,6 +312,9 @@ export function CheckoutForm() {
           acceptedTermsVersion: TERMS_VERSION,
           // Null without marketing consent: then the API reports nothing.
           adAttribution: collectAdAttribution(),
+          // Where this visit came from (NX-20). No identifiers; the API
+          // classifies it for the admin's sales-by-source report.
+          traffic: collectTrafficSignals(),
         },
         // A conditional SPREAD, not `?? undefined`: under
         // `exactOptionalPropertyTypes` a key present with the value `undefined`

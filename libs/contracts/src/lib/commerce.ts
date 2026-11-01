@@ -11,6 +11,7 @@ import {
 import { emailSchema, idSchema, isoDateTimeSchema, localeSchema } from "./common";
 import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
 import { addressFieldsSchema } from "./identity";
+import { trafficSignalsSchema } from "./traffic";
 
 /**
  * Cart, checkout, orders, payments, refunds, shipments.
@@ -508,6 +509,13 @@ export const createCheckoutSessionSchema = z
     acceptedTermsVersion: z.string().max(32),
     /** Present only with marketing consent — see `adAttributionSchema`. */
     adAttribution: adAttributionSchema.nullable().default(null),
+    /**
+     * Where this visit came from (UTM tags, referring host, click-id kind) —
+     * the raw signals; the API classifies them (`classifyTrafficSource`) and
+     * stores the result on the order for the admin's sales-by-source report
+     * (NX-20). No identifiers: null when the browser kept nothing.
+     */
+    traffic: trafficSignalsSchema.nullable().default(null),
   })
   .strict();
 

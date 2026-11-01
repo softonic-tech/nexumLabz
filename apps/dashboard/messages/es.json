@@ -1363,7 +1363,86 @@
       "description": "Tráfico y comportamiento de la tienda, medido con Umami: visitas, páginas, procedencia, países, dispositivos y eventos de compra.",
       "notConfigured": "Umami aún no está conectado. En Umami, abre Websites → Edit → Share URL, activa la URL compartida y configúrala como UMAMI_SHARE_URL en el panel.",
       "openInUmami": "Abrir en Umami",
-      "frameTitle": "Panel de Umami"
+      "frameTitle": "Panel de Umami",
+      "tabsLabel": "Vistas de analítica",
+      "tabSources": "Por fuente",
+      "tabUmami": "Umami"
+    },
+    "trafficSources": {
+      "title": "Ventas por fuente",
+      "description": "Visitas, pedidos e ingresos por fuente de tráfico en los últimos {days} días.",
+      "descriptionRange": "Visitas, pedidos e ingresos por fuente de tráfico del {from} al {to}.",
+      "windowLabel": "Periodo",
+      "window7d": "7 días",
+      "window30d": "30 días",
+      "window90d": "90 días",
+      "exactRangeLabel": "Fechas exactas",
+      "fromLabel": "Desde",
+      "toLabel": "Hasta",
+      "applyRange": "Aplicar",
+      "errorTitle": "No se pudo cargar el informe por fuente",
+      "totalVisits": "Visitas",
+      "totalVisitsHint": "Entradas a la tienda",
+      "totalOrders": "Pedidos",
+      "totalOrdersHint": "Pedidos pagados, de {checkouts} pagos iniciados",
+      "totalRevenue": "Ingresos netos",
+      "totalRevenueHint": "Pedidos pagados menos reembolsos",
+      "conversion": "Conversión",
+      "conversionHint": "Pedidos por visita",
+      "unattributed": "{orders, plural, one {# pedido pagado} other {# pedidos pagados}} ({amount}) de este periodo no tienen fuente registrada: se hicieron antes de empezar a medir las fuentes o desde un navegador que no guardó nada. Cuentan en los totales de arriba, no en ninguna fuente.",
+      "bySourceTitle": "Por fuente",
+      "sources": {
+        "TIKTOK": "TikTok",
+        "INSTAGRAM": "Instagram",
+        "FACEBOOK": "Facebook",
+        "ORGANIC_SEARCH": "Búsqueda orgánica (SEO)",
+        "PAID_SEARCH": "Búsqueda de pago (Google Ads)",
+        "TELEGRAM": "Telegram",
+        "EMAIL": "Email",
+        "REFERRAL": "Otras webs",
+        "DIRECT": "Directo"
+      },
+      "visits": "Visitas",
+      "checkouts": "Pagos iniciados",
+      "orders": "Pedidos pagados",
+      "revenue": "Ingresos netos",
+      "conversionShort": "Conversión",
+      "averageOrder": "Pedido medio",
+      "noRate": "—",
+      "dailyTitle": "Día a día",
+      "dailySourceLabel": "Fuente",
+      "allSources": "Todas",
+      "columns": {
+        "day": "Día",
+        "visits": "Visitas",
+        "orders": "Pedidos",
+        "revenue": "Ingresos"
+      },
+      "utmTitle": "Cómo etiquetar tus enlaces",
+      "utmBody": "Los navegadores internos de Instagram y TikTok suelen ocultar de dónde viene una visita. Añade estas etiquetas a cada enlace que publiques para que cada venta caiga en su fuente:",
+      "utmExamples": {
+        "instagram": {
+          "label": "Instagram (bio, historias)",
+          "value": "https://nexumlabs.eu/?utm_source=instagram&utm_medium=social"
+        },
+        "tiktok": {
+          "label": "TikTok (bio, vídeos)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=social"
+        },
+        "facebook": {
+          "label": "Facebook (publicaciones, página)",
+          "value": "https://nexumlabs.eu/?utm_source=facebook&utm_medium=social"
+        },
+        "telegram": {
+          "label": "Canal de Telegram",
+          "value": "https://nexumlabs.eu/?utm_source=telegram&utm_medium=social"
+        },
+        "ads": {
+          "label": "Anuncios de pago (cualquier plataforma)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=paid&utm_campaign=black-friday"
+        }
+      },
+      "utmNote": "En minúsculas y sin espacios. Las visitas desde Google sin etiquetas se cuentan como búsqueda orgánica automáticamente. Las fuentes se cuentan desde el día en que este informe entró en marcha."
     },
     "certificates": {
       "title": "Certificados",

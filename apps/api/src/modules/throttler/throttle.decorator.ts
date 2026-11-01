@@ -97,6 +97,15 @@ export const THROTTLE_RULES = {
    * for "the whole site", not for "don't proxy it".
    */
   partnerLinkVisit: { name: "partner-link-visit", limit: 300, windowMs: MINUTE_MS },
+
+  /**
+   * A storefront landing reported for the sales-by-source counter (NX-20).
+   * Sends nothing and moves no money — the only cost of a burst is a counter
+   * that reads high — so it is sized for a real visitor opening a handful of
+   * tabs, not for a form. Posted by the browser itself, so the key is the
+   * visitor's own IP.
+   */
+  visit: { name: "visit", limit: 30, windowMs: MINUTE_MS },
 } as const satisfies Readonly<Record<string, ThrottleRule>>;
 
 export type ThrottleBucket = keyof typeof THROTTLE_RULES;

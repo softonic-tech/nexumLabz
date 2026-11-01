@@ -55,6 +55,7 @@ export {
 } from "./catalog";
 
 export { sendContactMessage, type ContactSubmission } from "./contact";
+export { recordVisit } from "./traffic";
 export { requestEmailOffer, type EmailOfferSubmission } from "./email-offer";
 
 export {

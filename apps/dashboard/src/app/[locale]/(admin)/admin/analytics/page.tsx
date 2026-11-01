@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 
+import { AnalyticsTabs } from "@/components/admin/analytics-tabs";
 import { PageTemplate } from "@/components/shell/page-template";
 import { Notice } from "@/components/ui/notice";
 import { serverEnv } from "@/lib/env";
@@ -12,13 +13,28 @@ import { serverEnv } from "@/lib/env";
  * pages, referrers, countries, devices and the shop events the storefront
  * sends — without a second login. The share URL is configuration
  * (`UMAMI_SHARE_URL`); until it is set the page says how to get one.
+ *
+ * Its sibling view, "by source" (`./sources`, NX-20), is the first-party
+ * sales-and-visits report; the tabs in the header switch between the two.
  */
 export default async function AdminAnalyticsPage() {
   const t = await getTranslations("admin.analytics");
   const shareUrl = serverEnv().UMAMI_SHARE_URL;
 
   return (
-    <PageTemplate width="admin" title={t("title")} description={t("description")}>
+    <PageTemplate
+      width="admin"
+      title={t("title")}
+      description={t("description")}
+      actions={
+        <AnalyticsTabs
+          current="umami"
+          label={t("tabsLabel")}
+          sourcesLabel={t("tabSources")}
+          umamiLabel={t("tabUmami")}
+        />
+      }
+    >
       {shareUrl === undefined ? (
         <Notice tone="warning">{t("notConfigured")}</Notice>
       ) : (

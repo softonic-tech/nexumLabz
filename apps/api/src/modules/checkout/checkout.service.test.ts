@@ -117,6 +117,7 @@ function request(overrides: Partial<CreateCheckoutSession> = {}): CreateCheckout
     locale: "es",
     acceptedTermsVersion: "2026-01",
     adAttribution: null,
+    traffic: null,
     ...overrides,
   };
 }
@@ -330,6 +331,37 @@ describe("CheckoutService.startCheckout", () => {
     expect(harness.payments.calls).toEqual([ORDER_ID]);
     // Nothing was released — the happy path holds all stock through to payment.
     expect(harness.inventory.released).toEqual([]);
+  });
+
+  it("classifies the visit's traffic signals itself and hands the order the result (NX-20)", async () => {
+    await harness.service.startCheckout(
+      ACTOR,
+      request({
+        traffic: {
+          utmSource: null,
+          utmMedium: null,
+          utmCampaign: null,
+          referrerHost: "l.instagram.com",
+          landingPath: "/products/bpc-157",
+          clickId: "fbclid",
+        },
+      }),
+    );
+
+    // Instagram by its referring host — the click id alone would have said Facebook.
+    expect(harness.orders.calls[0]?.traffic).toEqual({
+      trafficSource: "INSTAGRAM",
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      referrerHost: "l.instagram.com",
+      landingPath: "/products/bpc-157",
+    });
+  });
+
+  it("records no source when the browser sent none", async () => {
+    await harness.service.startCheckout(ACTOR, request());
+    expect(harness.orders.calls[0]?.traffic).toBeNull();
   });
 
   it("prices shipping from the destination and the cart's gross subtotal", async () => {

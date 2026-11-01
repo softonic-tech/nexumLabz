@@ -36,6 +36,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { InvoicesModule } from "./modules/invoices/invoices.module";
 import { MediaModule } from "./modules/media/media.module";
 import { MetricsModule } from "./modules/metrics/metrics.module";
+import { TrafficModule } from "./modules/traffic/traffic.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { OutboxModule } from "./modules/outbox/outbox.module";
@@ -127,6 +128,10 @@ import { UsersModule } from "./modules/users/users.module";
     // the same reason TranslationModule/SiteSettingsModule below do.
     AffiliatesModule,
     MetricsModule,
+    // Sales and visits by traffic source (NX-20): the public landing counter
+    // and the staff report. Mounts its own /admin/* controller like the two
+    // modules below.
+    TrafficModule,
     RevalidationModule,
     // The DeepL vendor layer behind the admin product form. Mounts its own
     // /admin/* controller rather than joining AdminModule, because it needs

@@ -21,6 +21,22 @@ import {
   umamiScriptUrl,
   umamiWebsiteId,
 } from "@/lib/analytics/trackers";
+import { applyTrafficConsent, captureTraffic } from "@/lib/analytics/traffic";
+import { recordVisit } from "@/lib/api";
+
+/**
+ * One landing per page load, even under React's development double-invoke of
+ * effects — a module flag, because the second run is a fresh effect closure.
+ */
+let landingHandled = false;
+
+function handleLanding(): void {
+  if (landingHandled) return;
+  landingHandled = true;
+  const signals = captureTraffic();
+  // Fire-and-forget: a lost visit is a counter one short, never a shopper's problem.
+  if (signals !== null) void recordVisit(signals).catch(() => undefined);
+}
 
 /**
  * Google Consent Mode v2 + the standard GTM loader, as ONE inline script so the
@@ -85,6 +101,7 @@ export function Analytics() {
 
   useEffect(() => {
     captureClickIds();
+    handleLanding();
     setConsent(readConsent());
     setAgeAccepted(hasAcceptedAgeGate());
     function ageGateAccepted(): void {
@@ -106,6 +123,8 @@ export function Analytics() {
     const wasGranted = readConsent() === "granted" || consent === "granted";
     writeConsent(next);
     setConsent(next);
+    // Accepting keeps this visit's source for 30 days; rejecting deletes it.
+    applyTrafficConsent(next === "granted");
     if (next === "denied" && wasGranted) window.location.reload();
   }
 

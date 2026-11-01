@@ -40,7 +40,7 @@
 | NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ✅ 2026-11-01 (🎥 not seen) |
 | NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ✅ 2026-11-01 (🎥 not seen) |
 | NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
-| NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ⬜ |
+| NX-20 | Admin: sales and clicks by source (TikTok, Instagram, Facebook, SEO) | 5 · Admin analytics | L | Q18 | ✅ 2026-11-01 |
 | NX-21 | Mobile-first QA and release | 6 · QA | M | all | ⬜ |
 
 **Suggested order:** Phase 0, then 1, 2, 3, 4, 5. Do Phase 1 (languages) before the age gate, header and home work, because every new string has to be written in en, es, fr and nl.
@@ -485,26 +485,19 @@
 - Orders store `adAttribution` (fbclid/ttclid plus user agent, consented only), but **no source, UTM or referrer** is stored, and nothing reports by source.
 
 **Tasks**
-- [ ] **Source capture (storefront):** on landing, classify the visit from `utm_source`/`utm_medium`, click IDs (fbclid, ttclid, gclid) and `document.referrer`:
-  - instagram.com / l.instagram.com → Instagram
-  - facebook.com / m./l.facebook.com → Facebook
-  - tiktok.com → TikTok
-  - google/bing/duckduckgo/yahoo without gclid → Organic SEO
-  - t.me → Telegram
-  - empty → Direct
-  - anything else → Referral
-
-  Keep the last non-direct source for 30 days. Check this storage against the cookie-consent rules.
-- [ ] Store the source on the order at checkout: `trafficSource`, `utmSource`, `utmMedium`, `utmCampaign`, `referrerHost`, `landingPath`. Prisma migration plus checkout contract.
-- [ ] **Clicks/visits per source per day:** Option A is to query the **Umami API**, which already records referrer and UTM per visit. Option B is a first-party visits table. Recommendation: A.
-- [ ] API: `GET /v1/admin/analytics/sources?from&to` returning, per source, visits/clicks, carts, paid orders, net revenue (minus refunds), conversion % and AOV, plus a daily series. Contracts go in `libs/contracts`.
-- [ ] Dashboard page "Sources" under Analytics:
-  - A date-range picker: today, 7 days, 30 days, custom.
-  - One card per source: TikTok, Instagram, Facebook, Organic SEO, plus Telegram, Direct, Other.
-  - A daily chart of clicks and sales.
-  - **Mobile-friendly**, since the client checks it on his phone.
-- [ ] A **UTM guide for the client**, e.g. Instagram bio links `?utm_source=instagram&utm_medium=social`, TikTok `?utm_source=tiktok&utm_medium=social`, ads `utm_medium=paid`. In-app browsers often strip the referrer, so without UTMs Instagram and Facebook can't be told apart reliably.
-- [ ] **Q18:** does the client also need **ad spend / cost per order / ROAS** (Optima shows them)? That needs Meta Ads and TikTok Ads API connections, so it's out of scope unless confirmed. Which sources should be shown besides the 4 he named?
+- [x] **Source capture (storefront)** — `lib/analytics/traffic.ts`: on each new landing (not a reload, not a page of our own site) it reads `utm_source`/`utm_medium`/`utm_campaign`, WHICH click id was present (gclid / fbclid / ttclid — the kind, never the id), the referring HOST and the landing PATH (never the query string). Kept in `sessionStorage` for the visit; kept 30 days in `localStorage` only after the visitor accepts the cookie banner (rejecting deletes it). A direct landing never overwrites a remembered source.
+- [x] **One classifier** in `libs/contracts` (`classifyTrafficSource`, `traffic.ts`): UTM tags first, then the referring host (tiktok.com → TikTok, instagram.com → Instagram, facebook.com / fb.com / messenger.com → Facebook, t.me / telegram.org → Telegram, webmail → Email, Google/Bing/DuckDuckGo/Yahoo/… → Organic search, or Paid search with a gclid), then click ids, then Referral; nothing → Direct. The API classifies — the browser never names its own source.
+- [x] **Store the source on the order** at checkout: `trafficSource` (Postgres enum) plus `utmSource`, `utmMedium`, `utmCampaign`, `referrerHost`, `landingPath`. Migration `20261101140000_traffic_sources`; checkout contract field `traffic` (nullable, defaulted).
+- [x] **Clicks/visits per source per day:** *deviation from the recommendation above* — Option **B**, a first-party anonymous counter (`traffic_visit_daily`: day, source, count; no visitor id, IP or user agent), fed by `POST /v1/visits` from the browser (throttled per IP). Reason: Umami buckets referrers by its own rules, so its "Instagram" and the orders' "Instagram" would never quite match, and its API needs credentials and a version we can't test against. One classifier for visits and orders makes "visits → orders" a like-for-like ratio. Umami stays available in the other tab.
+- [x] **API:** `GET /v1/admin/analytics/traffic-sources?from&to&currency` (STAFF/ADMIN; the same window schema as the overview metrics): per source visits, checkouts started, paid orders and net revenue (same revenue rule as the overview: paid/fulfilled/shipped/delivered/refunded, minus refunds), a daily series, and the unattributed remainder. Contracts in `libs/contracts/src/lib/traffic.ts`. Days are UTC, like the overview's revenue series.
+- [x] **Dashboard page "Ventas por fuente"** at `/admin/analytics/sources`, with tabs on both Analytics views:
+  - Presets 7 / 30 / 90 days plus exact dates.
+  - Totals (visits, paid orders, net revenue, conversion), then one card per source — TikTok, Instagram, Facebook and Organic search always, other sources (Paid search, Telegram, Email, Other websites, Direct) once they have activity — with visits, checkouts, orders, revenue, conversion and average order.
+  - Day by day: one row per day (zero-filled), with a visits bar, orders and revenue; filter by source.
+  - Phone-first: cards stack, the source filter scrolls sideways, the table has four columns.
+- [x] **UTM guide for the client:** `UTM-GUIDE.md` (Spanish, ready to send) and the same examples in a card on the page.
+- [x] **Q18:** *default taken* — no ad spend / CPA / ROAS (needs Meta and TikTok Ads API access); sources shown: the 4 named plus Paid search, Telegram, Email, Other websites and Direct.
+- [ ] *Follow-up:* show an order's source on the admin order detail page (the columns are there; not displayed yet).
 
 **Acceptance**
 - For a date range the admin shows, per source, clicks per day, orders and revenue.
@@ -547,8 +540,8 @@
 | Q15 | NX-16 | Telegram link and the 4 bullet points? | *Default taken:* the footer's link; Optima's four points reworded. |
 | Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | *Default taken:* same product, −10% at 2, −15% at 3. |
 | Q17 | NX-19 | OK to build **real verified reviews** instead of random counts (EU legal risk)? Any genuine reviews to import? | |
-| Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | |
-| Q20 | NX-01/02 | The privacy policy says the site uses no measurement cookies or ad trackers, which is untrue with GA/GTM. Who rewrites that section? | |
+| Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | *Default taken:* no spend/ROAS; extra sources: Paid search, Telegram, Email, Other websites, Direct. |
+| Q20 | NX-01/02/20 | The privacy policy says the site uses no measurement cookies or ad trackers, which is untrue with GA/GTM. Who rewrites that section? It should also mention the traffic-source measurement (NX-20: session storage always, a 30-day copy only with consent, no identifiers). | |
 | 🎥 | NX-17/18/19 | **We need the client's video** for the footer, the discount presentation and the reviews placement. | |
 
 ---
@@ -583,6 +576,8 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
 - [ ] NX-18 · Run the migration `20261101130000_cap_price_tiers_at_three` with the API deploy (`pnpm db:deploy`). It only deletes rows, so old and new code both work with it; if anyone saves a stack-discount product between the migration and the new API going live, save it again afterwards.
+- [ ] NX-20 · **Deploy the API before the storefront.** The migration `20261101140000_traffic_sources` runs with the API; the new storefront sends `traffic` at checkout, which an OLD API's strict schema would refuse with a 400. (Visits posted to an old API just 404, harmlessly.)
+- [ ] NX-20 · Send the client `UTM-GUIDE.md` and ask him to update his Instagram, TikTok, Facebook and Telegram links.
 - [ ] NX-12 · Get Q13 answered (same-day vs 24–48 h; 18,000+ orders) and align the FAQ and shipping policy before launch.
 - [ ] NX-11 · Run Lighthouse mobile on the new home and check LCP < 2.5 s.
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).

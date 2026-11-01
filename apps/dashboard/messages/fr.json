@@ -1363,7 +1363,86 @@
       "description": "Trafic et comportement de la boutique, mesurés avec Umami : visites, pages, provenance, pays, appareils et événements d’achat.",
       "notConfigured": "Umami n’est pas encore connecté. Dans Umami, ouvrez Websites → Edit → Share URL, activez l’URL de partage et définissez-la comme UMAMI_SHARE_URL sur le tableau de bord.",
       "openInUmami": "Ouvrir dans Umami",
-      "frameTitle": "Tableau de bord Umami"
+      "frameTitle": "Tableau de bord Umami",
+      "tabsLabel": "Vues analytiques",
+      "tabSources": "Par source",
+      "tabUmami": "Umami"
+    },
+    "trafficSources": {
+      "title": "Ventes par source",
+      "description": "Visites, commandes et chiffre d’affaires par source de trafic sur les {days} derniers jours.",
+      "descriptionRange": "Visites, commandes et chiffre d’affaires par source de trafic du {from} au {to}.",
+      "windowLabel": "Période",
+      "window7d": "7 jours",
+      "window30d": "30 jours",
+      "window90d": "90 jours",
+      "exactRangeLabel": "Dates exactes",
+      "fromLabel": "Du",
+      "toLabel": "Au",
+      "applyRange": "Appliquer",
+      "errorTitle": "Impossible de charger le rapport par source",
+      "totalVisits": "Visites",
+      "totalVisitsHint": "Arrivées sur la boutique",
+      "totalOrders": "Commandes",
+      "totalOrdersHint": "Commandes payées, sur {checkouts} paiements commencés",
+      "totalRevenue": "Chiffre d’affaires net",
+      "totalRevenueHint": "Commandes payées moins remboursements",
+      "conversion": "Conversion",
+      "conversionHint": "Commandes par visite",
+      "unattributed": "{orders, plural, one {# commande payée} other {# commandes payées}} ({amount}) sur cette période n’ont pas de source enregistrée : passées avant le début du suivi des sources, ou depuis un navigateur qui n’a rien conservé. Elles comptent dans les totaux ci-dessus, pas dans une source.",
+      "bySourceTitle": "Par source",
+      "sources": {
+        "TIKTOK": "TikTok",
+        "INSTAGRAM": "Instagram",
+        "FACEBOOK": "Facebook",
+        "ORGANIC_SEARCH": "Recherche organique (SEO)",
+        "PAID_SEARCH": "Recherche payante (Google Ads)",
+        "TELEGRAM": "Telegram",
+        "EMAIL": "E-mail",
+        "REFERRAL": "Autres sites",
+        "DIRECT": "Direct"
+      },
+      "visits": "Visites",
+      "checkouts": "Paiements commencés",
+      "orders": "Commandes payées",
+      "revenue": "CA net",
+      "conversionShort": "Conversion",
+      "averageOrder": "Panier moyen",
+      "noRate": "—",
+      "dailyTitle": "Jour par jour",
+      "dailySourceLabel": "Source",
+      "allSources": "Toutes",
+      "columns": {
+        "day": "Jour",
+        "visits": "Visites",
+        "orders": "Commandes",
+        "revenue": "CA"
+      },
+      "utmTitle": "Comment baliser vos liens",
+      "utmBody": "Les navigateurs intégrés d’Instagram et de TikTok masquent souvent l’origine d’une visite. Ajoutez ces balises à chaque lien publié pour que chaque vente soit attribuée à la bonne source :",
+      "utmExamples": {
+        "instagram": {
+          "label": "Instagram (bio, stories)",
+          "value": "https://nexumlabs.eu/?utm_source=instagram&utm_medium=social"
+        },
+        "tiktok": {
+          "label": "TikTok (bio, vidéos)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=social"
+        },
+        "facebook": {
+          "label": "Facebook (publications, page)",
+          "value": "https://nexumlabs.eu/?utm_source=facebook&utm_medium=social"
+        },
+        "telegram": {
+          "label": "Chaîne Telegram",
+          "value": "https://nexumlabs.eu/?utm_source=telegram&utm_medium=social"
+        },
+        "ads": {
+          "label": "Publicités payantes (toute plateforme)",
+          "value": "https://nexumlabs.eu/?utm_source=tiktok&utm_medium=paid&utm_campaign=black-friday"
+        }
+      },
+      "utmNote": "En minuscules, sans espaces. Les visites depuis Google sans balises sont comptées automatiquement en recherche organique. Les sources sont comptées depuis la mise en service de ce rapport."
     },
     "certificates": {
       "title": "Certificats",
