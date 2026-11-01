@@ -88,169 +88,63 @@
     "notice": "Legal Notice"
   },
   "home": {
-    "kicker": "RESEARCH-GRADE PEPTIDES",
-    "title": "Lab tested. Verified purity.",
-    "subtitle": "Third-party HPLC & LC-MS testing, batch verification, and tracked shipping.",
-    "ctaBrowse": "Browse catalog",
-    "ctaBundles": "View bundles",
+    "bannerTitle": "Premium peptides across Europe",
+    "bannerLede": "Precision, purity and uncompromising standards.",
+    "bannerStrong": "Quality you can trust.",
+    "bannerImageAlt": "Nexum Labs MOTS-C and GHK-Cu vials on a glass stand",
+    "ctaCatalog": "View catalog",
+    "ctaCertificates": "View certificates",
+    "trustLabel": "Why researchers choose Nexum Labs",
     "trust": [
       {
-        "stat": "Verified purity",
-        "label": "99%+ on every batch"
+        "title": "Purity greater than 99%",
+        "body": "Tested by a third party"
       },
       {
-        "stat": "Batch COAs",
-        "label": "Public certificate per vial"
+        "title": "Fast shipping",
+        "body": "Same-day dispatch"
       },
       {
-        "stat": "24-48 h",
-        "label": "Tracked shipping"
+        "title": "18,000+ Orders Completed",
+        "body": "Trusted by thousands of customers."
+      },
+      {
+        "title": "Discreet Shipping & Order Tracking",
+        "body": "We ship throughout Europe."
       }
     ],
-    "newArrivals": "New arrivals",
-    "bestSellers": "Best sellers",
-    "whyHeading": "Built for the lab,",
-    "whyEyebrow": "Why NexumLabs",
-    "bundlesHeading": "Curated",
-    "bundlesBody": "Compound sets built for specific research goals, at bundle pricing.",
-    "bundlesCta": "View bundles",
-    "faqHeading": "Frequently asked questions",
-    "faqMore": "Read the full FAQ",
-    "ctaHeading": "Your research deserves",
-    "ctaBody": "Browse the full catalog and order research-grade compounds with batch-matched documentation.",
-    "ctaButton": "Browse catalog",
-    "pill": "19K+ research orders shipped",
-    "heroTitleEm": "Verified purity +99.8%",
-    "heroLede": "Third-party HPLC + LC-MS, endotoxin, and heavy metal testing on every batch. Synthesized, tested, and shipped entirely from Europe.",
-    "heroNote": "For laboratory research use",
-    "heroTag": "TESTED AND VERIFIED",
-    "giftLogo": "NEXUM",
-    "browseLabel": "Browse by category",
-    "restockedEyebrow": "Recently restocked",
-    "allProductsLink": "All products →",
-    "stats": [
+    "featuredEyebrow": "Featured",
+    "featuredTitle": "Featured products",
+    "featuredViewAll": "View all products",
+    "categoriesEyebrow": "Categories",
+    "categoriesTitle": "Shop by category",
+    "categoryCount": "{count, plural, one {# product} other {# products}}",
+    "certificatesTitle": "Certificates of the analysed batches",
+    "certificatesLede": "Every batch is tested by an independent laboratory before it is sold. Each certificate shows three things:",
+    "certificatesExplainer": [
       {
-        "num": "19k+",
-        "label": "Research orders shipped — every batch matched to a published certificate of analysis."
+        "title": "Identity",
+        "body": "Mass spectrometry confirms the molecule is exactly the one on the label."
       },
       {
-        "num": "99.8%",
-        "label": "Average verified purity"
+        "title": "Purity",
+        "body": "HPLC measures how much of the vial is the active compound."
       },
       {
-        "num": "38+",
-        "label": "Compounds in catalog"
-      },
-      {
-        "num": "24-48 h",
-        "label": "Order → shipped"
+        "title": "Concentration",
+        "body": "The measured amount per vial matches the dose stated."
       }
     ],
-    "bestSellersEyebrow": "Best sellers",
-    "bestSellersTitle": "Our featured",
-    "bestSellersTitleEm": "compounds.",
-    "verified": "Verified",
-    "viewDetails": "View details →",
-    "carouselPrevious": "Previous",
-    "carouselNext": "Next",
-    "viewAll": "View full catalog →",
-    "manifestoEyebrow": "Our manifesto",
-    "manifestoTitle": "The research peptide industry has",
-    "manifestoTitleEm": "a transparency problem.",
-    "manifestoLede": "Researchers need a verifiable supply chain — not unverified purity claims. We built Nexum Labs because researchers deserve a supply chain they can actually verify.",
-    "compareBadTag": "Most suppliers",
-    "compareBadTitle": "Trust us, it's pure.",
-    "compareBad": [
-      "No third-party testing",
-      "No batch-level documentation",
-      "Unknown synthesis origin",
-      "No cold-chain handling"
+    "certificatesRailLabel": "Published certificates",
+    "telegramTitle": "Join our Telegram community",
+    "telegramBody": "Be the first to hear what’s new at Nexum Labs.",
+    "telegramPoints": [
+      "Previews of new compounds",
+      "Restock alerts",
+      "No spam, no pushy promotions",
+      "Direct access to our support team"
     ],
-    "compareGoodTag": "NexumLabs · The new standard",
-    "compareGoodTitle": "Here's the COA.",
-    "compareGoodTitleEm": "Verify every vial.",
-    "compareGood": [
-      "Independent HPLC and LC-MS testing",
-      "Public certificate of analysis per vial",
-      "Full EU domestic supply chain",
-      "Tracked shipping"
-    ],
-    "whyHeadingEm": "not the shelf.",
-    "whyLede": "Six things every researcher should expect from a peptide supplier — and how NexumLabs delivers on all of them.",
-    "why": [
-      {
-        "num": "01",
-        "title": "Independent third-party testing",
-        "body": "Every batch goes to an independent lab for HPLC and LC-MS identity and purity analysis."
-      },
-      {
-        "num": "02",
-        "title": "Batch-level COAs",
-        "body": "A certificate of analysis is published for every batch — matched to the vial you receive."
-      },
-      {
-        "num": "03",
-        "title": "99%+ purity standard",
-        "body": "A minimum verified purity on every compound. Anything below standard never ships."
-      },
-      {
-        "num": "04",
-        "title": "EU shipping",
-        "body": "Orders dispatched within 24-48 h with tracking."
-      },
-      {
-        "num": "05",
-        "title": "100% EU supply chain",
-        "body": "Synthesis, testing, storage, and shipping all handled within the European Union."
-      },
-      {
-        "num": "06",
-        "title": "38+ compounds",
-        "body": "A broad catalog of research peptides, secretagogues, and cofactors — all documented, all in stock."
-      }
-    ],
-    "howEyebrow": "How it works",
-    "howTitle": "Your first order, in",
-    "howTitleEm": "three steps.",
-    "steps": [
-      {
-        "n": "01",
-        "title": "Browse the catalog",
-        "body": "Explore research-grade compounds with full sheets, pack sizes, and public prices."
-      },
-      {
-        "n": "02",
-        "title": "Add to cart",
-        "body": "Choose your compounds and quantities. Bonus-vial offers apply automatically."
-      },
-      {
-        "n": "03",
-        "title": "Place your order",
-        "body": "Secure checkout. Dispatched within 24-48 h with tracking and batch-matched COA documentation."
-      }
-    ],
-    "bundlesEyebrow": "Stacks",
-    "bundlesTitleEm": "bundles.",
-    "bundlesLede": "Compound sets built around specific research goals. Tested, documented, ready to ship.",
-    "bundlesViewAll": "View all bundles →",
-    "bundleTag": "Bundle · Curated",
-    "bundleExplore": "Explore bundle →",
-    "bundlesEmpty": "New bundles coming soon — check back shortly.",
-    "faqEyebrow": "Common questions",
-    "faqTitle": "Everything researchers",
-    "faqTitleEm": "ask before ordering.",
-    "faqHelp": "Can't find what you're looking for?",
-    "faqCta": "Get in touch →",
-    "ctaSecondary": "View bundles",
-    "ctaNote": "For laboratory research use only · Store cold",
-    "heroImageAlt": "NexumLabs research peptide vials beside their packaging box",
-    "ctaEyebrow": "Get started",
-    "ctaHeadingEm": "verified compounds.",
-    "ctaChips": [
-      "Dispatched in 24-48 h",
-      "Third-party HPLC & LC-MS",
-      "COA per vial"
-    ]
+    "telegramCta": "Join the channel"
   },
   "products": {
     "title": "Products",

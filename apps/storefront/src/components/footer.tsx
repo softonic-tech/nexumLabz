@@ -3,30 +3,18 @@ import { useLocale, useTranslations } from "next-intl";
 import type { CategoryListItem } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
+import { IconTelegram } from "@/components/icon-telegram";
 import { CookiePreferencesButton } from "@/components/analytics";
 import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 import { accountUrl, ordersUrl } from "@/lib/account";
 import { categoryName } from "@/lib/catalog/view";
+import { INSTAGRAM_URL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/social";
 
 /** The category slug reserved for the bundles feature — never a browsable category. */
 const BUNDLES_CATEGORY_SLUG = "bundles";
 
-const TELEGRAM_URL = "https://t.me/nexumlabsgroup";
-const INSTAGRAM_URL = "https://www.instagram.com/nexumlabs.eu?stkn=MXI3YnQ0d21nZHlpNQ%3D%3D&utm_source=qr";
-const TIKTOK_URL = "https://www.tiktok.com/@nexumlabs.eu";
 
 const PAYMENT_METHODS = ["Visa", "Mastercard", "Apple Pay", "Bancontact", "iDEAL", "Klarna"];
-
-function IconTelegram() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M21.2 3.8 2.9 10.9c-1.1.4-1.1 1.1-.2 1.4l4.7 1.5 1.8 5.6c.2.6.4.8.8.8.4 0 .6-.2.8-.5l2-2 4.1 3c.8.4 1.3.2 1.5-.7l2.7-13c.3-1.2-.4-1.7-1.1-1.2Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
 
 function IconTikTok() {
   return (

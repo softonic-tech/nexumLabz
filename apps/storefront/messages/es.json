@@ -88,169 +88,63 @@
     "notice": "Aviso legal"
   },
   "home": {
-    "kicker": "PÉPTIDOS DE GRADO INVESTIGACIÓN",
-    "title": "Analizado en laboratorio. Pureza verificada.",
-    "subtitle": "Análisis de terceros HPLC y LC-MS, verificación por lote y envío con seguimiento.",
-    "ctaBrowse": "Ver catálogo",
-    "ctaBundles": "Ver packs",
+    "bannerTitle": "Péptidos premium en toda Europa",
+    "bannerLede": "Precisión, pureza y estándares sin concesiones.",
+    "bannerStrong": "Calidad en la que puedes confiar.",
+    "bannerImageAlt": "Viales de MOTS-C y GHK-Cu de Nexum Labs sobre un soporte de cristal",
+    "ctaCatalog": "Ver catálogo",
+    "ctaCertificates": "Ver certificados",
+    "trustLabel": "Por qué los investigadores eligen Nexum Labs",
     "trust": [
       {
-        "stat": "Pureza verificada",
-        "label": "99%+ en cada lote"
+        "title": "Pureza superior al 99 %",
+        "body": "Analizado por un laboratorio independiente"
       },
       {
-        "stat": "COA por lote",
-        "label": "Certificado público por vial"
+        "title": "Envío rápido",
+        "body": "Despacho el mismo día"
       },
       {
-        "stat": "24-48 h",
-        "label": "Envío con seguimiento"
+        "title": "Más de 18.000 pedidos completados",
+        "body": "La confianza de miles de clientes."
+      },
+      {
+        "title": "Envío discreto y seguimiento del pedido",
+        "body": "Enviamos a toda Europa."
       }
     ],
-    "newArrivals": "Novedades",
-    "bestSellers": "Más vendidos",
-    "whyHeading": "Hecho para el laboratorio,",
-    "whyEyebrow": "Por qué NexumLabs",
-    "bundlesHeading": "Packs",
-    "bundlesBody": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack.",
-    "bundlesCta": "Ver packs",
-    "faqHeading": "Preguntas frecuentes",
-    "faqMore": "Ver todas las preguntas",
-    "ctaHeading": "Tu investigación merece",
-    "ctaBody": "Explora el catálogo completo y pide compuestos de grado investigación con documentación por lote.",
-    "ctaButton": "Ver catálogo",
-    "pill": "19K+ pedidos de investigación enviados",
-    "heroTitleEm": "Pureza verificada +99,8%",
-    "heroLede": "Análisis de terceros HPLC + LC-MS, endotoxinas y metales pesados en cada lote. Sintetizado, analizado y enviado íntegramente desde Europa.",
-    "heroNote": "Solo para uso en investigación de laboratorio",
-    "heroTag": "ANALIZADO Y VERIFICADO",
-    "giftLogo": "NEXUM",
-    "browseLabel": "Explorar por categoría",
-    "restockedEyebrow": "Repuestos recientemente",
-    "allProductsLink": "Todos los productos →",
-    "stats": [
+    "featuredEyebrow": "Destacados",
+    "featuredTitle": "Productos destacados",
+    "featuredViewAll": "Ver todos los productos",
+    "categoriesEyebrow": "Categorías",
+    "categoriesTitle": "Compra por categoría",
+    "categoryCount": "{count, plural, one {# producto} other {# productos}}",
+    "certificatesTitle": "Certificados de los lotes analizados",
+    "certificatesLede": "Un laboratorio independiente analiza cada lote antes de ponerlo a la venta. Cada certificado demuestra tres cosas:",
+    "certificatesExplainer": [
       {
-        "num": "19k+",
-        "label": "Pedidos de investigación enviados — cada lote vinculado a un certificado de análisis publicado."
+        "title": "Identidad",
+        "body": "La espectrometría de masas confirma que la molécula es exactamente la de la etiqueta."
       },
       {
-        "num": "99,8%",
-        "label": "Pureza media verificada"
+        "title": "Pureza",
+        "body": "La HPLC mide qué parte del vial es el compuesto activo."
       },
       {
-        "num": "38+",
-        "label": "Compuestos en catálogo"
-      },
-      {
-        "num": "24-48 h",
-        "label": "Pedido → enviado"
+        "title": "Concentración",
+        "body": "La cantidad medida por vial coincide con la dosis indicada."
       }
     ],
-    "bestSellersEyebrow": "Más vendidos",
-    "bestSellersTitle": "Nuestros compuestos",
-    "bestSellersTitleEm": "destacados.",
-    "verified": "Verificado",
-    "viewDetails": "Ver detalles →",
-    "carouselPrevious": "Anterior",
-    "carouselNext": "Siguiente",
-    "viewAll": "Ver catálogo completo →",
-    "manifestoEyebrow": "Nuestro manifiesto",
-    "manifestoTitle": "El sector de los péptidos de investigación tiene",
-    "manifestoTitleEm": "un problema de transparencia.",
-    "manifestoLede": "Los investigadores necesitan una cadena de suministro verificable — no afirmaciones de pureza sin respaldo. Creamos NexumLabs para documentar cada vial.",
-    "compareBadTag": "La mayoría de proveedores",
-    "compareBadTitle": "Confía en nosotros, es puro.",
-    "compareBad": [
-      "Sin análisis de terceros",
-      "Sin documentación por lote",
-      "Origen de síntesis desconocido",
-      "Sin manejo en cadena de frío"
+    "certificatesRailLabel": "Certificados publicados",
+    "telegramTitle": "Únete a nuestra comunidad de Telegram",
+    "telegramBody": "Sé el primero en enterarte de las novedades de Nexum Labs.",
+    "telegramPoints": [
+      "Adelantos de nuevos compuestos",
+      "Avisos de reposición",
+      "Sin spam ni promociones invasivas",
+      "Acceso directo a nuestro equipo de soporte"
     ],
-    "compareGoodTag": "NexumLabs · El nuevo estándar",
-    "compareGoodTitle": "Aquí está el COA.",
-    "compareGoodTitleEm": "Verifica cada vial.",
-    "compareGood": [
-      "Análisis independiente HPLC y LC-MS",
-      "Certificado de análisis público por vial",
-      "Cadena de suministro 100% en la UE",
-      "Envío con seguimiento"
-    ],
-    "whyHeadingEm": "no para la estantería.",
-    "whyLede": "Seis cosas que todo investigador debería exigir a un proveedor de péptidos — y cómo NexumLabs las cumple.",
-    "why": [
-      {
-        "num": "01",
-        "title": "Análisis de terceros independiente",
-        "body": "Cada lote se envía a un laboratorio independiente para análisis HPLC y LC-MS de identidad y pureza."
-      },
-      {
-        "num": "02",
-        "title": "COA por lote",
-        "body": "Se publica un certificado de análisis para cada lote, vinculado al vial que recibes."
-      },
-      {
-        "num": "03",
-        "title": "Estándar de pureza 99%+",
-        "body": "Pureza mínima verificada en cada compuesto. Lo que no cumple el estándar no se envía."
-      },
-      {
-        "num": "04",
-        "title": "Envío en la UE",
-        "body": "Pedidos despachados en 24-48 h, con seguimiento."
-      },
-      {
-        "num": "05",
-        "title": "Cadena de suministro 100% UE",
-        "body": "Síntesis, análisis, almacenamiento y envío gestionados íntegramente en la Unión Europea."
-      },
-      {
-        "num": "06",
-        "title": "38+ compuestos",
-        "body": "Un amplio catálogo de péptidos de investigación, secretagogos y cofactores — todos documentados y en stock."
-      }
-    ],
-    "howEyebrow": "Cómo funciona",
-    "howTitle": "Tu primer pedido, en",
-    "howTitleEm": "tres pasos.",
-    "steps": [
-      {
-        "n": "01",
-        "title": "Explora el catálogo",
-        "body": "Navega por compuestos de grado investigación con fichas completas, formatos y precios públicos."
-      },
-      {
-        "n": "02",
-        "title": "Añade al carrito",
-        "body": "Elige tus compuestos y cantidades. Las ofertas de viales de regalo se aplican automáticamente."
-      },
-      {
-        "n": "03",
-        "title": "Finaliza tu pedido",
-        "body": "Checkout seguro. Despachado en 24-48 h con seguimiento y documentación COA por lote."
-      }
-    ],
-    "bundlesEyebrow": "Packs",
-    "bundlesTitleEm": "combinados.",
-    "bundlesLede": "Conjuntos de compuestos para objetivos de investigación concretos. Testados, documentados, listos para enviar.",
-    "bundlesViewAll": "Ver todos los packs →",
-    "bundleTag": "Pack · Combinado",
-    "bundleExplore": "Ver pack →",
-    "bundlesEmpty": "Pronto nuevos packs — vuelve en breve.",
-    "faqEyebrow": "Preguntas frecuentes",
-    "faqTitle": "Todo lo que",
-    "faqTitleEm": "preguntan antes de pedir.",
-    "faqHelp": "¿No encuentras lo que buscas?",
-    "faqCta": "Contáctanos →",
-    "ctaSecondary": "Ver packs",
-    "ctaNote": "Solo para uso en investigación de laboratorio · Conservar en frío",
-    "heroImageAlt": "Viales de péptidos de investigación NexumLabs junto a su caja de embalaje",
-    "ctaEyebrow": "Empieza hoy",
-    "ctaHeadingEm": "compuestos verificados.",
-    "ctaChips": [
-      "Despachado en 24-48 h",
-      "Análisis de terceros HPLC y LC-MS",
-      "COA por vial"
-    ]
+    "telegramCta": "Unirme al canal"
   },
   "products": {
     "title": "Productos",

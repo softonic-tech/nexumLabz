@@ -17,12 +17,16 @@ import { expect, test } from "./fixtures";
 
 test("home loads in Spanish at /es", async ({ page }) => {
   await page.goto("/es");
-  await expect(page.getByText("Enviado en frío.", { exact: false }).first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Péptidos premium en toda Europa" }),
+  ).toBeVisible();
 });
 
 test("English home at / (the default locale)", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Shipped cold.", { exact: false }).first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Premium peptides across Europe" }),
+  ).toBeVisible();
 });
 
 test("compliance disclaimer present on every page", async ({ page }) => {

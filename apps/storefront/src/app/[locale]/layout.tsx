@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono, Montserrat } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -26,6 +26,16 @@ const instrument = Instrument_Serif({
   weight: ["400"],
   style: ["normal", "italic"],
   variable: "--font-instrument",
+});
+/**
+ * The home banner's headline face. The client's mockup sets "PREMIUM PEPTIDES
+ * ACROSS EUROPE" in a heavy geometric sans; Montserrat ExtraBold is the closest
+ * free match. One weight only — it is used for that one line.
+ */
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["800"],
+  variable: "--font-banner",
 });
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
@@ -85,7 +95,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   return (
     <html
       lang={locale}
-      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable}`}
+      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable}`}
     >
       <body className="font-sans antialiased">
         <NextIntlClientProvider>

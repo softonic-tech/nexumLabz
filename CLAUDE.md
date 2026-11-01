@@ -6,7 +6,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 
 Nexum Labs — an Nx monorepo for a precision sports supplements e-commerce platform.
 Multilingual throughout via next-intl: **English is the default at `/`** (since November 2026),
-other languages are prefixed (`/es`, `/fr`). The routing default
+other languages are prefixed (`/es`, `/fr`, `/nl`). The routing default
 (`DEFAULT_STOREFRONT_LOCALE`) and the CONTENT fallback (`CONTENT_SOURCE_LOCALE`, Spanish —
 operators author in Spanish and translate outward) are deliberately separate constants in
 `libs/i18n`. A first visit is not redirected by the browser's language; the visitor picks
@@ -375,10 +375,10 @@ payment/checkout UI in Next.js"* are **deliberately obsolete**. Checkout redirec
 - **Server components by default.** `"use client"` only where state/effects/browser APIs
   are needed. Current client components: `CartProvider`, `Header`, `ProductGrid`,
   `ProductCatalog`, `ProductPurchasePanel`, `AddToCart`, `CheckoutForm`,
-  `CheckoutProcessing`, `VialRail`, `BestSellersCarousel`, `CoaViewer` (the in-page
+  `CheckoutProcessing`, `MenuDrawer`, `AgeGate`, `CoaViewer` (the in-page
   PDF.js certificate dialog — `pdfjs-dist` is imported only when it opens), and the cart
   and contact pages. Dialog mechanics (focus trap, Escape, inert page, scroll lock) live
-  in ONE hook, `src/lib/dialog/use-modal-dialog.ts`, shared by `CartDrawer` and `CoaViewer`.
+  in ONE hook, `src/lib/dialog/use-modal-dialog.ts`, shared by `CartDrawer`, `MenuDrawer` and `CoaViewer`.
   `ProductJsonLd` is deliberately a SERVER component: structured data injected after
   hydration is read inconsistently by crawlers and not at all by the ones that do not run
   JavaScript.

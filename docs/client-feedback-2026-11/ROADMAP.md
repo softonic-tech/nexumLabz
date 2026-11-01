@@ -30,13 +30,13 @@
 | NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ✅ 2026-11-01 |
 | NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ✅ 2026-11-01 |
 | NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ✅ 2026-11-01 |
-| NX-10 | Home page: new section order (client sketch) | 3 · Header and home | M | Q10 | ⬜ |
-| NX-11 | Full-width hero banner with live, translatable text | 3 · Header and home | M | Q11 | ⬜ |
-| NX-12 | Trust strip under the banner (4 items) | 3 · Header and home | S | Q12, Q13 | ⬜ |
-| NX-13 | Featured products: 8, in admin order, no bundles | 3 · Header and home | S | — | ⬜ |
-| NX-14 | Categories section (well ordered, good design) | 3 · Header and home | M | Q14 | ⬜ |
-| NX-15 | Certificates section | 3 · Header and home | S | — | ⬜ |
-| NX-16 | "Join our Telegram community" block | 3 · Header and home | S | Q15 | ⬜ |
+| NX-10 | Home page: new section order (client sketch) | 3 · Header and home | M | Q10 | ✅ 2026-11-01 |
+| NX-11 | Full-width hero banner with live, translatable text | 3 · Header and home | M | Q11 | ✅ 2026-11-01 |
+| NX-12 | Trust strip under the banner (4 items) | 3 · Header and home | S | Q12, Q13 | ✅ 2026-11-01 |
+| NX-13 | Featured products: 8, in admin order, no bundles | 3 · Header and home | S | — | ✅ 2026-11-01 |
+| NX-14 | Categories section (well ordered, good design) | 3 · Header and home | M | Q14 | ✅ 2026-11-01 |
+| NX-15 | Certificates section | 3 · Header and home | S | — | ✅ 2026-11-01 |
+| NX-16 | "Join our Telegram community" block | 3 · Header and home | S | Q15 | ✅ 2026-11-01 |
 | NX-17 | Footer: brand icon and description text (like Optima) 🎥 | 3 · Header and home | S | NX-07 | ⬜ |
 | NX-18 | Quantity discount up to 3 units, on cards and product page 🎥 | 4 · Conversion | M | Q16 | ⬜ |
 | NX-19 | Star ratings and reviews ⚠️ 🎥 | 4 · Conversion | L | Q17 | ⛔ |
@@ -283,10 +283,11 @@
 **Current state:** `apps/storefront/src/app/[locale]/page.tsx` renders, in order: hero, category chips, vial rail, stats, best sellers carousel, manifesto/compare, why Nexum (6 reasons), how it works (3 steps), COA, bundles/stacks, latest blog posts, FAQ, final CTA.
 
 **Tasks**
-- [ ] **Q10:** confirm that the sections missing from the sketch are removed: vial rail, stats, manifesto/compare, why Nexum, how it works, bundles/stacks, blog, FAQ, final CTA. Optima still keeps stacks, blog, FAQ and newsletter; the sketch doesn't.
-- [ ] Rebuild `page.tsx` in the order above, using the components from NX-11 to NX-16.
-- [ ] Delete the components and message keys that are no longer used (`vial-rail`, `best-sellers-carousel`, `home.*` keys…), or keep them if Q10 says so.
-- [ ] Update `home-page.test.tsx`.
+- [x] **Q10:** *default taken* — every section missing from the sketch is removed: vial rail, stats, manifesto/compare, why Nexum, how it works, bundles/stacks, blog, FAQ, final CTA. Optima still keeps stacks, blog, FAQ and newsletter; the sketch doesn't. Git history has all of them if any is wanted back.
+- [x] Rebuild `page.tsx` in the order above (sections carry `data-testid` `home-banner`, `home-trust`, `home-featured`, `home-categories`, `home-coa`, `home-telegram`). Each read is independent (`Promise.allSettled`): a failed read hides its own section, never the page.
+- [x] Delete what is no longer used: `components/home/{vial,vial-rail,best-sellers-carousel,home-faq}` (+ tests), `components/blog/blog-carousel.tsx`, the e2e `blog-carousel.spec.ts`, `public/hero-image*.png`, `public/carousel/`. The `home` message namespace is rewritten in all 4 locales.
+- [x] Update `home-page.test.tsx` (section order, banner, trust strip, featured wiring, categories, certificates, Telegram, independent failure) and add `lib/home.test.ts`. The two e2e home smoke tests now look for the banner headline.
+- [ ] *Follow-up (not blocking):* `globals.css` still holds the old home rules (`.hero__grid`, `.vial*`, `.stats*`, `.compare*`, `.steps*`…). Remove them once the new page is approved, after checking nothing else uses them.
 
 **Acceptance:** the home page matches the sketch order on mobile and desktop, with no leftover sections.
 
@@ -307,13 +308,13 @@
 - Buttons from the sketch: **View catalog** (`/products`) and **View certificates** (`/coa`)
 
 **Tasks**
-- [ ] Full-bleed section at 100vw with no `.wrap` side margins. Replace the current `hero__grid` (`/hero-image.png`, pill, RUO note).
-- [ ] Desktop: text sits on the left over the light part of the image, with the vials on the right.
-- [ ] **Mobile (priority):** art direction. Use a separate mobile crop (`<picture>` or two `next/image` sources) so the text never covers the vials. Text size with `clamp()`, buttons full width and stacked.
-- [ ] Font: a heavy geometric sans that matches the mockup (e.g. Montserrat 800), loaded with `next/font`. Check it against the brand font.
-- [ ] Add the copy to all 4 locales. Check that the longer French and Dutch headlines wrap well at 360 px.
-- [ ] Performance: `priority` image, AVIF/WebP, correct `sizes`. LCP under 2.5 s on mobile 4G.
-- [ ] **Q11:** ask for a higher-resolution source (≥2560 px wide; the PDF copy is 1672 px) and a vertical mobile version without text.
+- [x] Full-bleed section at 100vw with no `.wrap` side margins (`.hero-banner`). The old `hero__grid` (`/hero-image.png`, pill, RUO note) is gone.
+- [x] Desktop (≥900 px): text sits on the left over the light sky, vials on the right.
+- [x] **Mobile (priority):** art direction through `<picture>` + `getImageProps`: phones get `public/banner/hero-mobile.jpg`, a crop of the vials alone (1072×941), with the text ABOVE the image on a sky gradient, so it never covers the vials. Text sizes with `clamp()`, buttons full width and stacked.
+- [x] Font: **Montserrat 800** via `next/font` (`--font-banner`), used only for the banner headline.
+- [x] Copy in all 4 locales. *Check by eye* that the French and Dutch headlines wrap well at 360 px.
+- [x] Performance: `priority` image, `sizes="100vw"`, quality 85, WebP through the Next optimiser (AVIF is not enabled site-wide). *Measure LCP after deploy* (Lighthouse mobile).
+- [x] **Q11:** *default taken* — built from the 1672 px PDF copy with our own phone crop. A ≥2560 px source and a purpose-made vertical version are still welcome; dropping them in `public/banner/` is the whole change.
 
 **Acceptance**
 - Edge-to-edge on every screen.
@@ -336,12 +337,12 @@
 | 📦 package/pin | Discreet Shipping & Order Tracking | We ship throughout Europe. |
 
 **Tasks**
-- [ ] Component attached directly under the banner (no gap; the sketch says *"unificado"*).
-- [ ] Layout: 4 columns on desktop, a **2×2 grid on mobile** (as in the case-peptides screenshot), with thin dividers.
-- [ ] Line icons in the brand blue, titles blue, subtitles grey.
-- [ ] Copy in all 4 locales.
-- [ ] **Q12:** next to this row the sketch says *"esto fondo en negro"* (black background), but the written request says blue titles with grey/black text, which is the white case-peptides style. Confirm which one.
-- [ ] **Q13:** the site currently promises **"Dispatched within 24–48 h"** in several places (home stats, FAQ, shipping policy). "Same-day dispatch" contradicts that, so confirm and align all copy. Also confirm that **18,000+ orders** is accurate, because it's a factual claim made to consumers.
+- [x] Section attached directly under the banner, no gap (`.trust-strip`).
+- [x] Layout: 4 columns on desktop, a **2×2 grid on mobile**, with hairline dividers.
+- [x] Line icons in the brand blue, titles blue, subtitles grey.
+- [x] Copy in all 4 locales (`home.trust`).
+- [x] **Q12:** *default taken* — white background (the written request and the case-peptides reference). A black version is one CSS rule.
+- [x] **Q13:** *default taken* — the client's copy is used as given ("Same-day dispatch", "18,000+ orders"). ⚠️ **Still to confirm:** the FAQ and shipping policy promise **24–48 h**, so the two now disagree, and 18,000+ is a factual claim to consumers. Both must be confirmed before launch.
 
 **Acceptance:** four items with icons, correct colours, 2×2 on mobile, translated, and consistent with the shipping policy.
 
@@ -356,10 +357,10 @@
 - The `"manual"` product sort already exists in `productSortSchema`.
 
 **Tasks**
-- [ ] Fetch with `sort: "manual"` and exclude `kind === "PACK"` (bundles). Take the first 8.
-- [ ] Layout: a grid of 2 columns × 4 rows on mobile and 4 × 2 on desktop, rather than a carousel, so all 8 are visible.
-- [ ] Each card gets a **clear CTA** button (Add to cart / View product). Reuse `quick-add-button.tsx`. Add a **"View all products"** button under the grid.
-- [ ] Cards show the quantity discount line (NX-18) and, if approved, ratings (NX-19).
+- [x] Fetch with `sort: "manual"`, `kind: "SIMPLE"`, `limit: 8`; `selectFeaturedProducts` (`lib/home.ts`) also drops any PACK defensively and caps at 8.
+- [x] Layout: the shared `ProductGrid` (no filters) — 2 columns on mobile, 4 on desktop, so all 8 are visible. (Tablets, 640–1023 px, get the grid's 3 columns.)
+- [x] Each card already carries the `QuickAddButton` CTA. **"View all products"** button under the grid.
+- [ ] Cards show the quantity discount line (NX-18) and, if approved, ratings (NX-19) — comes with those items.
 
 **Acceptance:** changing the order in the admin's Reorder page changes the order on the home page after revalidation (≤60 s), and no bundles appear.
 
@@ -371,10 +372,10 @@
 **Current state:** categories are shown as small text chips. `Category` has `name` and `sortOrder`, and the admin can already reorder categories, but there is **no image field**.
 
 **Tasks**
-- [ ] **Q14:** will the client provide one image per category, or should we use designed icon tiles?
-- [ ] If images: add `imageId` to `Category` (Prisma migration plus the contracts), with upload in the admin categories page (reuse `media-uploader.tsx`).
-- [ ] Home section: a tile grid ordered by `sortOrder`, showing only categories with products and excluding the `bundles` category. Each tile links to `/products?category=…`. Mobile: 2-column grid.
-- [ ] Translate the section title.
+- [x] **Q14:** *default taken* — designed tiles without images (number, name, product count, arrow), so no schema change. If the client sends images, the image field below is the next step.
+- [ ] *Only if images arrive:* add `imageId` to `Category` (Prisma migration plus the contracts), with upload in the admin categories page (reuse `media-uploader.tsx`).
+- [x] Home section: a tile grid in the API's `sortOrder`, only categories with products, `bundles` excluded (`selectHomeCategories`). Each tile links to `/products?category=…`. Mobile: 2-column grid.
+- [x] Section title and the product count (ICU plural) in all 4 locales.
 
 **Acceptance:** the tiles follow the admin order and look good at 360 px.
 
@@ -386,9 +387,9 @@
 **Current state:** the home `data-testid="home-coa"` section shows 3 `CertificateCard`s from `fetchCertificates()`.
 
 **Tasks**
-- [ ] Redesign it like Optima: a short three-point explainer (**Identity · Purity · Concentration**), then a swipeable carousel of certificate cards (product, purity %, batch), then a **"View all certificates"** link to the certificates page.
-- [ ] Show 6–8 certificates instead of 3.
-- [ ] Copy in all 4 locales.
+- [x] Redesigned like Optima: a three-point explainer (**Identity · Purity · Concentration**), then a swipeable, keyboard-scrollable rail (scroll-snap) of compact certificate cards, which still open the in-page COA viewer, then a **"View all certificates"** link to `/coa`.
+- [x] Shows up to 8 certificates instead of 3.
+- [x] Copy in all 4 locales.
 
 **Acceptance:** the carousel swipes on mobile, the cards open the COA viewer, and the link works.
 
@@ -400,9 +401,9 @@
 **Optima's block:** a title, a short text, 4 bullets (previews and new arrivals, restock alerts, no spam, direct support) and a **"Join the channel"** button.
 
 **Tasks**
-- [ ] A full-width section with the Telegram icon, title, text, 4 bullets and a button linking to `https://t.me/nexumlabsgroup` (the same link `footer.tsx` already uses).
-- [ ] **Q15:** confirm the link and the bullet wording.
-- [ ] Copy in all 4 locales. On mobile the button is full width.
+- [x] A section with the Telegram icon, title, text, 4 bullets and a **"Join the channel"** button to `https://t.me/nexumlabsgroup`. The link now lives in one place, `lib/social.ts`, shared with the footer (as does the icon, `components/icon-telegram.tsx`).
+- [x] **Q15:** *default taken* — the footer's existing link and Optima's four points, reworded for Nexum.
+- [x] Copy in all 4 locales. On mobile the button is full width.
 
 **Acceptance:** the block renders in all locales and the button opens Telegram (the app on mobile).
 
@@ -537,12 +538,12 @@
 | Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | *Worked from the PNGs;* a vector is still welcome. |
 | Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | *Default taken:* "DUTCH" as written by the client; yes, everyone sees the new gate once. |
 | Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | *Default taken:* hamburger everywhere; account in the drawer. |
-| Q10 | NX-10 | Remove every home section not in the sketch (stats, why us, how it works, stacks, blog, FAQ, final CTA)? | |
-| Q11 | NX-11 | Banner in higher resolution (≥2560 px) plus a vertical mobile version without text? | |
-| Q12 | NX-12 | Trust strip background black (sketch note) or white (case-peptides)? | |
-| Q13 | NX-12 | "Same-day dispatch" or "24–48 h" (the current copy)? Is "18,000+ orders" accurate? | |
-| Q14 | NX-14 | One image per category from the client, or designed icon tiles? | |
-| Q15 | NX-16 | Telegram link and the 4 bullet points? | |
+| Q10 | NX-10 | Remove every home section not in the sketch (stats, why us, how it works, stacks, blog, FAQ, final CTA)? | *Default taken:* all removed, as in the sketch. |
+| Q11 | NX-11 | Banner in higher resolution (≥2560 px) plus a vertical mobile version without text? | *Default taken:* built from the PDF copy with our own phone crop; better sources still welcome. |
+| Q12 | NX-12 | Trust strip background black (sketch note) or white (case-peptides)? | *Default taken:* white. |
+| Q13 | NX-12 | "Same-day dispatch" or "24–48 h" (the current copy)? Is "18,000+ orders" accurate? | *Client's copy used as given.* ⚠️ Still needs an answer: FAQ/shipping policy say 24–48 h. |
+| Q14 | NX-14 | One image per category from the client, or designed icon tiles? | *Default taken:* designed tiles, no images. |
+| Q15 | NX-16 | Telegram link and the 4 bullet points? | *Default taken:* the footer's link; Optima's four points reworded. |
 | Q16 | NX-18 | Discount on the same product (2–3 units) or on any 3 products mixed? Percentages for 2 and 3? | |
 | Q17 | NX-19 | OK to build **real verified reviews** instead of random counts (EU legal risk)? Any genuine reviews to import? | |
 | Q18 | NX-20 | Ad spend/ROAS needed too (requires Meta/TikTok Ads API)? Which sources beyond the 4? | |
@@ -580,6 +581,8 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-06 · Have the Dutch legal pages reviewed.
 - [ ] NX-02 · Set the storefront build arg `NEXT_PUBLIC_GTM_ID=GTM-MHVFNRGS` in Dokploy and rebuild. Then check with GTM Preview / Tag Assistant.
 - [ ] NX-02 · If GA4 is configured inside GTM, remove `NEXT_PUBLIC_GA_MEASUREMENT_ID` from the build args (otherwise page views double).
+- [ ] NX-12 · Get Q13 answered (same-day vs 24–48 h; 18,000+ orders) and align the FAQ and shipping policy before launch.
+- [ ] NX-11 · Run Lighthouse mobile on the new home and check LCP < 2.5 s.
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).
 
 ---

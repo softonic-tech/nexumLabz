@@ -88,169 +88,63 @@
     "notice": "Mentions légales"
   },
   "home": {
-    "kicker": "PEPTIDES DE QUALITÉ RECHERCHE",
-    "title": "Analysés en laboratoire. Pureté vérifiée.",
-    "subtitle": "Analyses HPLC et LC-MS indépendantes, vérification par lot et livraison suivie.",
-    "ctaBrowse": "Voir le catalogue",
-    "ctaBundles": "Découvrir les lots",
+    "bannerTitle": "Peptides premium partout en Europe",
+    "bannerLede": "Précision, pureté et exigences sans compromis.",
+    "bannerStrong": "Une qualité digne de confiance.",
+    "bannerImageAlt": "Flacons MOTS-C et GHK-Cu de Nexum Labs sur un socle en verre",
+    "ctaCatalog": "Voir le catalogue",
+    "ctaCertificates": "Voir les certificats",
+    "trustLabel": "Pourquoi les chercheurs choisissent Nexum Labs",
     "trust": [
       {
-        "stat": "Pureté vérifiée",
-        "label": "Plus de 99 % pour chaque lot"
+        "title": "Pureté supérieure à 99 %",
+        "body": "Analysé par un laboratoire indépendant"
       },
       {
-        "stat": "Certificats par lot",
-        "label": "Certificat public pour chaque flacon"
+        "title": "Livraison rapide",
+        "body": "Expédition le jour même"
       },
       {
-        "stat": "24–48 h",
-        "label": "Livraison suivie"
+        "title": "Plus de 18 000 commandes livrées",
+        "body": "La confiance de milliers de clients."
+      },
+      {
+        "title": "Envoi discret et suivi de commande",
+        "body": "Nous livrons dans toute l’Europe."
       }
     ],
-    "newArrivals": "Nouveautés",
-    "bestSellers": "Meilleures ventes",
-    "whyHeading": "Pensé pour le laboratoire,",
-    "whyEyebrow": "Pourquoi NexumLabs",
-    "bundlesHeading": "Sélections",
-    "bundlesBody": "Des ensembles de composés conçus pour des objectifs de recherche précis, à prix avantageux.",
-    "bundlesCta": "Découvrir les lots",
-    "faqHeading": "Questions fréquentes",
-    "faqMore": "Consulter toute la FAQ",
-    "ctaHeading": "Votre recherche mérite",
-    "ctaBody": "Parcourez le catalogue et commandez des composés de qualité recherche avec leur documentation par lot.",
-    "ctaButton": "Voir le catalogue",
-    "pill": "Plus de 19 000 commandes de recherche expédiées",
-    "heroTitleEm": "Pureté vérifiée à plus de 99,8 %",
-    "heroLede": "Analyses HPLC et LC-MS indépendantes, endotoxines et métaux lourds contrôlés sur chaque lot. Synthétisés, analysés et expédiés depuis l’Europe.",
-    "heroNote": "Réservé à la recherche en laboratoire",
-    "heroTag": "ANALYSÉ ET VÉRIFIÉ",
-    "giftLogo": "NEXUM",
-    "browseLabel": "Parcourir par catégorie",
-    "restockedEyebrow": "De nouveau disponible",
-    "allProductsLink": "Tous les produits →",
-    "stats": [
+    "featuredEyebrow": "À la une",
+    "featuredTitle": "Produits phares",
+    "featuredViewAll": "Voir tous les produits",
+    "categoriesEyebrow": "Catégories",
+    "categoriesTitle": "Acheter par catégorie",
+    "categoryCount": "{count, plural, one {# produit} other {# produits}}",
+    "certificatesTitle": "Les certificats des lots analysés",
+    "certificatesLede": "Chaque lot est analysé par un laboratoire indépendant avant sa mise en vente. Chaque certificat atteste de trois choses :",
+    "certificatesExplainer": [
       {
-        "num": "19k+",
-        "label": "Commandes de recherche expédiées — chaque lot accompagné de son certificat d’analyse."
+        "title": "Identité",
+        "body": "La spectrométrie de masse confirme que la molécule est exactement celle de l’étiquette."
       },
       {
-        "num": "99.8%",
-        "label": "Pureté moyenne vérifiée"
+        "title": "Pureté",
+        "body": "L’HPLC mesure la part du flacon qui correspond au composé actif."
       },
       {
-        "num": "38+",
-        "label": "Composés au catalogue"
-      },
-      {
-        "num": "24-48 h",
-        "label": "Commande → expédition"
+        "title": "Concentration",
+        "body": "La quantité mesurée par flacon correspond au dosage indiqué."
       }
     ],
-    "bestSellersEyebrow": "Meilleures ventes",
-    "bestSellersTitle": "Nos composés",
-    "bestSellersTitleEm": "à découvrir.",
-    "verified": "Vérifié",
-    "viewDetails": "Voir les détails →",
-    "carouselPrevious": "Précédent",
-    "carouselNext": "Suivant",
-    "viewAll": "Voir tout le catalogue →",
-    "manifestoEyebrow": "Notre engagement",
-    "manifestoTitle": "Le secteur des peptides de recherche souffre",
-    "manifestoTitleEm": "d’un manque de transparence.",
-    "manifestoLede": "Les chercheurs ont besoin d’une chaîne d’approvisionnement vérifiable, pas de promesses de pureté invérifiables. NexumLabs est né de la conviction que les chercheurs méritent une traçabilité réelle.",
-    "compareBadTag": "La plupart des fournisseurs",
-    "compareBadTitle": "Faites-nous confiance, c’est pur.",
-    "compareBad": [
-      "Aucune analyse indépendante",
-      "Aucune documentation par lot",
-      "Origine de synthèse inconnue",
-      "Aucune chaîne du froid"
+    "certificatesRailLabel": "Certificats publiés",
+    "telegramTitle": "Rejoignez notre communauté Telegram",
+    "telegramBody": "Soyez le premier informé des nouveautés de Nexum Labs.",
+    "telegramPoints": [
+      "Aperçus des nouveaux composés",
+      "Alertes de réassort",
+      "Pas de spam ni de promotions intrusives",
+      "Accès direct à notre équipe d’assistance"
     ],
-    "compareGoodTag": "NexumLabs · Le nouveau standard",
-    "compareGoodTitle": "Voici le certificat.",
-    "compareGoodTitleEm": "Vérifiez chaque flacon.",
-    "compareGood": [
-      "Analyses HPLC et LC-MS indépendantes",
-      "Certificat d’analyse public pour chaque flacon",
-      "Chaîne d’approvisionnement entièrement européenne",
-      "Livraison suivie"
-    ],
-    "whyHeadingEm": "pas un produit de rayon.",
-    "whyLede": "Six critères que tout chercheur devrait attendre d’un fournisseur de peptides — et comment NexumLabs les respecte.",
-    "why": [
-      {
-        "num": "01",
-        "title": "Analyses indépendantes",
-        "body": "Chaque lot est envoyé à un laboratoire indépendant pour vérifier son identité et sa pureté par HPLC et LC-MS."
-      },
-      {
-        "num": "02",
-        "title": "Certificats par lot",
-        "body": "Un certificat d’analyse est publié pour chaque lot et correspond au flacon reçu."
-      },
-      {
-        "num": "03",
-        "title": "Pureté minimale de 99 %",
-        "body": "Une pureté minimale vérifiée pour chaque composé. Tout produit en dessous de ce seuil n’est pas expédié."
-      },
-      {
-        "num": "04",
-        "title": "Livraison dans l’UE",
-        "body": "Les commandes sont expédiées sous 24 à 48 h avec suivi."
-      },
-      {
-        "num": "05",
-        "title": "Chaîne d’approvisionnement 100 % européenne",
-        "body": "La synthèse, les analyses, le stockage et l’expédition sont réalisés dans l’Union européenne."
-      },
-      {
-        "num": "06",
-        "title": "Plus de 38 composés",
-        "body": "Un large catalogue de peptides de recherche, sécrétagogues et cofacteurs — documentés et en stock."
-      }
-    ],
-    "howEyebrow": "Comment ça marche",
-    "howTitle": "Votre première commande en",
-    "howTitleEm": "trois étapes.",
-    "steps": [
-      {
-        "n": "01",
-        "title": "Parcourir le catalogue",
-        "body": "Découvrez des composés de qualité recherche, avec leurs fiches, formats et prix publics."
-      },
-      {
-        "n": "02",
-        "title": "Ajouter au panier",
-        "body": "Choisissez vos composés et quantités. Les offres de flacons bonus s’appliquent automatiquement."
-      },
-      {
-        "n": "03",
-        "title": "Passer commande",
-        "body": "Paiement sécurisé. Expédition sous 24 à 48 h avec suivi et certificat d’analyse correspondant au lot."
-      }
-    ],
-    "bundlesEyebrow": "Sélections",
-    "bundlesTitleEm": "lots.",
-    "bundlesLede": "Des ensembles de composés conçus pour des objectifs de recherche précis. Analysés, documentés et prêts à être expédiés.",
-    "bundlesViewAll": "Voir tous les lots →",
-    "bundleTag": "Lot · Sélection",
-    "bundleExplore": "Découvrir le lot →",
-    "bundlesEmpty": "De nouveaux lots arrivent bientôt. Revenez prochainement.",
-    "faqEyebrow": "Questions fréquentes",
-    "faqTitle": "Les réponses que les chercheurs",
-    "faqTitleEm": "attendent avant de commander.",
-    "faqHelp": "Vous ne trouvez pas votre réponse ?",
-    "faqCta": "Contactez-nous →",
-    "ctaSecondary": "Voir les lots",
-    "ctaNote": "Réservé à la recherche en laboratoire · Conserver au frais",
-    "heroImageAlt": "Flacons de peptides de recherche NexumLabs à côté de leur boîte",
-    "ctaEyebrow": "Commencer",
-    "ctaHeadingEm": "des composés vérifiés.",
-    "ctaChips": [
-      "Expédié sous 24 à 48 h",
-      "Analyses HPLC et LC-MS indépendantes",
-      "Certificat d’analyse par flacon"
-    ]
+    "telegramCta": "Rejoindre le canal"
   },
   "products": {
     "title": "Produits",
