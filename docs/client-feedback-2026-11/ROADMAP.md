@@ -29,7 +29,7 @@
 | NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ✅ 2026-11-01 |
 | NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ✅ 2026-11-01 |
 | NX-08 | Age gate redesign (blurred site, language flags, 18+) | 2 · Brand and entry | M | NX-06, NX-07, Q8 | ✅ 2026-11-01 |
-| NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ⬜ |
+| NX-09 | Header: hamburger left, logo center, search and cart right | 3 · Header and home | M | Q9 | ✅ 2026-11-01 |
 | NX-10 | Home page: new section order (client sketch) | 3 · Header and home | M | Q10 | ⬜ |
 | NX-11 | Full-width hero banner with live, translatable text | 3 · Header and home | M | Q11 | ⬜ |
 | NX-12 | Trust strip under the banner (4 items) | 3 · Header and home | S | Q12, Q13 | ⬜ |
@@ -249,13 +249,13 @@
 - The marquee topbar sits above.
 
 **Tasks**
-- [ ] Three-column layout `1fr auto 1fr`: **[☰ menu] [logo, truly centered] [🔍 search, 🛒 cart]**.
-- [ ] Menu drawer sliding in from the left. It holds the nav links (Products, Packs, Certificates, FAQ, Blog, Contact), a category list (like Optima's "Catégories"), the language switcher with 4 flags, and sign-in/account. Add a focus trap, Escape to close and `aria-expanded`.
-- [ ] Search opens a full-width overlay, like Optima's, instead of the small inline input. It must be usable on mobile.
-- [ ] Cart: icon plus count badge, and the drawer still opens. Drop the "Cart" text label so both sides stay balanced.
-- [ ] **Q9:** on desktop, hamburger only, or also show the nav links in a row under the logo? And where should the account/sign-in go: in the drawer or as an icon on the right?
-- [ ] Sticky header on scroll. Keep the marquee topbar unless the client says otherwise.
-- [ ] Update `header.test.tsx` and the storefront e2e specs.
+- [x] Three-column layout `1fr auto 1fr`: **[☰ menu] [logo, truly centered] [🔍 search, 🛒 cart]**, on every screen size.
+- [x] Menu drawer sliding in from the left (`menu-drawer.tsx`): pages, categories (from the layout, bundles excluded), the 4 languages with flags, and sign-in/account. Focus trap, Escape, inert page and scroll lock through the shared `useModalDialog` hook, like the cart drawer.
+- [x] Search opens as a full-width bar under the header (16px text so iOS doesn't zoom).
+- [x] Cart: icon plus count badge, still a real `/cart` link that opens the drawer. Text label dropped.
+- [x] **Q9:** *default taken* — hamburger on desktop too (the client's wording, and what keeps the logo centred), account inside the drawer. A desktop link row can be added under the bar if he wants it.
+- [x] Sticky header (unchanged). Marquee topbar kept.
+- [x] Update `header.test.tsx` (layout order, drawer, languages, categories). The e2e specs don't touch the header nav.
 
 **Acceptance**
 - At 360 px and 1440 px the logo is centered, the menu is on the left, and search and cart are on the right.
@@ -536,7 +536,7 @@
 | Q6 | NX-06 | Who reviews the Dutch legal texts (terms, privacy, returns)? | *Translated by machine;* still needs a human review before launch. |
 | Q7 | NX-04/07 | Logo and favicon as vector (SVG/AI/PDF), plus a white logo version for dark backgrounds? | *Worked from the PNGs;* a vector is still welcome. |
 | Q8 | NX-08 | Label "DUTCH" or "NEDERLANDS"? Should returning visitors see the new gate once? | *Default taken:* "DUTCH" as written by the client; yes, everyone sees the new gate once. |
-| Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | |
+| Q9 | NX-09 | Desktop: hamburger only, or nav links too? Where does the account/sign-in go? | *Default taken:* hamburger everywhere; account in the drawer. |
 | Q10 | NX-10 | Remove every home section not in the sketch (stats, why us, how it works, stacks, blog, FAQ, final CTA)? | |
 | Q11 | NX-11 | Banner in higher resolution (≥2560 px) plus a vertical mobile version without text? | |
 | Q12 | NX-12 | Trust strip background black (sketch note) or white (case-peptides)? | |

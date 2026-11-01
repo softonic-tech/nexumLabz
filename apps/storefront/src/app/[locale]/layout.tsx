@@ -98,7 +98,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
           <EmailOfferPopup />
           <Analytics />
           <CartProvider>
-            <Header />
+            <Header categories={categories} />
             {/* A PROMPT, NOT A GATE, and it resolves the session on the CLIENT
                 for the same reason the header does — see the note above about
                 ISR. It renders nothing at all unless the viewer is signed in

@@ -38,6 +38,11 @@
       "nl": "Nederlands"
     },
     "menu": "Menu",
+    "closeMenu": "Fermer le menu",
+    "menuShop": "Boutique",
+    "menuCategories": "Catégories",
+    "menuLanguage": "Langue",
+    "menuAccount": "Compte",
     "addToCart": "Ajouter au panier",
     "checkout": "Passer au paiement",
     "allCategories": "Tout",

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
@@ -7,6 +7,7 @@ import { Header } from "@/components/header";
 import { CartProvider } from "@/components/cart-provider";
 import esMessages from "../../messages/es.json";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
+import { buildCategory } from "@/test/catalog-fixtures";
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -49,6 +50,17 @@ function renderHeader(viewer: { firstName: string | null; email: string } | null
 }
 
 /**
+ * The pages, language switch and account control live in the menu drawer
+ * (roadmap NX-09), so tests about them open it first. A synchronous click, so
+ * tests that are not otherwise async stay that way.
+ */
+function renderHeaderWithMenuOpen(viewer: { firstName: string | null; email: string } | null = null) {
+  const result = renderHeader(viewer);
+  fireEvent.click(screen.getByRole("button", { name: "Menú" }));
+  return result;
+}
+
+/**
  * Answer `GET /api/auth/session` with a given viewer.
  *
  * The header resolves the identity itself now, because the catalogue is served
@@ -77,7 +89,7 @@ describe("Header", () => {
   });
 
   it("renders the primary nav", () => {
-    renderHeader();
+    renderHeaderWithMenuOpen();
     expect(screen.getByRole("link", { name: "Productos" })).toHaveAttribute("href", "/products");
     expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
     expect(screen.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
@@ -86,7 +98,7 @@ describe("Header", () => {
   });
 
   it("labels the certificates page 'Certificados', not 'Análisis COA' (client request, Nov 2026)", () => {
-    renderHeader();
+    renderHeaderWithMenuOpen();
     expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/coa");
     expect(screen.queryByRole("link", { name: /Análisis COA/ })).not.toBeInTheDocument();
   });
@@ -97,7 +109,7 @@ describe("Header", () => {
     // backed by this app's own BFF, so it no longer depends on that variable —
     // a store with no dashboard configured can still sign a customer in.
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
-    renderHeader();
+    renderHeaderWithMenuOpen();
     // `find`, not `get`: the identity is resolved after hydration, so the
     // control is deliberately absent for one tick rather than guessing.
     expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toHaveAttribute(
@@ -115,7 +127,7 @@ describe("Header", () => {
     stubSession({ firstName: "Ana", email: "ana@example.test" });
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://app.example.test";
 
-    renderHeader(null);
+    renderHeaderWithMenuOpen(null);
 
     expect(await screen.findByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
     expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
@@ -127,7 +139,7 @@ describe("Header", () => {
     // remounts and its effect never re-runs. `router.refresh()` cannot help:
     // it re-renders server components, and this state is the client's. Without
     // the explicit signal the greeting only appears after a full page load.
-    renderHeader(null);
+    renderHeaderWithMenuOpen(null);
     expect(await screen.findByRole("link", { name: "Iniciar sesión" })).toBeInTheDocument();
 
     stubSession({ firstName: "Ana", email: "ana@example.test" });
@@ -143,7 +155,7 @@ describe("Header", () => {
     // A greeting that outlives the session it names is the same class of defect
     // pointing the other way.
     stubSession({ firstName: "Ana", email: "ana@example.test" });
-    renderHeader(null);
+    renderHeaderWithMenuOpen(null);
     expect(await screen.findByTestId("account-viewer")).toBeInTheDocument();
 
     stubSession(null);
@@ -162,7 +174,7 @@ describe("Header", () => {
     let release: (value: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
 
-    renderHeader(null);
+    renderHeaderWithMenuOpen(null);
 
     expect(screen.queryByRole("link", { name: "Iniciar sesión" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("account-viewer")).not.toBeInTheDocument();
@@ -173,7 +185,7 @@ describe("Header", () => {
   });
 
   it("greets a signed-in customer by name and offers a way out", () => {
-    renderHeader({ firstName: "Ana", email: "ana@example.test" });
+    renderHeaderWithMenuOpen({ firstName: "Ana", email: "ana@example.test" });
     expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
     // The sign-in control is the OTHER state; showing both is the bug this
@@ -182,7 +194,7 @@ describe("Header", () => {
   });
 
   it("falls back to the email local part when the customer has no first name", () => {
-    renderHeader({ firstName: null, email: "ana@example.test" });
+    renderHeaderWithMenuOpen({ firstName: null, email: "ana@example.test" });
     expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, ana");
     // Never the full address: an email on screen in a shop is a privacy leak to
     // anyone glancing at the device.
@@ -193,14 +205,14 @@ describe("Header", () => {
     // The original invariant, preserved: the account area lives on a separate
     // origin, so its link can only be configured, never derived.
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
-    renderHeader({ firstName: "Ana", email: "ana@example.test" });
+    renderHeaderWithMenuOpen({ firstName: "Ana", email: "ana@example.test" });
     expect(screen.getByTestId("account-viewer")).toHaveTextContent("Hola, Ana");
     expect(screen.queryByTestId("account-dashboard-link")).not.toBeInTheDocument();
   });
 
   it("offers a dashboard link at the configured origin when signed in", () => {
     process.env.NEXT_PUBLIC_ACCOUNT_URL = "https://account.test/";
-    renderHeader({ firstName: "Ana", email: "ana@example.test" });
+    renderHeaderWithMenuOpen({ firstName: "Ana", email: "ana@example.test" });
     // The trailing slash on the configured origin must not survive into a
     // double-slashed path.
     expect(screen.getByTestId("account-dashboard-link")).toHaveAttribute(
@@ -209,11 +221,77 @@ describe("Header", () => {
     );
   });
 
-  it("shows a language switch to EN when locale is ES", () => {
+  it("puts the menu on the left, the logo in the middle, search and cart on the right", () => {
     renderHeader();
-    const switcher = screen.getByRole("button", { name: "Cambiar idioma" });
-    expect(switcher).toBeInTheDocument();
-    expect(switcher).toHaveTextContent("EN");
+
+    const menu = screen.getByRole("button", { name: "Menú" });
+    const logo = screen.getByRole("link", { name: "NexumLabs" });
+    const search = screen.getByRole("button", { name: "Buscar productos" });
+    const cart = screen.getByRole("link", { name: "Carrito" });
+
+    // DOM order is the visual order in the three-column grid.
+    const follows = (a: Element, b: Element): boolean =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(menu, logo)).toBe(true);
+    expect(follows(logo, search)).toBe(true);
+    expect(follows(search, cart)).toBe(true);
+    expect(menu.closest(".header__start")).not.toBeNull();
+    expect(search.closest(".header__end")).not.toBeNull();
+    expect(cart.closest(".header__end")).not.toBeNull();
+  });
+
+  it("keeps the pages out of the bar until the menu is opened", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    expect(screen.queryByRole("link", { name: "Productos" })).not.toBeInTheDocument();
+    const menu = screen.getByRole("button", { name: "Menú" });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(menu);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("link", { name: "Productos" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("offers every language in the menu and marks the current one", () => {
+    renderHeaderWithMenuOpen();
+
+    const group = screen.getByRole("group", { name: "Cambiar idioma" });
+    const options = within(group).getAllByRole("button");
+    expect(options.map((option) => option.getAttribute("lang"))).toEqual(["es", "en", "fr", "nl"]);
+    expect(within(group).getByRole("button", { name: "Español" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("lists the categories in the menu, without the internal bundles category", () => {
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <CartProvider>
+          <Header
+            viewer={null}
+            categories={[
+              { ...buildCategory({ slug: "metabolico", name: { es: "Metabólico", en: "Metabolic" } }), productCount: 3 },
+              { ...buildCategory({ slug: "bundles", name: { es: "Packs", en: "Bundles" } }), productCount: 2 },
+              { ...buildCategory({ slug: "vacia", name: { es: "Vacía", en: "Empty" } }), productCount: 0 },
+            ]}
+          />
+        </CartProvider>
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Menú" }));
+
+    expect(screen.getByRole("link", { name: "Metabólico" })).toHaveAttribute(
+      "href",
+      "/products?category=metabolico",
+    );
+    expect(screen.queryByRole("link", { name: "Vacía" })).not.toBeInTheDocument();
+    // "Packs" appears once — the nav entry — not again as a category.
+    expect(screen.getAllByRole("link", { name: "Packs" })).toHaveLength(1);
   });
 
   it("shows the cart item count when non-zero", async () => {

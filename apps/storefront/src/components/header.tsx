@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
 import { CartDrawer } from "@/components/cart-drawer";
 import { accountUrl } from "@/lib/account";
-import { AccountControl, type StoreViewer } from "@/components/account-control";
+import type { StoreViewer } from "@/components/account-control";
+import { MenuDrawer } from "@/components/menu-drawer";
 import { asArray } from "@/lib/messages";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
-import { LanguageFlag } from "@/components/language-flag";
-import type { Locale } from "@nexum/contracts";
-import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
+import type { CategoryListItem, Locale } from "@nexum/contracts";
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
 function IconCart() {
   return (
@@ -75,8 +75,6 @@ function IconMenu() {
   );
 }
 
-type SiteLocale = Locale;
-
 /**
  * The longest search term the products endpoint accepts
  * (`search: z.string().max(120)` in `productListQuerySchema`). Enforced here
@@ -113,27 +111,35 @@ export interface HeaderProps {
    * round trip below.
    */
   readonly viewer?: StoreViewer | null;
+  /** The menu's category list — the layout already fetches it for the footer. */
+  readonly categories?: readonly CategoryListItem[];
 }
 
-export function Header({ viewer = null }: HeaderProps) {
+/**
+ * The site header: marquee, then ONE bar in three columns — menu on the left,
+ * the logo truly centred, search and cart on the right (the client's request,
+ * modelled on optima-labs.eu; roadmap NX-09). The same on every screen size:
+ * the pages, categories, language and account all live in the menu drawer, so
+ * the bar never has to squeeze anything out on a phone.
+ */
+export function Header({ viewer = null, categories = [] }: HeaderProps) {
   const tc = useTranslations("common");
   const tm = useTranslations("marquee");
   const { itemCount } = useCart();
   const locale = useLocale();
-  const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [languageOpen, setLanguageOpen] = useState(false);
-  const languageSwitcherRef = useRef<HTMLDivElement | null>(null);
-  const languageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [searchValue, setSearchValue] = useState("");
 
   // Stable, so the drawer's document-level key listener is registered once
   // rather than torn down and re-added on every header render.
   const closeCart = useCallback(() => {
     setCartOpen(false);
+  }, []);
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
   }, []);
 
   /**
@@ -153,7 +159,6 @@ export function Header({ viewer = null }: HeaderProps) {
     if (query.length === 0) return;
     router.push(`/products?q=${encodeURIComponent(query)}`);
     setSearchOpen(false);
-    close();
   }
 
   /**
@@ -227,31 +232,8 @@ export function Header({ viewer = null }: HeaderProps) {
 
   // Null when no dashboard origin is configured, in which case the control is
   // not rendered at all — see `@/lib/account`.
-  const activeLocale: SiteLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const activeLocale: Locale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const account = accountUrl(activeLocale);
-  const siteLocales: readonly SiteLocale[] = STOREFRONT_LOCALES;
-
-  useEffect(() => {
-    if (!languageOpen) return;
-
-    function closeOnOutsideClick(event: PointerEvent): void {
-      if (!languageSwitcherRef.current?.contains(event.target as Node)) {
-        setLanguageOpen(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
-  }, [languageOpen]);
-
-  function switchLocale(nextLocale: SiteLocale) {
-    setLanguageOpen(false);
-    router.replace(pathname, { locale: nextLocale });
-  }
-
-  function close() {
-    setMenuOpen(false);
-  }
 
   const items = asArray(z.string(), tm.raw("items"));
 
@@ -277,7 +259,20 @@ export function Header({ viewer = null }: HeaderProps) {
       </div>
       <header className="header">
         <div className="wrap header__row">
-          <Link className="brand" href="/">
+          <div className="header__start">
+            <button
+              type="button"
+              className="header__icon-btn menu-btn"
+              aria-label={tc("menu")}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <IconMenu />
+            </button>
+          </div>
+
+          <Link className="brand header__brand" href="/">
             <Image
               src="/logo.png"
               alt="NexumLabs"
@@ -288,127 +283,16 @@ export function Header({ viewer = null }: HeaderProps) {
             />
           </Link>
 
-          <nav
-            className={`nav${menuOpen ? " open" : ""}`}
-            aria-label={tc("primaryNav")}
-          >
-            <Link href="/products" onClick={close}>
-              {tc("nav.products")}
-            </Link>
-            <Link href="/bundles" onClick={close}>
-              {tc("nav.bundles")}
-            </Link>
-            <Link href="/coa" onClick={close}>
-              {tc("nav.coa")}
-            </Link>
-            <Link href="/faq" onClick={close}>
-              {tc("nav.faq")}
-            </Link>
-            <Link href="/blog" onClick={close}>
-              {tc("nav.blog")}
-            </Link>
-            <Link href="/contact" onClick={close}>
-              {tc("nav.contact")}
-            </Link>
-            <div className="nav__util">
-              <div
-                ref={languageSwitcherRef}
-                className="language-switcher"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setLanguageOpen(false);
-                    languageTriggerRef.current?.focus();
-                  }
-                }}
-              >
-                <button
-                  ref={languageTriggerRef}
-                  type="button"
-                  className="btn btn--ghost btn--sm language-switcher__trigger"
-                  aria-label={`${tc("switchLanguage")}: ${tc(`languages.${activeLocale}`)}`}
-                  aria-expanded={languageOpen}
-                  aria-controls="language-options"
-                  onClick={() => setLanguageOpen((open) => !open)}
-                >
-                  <LanguageFlag locale={activeLocale} />
-                  <span>{tc(`languages.${activeLocale}`)}</span>
-                  <svg
-                    viewBox="0 0 16 16"
-                    aria-hidden="true"
-                    className="language-switcher__chevron"
-                  >
-                    <path d="m3 6 5 5 5-5" />
-                  </svg>
-                </button>
-                <div
-                  id="language-options"
-                  role="group"
-                  className="language-switcher__options"
-                  aria-label={tc("switchLanguage")}
-                  hidden={!languageOpen}
-                >
-                  {siteLocales.map((option) => (
-                    <button
-                      type="button"
-                      key={option}
-                      className="language-switcher__option"
-                      aria-current={option === activeLocale ? "true" : undefined}
-                      onClick={() => {
-                        switchLocale(option);
-                        close();
-                      }}
-                    >
-                      <LanguageFlag locale={option} />
-                      <span>{tc(`languages.${option}`)}</span>
-                      {option === activeLocale && (
-                        <span className="language-switcher__check" aria-hidden="true">
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <AccountControl
-                viewer={resolvedViewer}
-                pending={viewerPending}
-                accountHref={account}
-                onNavigate={close}
-              />
-            </div>
-          </nav>
-
-          <div className="header__cta">
-            <div className="header__search">
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm header__search-toggle"
-                aria-label={tc("search.label")}
-                aria-expanded={searchOpen}
-                onClick={() => setSearchOpen((open) => !open)}
-              >
-                <IconSearch />
-              </button>
-              {searchOpen && (
-                <form
-                  className="header__search-form"
-                  role="search"
-                  onSubmit={submitSearch}
-                >
-                  <input
-                    type="search"
-                    name="q"
-                    value={searchValue}
-                    onChange={(event) => setSearchValue(event.target.value)}
-                    placeholder={tc("search.placeholder")}
-                    aria-label={tc("search.label")}
-                    maxLength={SEARCH_MAX_LENGTH}
-                    autoFocus
-                    className="header__search-input"
-                  />
-                </form>
-              )}
-            </div>
+          <div className="header__end">
+            <button
+              type="button"
+              className="header__icon-btn header__search-toggle"
+              aria-label={tc("search.label")}
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((open) => !open)}
+            >
+              <IconSearch />
+            </button>
 
             {/* STILL A LINK TO A REAL URL, and that is the whole design. The
                 drawer is an enhancement: intercepting the click is what opens
@@ -417,13 +301,12 @@ export function Header({ viewer = null }: HeaderProps) {
                 `/cart` page this href points at. A <button> here would have
                 deleted both of those. */}
             <Link
-              className="btn btn--primary btn--sm header__cart-btn"
+              className="header__icon-btn header__cart-btn"
               href="/cart"
               aria-haspopup="dialog"
               aria-expanded={cartOpen}
               aria-label={itemCount > 0 ? `${tc("cart")} (${itemCount})` : tc("cart")}
               onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
-                // A modified or non-primary click keeps its native meaning.
                 if (
                   event.metaKey ||
                   event.ctrlKey ||
@@ -434,18 +317,10 @@ export function Header({ viewer = null }: HeaderProps) {
                   return;
                 }
                 event.preventDefault();
-                close();
                 setCartOpen(true);
               }}
             >
               <IconCart />
-              {/* Hidden from the accessibility tree either way (the Link's own
-                  `aria-label` above is the real accessible name) — `header__cart-label`
-                  additionally goes visually hidden on mobile so the icon + badge
-                  alone fit alongside a full-size logo. See globals.css. */}
-              <span className="header__cart-label" aria-hidden="true">
-                {tc("cart")}
-              </span>
               {itemCount > 0 && (
                 <span className="header__cart-badge" aria-hidden="true">
                   {itemCount}
@@ -454,24 +329,35 @@ export function Header({ viewer = null }: HeaderProps) {
             </Link>
           </div>
 
-          <button
-            className="menu-btn btn btn--ghost btn--sm"
-            aria-label={tc("menu")}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            <IconMenu />
-            {/* Same treatment as the cart label above — `aria-label` on the
-                button already carries the accessible name, so this is free
-                to go visually hidden on mobile without touching a11y. */}
-            <span className="menu-btn__label">{tc("menu")}</span>
-          </button>
+          {searchOpen && (
+            <form className="header__search-form" role="search" onSubmit={submitSearch}>
+              <IconSearch />
+              <input
+                type="search"
+                name="q"
+                value={searchValue}
+                onChange={(event) => setSearchValue(event.target.value)}
+                placeholder={tc("search.placeholder")}
+                aria-label={tc("search.label")}
+                maxLength={SEARCH_MAX_LENGTH}
+                autoFocus
+                className="header__search-input"
+              />
+            </form>
+          )}
         </div>
       </header>
 
-      {/* Rendered from the header because the header owns the control that
-          opens it; it portals itself to <body>, so its position in this tree
-          costs it nothing. */}
+      {/* Both portal themselves to <body>; rendered here because the header
+          owns the controls that open them. */}
+      <MenuDrawer
+        open={menuOpen}
+        onClose={closeMenu}
+        categories={categories}
+        viewer={resolvedViewer}
+        viewerPending={viewerPending}
+        accountHref={account}
+      />
       <CartDrawer open={cartOpen} onClose={closeCart} />
     </>
   );
