@@ -24,7 +24,7 @@
 | NX-01 | Remove Meta (Facebook) and TikTok pixels | 0 · Quick wins | S | Q1 | ✅ 2026-11-01 |
 | NX-02 | Add Google Tag Manager `GTM-MHVFNRGS` | 0 · Quick wins | S | Q2 | ✅ 2026-11-01 |
 | NX-03 | Menu: "Análisis COA" becomes "Certificates" | 0 · Quick wins | S | (Q3) | ✅ 2026-11-01 |
-| NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ⬜ |
+| NX-04 | Favicon | 0 · Quick wins | S | (Q7) | ✅ 2026-11-01 |
 | NX-05 | English as the main (default) language | 1 · Languages | M | Q4, Q5 | ⬜ |
 | NX-06 | Add Dutch (Nederlands) | 1 · Languages | L | Q6 | ⬜ |
 | NX-07 | New logo across the site | 2 · Brand and entry | S | Q7 | ⬜ |
@@ -122,10 +122,10 @@
 **Current state:** there is no favicon at all, neither in `public/` nor as an `app/icon` file.
 
 **Tasks**
-- [ ] Export a transparent PNG from the source (or get the vector, **Q7**).
-- [ ] Add Next.js file-convention icons to `apps/storefront/src/app/`: `favicon.ico` (16/32/48), `icon.png` (512) and `apple-icon.png` (180).
-- [ ] Add a web manifest with 192/512 icons and `theme_color` set to the brand blue.
-- [ ] Optional: use the same favicon for the dashboard (`apps/dashboard/src/app/`).
+- [x] Export a transparent PNG from the source: the white background is cut away along the rounded square with anti-aliased edges (`assets/05b-favicon-transparent-1024.png`). A vector from the client (**Q7**) would still be sharper.
+- [x] Add Next.js file-convention icons to `apps/storefront/src/app/`: `favicon.ico` (16/32/48), `icon.png` (256) and `apple-icon.png` (180, on white because iOS fills transparency with black).
+- [x] Add a web manifest (`src/app/manifest.ts`) with 192/512 icons and `theme_color` set to the brand blue, plus a test that the icons it names exist at the sizes it claims.
+- [x] Optional: use the same favicon for the dashboard (`apps/dashboard/src/app/`).
 
 **Acceptance:** the icon shows in desktop browser tabs, on the iOS "Add to Home Screen" icon and on Android Chrome.
 
