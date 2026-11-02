@@ -164,8 +164,9 @@ export function grossFromNet(
  * a €10.00 discount that only removes €9.99 is a defect nobody can explain to
  * an accountant.
  *
- * Remainder cents go to the earliest shares, which is deterministic and
- * therefore reproducible in a dispute.
+ * Remainder cents go to the earliest POSITIVELY-WEIGHTED shares, which is
+ * deterministic and therefore reproducible in a dispute. A zero ratio always
+ * yields a zero share.
  */
 export function allocate(amount: Minor, ratios: readonly number[]): Minor[] {
   if (ratios.length === 0) {
@@ -186,7 +187,8 @@ export function allocate(amount: Minor, ratios: readonly number[]): Minor[] {
   for (const ratio of ratios) {
     // Truncate toward zero so the remainder is always distributable and the
     // last share can never be over-allocated.
-    const share = Math.trunc((amount * ratio) / total);
+    // `+ 0` folds the -0 a negative amount truncates to into a plain 0.
+    const share = Math.trunc((amount * ratio) / total) + 0;
     shares.push(guard(share, "allocate"));
     allocated += share;
   }
@@ -194,11 +196,18 @@ export function allocate(amount: Minor, ratios: readonly number[]): Minor[] {
   let remainder = amount - allocated;
   const step = remainder < 0 ? -1 : 1;
 
-  for (let index = 0; remainder !== 0; index = (index + 1) % shares.length) {
-    const current = shares[index];
-    // noUncheckedIndexedAccess: the modulo keeps index in range, but prove it
-    // to the compiler rather than silencing it with a non-null assertion.
-    if (current === undefined) {
+  // Remainder cents go ONLY to positively-weighted shares. A zero weight is a
+  // zero share, full stop: a free (0 €) line handed a discount cent is priced
+  // negative, and order creation refuses it. Truncation loses less than one
+  // cent per weighted share, so the remainder never exceeds their count and
+  // no share moves by more than one cent.
+  const weighted = ratios.flatMap((ratio, index) => (ratio > 0 ? [index] : []));
+  for (let cursor = 0; remainder !== 0; cursor = (cursor + 1) % weighted.length) {
+    const index = weighted[cursor];
+    const current = index === undefined ? undefined : shares[index];
+    // noUncheckedIndexedAccess: `total > 0` proves `weighted` is non-empty and
+    // the modulo keeps both lookups in range; narrowed rather than asserted.
+    if (index === undefined || current === undefined) {
       break;
     }
     shares[index] = guard(current + step, "allocate");

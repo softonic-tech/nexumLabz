@@ -118,6 +118,13 @@ describe("allocate — the no-lost-cent guarantee", () => {
     expect(allocate(toMinor(1000), [30, 70])).toEqual([300, 700]);
   });
 
+  it("never gives a remainder cent to a zero-weighted share", () => {
+    // A free (0 €) line first in the basket: the leftover cent of a 10% discount
+    // used to land on it and price the line at -1, which order creation refuses.
+    expect(allocate(toMinor(1030), [0, 10297, 0, 1])).toEqual([0, 1030, 0, 0]);
+    expect(allocate(toMinor(-2), [0, 1, 1])).toEqual([0, -1, -1]);
+  });
+
   it("rejects degenerate ratio sets", () => {
     expect(() => allocate(toMinor(100), [])).toThrow();
     expect(() => allocate(toMinor(100), [0, 0])).toThrow(/sum to zero/);
