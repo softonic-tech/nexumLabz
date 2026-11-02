@@ -18,9 +18,9 @@ interface CertificateCardProps {
 
 /**
  * One certificate of analysis: a preview of the document, what it says
- * (sample, lot, measured purity, laboratory, verification key) and three
- * actions — enlarge in the in-page viewer, download, and check it on the
- * laboratory's own site.
+ * (sample as the title, measured purity, lot, laboratory), the verification
+ * key together with the laboratory's page that checks it, and two actions —
+ * enlarge in the in-page viewer, and download.
  *
  * THE PREVIEW IS A PLAIN IMAGE served by the API (a WebP of the PDF's first
  * page, rendered once server-side), so it appears with the page instead of
@@ -38,16 +38,14 @@ export function CertificateCard({ certificate, locale, variant = "row" }: Certif
   const purity =
     certificate.purityPercent === null ? null : formatPurity(certificate.purityPercent, locale);
 
-  const facts: ReadonlyArray<readonly [label: string, value: string, code?: true]> = [
-    [t("fields.sample"), certificate.sample],
+  // The sample IS the card's title, so it is not repeated as a fact.
+  const facts: ReadonlyArray<readonly [label: string, value: string]> = [
     ...(certificate.lotCode === null ? [] : [[t("fields.lot"), certificate.lotCode] as const]),
     ...(certificate.laboratory === null
       ? []
       : [[t("fields.laboratory"), certificate.laboratory] as const]),
-    ...(certificate.verificationKey === null
-      ? []
-      : [[t("fields.verificationKey"), certificate.verificationKey, true] as const]),
   ];
+  const hasVerification = certificate.verificationKey !== null || certificate.verificationUrl !== null;
 
   const preview =
     previewUrl === null ? (
@@ -79,20 +77,50 @@ export function CertificateCard({ certificate, locale, variant = "row" }: Certif
       </div>
 
       <div className="coa-card__main">
-        <h3 className="coa-card__title">{certificate.sample}</h3>
-        {certificate.productName !== null && (
-          <p className="coa-card__product">
-            {t("productLabel")}: {certificate.productName}
-          </p>
+        <header className="coa-card__head">
+          <h3 className="coa-card__title">{certificate.sample}</h3>
+          {certificate.productName !== null && (
+            <p className="coa-card__product">
+              {t("productLabel")}: {certificate.productName}
+            </p>
+          )}
+        </header>
+        {facts.length > 0 && (
+          <dl className="coa-card__facts">
+            {facts.map(([label, value]) => (
+              <div key={label} className="coa-card__fact">
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-        <dl className="coa-card__facts">
-          {facts.map(([label, value, code]) => (
-            <div key={label} className="coa-card__fact">
-              <dt>{label}</dt>
-              <dd className={code === true ? "coa-card__code" : undefined}>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        {/*
+          The key and the laboratory's page sit together: the key is what a
+          customer types (or the link pre-fills) on that page, so splitting them
+          — the key in the facts, the link among the buttons — hid the relation.
+        */}
+        {hasVerification && (
+          <div className="coa-card__verify">
+            {certificate.verificationKey !== null && (
+              <dl className="coa-card__fact">
+                <dt>{t("fields.verificationKey")}</dt>
+                <dd className="coa-card__code">{certificate.verificationKey}</dd>
+              </dl>
+            )}
+            {certificate.verificationUrl !== null && (
+              <a
+                className="coa-card__verify-link"
+                href={certificate.verificationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("verify", { site: certificate.verificationSite ?? certificate.laboratory ?? "" })}
+                <span aria-hidden="true"> ↗</span>
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="coa-card__side">
@@ -117,17 +145,6 @@ export function CertificateCard({ certificate, locale, variant = "row" }: Certif
           {downloadHref !== null && (
             <a className="btn btn--ghost btn--sm" href={downloadHref}>
               {t("download")}
-            </a>
-          )}
-          {certificate.verificationUrl !== null && (
-            <a
-              className="btn btn--ghost btn--sm"
-              href={certificate.verificationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t("verify", { site: certificate.verificationSite ?? certificate.laboratory ?? "" })}
-              <span aria-hidden="true"> ↗</span>
             </a>
           )}
         </div>

@@ -44,7 +44,8 @@ describe("<CertificateCard />", () => {
 
     expect(screen.getByRole("heading", { name: "BPC-157 10 mg" })).toBeInTheDocument();
     expect(screen.getByText("Producto en cuestión: BPC-157")).toBeInTheDocument();
-    expect(fact("Muestra")).toBe("BPC-157 10 mg");
+    // The sample is the title; repeating it as a fact was noise.
+    expect(fact("Muestra")).toBeNull();
     expect(fact("Lote")).toBe("BPC10-001");
     expect(screen.getByText("Pureza medida").nextElementSibling?.textContent).toMatch(/^99,74\s%$/);
     expect(fact("Laboratorio")).toBe("Janoshik");
@@ -91,6 +92,28 @@ describe("<CertificateCard />", () => {
     const image = container.querySelector(".coa-preview img");
     expect(image).toHaveAttribute("src", `https://api.test/v1/certificates/${ID}/preview`);
     expect(image).toHaveAttribute("loading", "lazy");
+  });
+
+  it("keeps the verification key and the laboratory's page together", () => {
+    const { container } = renderCard(FULL);
+
+    const panel = container.querySelector(".coa-card__verify");
+    expect(panel).not.toBeNull();
+    const scoped = within(panel as HTMLElement);
+    expect(scoped.getByText("JW6VRH2XBBNI")).toHaveClass("coa-card__code");
+    expect(scoped.getByRole("link", { name: "Consulta en janoshik.com" })).toBeInTheDocument();
+    // Not a third button any more.
+    expect(container.querySelector(".coa-card__actions")?.querySelectorAll("a")).toHaveLength(2);
+  });
+
+  it("shows the verify link alone when there is no key, and no panel when there is neither", () => {
+    const { unmount } = renderCard({ ...FULL, verificationKey: null });
+    expect(screen.getByRole("link", { name: "Consulta en janoshik.com" })).toBeInTheDocument();
+    expect(fact("Clave de verificación")).toBeNull();
+    unmount();
+
+    const bare = renderCard({ ...FULL, verificationKey: null, verificationUrl: null, verificationSite: null });
+    expect(bare.container.querySelector(".coa-card__verify")).toBeNull();
   });
 
   it("omits the verify link when the certificate has none", () => {
