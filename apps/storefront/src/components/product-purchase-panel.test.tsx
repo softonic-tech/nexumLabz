@@ -363,6 +363,35 @@ describe("ProductPurchasePanel — a pre-selected add-on", () => {
     expect(addMock.mock.calls[1]?.[0]).toBe(WATER_FREE);
   });
 
+  it("adds one FREE water per vial — the 3-vial promo gets three", async () => {
+    // Client report (2026-11-03): buying the 2- or 3-vial promo put ONE free
+    // water in the basket. The freebie is per vial.
+    const list = variants({
+      name: null,
+      priceTiers: [
+        { minQuantity: 2, unitPriceGross: 3105 },
+        { minQuantity: 3, unitPriceGross: 2933 },
+      ],
+    });
+    renderPanel(
+      list,
+      {
+        stackDiscountEnabled: true,
+        addOns: [
+          { id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId: WATER_FREE },
+        ],
+      },
+      [water()],
+    );
+
+    await addToCart();
+
+    expect(addMock.mock.calls).toEqual([
+      [list[0]?.id, 3],
+      [WATER_FREE, 3],
+    ]);
+  });
+
   it("does NOT tick a default whose variant is sold out", () => {
     // The API returns the operator's stored choice without checking stock.
     // Pre-ticking a sold-out freebie would promise what the button then refuses.

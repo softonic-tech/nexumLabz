@@ -14,6 +14,7 @@ import { formatMoney, multiply } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { defaultSelectedQuantity, PriceTierPicker } from "@/components/price-tier-picker";
 import {
+  addOnQuantity,
   defaultAddOnSelection,
   ProductAddOnsField,
   type AddOnSelection,
@@ -147,7 +148,7 @@ export function ProductPurchasePanel({
       // for rather than only its accessories.
       await add(selected.id, quantity);
       for (const entry of addOnSelection) {
-        await add(entry.variantId, 1);
+        await add(entry.variantId, addOnQuantity(addOns, entry, quantity));
       }
       setStatus("added");
       setTimeout(() => setStatus("idle"), 2000);

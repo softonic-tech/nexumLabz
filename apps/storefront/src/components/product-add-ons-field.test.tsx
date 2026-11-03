@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { PublicProduct } from "@nexum/contracts";
 import {
+  addOnQuantity,
   defaultAddOnSelection,
   ProductAddOnsField,
   type AddOnSelection,
@@ -251,5 +252,39 @@ describe("defaultAddOnSelection", () => {
 
   it("ignores a default naming a variant that no longer exists", () => {
     expect(defaultAddOnSelection(host(fixtureId(5)), [water()])).toEqual([]);
+  });
+});
+
+describe("addOnQuantity", () => {
+  it("gives a FREE add-on once per vial — three vials, three free waters", () => {
+    expect(addOnQuantity([water()], { productId: WATER_ID, variantId: WATER_3 }, 3)).toBe(3);
+  });
+
+  it("keeps a PAID add-on at one, whatever the vial count", () => {
+    expect(addOnQuantity([water()], { productId: WATER_ID, variantId: WATER_10 }, 3)).toBe(1);
+  });
+
+  it("caps a free add-on at its own stock, so a short supply does not fail the whole add", () => {
+    const short = buildProduct({
+      id: WATER_ID,
+      slug: "agua-bacteriostatica",
+      variants: [buildVariant({ id: WATER_3, productId: WATER_ID, sku: "NX-BW-3", priceGross: 0, available: 2 })],
+    });
+    expect(addOnQuantity([short], { productId: WATER_ID, variantId: WATER_3 }, 3)).toBe(2);
+  });
+
+  it("does not cap a free add-on that may be backordered", () => {
+    const backorder = buildProduct({
+      id: WATER_ID,
+      slug: "agua-bacteriostatica",
+      variants: [
+        buildVariant({ id: WATER_3, productId: WATER_ID, sku: "NX-BW-3", priceGross: 0, available: 0, allowBackorder: true }),
+      ],
+    });
+    expect(addOnQuantity([backorder], { productId: WATER_ID, variantId: WATER_3 }, 3)).toBe(3);
+  });
+
+  it("falls back to one for a selection it cannot resolve", () => {
+    expect(addOnQuantity([], { productId: WATER_ID, variantId: WATER_3 }, 3)).toBe(1);
   });
 });

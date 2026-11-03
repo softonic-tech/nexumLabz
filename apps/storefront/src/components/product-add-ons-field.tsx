@@ -257,6 +257,30 @@ export function defaultAddOnSelection(
 }
 
 /**
+ * How many of a chosen add-on go in the basket alongside `vialQuantity` of the
+ * host product.
+ *
+ * A FREE add-on comes once PER VIAL — the bacteriostatic water is "one with each
+ * vial", so the 3-vial promo carries three (client report, 2026-11-03: it carried
+ * one). It is capped at the add-on's own stock unless it can be backordered,
+ * because asking for more than exists would make the cart refuse the line and
+ * the shopper would see the whole add fail over a freebie. A PAID add-on stays
+ * at one: a shopper who ticks "alcohol wipes" did not ask for a box per vial.
+ */
+export function addOnQuantity(
+  addOns: readonly PublicProduct[],
+  entry: AddOnSelection,
+  vialQuantity: number,
+): number {
+  const variant = addOns
+    .find((product) => product.id === entry.productId)
+    ?.variants.find((row) => row.id === entry.variantId);
+  if (variant === undefined || variant.price.gross !== 0) return 1;
+  if (variant.inventory.allowBackorder) return vialQuantity;
+  return Math.max(1, Math.min(vialQuantity, variant.inventory.available));
+}
+
+/**
  * Add-ons bucketed by their FIRST category, in first-appearance order.
  *
  * First-appearance rather than alphabetical, because `fetchAddOns` already
