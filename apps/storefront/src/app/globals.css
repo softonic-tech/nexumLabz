@@ -380,11 +380,22 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 @media (min-width: 900px) {
   .hero-banner {
     display: block;
-    background: linear-gradient(180deg, var(--banner-sky-top) 0%, var(--banner-sky-mid) 50%, var(--banner-sky-bottom) 100%);
+    /* Smoothed from the picture's left column, sampled every 10%. */
+    background: linear-gradient(180deg, var(--banner-sky-top) 0%, #a6cbfa 20%, #7cb3f6 35%, var(--banner-sky-mid) 55%, #5a9ef2 80%, var(--banner-sky-bottom) 100%);
   }
+  /* THE SEAM FIX (client report, 2026-11-03: "una raya muy fea en el PC").
+     The picture is narrower than any desktop viewport, and its left edge is
+     streaky sky that no CSS gradient can match row for row — so a hard
+     vertical edge showed where the photo ended. The <img> is now its own
+     natural width, pinned right, and its left fifth FADES into the gradient,
+     so there is no edge left to see. */
+  .hero-banner__media { display: flex; justify-content: flex-end; }
   .hero-banner__img {
+    width: auto; max-width: 100%;
     height: clamp(440px, 46vw, 680px);
     object-fit: contain; object-position: right center;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 22%);
   }
   /* A soft light wash under the copy only, so the navy text keeps its
      contrast over the bluer part of the sky. */
