@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Logger } from "@nexum/observability";
+import { descriptionIsHtml } from "@nexum/rich-text";
 import type {
   Locale,
   TranslateRequest,
@@ -30,6 +31,11 @@ import type {
  *     failure variant has no field for prose; the body is logged here, where an
  *     operator can read it, and goes no further.
  */
+
+import { protectHtml, restoreHtml, withHtmlLang } from "./html-protection";
+
+/** A failed outcome — the only shape a single DeepL call can fail with. */
+type TranslationFailure = Extract<TranslationOutcome, { readonly ok: false }>;
 
 /** A FREE DeepL key ends in ":fx" and is only valid against the free host. */
 const FREE_TIER_SUFFIX = ":fx";
@@ -159,6 +165,59 @@ export class DeeplTranslationGateway implements TranslationPort {
   }
 
   async translate(request: TranslateRequest): Promise<TranslationOutcome> {
+    // PLAIN FIELDS AND HTML DESCRIPTIONS GO IN SEPARATE CALLS. `tag_handling`
+    // is per request, and a plain name sent as HTML would come back with its
+    // "&" escaped. HTML goes as HTML so DeepL bills and translates only the
+    // visible text, with CSS and scripts swapped out entirely (html-protection).
+    const plain = request.texts.filter((entry) => !descriptionIsHtml(entry.text));
+    const html = request.texts.filter((entry) => descriptionIsHtml(entry.text));
+    const translated = new Map<string, string>();
+
+    if (plain.length > 0) {
+      const outcome = await this.send(request, plain.map((entry) => entry.text), false);
+      if (!outcome.ok) return outcome;
+      for (const [index, entry] of plain.entries()) {
+        const text = outcome.texts[index];
+        if (text !== undefined) translated.set(entry.key, text);
+      }
+    }
+
+    if (html.length > 0) {
+      const prepared = html.map((entry) => ({ key: entry.key, ...protectHtml(entry.text) }));
+      const outcome = await this.send(request, prepared.map((entry) => entry.text), true);
+      if (!outcome.ok) return outcome;
+      for (const [index, entry] of prepared.entries()) {
+        const text = outcome.texts[index];
+        const restored = text === undefined ? null : restoreHtml(text, entry.blocks);
+        if (restored === null) {
+          // Refuse rather than save a description whose CSS or script vanished.
+          this.logger.warn(
+            { reason: "MALFORMED_RESPONSE", key: entry.key },
+            "DeepL did not return every protected block of an HTML description",
+          );
+          return { ok: false, reason: "MALFORMED_RESPONSE" };
+        }
+        translated.set(entry.key, withHtmlLang(restored, request.target));
+      }
+    }
+
+    const results: TranslationResult[] = [];
+    for (const entry of request.texts) {
+      const text = translated.get(entry.key);
+      if (text === undefined) {
+        return { ok: false, reason: "MALFORMED_RESPONSE" };
+      }
+      results.push({ key: entry.key, text });
+    }
+    return { ok: true, translations: results };
+  }
+
+  /** One DeepL call: the texts in, the same number of translations out, in order. */
+  private async send(
+    request: TranslateRequest,
+    texts: readonly string[],
+    html: boolean,
+  ): Promise<{ readonly ok: true; readonly texts: readonly string[] } | TranslationFailure> {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort();
@@ -173,7 +232,7 @@ export class DeeplTranslationGateway implements TranslationPort {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          text: request.texts.map((entry) => entry.text),
+          text: texts,
           source_lang: SOURCE_LANG[request.source],
           target_lang: TARGET_LANG[request.target],
           // Product copy carries deliberate line breaks and unit strings
@@ -181,6 +240,7 @@ export class DeeplTranslationGateway implements TranslationPort {
           // sentence-final punctuation around, which reads as corruption in a
           // spec table.
           preserve_formatting: true,
+          ...(html ? { tag_handling: "html" } : {}),
         }),
         signal: controller.signal,
       });
@@ -197,7 +257,7 @@ export class DeeplTranslationGateway implements TranslationPort {
       // Read as TEXT, then parse. `response.json()` collapses "the connection
       // dropped mid-body" and "the body is not JSON" into one rejection, and
       // those are VENDOR_UNAVAILABLE and MALFORMED_RESPONSE respectively.
-      return this.pair(request, await response.text());
+      return this.parse(texts.length, await response.text());
     } catch (cause) {
       const reason: TranslationFailureReason = controller.signal.aborted
         ? "VENDOR_TIMEOUT"
@@ -213,14 +273,17 @@ export class DeeplTranslationGateway implements TranslationPort {
   }
 
   /**
-   * Re-attach our keys to DeepL's positional array.
+   * DeepL's positional array, checked against how many texts were sent.
    *
    * The length check is the whole point. DeepL guarantees one translation per
    * input text, so a mismatch means we are talking to something that is not the
    * API we think it is — and pairing anyway would write field N's translation
    * into field N's neighbour with no error anywhere.
    */
-  private pair(request: TranslateRequest, raw: string): TranslationOutcome {
+  private parse(
+    sent: number,
+    raw: string,
+  ): { readonly ok: true; readonly texts: readonly string[] } | TranslationFailure {
     const json = parseJson(raw);
     if (!json.ok) {
       this.logger.warn(
@@ -239,27 +302,14 @@ export class DeeplTranslationGateway implements TranslationPort {
       return { ok: false, reason: "MALFORMED_RESPONSE" };
     }
 
-    const translated = parsed.data.translations;
-    if (translated.length !== request.texts.length) {
+    if (parsed.data.translations.length !== sent) {
       this.logger.warn(
-        { sent: request.texts.length, received: translated.length },
+        { sent, received: parsed.data.translations.length },
         "DeepL returned a different number of translations than were sent",
       );
       return { ok: false, reason: "MALFORMED_RESPONSE" };
     }
 
-    const results: TranslationResult[] = [];
-    for (const [index, source] of request.texts.entries()) {
-      const translation = translated[index];
-      // Unreachable after the length check — but an indexed read is still
-      // `T | undefined`, and the alternative spelling is the non-null assertion
-      // that would hide a genuine off-by-one here forever.
-      if (translation === undefined) {
-        return { ok: false, reason: "MALFORMED_RESPONSE" };
-      }
-      results.push({ key: source.key, text: translation.text });
-    }
-
-    return { ok: true, translations: results };
+    return { ok: true, texts: parsed.data.translations.map((translation) => translation.text) };
   }
 }

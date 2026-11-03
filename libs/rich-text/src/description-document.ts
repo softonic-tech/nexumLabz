@@ -24,6 +24,21 @@ import sanitizeHtml from "sanitize-html";
  *    on the shop's own page, after the parent has validated the video id.
  */
 
+/**
+ * THE rule for "is this description HTML or plain text?", asked in one place.
+ *
+ * The storefront renders a description that matches it inside the sandboxed
+ * frame (and plain text as text); the API's translation gateway sends a
+ * matching one to DeepL as HTML so only its visible text is translated and
+ * billed. Two copies of this regex could disagree, and then a description would
+ * be rendered as one kind and translated as the other.
+ */
+const CONTAINS_MARKUP = /<[a-z!/][^>]*>/i;
+
+export function descriptionIsHtml(description: string): boolean {
+  return CONTAINS_MARKUP.test(description);
+}
+
 export const DESCRIPTION_MESSAGE_SOURCE = "nexum-description";
 
 /** A message the description document sends to the page framing it. */

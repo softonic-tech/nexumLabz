@@ -831,7 +831,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "Machine translation is not configured on this deployment. Write the copy by hand.",
         "INVALID_KEY": "The translation service rejected our credential. Ask whoever administers the system.",
-        "QUOTA_EXCEEDED": "The translation allowance is spent. Waiting does not fix it.",
+        "QUOTA_EXCEEDED": "Het vertaalquotum van deze maand is op. Het wordt aan het begin van de volgende periode vernieuwd; tot die tijd kun je de tekst zelf invoeren.",
         "RATE_LIMITED": "Too many translations at once. Wait a few seconds and try again.",
         "UNSUPPORTED_LANGUAGE": "The service does not translate this language pair.",
         "VENDOR_UNAVAILABLE": "The translation service is not responding. Try again later.",
@@ -1605,7 +1605,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "Machine translation is not configured on this deployment. Write the copy by hand.",
         "INVALID_KEY": "The translation service rejected our credential. Ask whoever administers the system.",
-        "QUOTA_EXCEEDED": "The translation allowance is spent. Waiting does not fix it.",
+        "QUOTA_EXCEEDED": "Het vertaalquotum van deze maand is op. Het wordt aan het begin van de volgende periode vernieuwd; tot die tijd kun je de tekst zelf invoeren.",
         "RATE_LIMITED": "Too many translations at once. Wait a few seconds and try again.",
         "UNSUPPORTED_LANGUAGE": "The service does not translate this language pair.",
         "VENDOR_UNAVAILABLE": "The translation service is not responding. Try again later.",

@@ -831,7 +831,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "La traduction automatique n’est pas configurée sur cette installation. Rédigez le contenu manuellement.",
         "INVALID_KEY": "Le service de traduction a refusé nos identifiants. Prévenez l’administrateur du système.",
-        "QUOTA_EXCEEDED": "Le quota de traduction est épuisé. Attendre ne résoudra pas le problème.",
+        "QUOTA_EXCEEDED": "Le quota de traduction du mois est épuisé. Il se renouvelle au début de la période suivante ; d’ici là, vous pouvez saisir le texte à la main.",
         "RATE_LIMITED": "Trop de traductions d’affilée. Patientez quelques secondes et réessayez.",
         "UNSUPPORTED_LANGUAGE": "Le service ne traduit pas cette paire de langues.",
         "VENDOR_UNAVAILABLE": "Le service de traduction ne répond pas. Réessayez plus tard.",
@@ -1605,7 +1605,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "La traduction automatique n’est pas configurée sur cette installation. Rédigez le contenu manuellement.",
         "INVALID_KEY": "Le service de traduction a refusé nos identifiants. Prévenez l’administrateur du système.",
-        "QUOTA_EXCEEDED": "Le quota de traduction est épuisé. Attendre ne résoudra pas le problème.",
+        "QUOTA_EXCEEDED": "Le quota de traduction du mois est épuisé. Il se renouvelle au début de la période suivante ; d’ici là, vous pouvez saisir le texte à la main.",
         "RATE_LIMITED": "Trop de traductions d’affilée. Patientez quelques secondes et réessayez.",
         "UNSUPPORTED_LANGUAGE": "Le service ne traduit pas cette paire de langues.",
         "VENDOR_UNAVAILABLE": "Le service de traduction ne répond pas. Réessayez plus tard.",

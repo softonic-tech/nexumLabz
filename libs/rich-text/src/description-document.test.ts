@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildDescriptionDocument,
+  descriptionIsHtml,
   descriptionPlainText,
   parseDescriptionMessage,
   videoEmbedUrl,
@@ -49,5 +50,15 @@ describe("videoEmbedUrl / descriptionPlainText", () => {
 
   it("reduces a description to readable text, without CSS or script contents", () => {
     expect(descriptionPlainText("<style>p{color:red}</style><h2>BPC&nbsp;157</h2><p>Pureza &gt; 99%</p><script>x()</script>")).toBe("BPC 157 Pureza > 99%");
+  });
+});
+
+describe("descriptionIsHtml", () => {
+  it("calls markup HTML and prose plain text", () => {
+    expect(descriptionIsHtml("<!DOCTYPE html><html></html>")).toBe(true);
+    expect(descriptionIsHtml("<p>Pure</p>")).toBe(true);
+    expect(descriptionIsHtml("Each batch is tested by HPLC.")).toBe(false);
+    // A comparison in prose is not a tag.
+    expect(descriptionIsHtml("Purity < 99 % is rejected")).toBe(false);
   });
 });

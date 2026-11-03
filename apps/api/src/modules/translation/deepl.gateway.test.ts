@@ -80,6 +80,7 @@ const sentBodySchema = z.object({
   source_lang: z.string(),
   target_lang: z.string(),
   preserve_formatting: z.boolean(),
+  tag_handling: z.literal("html").optional(),
 });
 
 function sentBody(init: unknown): z.infer<typeof sentBodySchema> {
@@ -126,6 +127,65 @@ describe("DeeplTranslationGateway", () => {
         { key: "summary", text: "99.9 % purity" },
         { key: "description", text: "Every lot is HPLC tested." },
       ],
+    });
+  });
+
+  describe("an HTML description (the quota incident, 2026-11-03)", () => {
+    const DOC =
+      '<!DOCTYPE html><html lang="es"><head><style>:root{--ink:#172b49}</style></head>' +
+      "<body><h2>¿Qué es?</h2></body></html>";
+    const MIXED: TranslateRequest = translateRequestSchema.parse({
+      source: "es",
+      target: "en",
+      texts: [
+        { key: "name", text: "Glutatión & co" },
+        { key: "description", text: DOC },
+      ],
+    });
+
+    /** Answer each call by echoing what it was sent, with "¿Qué es?" translated. */
+    function echoTranslating(): void {
+      fetchMock.mockImplementation(async (_url: unknown, init: unknown) => {
+        const body = sentBody(init);
+        return new Response(deeplBody(body.text.map((text) => text.replace("¿Qué es?", "What is it?"))));
+      });
+    }
+
+    it("sends it as HTML, in its own call, WITHOUT its CSS — and plain fields as plain", async () => {
+      echoTranslating();
+
+      await gateway().translate(MIXED);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const [plainCall, htmlCall] = fetchMock.mock.calls.map(([, init]) => sentBody(init));
+      expect(plainCall?.tag_handling).toBeUndefined();
+      expect(plainCall?.text).toEqual(["Glutatión & co"]);
+      expect(htmlCall?.tag_handling).toBe("html");
+      expect(htmlCall?.text[0]).not.toContain("--ink");
+      expect(htmlCall?.text[0]).toContain('<style data-nx-keep="0"></style>');
+    });
+
+    it("puts the CSS back untouched, sets <html lang>, and pairs both fields by key", async () => {
+      echoTranslating();
+
+      const outcome = await gateway().translate(MIXED);
+
+      expect(outcome.ok).toBe(true);
+      if (!outcome.ok) return;
+      const description = outcome.translations.find((entry) => entry.key === "description")?.text ?? "";
+      expect(description).toContain("<style>:root{--ink:#172b49}</style>");
+      expect(description).toContain("What is it?");
+      expect(description).toContain('<html lang="en">');
+      expect(outcome.translations.map((entry) => entry.key)).toEqual(["name", "description"]);
+    });
+
+    it("REFUSES a translation that dropped the protected CSS, rather than saving it broken", async () => {
+      fetchMock.mockImplementation(async (_url: unknown, init: unknown) => {
+        const body = sentBody(init);
+        return new Response(deeplBody(body.text.map((text) => text.replace(/<style[^>]*><\/style>/, ""))));
+      });
+
+      expect(await gateway().translate(MIXED)).toEqual({ ok: false, reason: "MALFORMED_RESPONSE" });
     });
   });
 

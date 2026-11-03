@@ -1,4 +1,4 @@
-import { descriptionPlainText } from "@nexum/rich-text";
+import { descriptionIsHtml, descriptionPlainText } from "@nexum/rich-text";
 
 import { ProductDescriptionFrame } from "@/components/product-description-frame";
 
@@ -6,8 +6,6 @@ interface ProductDescriptionProps {
   readonly description: string;
   readonly locale: string;
 }
-
-const CONTAINS_MARKUP = /<[a-z!/][^>]*>/i;
 
 /**
  * A product's long description.
@@ -21,7 +19,7 @@ const CONTAINS_MARKUP = /<[a-z!/][^>]*>/i;
  * `aria-hidden` because assistive tech reads the frame itself.
  */
 export function ProductDescription({ description, locale }: ProductDescriptionProps) {
-  if (!CONTAINS_MARKUP.test(description)) {
+  if (!descriptionIsHtml(description)) {
     return <div className="mt-4 max-w-3xl whitespace-pre-line text-muted">{description}</div>;
   }
 

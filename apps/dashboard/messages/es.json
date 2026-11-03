@@ -831,7 +831,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "La traducción automática no está configurada en esta instalación. Escribe el contenido a mano.",
         "INVALID_KEY": "El servicio de traducción ha rechazado nuestra credencial. Avisa a quien administra el sistema.",
-        "QUOTA_EXCEEDED": "Se ha agotado la cuota de traducción. Esperar no lo soluciona.",
+        "QUOTA_EXCEEDED": "Se ha agotado la cuota de traducción de este mes. Se renueva al inicio del siguiente periodo; mientras tanto, puedes escribir el texto a mano.",
         "RATE_LIMITED": "Demasiadas traducciones seguidas. Espera unos segundos y vuelve a intentarlo.",
         "UNSUPPORTED_LANGUAGE": "El servicio no traduce este par de idiomas.",
         "VENDOR_UNAVAILABLE": "El servicio de traducción no responde. Inténtalo más tarde.",
@@ -1605,7 +1605,7 @@
       "translateErrors": {
         "NOT_CONFIGURED": "La traducción automática no está configurada en esta instalación. Escribe el contenido a mano.",
         "INVALID_KEY": "El servicio de traducción ha rechazado nuestra credencial. Avisa a quien administra el sistema.",
-        "QUOTA_EXCEEDED": "Se ha agotado la cuota de traducción. Esperar no lo soluciona.",
+        "QUOTA_EXCEEDED": "Se ha agotado la cuota de traducción de este mes. Se renueva al inicio del siguiente periodo; mientras tanto, puedes escribir el texto a mano.",
         "RATE_LIMITED": "Demasiadas traducciones seguidas. Espera unos segundos y vuelve a intentarlo.",
         "UNSUPPORTED_LANGUAGE": "El servicio no traduce este par de idiomas.",
         "VENDOR_UNAVAILABLE": "El servicio de traducción no responde. Inténtalo más tarde.",

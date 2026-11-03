@@ -289,6 +289,7 @@ export function sanitizeRichText(html: string): string {
 export {
   DESCRIPTION_MESSAGE_SOURCE,
   buildDescriptionDocument,
+  descriptionIsHtml,
   descriptionPlainText,
   parseDescriptionMessage,
   videoEmbedUrl,
