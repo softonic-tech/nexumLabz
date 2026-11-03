@@ -31,7 +31,7 @@ const RAW: Readonly<Record<string, unknown>> = {
   trust: [
     { title: "Purity greater than 99%", body: "Tested by a third party" },
     { title: "Fast shipping", body: "Same-day dispatch" },
-    { title: "18,000+ Orders Completed", body: "Trusted by thousands of customers." },
+    { title: "A certificate for every batch", body: "Published, and checkable on the lab’s own site." },
     { title: "Discreet Shipping & Order Tracking", body: "We ship throughout Europe." },
   ],
   certificatesExplainer: [
