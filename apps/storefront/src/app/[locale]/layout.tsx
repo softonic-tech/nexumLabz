@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono, Montserrat } from "next/font/google";
+import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono, Montserrat, Poppins } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -38,6 +38,12 @@ const montserrat = Montserrat({
   subsets: ["latin"],
   weight: ["800"],
   variable: "--font-banner",
+});
+/** The certificate card's measured-purity panel — its label and its figure. */
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["600"],
+  variable: "--font-poppins",
 });
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
@@ -99,7 +105,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   return (
     <html
       lang={locale}
-      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable}`}
+      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable} ${poppins.variable}`}
     >
       {gtmId !== null && (
         <head>

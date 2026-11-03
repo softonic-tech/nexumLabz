@@ -33,6 +33,7 @@
   --font-sans: var(--font-schibsted), system-ui, sans-serif;
   --font-serif: var(--font-instrument), Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-figure: var(--font-poppins), var(--font-schibsted), system-ui, sans-serif;
 }
 
 /* Reference design variables (consumed by the semantic classes below) */
@@ -770,8 +771,8 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .coa-card__verify-link:hover { color: var(--accent); text-decoration-color: currentColor; }
 .coa-card__side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .coa-card__purity { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; background: var(--accent-soft); border-radius: var(--radius); }
-.coa-card__purity-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-ink); }
-.coa-card__purity-value { font-family: var(--font-mono); font-size: clamp(30px, 3vw, 40px); font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: var(--accent-ink); }
+.coa-card__purity-label { font-family: var(--font-figure); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-ink); }
+.coa-card__purity-value { font-family: var(--font-figure); font-size: clamp(30px, 3vw, 40px); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; color: var(--accent-ink); }
 .coa-card__actions { display: flex; flex-direction: column; gap: 8px; }
 .coa-card__actions .btn { justify-content: center; text-align: center; }
 
