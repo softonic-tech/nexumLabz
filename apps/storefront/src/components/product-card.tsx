@@ -15,6 +15,8 @@ import {
   productPrice,
 } from "@/lib/catalog/view";
 import { cardVolumeOffers } from "@/lib/catalog/volume";
+import { StarRating } from "@/components/star-rating";
+import { productRating } from "@/lib/catalog/ratings";
 
 interface ProductCardProps {
   product: PublicProduct;
@@ -44,6 +46,8 @@ interface ProductCardProps {
  * in the quick-add picker or on the product page.
  */
 export function ProductCard({ product, locale }: ProductCardProps) {
+  // Null — and nothing rendered — until a product has real reviews.
+  const rating = productRating(product.slug);
   const t = useTranslations("product");
   const name = productName(product, locale);
   const image = primaryMedia(product);
@@ -92,6 +96,11 @@ export function ProductCard({ product, locale }: ProductCardProps) {
             <span>{category ? categoryName(category, locale) : ""}</span>
           </div>
           <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
+          {rating !== null && (
+            <div className="mt-1.5">
+              <StarRating rating={rating} locale={locale} />
+            </div>
+          )}
           <div className="mt-2 border-t border-dashed border-line pt-2">
             {price ? (
               <span className="font-figure text-ink">{price}</span>

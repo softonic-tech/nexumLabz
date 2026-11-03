@@ -1967,5 +1967,11 @@
     "finePrint": "Nous utiliserons votre adresse e-mail pour envoyer le code demandé.",
     "privacy": "Politique de confidentialité",
     "codeRule": "Une seule utilisation pour votre premier achat. Si vous avez aussi un code partenaire, saisissez les deux lors du paiement ; seule la réduction la plus élevée s’applique."
+  },
+  "reviews": {
+    "label": "Noté {average} sur 5, d’après {count, plural, one {# avis} other {# avis}}",
+    "heading": "Évaluations",
+    "outOf": "sur 5",
+    "total": "{count, plural, one {# évaluation} other {# évaluations}}"
   }
 }

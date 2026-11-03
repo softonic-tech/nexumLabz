@@ -1967,5 +1967,11 @@
     "finePrint": "We gebruiken je e-mailadres om je deze aangevraagde code te sturen.",
     "privacy": "Privacybeleid",
     "codeRule": "Eenmalig te gebruiken bij je eerste aankoop. Heb je ook een partnercode? Vul ze dan allebei in bij het afrekenen; alleen de hoogste korting wordt toegepast."
+  },
+  "reviews": {
+    "label": "Beoordeeld met {average} van 5, op basis van {count, plural, one {# review} other {# reviews}}",
+    "heading": "Beoordelingen",
+    "outOf": "van 5",
+    "total": "{count, plural, one {# beoordeling} other {# beoordelingen}}"
   }
 }

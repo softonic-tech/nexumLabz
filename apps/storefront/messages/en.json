@@ -1967,5 +1967,11 @@
     "finePrint": "We’ll use your email to send this requested code.",
     "privacy": "Privacy policy",
     "codeRule": "One use on your first purchase. If you also have a partner code, enter both at checkout; only the larger discount applies."
+  },
+  "reviews": {
+    "label": "Rated {average} out of 5, from {count, plural, one {# review} other {# reviews}}",
+    "heading": "Ratings",
+    "outOf": "out of 5",
+    "total": "{count, plural, one {# rating} other {# ratings}}"
   }
 }

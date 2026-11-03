@@ -1967,5 +1967,11 @@
     "finePrint": "Usaremos tu correo para enviarte el código solicitado.",
     "privacy": "Política de privacidad",
     "codeRule": "Un solo uso en tu primera compra. Si tienes un código de socio, introduce ambos al pagar; solo se aplica el mayor descuento."
+  },
+  "reviews": {
+    "label": "Valoración de {average} sobre 5, de {count, plural, one {# reseña} other {# reseñas}}",
+    "heading": "Valoraciones",
+    "outOf": "de 5",
+    "total": "{count, plural, one {# valoración} other {# valoraciones}}"
   }
 }

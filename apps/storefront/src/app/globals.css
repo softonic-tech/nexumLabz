@@ -451,6 +451,27 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   .hero-banner__ctas { display: flex; flex-wrap: wrap; }
 }
 
+/* ---------- ratings: stars, summary, list ---------- */
+:root { --star: #f5a623; --star-off: rgba(13, 15, 21, 0.14); }
+.stars { display: inline-flex; align-items: center; gap: 6px; line-height: 1; }
+.stars__track { position: relative; display: inline-block; }
+.stars__base, .stars__on { display: flex; gap: 1px; }
+.stars__base { color: var(--star-off); }
+.stars__on { color: var(--star); }
+.stars__fill { position: absolute; inset: 0 auto 0 0; overflow: hidden; white-space: nowrap; }
+.stars svg { flex: none; width: 13px; height: 13px; }
+.stars--md svg { width: 18px; height: 18px; }
+.stars__count { font-size: 12px; color: var(--muted); }
+.stars--md .stars__count { font-size: 14px; }
+.ratings-summary { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.ratings-summary__average { font-size: 44px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; color: var(--ink); }
+.ratings-summary__detail { display: grid; gap: 6px; }
+.ratings-summary__total { font-size: 13px; color: var(--muted); }
+.ratings-list { list-style: none; display: grid; gap: 12px; margin: 22px 0 0; padding: 0; max-width: 768px; }
+.ratings-list__item { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.ratings-list__body { margin: 8px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+.ratings-list__author { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+
 /* ---------- product: sticky add-to-cart, phones only (client request, 2026-11-03) ---------- */
 .sticky-buy {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;

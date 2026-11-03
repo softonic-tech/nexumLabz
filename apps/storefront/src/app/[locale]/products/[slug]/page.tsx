@@ -23,6 +23,9 @@ import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
 import { ProductSpecs } from "@/components/product-specs";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { ProductRatings } from "@/components/product-ratings";
+import { StarRating } from "@/components/star-rating";
+import { productRating, productReviews } from "@/lib/catalog/ratings";
 import { asArray } from "@/lib/messages";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 
@@ -138,6 +141,9 @@ export default async function ProductPage({
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
   const productFaq = asArray(faqEntrySchema, t.raw("faqItems"));
+  // Null until the product has real reviews — the stars and the block then
+  // render nothing (see `@/lib/catalog/ratings`).
+  const rating = productRating(product.slug);
   const category = product.categories.at(0);
 
   // AFTER the product, not alongside it, for two reasons: `notFound()` above
@@ -209,6 +215,11 @@ export default async function ProductPage({
               )}
             </nav>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink">{name}</h1>
+            {rating !== null && (
+              <a href="#ratings" className="mt-2 inline-flex">
+                <StarRating rating={rating} locale={activeLocale} size="md" />
+              </a>
+            )}
             {translation && translation.shortDescription.length > 0 && (
               <div className="mt-3 whitespace-pre-line text-muted">
                 {translation.shortDescription}
@@ -270,6 +281,9 @@ export default async function ProductPage({
               full width so a custom layout or background can use the page. */}
           <ProductDescription description={translation.description} locale={activeLocale} />
         </div>
+      )}
+      {rating !== null && (
+        <ProductRatings rating={rating} reviews={productReviews(activeLocale)} locale={activeLocale} />
       )}
       {/* After the description, as the client asked (2026-11-03): the
           questions a shopper has at this point — box contents, lot, price per
