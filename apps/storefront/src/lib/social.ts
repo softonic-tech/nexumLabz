@@ -8,3 +8,6 @@ export const TELEGRAM_URL = "https://t.me/nexumlabsgroup";
 // click as a QR scan.
 export const INSTAGRAM_URL = "https://www.instagram.com/nexumlabs.eu/";
 export const TIKTOK_URL = "https://www.tiktok.com/@nexumlabs.eu";
+
+/** The support inbox shown in the footer — the same address the contact form delivers to. */
+export const SUPPORT_EMAIL = "soporte@nexumlabs.eu";

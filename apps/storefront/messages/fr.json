@@ -85,7 +85,14 @@
     "madeIn": "Fabriqué dans l’UE",
     "rights": "© 2026 NexumLabs. Tous droits réservés.",
     "disclaimerPage": "Clause de non-responsabilité",
-    "notice": "Mentions légales"
+    "notice": "Mentions légales",
+    "supportEmailLabel": "E-mail d’assistance",
+    "shipsEurope": "Livraison dans toute l’Europe",
+    "trustSecureTitle": "Paiement 100 % sécurisé",
+    "trustSecureBody": "Chiffrement SSL en permanence",
+    "trustSupportTitle": "Assistance rapide",
+    "trustSupportBody": "Réponse en moins de 24 h",
+    "paymentMethodsLabel": "Moyens de paiement acceptés"
   },
   "home": {
     "bannerTitle": "Peptides premium partout en Europe",

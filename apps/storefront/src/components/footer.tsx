@@ -8,13 +8,12 @@ import { CookiePreferencesButton } from "@/components/analytics";
 import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 import { accountUrl, ordersUrl } from "@/lib/account";
 import { categoryName } from "@/lib/catalog/view";
-import { INSTAGRAM_URL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/social";
+import { PaymentMarks } from "@/components/payment-marks";
+import { INSTAGRAM_URL, SUPPORT_EMAIL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/social";
 
 /** The category slug reserved for the bundles feature — never a browsable category. */
 const BUNDLES_CATEGORY_SLUG = "bundles";
 
-
-const PAYMENT_METHODS = ["Visa", "Mastercard", "Apple Pay", "Bancontact", "iDEAL", "Klarna"];
 
 function IconTikTok() {
   return (
@@ -46,6 +45,33 @@ function IconMail() {
   );
 }
 
+function IconTruck() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h11v10H3zM14 9h4l3 3v4h-7" />
+      <circle cx="7" cy="17.5" r="1.8" />
+      <circle cx="17.5" cy="17.5" r="1.8" />
+    </svg>
+  );
+}
+
+function IconLock() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+function IconChat() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5h16v11H9l-5 4z" />
+    </svg>
+  );
+}
+
 export interface FooterProps {
   /** Fetched by the layout, which is the one place ISR data already gets read. */
   readonly categories?: readonly CategoryListItem[];
@@ -66,6 +92,26 @@ export function Footer({ categories = [] }: FooterProps) {
   return (
     <footer className="footer">
       <div className="wrap">
+        {/* The two long trust tiles the client circled in their reference
+            (2026-11-03) — the other two in it ("90-day guarantee", "free
+            shipping from CDMX") were crossed out as not applying here. */}
+        <ul className="footer__trust">
+          <li>
+            <span className="footer__trust-icon"><IconLock /></span>
+            <span>
+              <b>{tf("trustSecureTitle")}</b>
+              <span>{tf("trustSecureBody")}</span>
+            </span>
+          </li>
+          <li>
+            <span className="footer__trust-icon"><IconChat /></span>
+            <span>
+              <b>{tf("trustSupportTitle")}</b>
+              <span>{tf("trustSupportBody")}</span>
+            </span>
+          </li>
+        </ul>
+
         <div className="footer__top">
           <div className="footer__brand">
             {/* The brand MARK (the favicon), not the wide wordmark — the client
@@ -80,6 +126,19 @@ export function Footer({ categories = [] }: FooterProps) {
               data-testid="footer-mark"
             />
             <p>{tf("blurb")}</p>
+
+            <ul className="footer__contact">
+              <li>
+                <IconMail />
+                <a href={`mailto:${SUPPORT_EMAIL}`} aria-label={`${tf("supportEmailLabel")}: ${SUPPORT_EMAIL}`}>
+                  {SUPPORT_EMAIL}
+                </a>
+              </li>
+              <li>
+                <IconTruck />
+                <span>{tf("shipsEurope")}</span>
+              </li>
+            </ul>
 
             <a className="footer__telegram" href={TELEGRAM_URL} target="_blank" rel="noreferrer">
               <span className="footer__telegram-icon">
@@ -215,11 +274,7 @@ export function Footer({ categories = [] }: FooterProps) {
             <h4>{tf("secureHeading")}</h4>
             <p>{tf("secureBody")}</p>
           </div>
-          <ul className="footer__payment-methods">
-            {PAYMENT_METHODS.map((method) => (
-              <li key={method}>{method}</li>
-            ))}
-          </ul>
+          <PaymentMarks label={tf("paymentMethodsLabel")} />
         </div>
 
         <div className="footer__bar">

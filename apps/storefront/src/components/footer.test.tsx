@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { CategoryListItem } from "@nexum/contracts";
@@ -94,9 +94,42 @@ describe("Footer", () => {
     expect(screen.queryByText("Categorías")).not.toBeInTheDocument();
   });
 
-  it("shows the secure-payment section", () => {
+  it("shows the secure-payment section, with every accepted method named", () => {
     renderFooter();
     expect(screen.getByText("Pago seguro")).toBeInTheDocument();
-    expect(screen.getByText("Visa")).toBeInTheDocument();
+    // The cards are pictures; the method NAMES are what a screen reader hears.
+    const methods = within(screen.getByRole("list", { name: "Métodos de pago aceptados" }));
+    // Read past the aria-hidden card: iDEAL and Bancontact are drawn as
+    // wordmarks, so their name also appears inside the decorative part.
+    const spoken = (item: HTMLElement): string =>
+      [...item.childNodes]
+        .filter((node) => !(node instanceof HTMLElement && node.getAttribute("aria-hidden") === "true"))
+        .map((node) => node.textContent ?? "")
+        .join("");
+    expect(methods.getAllByRole("listitem").map(spoken)).toEqual([
+      "Visa",
+      "Mastercard",
+      "Apple Pay",
+      "Bancontact",
+      "iDEAL",
+      "Klarna",
+    ]);
+  });
+
+  it("puts the support email and Europe-wide shipping under the description (client request, 2026-11-03)", () => {
+    renderFooter();
+    expect(screen.getByRole("link", { name: "Correo de soporte: soporte@nexumlabs.eu" })).toHaveAttribute(
+      "href",
+      "mailto:soporte@nexumlabs.eu",
+    );
+    expect(screen.getByText("Envíos a toda Europa")).toBeInTheDocument();
+  });
+
+  it("shows the two trust tiles: secure payment and fast support", () => {
+    renderFooter();
+    expect(screen.getByText("Pago 100% seguro")).toBeInTheDocument();
+    expect(screen.getByText("Cifrado SSL en todo momento")).toBeInTheDocument();
+    expect(screen.getByText("Atención inmediata")).toBeInTheDocument();
+    expect(screen.getByText("Respuesta en menos de 24 h")).toBeInTheDocument();
   });
 });

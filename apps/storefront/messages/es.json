@@ -85,7 +85,14 @@
     "madeIn": "Hecho en la UE",
     "rights": "© 2026 NexumLabs. Todos los derechos reservados.",
     "disclaimerPage": "Descargo de responsabilidad",
-    "notice": "Aviso legal"
+    "notice": "Aviso legal",
+    "supportEmailLabel": "Correo de soporte",
+    "shipsEurope": "Envíos a toda Europa",
+    "trustSecureTitle": "Pago 100% seguro",
+    "trustSecureBody": "Cifrado SSL en todo momento",
+    "trustSupportTitle": "Atención inmediata",
+    "trustSupportBody": "Respuesta en menos de 24 h",
+    "paymentMethodsLabel": "Métodos de pago aceptados"
   },
   "home": {
     "bannerTitle": "Péptidos premium en toda Europa",

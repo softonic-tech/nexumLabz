@@ -85,7 +85,14 @@
     "madeIn": "Gemaakt in de EU",
     "rights": "© 2026 NexumLabs. Alle rechten voorbehouden.",
     "disclaimerPage": "Disclaimer",
-    "notice": "Juridische informatie"
+    "notice": "Juridische informatie",
+    "supportEmailLabel": "Supportmail",
+    "shipsEurope": "Verzending door heel Europa",
+    "trustSecureTitle": "100% veilig betalen",
+    "trustSecureBody": "Altijd SSL-versleuteld",
+    "trustSupportTitle": "Snelle hulp",
+    "trustSupportBody": "Antwoord binnen 24 uur",
+    "paymentMethodsLabel": "Geaccepteerde betaalmethoden"
   },
   "home": {
     "bannerTitle": "Premium peptiden in heel Europa",

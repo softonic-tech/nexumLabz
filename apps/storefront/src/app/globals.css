@@ -1064,12 +1064,35 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 }
 .footer__secure h4 { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-dark-muted); margin: 0 0 6px; font-weight: 500; }
 .footer__secure p { margin: 0; font-size: 12.5px; color: var(--muted-2); max-width: 52ch; line-height: 1.5; }
-.footer__payment-methods { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
-.footer__payment-methods li {
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em;
-  color: var(--on-dark); background: rgba(255,255,255,0.06);
-  border: 1px solid var(--dark-line); border-radius: 6px; padding: 7px 11px;
+/* Card-brand marks on white cards (client request, 2026-11-03). */
+.paymarks { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.paymark__card {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 54px; height: 34px; padding: 6px 8px;
+  background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08);
 }
+.paymark__glyph { display: block; width: 100%; height: 100%; }
+.paymark__klarna { display: flex; align-items: center; justify-content: center; width: calc(100% + 16px); height: calc(100% + 12px); margin: -6px -8px; border-radius: 6px; background: #FFB3C7; }
+.paymark__klarna-k { width: 16px; height: 16px; }
+.paymark__word { font-family: var(--font-sans); font-weight: 800; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
+.paymark__word--ideal { font-size: 13px; color: #CC0066; }
+.paymark__word--bancontact { font-size: 8.5px; color: #005498; letter-spacing: -0.01em; }
+
+.footer__trust { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0 0 44px; padding: 0; }
+.footer__trust li {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+  border: 1px solid var(--dark-line); border-radius: var(--radius); background: rgba(255,255,255,0.04);
+}
+.footer__trust b { display: block; font-size: 15px; font-weight: 600; color: var(--on-dark); }
+.footer__trust li > span:last-child > span { display: block; margin-top: 2px; font-size: 13px; color: var(--on-dark-muted); }
+.footer__trust-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgb(82 86 255 / 0.16); color: var(--accent-bright); }
+.footer__trust-icon svg { width: 20px; height: 20px; }
+
+.footer__contact { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
+.footer__contact li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--on-dark-muted); }
+.footer__contact svg { flex: none; width: 17px; height: 17px; color: var(--accent-bright); }
+.footer__contact a { color: var(--on-dark); text-decoration: underline; text-decoration-color: var(--dark-line); text-underline-offset: 3px; }
+.footer__contact a:hover { text-decoration-color: currentColor; }
 
 .footer__bar { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; padding-block: 24px; border-top: 1px solid var(--dark-line); font-size: 13px; color: var(--on-dark-muted); gap: 16px; flex-wrap: wrap; }
 .footer__bar .made { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }

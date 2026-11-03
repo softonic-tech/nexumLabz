@@ -85,7 +85,14 @@
     "madeIn": "Made in the EU",
     "rights": "© 2026 NexumLabs. All rights reserved.",
     "disclaimerPage": "Disclaimer",
-    "notice": "Legal Notice"
+    "notice": "Legal Notice",
+    "supportEmailLabel": "Support email",
+    "shipsEurope": "Shipping across Europe",
+    "trustSecureTitle": "100% secure payment",
+    "trustSecureBody": "SSL encryption at all times",
+    "trustSupportTitle": "Fast support",
+    "trustSupportBody": "Reply in under 24 h",
+    "paymentMethodsLabel": "Accepted payment methods"
   },
   "home": {
     "bannerTitle": "Premium peptides across Europe",
