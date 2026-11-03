@@ -305,6 +305,49 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .header__search-input:focus { outline: none; }
 .header__search-input::placeholder { color: var(--muted2); }
 
+/* The bar's page links and language control are desktop-only; on a phone the
+   drawer holds both (see `Header`). */
+.header__nav, .header-lang { display: none; }
+@media (min-width: 1024px) {
+  .header__row { grid-template-columns: auto auto 1fr auto; height: 76px; gap: 8px; padding-inline: 14px 16px; }
+  .header__brand { justify-self: start; margin-left: 6px; }
+  .header__brand .brand__logo { height: 42px; }
+  .header__nav { display: flex; justify-content: center; align-items: center; gap: 6px; }
+  .header__nav a {
+    padding: 10px 16px; border-radius: 100px;
+    font-size: 15.5px; font-weight: 600; color: var(--ink);
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .header__nav a:hover { background: var(--accent-soft); color: var(--accent-ink); }
+  .header__nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .header__end { gap: 6px; }
+  .header-lang { position: relative; display: block; }
+}
+.header-lang__toggle {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 100px;
+  background: var(--card); color: var(--ink); cursor: pointer;
+  font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.header-lang__toggle:hover { border-color: rgb(43 47 217 / 0.35); }
+.header-lang__toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.header-lang__chevron { width: 14px; height: 14px; color: var(--muted); }
+.header-lang__list {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 61;
+  min-width: 180px; margin: 0; padding: 6px; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 14px 34px -18px rgba(13,15,21,0.32);
+}
+.header-lang__option {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink); font-size: 14px; text-align: left; cursor: pointer;
+}
+.header-lang__option:hover { background: var(--accent-soft); }
+.header-lang__option[aria-current="true"] { color: var(--accent-ink); font-weight: 600; }
+.header-lang__option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* ---------- menu drawer (NX-09) ---------- */
 .menu-drawer { position: fixed; inset: 0; z-index: 55; display: flex; justify-content: flex-start; }
 .menu-drawer__scrim { position: absolute; inset: 0; background: rgb(13 15 21 / 0.4); animation: menu-fade .2s ease; }

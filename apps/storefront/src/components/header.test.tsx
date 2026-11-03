@@ -9,7 +9,7 @@ import esMessages from "../../messages/es.json";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
 import { buildCategory } from "@/test/catalog-fixtures";
 
-const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+const { pushMock, replaceMock } = vi.hoisted(() => ({ pushMock: vi.fn(), replaceMock: vi.fn() }));
 
 // next-intl navigation needs a Next router at runtime; stub it for jsdom.
 vi.mock("@/i18n/navigation", () => ({
@@ -17,7 +17,7 @@ vi.mock("@/i18n/navigation", () => ({
     <a href={typeof href === "string" ? href : href.pathname} {...p}>{children}</a>
   ),
   usePathname: () => "/",
-  useRouter: () => ({ replace: vi.fn(), push: pushMock }),
+  useRouter: () => ({ replace: replaceMock, push: pushMock }),
 }));
 
 // The header renders inside a real CartProvider, so the provider's data source
@@ -86,21 +86,57 @@ describe("Header", () => {
     vi.unstubAllGlobals();
     delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
     pushMock.mockClear();
+    replaceMock.mockClear();
   });
 
-  it("renders the primary nav", () => {
+  it("renders every page in the menu drawer", () => {
     renderHeaderWithMenuOpen();
-    expect(screen.getByRole("link", { name: "Productos" })).toHaveAttribute("href", "/products");
-    expect(screen.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
-    expect(screen.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
-    expect(screen.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
-    expect(screen.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
+    const drawer = within(screen.getByRole("dialog"));
+    expect(drawer.getByRole("link", { name: "Productos" })).toHaveAttribute("href", "/products");
+    expect(drawer.getByRole("link", { name: "Packs" })).toHaveAttribute("href", "/bundles");
+    expect(drawer.getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "/faq");
+    expect(drawer.getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contact");
+    expect(drawer.getByRole("link", { name: "Blog" })).toHaveAttribute("href", "/blog");
   });
 
   it("labels the certificates page 'Certificados', not 'Análisis COA' (client request, Nov 2026)", () => {
     renderHeaderWithMenuOpen();
-    expect(screen.getByRole("link", { name: "Certificados" })).toHaveAttribute("href", "/coa");
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Certificados" })).toHaveAttribute(
+      "href",
+      "/coa",
+    );
     expect(screen.queryByRole("link", { name: /Análisis COA/ })).not.toBeInTheDocument();
+  });
+
+  it("puts exactly Products, Certificates and Contact in the bar (desktop, client request 2026-11-03)", () => {
+    renderHeader();
+    const bar = within(screen.getByRole("navigation", { name: "Navegación principal" }));
+    expect(bar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Productos", "/products"],
+      ["Certificados", "/coa"],
+      ["Contacto", "/contact"],
+    ]);
+  });
+
+  it("switches language from the bar, and closes on Escape", async () => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    const toggle = screen.getByRole("button", { name: "Cambiar idioma: Español" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    const list = within(screen.getByRole("list", { name: "Cambiar idioma" }));
+    expect(list.getAllByRole("button").map((option) => option.getAttribute("lang"))).toEqual(["es", "en", "fr", "nl"]);
+    expect(list.getByRole("button", { name: "Español" })).toHaveAttribute("aria-current", "true");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("list", { name: "Cambiar idioma" })).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Inglés" }));
+    expect(replaceMock).toHaveBeenCalledWith("/", { locale: "en" });
+    expect(screen.queryByRole("list", { name: "Cambiar idioma" })).not.toBeInTheDocument();
   });
 
   it("offers sign-in on THIS origin, with or without a dashboard configured", async () => {
@@ -222,30 +258,35 @@ describe("Header", () => {
     );
   });
 
-  it("puts the menu on the left, the logo in the middle, search and cart on the right", () => {
+  it("orders the bar menu, logo, pages, then language, search and cart", () => {
     renderHeader();
 
     const menu = screen.getByRole("button", { name: "Menú" });
     const logo = screen.getByRole("link", { name: "NexumLabs" });
+    const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+    const language = screen.getByRole("button", { name: /Cambiar idioma/ });
     const search = screen.getByRole("button", { name: "Buscar productos" });
     const cart = screen.getByRole("link", { name: "Carrito" });
 
-    // DOM order is the visual order in the three-column grid.
+    // DOM order is the visual order in the grid, on both layouts.
     const follows = (a: Element, b: Element): boolean =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(menu, logo)).toBe(true);
-    expect(follows(logo, search)).toBe(true);
+    expect(follows(logo, nav)).toBe(true);
+    expect(follows(nav, language)).toBe(true);
+    expect(follows(language, search)).toBe(true);
     expect(follows(search, cart)).toBe(true);
+    expect(language.closest(".header__end")).not.toBeNull();
     expect(menu.closest(".header__start")).not.toBeNull();
     expect(search.closest(".header__end")).not.toBeNull();
     expect(cart.closest(".header__end")).not.toBeNull();
   });
 
-  it("keeps the pages out of the bar until the menu is opened", async () => {
+  it("keeps the other pages out of the bar until the menu is opened", async () => {
     const user = userEvent.setup();
     renderHeader();
 
-    expect(screen.queryByRole("link", { name: "Productos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Packs" })).not.toBeInTheDocument();
     const menu = screen.getByRole("button", { name: "Menú" });
     expect(menu).toHaveAttribute("aria-expanded", "false");
 

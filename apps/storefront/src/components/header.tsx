@@ -10,6 +10,7 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { accountUrl } from "@/lib/account";
 import type { StoreViewer } from "@/components/account-control";
 import { MenuDrawer } from "@/components/menu-drawer";
+import { HeaderLanguageSwitcher } from "@/components/header-language-switcher";
 import { asArray } from "@/lib/messages";
 import { SESSION_CHANGED_EVENT } from "@/lib/session/session-changed";
 import type { CategoryListItem, Locale } from "@nexum/contracts";
@@ -116,11 +117,20 @@ export interface HeaderProps {
 }
 
 /**
- * The site header: marquee, then ONE bar in three columns — menu on the left,
- * the logo truly centred, search and cart on the right (the client's request,
- * modelled on optima-labs.eu; roadmap NX-09). The same on every screen size:
- * the pages, categories, language and account all live in the menu drawer, so
- * the bar never has to squeeze anything out on a phone.
+ * The site header: marquee, then ONE bar.
+ *
+ * ON A PHONE, three columns — menu on the left, the logo truly centred, search
+ * and cart on the right (roadmap NX-09, modelled on optima-labs.eu). The pages,
+ * categories, language and account all live in the menu drawer, so the bar
+ * never has to squeeze anything out.
+ *
+ * FROM 1024px (client request, 2026-11-03) the bar is taller and reads left to
+ * right: menu and logo, then the three pages the client named — Products,
+ * Certificates, Contact — and, on the right, language, search and cart. The
+ * drawer keeps everything else (packs, FAQ, blog, categories, account), which
+ * is why the menu button stays on desktop too. The bar's nav and language
+ * control are hidden below 1024px by CSS, not by JS, so the cached HTML is the
+ * same for every screen.
  */
 export function Header({ viewer = null, categories = [] }: HeaderProps) {
   const tc = useTranslations("common");
@@ -283,7 +293,14 @@ export function Header({ viewer = null, categories = [] }: HeaderProps) {
             />
           </Link>
 
+          <nav className="header__nav" aria-label={tc("primaryNav")}>
+            <Link href="/products">{tc("nav.products")}</Link>
+            <Link href="/coa">{tc("nav.coa")}</Link>
+            <Link href="/contact">{tc("nav.contact")}</Link>
+          </nav>
+
           <div className="header__end">
+            <HeaderLanguageSwitcher />
             <button
               type="button"
               className="header__icon-btn header__search-toggle"
