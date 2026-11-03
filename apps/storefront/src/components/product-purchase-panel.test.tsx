@@ -509,7 +509,7 @@ describe("ProductPurchasePanel — sticky add-to-cart on mobile (client request,
     renderPanel(list);
     act(() => report?.(false));
 
-    await userEvent.click(within(screen.getByTestId("sticky-add-to-cart")).getByRole("button"));
+    await userEvent.click(within(screen.getByTestId("sticky-add-to-cart")).getByRole("button", { name: "Añadir al carrito" }));
 
     expect(addMock.mock.calls).toEqual([[list[0]?.id, 1]]);
   });
@@ -537,6 +537,24 @@ describe("ProductPurchasePanel — sticky add-to-cart on mobile (client request,
 
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it("has its own quantity stepper, sharing ONE quantity with the main one (client request, 2026-11-04)", async () => {
+    const list = variants({ name: null });
+    renderPanel(list);
+    act(() => report?.(false));
+
+    const bar = within(screen.getByTestId("sticky-add-to-cart"));
+    expect(bar.getByRole("button", { name: "Quitar una unidad" })).toBeDisabled();
+    await userEvent.click(bar.getByRole("button", { name: "Añadir una unidad" }));
+    await userEvent.click(bar.getByRole("button", { name: "Añadir una unidad" }));
+
+    expect(bar.getByTestId("sticky-quantity")).toHaveTextContent("3");
+    // The main stepper moved with it: one quantity, two controls.
+    expect(screen.getAllByRole("spinbutton", { name: "Cantidad" })[0]).toHaveValue(3);
+
+    await userEvent.click(bar.getByRole("button", { name: "Añadir al carrito" }));
+    expect(addMock.mock.calls).toEqual([[list[0]?.id, 3]]);
   });
 
   it("does nothing without IntersectionObserver — the page simply has no sticky bar", () => {

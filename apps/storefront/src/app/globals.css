@@ -489,6 +489,12 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .sticky-buy__price s { font-size: 12.5px; color: var(--muted-2); }
 .sticky-buy__price b { font-size: 17px; font-weight: 600; color: var(--accent-ink); }
 .sticky-buy__chip { flex: none; padding: 9px 12px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600; }
+.sticky-buy__qty { flex: none; display: inline-flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.sticky-buy__qty button { width: 36px; height: 100%; border: 0; background: transparent; color: var(--ink); font-size: 18px; cursor: pointer; }
+.sticky-buy__qty button:disabled { opacity: .35; cursor: not-allowed; }
+.sticky-buy__qty button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.sticky-buy__qty span { min-width: 22px; text-align: center; font-size: 15px; font-weight: 600; color: var(--ink); }
+.sticky-buy__chip { min-height: 44px; display: inline-flex; align-items: center; }
 .sticky-buy__add {
   flex: 1; min-height: 44px; border: 0; border-radius: 10px;
   background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;

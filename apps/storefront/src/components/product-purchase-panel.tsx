@@ -386,13 +386,33 @@ export function ProductPurchasePanel({
             {/* Until a size is chosen the "preview" variant is only a guess, so
                 the chip would name a size nobody picked — and the add would be
                 refused. The button then takes the shopper TO the picker. */}
-            {(!showPicker || hasChosen) && (variantLabel(selected, locale) !== null || quantity > 1) && (
-              <span className="sticky-buy__chip">
-                {[variantLabel(selected, locale), quantity > 1 ? `×${quantity}` : null]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
-              </span>
+            {(!showPicker || hasChosen) && variantLabel(selected, locale) !== null && (
+              <span className="sticky-buy__chip">{variantLabel(selected, locale)}</span>
             )}
+            {/* THE SAME `quantity` as the stepper above (client request,
+                2026-11-04) — two controls on one value, so the bar and the
+                panel can never disagree about what the button adds. */}
+            <span className="sticky-buy__qty">
+              <button
+                type="button"
+                aria-label={t("decrease")}
+                disabled={quantity <= 1}
+                onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+              >
+                −
+              </button>
+              <span data-testid="sticky-quantity" aria-live="polite" className="font-figure">
+                {quantity}
+              </span>
+              <button
+                type="button"
+                aria-label={t("increase")}
+                disabled={quantity >= MAX_LINE_QUANTITY}
+                onClick={() => setQuantity((current) => Math.min(MAX_LINE_QUANTITY, current + 1))}
+              >
+                +
+              </button>
+            </span>
             {showPicker && !hasChosen ? (
               <button
                 type="button"
