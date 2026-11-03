@@ -137,7 +137,7 @@ export function PackPurchasePanel({
 
   return (
     <div>
-      <p data-testid="selected-price" className="mt-3 font-mono text-3xl text-ink">
+      <p data-testid="selected-price" className="mt-3 font-figure text-3xl text-ink">
         {formatMoney(variant.price.gross, currency, locale)}
       </p>
 
@@ -202,7 +202,7 @@ export function PackPurchasePanel({
       {quantity > 1 && (
         <p className="mt-2 text-sm text-muted">
           {t("pack.lineTotal")}{" "}
-          <span data-testid="line-total" className="font-mono text-ink">
+          <span data-testid="line-total" className="font-figure text-ink">
             {formatMoney(lineTotal, currency, locale)}
           </span>
         </p>

@@ -39,10 +39,10 @@ const montserrat = Montserrat({
   weight: ["800"],
   variable: "--font-banner",
 });
-/** The certificate card's measured-purity panel — its label and its figure. */
+/** Every price in the store, and the certificate card's measured-purity panel. */
 const poppins = Poppins({
   subsets: ["latin"],
-  weight: ["600"],
+  weight: ["400", "500", "600"],
   variable: "--font-poppins",
 });
 const jetbrains = JetBrains_Mono({

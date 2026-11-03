@@ -83,7 +83,7 @@ export function PackContents({ components, locale, heading }: PackContentsProps)
                     )}
                   </span>
                   {price !== null && (
-                    <span className="font-mono text-sm text-muted">{price}</span>
+                    <span className="font-figure text-sm text-muted">{price}</span>
                   )}
                 </span>
               </Link>

@@ -149,7 +149,7 @@ export function ProductAddOnsField({
                         <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                           <span className="text-sm text-ink">{name}</span>
                           <span
-                            className={`font-mono text-sm ${
+                            className={`font-figure text-sm ${
                               first.price.gross === 0 ? "text-accent" : "text-ink"
                             }`}
                           >
@@ -193,7 +193,7 @@ export function ProductAddOnsField({
                               </span>
                             </span>
                             <span
-                              className={`font-mono ${
+                              className={`font-figure ${
                                 variant.price.gross === 0 ? "text-accent" : "text-muted"
                               }`}
                             >

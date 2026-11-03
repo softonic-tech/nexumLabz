@@ -94,7 +94,7 @@ export function ProductCard({ product, locale }: ProductCardProps) {
           <h3 className="mt-2 text-sm font-medium text-ink">{name}</h3>
           <div className="mt-2 border-t border-dashed border-line pt-2">
             {price ? (
-              <span className="font-mono text-ink">{price}</span>
+              <span className="font-figure text-ink">{price}</span>
             ) : (
               <span className="text-sm text-muted2">—</span>
             )}
@@ -120,7 +120,7 @@ export function ProductCard({ product, locale }: ProductCardProps) {
                       {offer.quantity}×
                     </span>
                     <span className="sr-only">{t("tiers.buy", { count: offer.quantity })}:</span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-muted">
+                    <span className="min-w-0 flex-1 truncate font-figure text-muted">
                       {t("tiers.each", { price: formatMoney(offer.unit, currency, locale) })}
                     </span>
                     <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700">

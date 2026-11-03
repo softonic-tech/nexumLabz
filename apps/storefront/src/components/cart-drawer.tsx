@@ -217,7 +217,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                           </button>
                         </div>
                       </div>
-                      <span className="font-mono text-sm text-ink">
+                      <span className="font-figure text-sm text-ink">
                         {money(row.item.lineTotalGross)}
                       </span>
                     </li>
@@ -254,7 +254,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                               )}
                               <p className="mt-0.5 text-xs text-muted2">×{item.quantity}</p>
                             </div>
-                            <span className="font-mono text-sm text-ink">
+                            <span className="font-figure text-sm text-ink">
                               {money(item.lineTotalGross)}
                             </span>
                           </li>
@@ -262,7 +262,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                       </ul>
                       <p className="mt-2 flex items-center justify-between text-sm">
                         <span className="text-muted2">{t("total")}</span>
-                        <span className="font-mono text-ink">{money(row.lineTotalGross)}</span>
+                        <span className="font-figure text-ink">{money(row.lineTotalGross)}</span>
                       </p>
                     </li>
                   ),
@@ -288,7 +288,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
 
             <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
               <p className="text-sm text-muted">{t("total")}</p>
-              <p className="font-mono text-xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+              <p className="font-figure text-xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
             </div>
 
             {blocked ? (

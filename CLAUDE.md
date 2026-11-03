@@ -442,8 +442,9 @@ esbuild drops. Keep that test; it is an architecture gate, not a feature test.
 
 Fonts (loaded in `apps/storefront/src/app/[locale]/layout.tsx`): **Schibsted Grotesk**
 (sans), **Instrument Serif** (display), **JetBrains Mono** (mono — reserved for the
-wordmark, prices and REF/batch metadata), **Poppins** (`--font-figure` — the certificate
-card's measured-purity panel, label and figure, at the client's request).
+wordmark and REF/batch/code metadata), **Poppins** (`--font-figure` / `font-figure` — EVERY
+price in the store and the certificate card's measured-purity panel, at the client's
+request; a new price element takes `font-figure`, not `font-mono`).
 
 Atmosphere (graph-paper grid, grain overlay) and the `.reveal` stagger animation live in
 `globals.css` — reuse them, don't re-implement per page. Accent is for data highlights, not

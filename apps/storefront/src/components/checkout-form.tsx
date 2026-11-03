@@ -577,7 +577,7 @@ export function CheckoutForm() {
                       {/* `isFree` is carried by the API rather than inferred
                           from a zero price: "Free shipping" and a genuinely
                           zero-priced rate read very differently. */}
-                      <span className="font-mono">
+                      <span className="font-figure">
                         {option.isFree ? t("shippingFree") : money(option.priceGross)}
                       </span>
                     </label>
@@ -613,7 +613,7 @@ export function CheckoutForm() {
               <span className="min-w-0 truncate text-muted">
                 {item.name} × {item.quantity}
               </span>
-              <span className="font-mono text-ink">{money(item.lineTotalGross)}</span>
+              <span className="font-figure text-ink">{money(item.lineTotalGross)}</span>
             </li>
           ))}
         </ul>
@@ -652,7 +652,7 @@ export function CheckoutForm() {
         )}
         <div className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
           <span className="text-sm text-muted">{t("total")}</span>
-          <span data-testid="summary-total" className="font-mono text-2xl text-ink">
+          <span data-testid="summary-total" className="font-figure text-2xl text-ink">
             {money(displayedTotal)}
           </span>
         </div>
@@ -740,7 +740,7 @@ function Row({ label, value, testId }: RowProps) {
   return (
     <div className="flex justify-between">
       <dt className="text-muted">{label}</dt>
-      <dd data-testid={testId} className="font-mono text-ink">
+      <dd data-testid={testId} className="font-figure text-ink">
         {value}
       </dd>
     </div>

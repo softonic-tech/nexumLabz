@@ -141,7 +141,7 @@ export function CartDiscountForm() {
                 the discount TYPE, so this cannot claim "free shipping" either;
                 it states only what is provably true. */}
             {cart.totals.discountTotal > 0 ? (
-              <span className="font-mono text-ink">
+              <span className="font-figure text-ink">
                 −{formatMoney(cart.totals.discountTotal, cart.totals.currency, locale)}
               </span>
             ) : (

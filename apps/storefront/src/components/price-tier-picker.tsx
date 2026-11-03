@@ -151,18 +151,18 @@ export function PriceTierPicker({
                     <span className={`text-sm font-medium ${active ? "text-accent" : "text-ink"}`}>
                       {t("tiers.units", { count: tile.quantity })}
                     </span>
-                    <span className="font-mono text-[11px] text-muted2">
+                    <span className="font-figure text-[11px] text-muted2">
                       {formatMoney(tile.unit, currency, locale)} / {t("tiers.perUnit")}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end">
                     <span className="flex items-baseline gap-1.5">
                       {tile.savingPercent > 0 && (
-                        <span className="font-mono text-[11px] text-muted2 line-through">
+                        <span className="font-figure text-[11px] text-muted2 line-through">
                           {formatMoney(tile.compareAtTotal, currency, locale)}
                         </span>
                       )}
-                      <span className="font-mono text-base font-semibold text-ink">
+                      <span className="font-figure text-base font-semibold text-ink">
                         {formatMoney(tile.total, currency, locale)}
                       </span>
                     </span>

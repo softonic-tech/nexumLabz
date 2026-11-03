@@ -209,7 +209,7 @@ export function QuickAddButton({ product, locale }: QuickAddButtonProps) {
                   +
                 </button>
               </div>
-              <span className="font-mono text-xs text-muted2">
+              <span className="font-figure text-xs text-muted2">
                 {formatMoney(
                   resolveUnitPrice(selected.price.gross, selected.priceTiers, quantity),
                   selected.price.currency,

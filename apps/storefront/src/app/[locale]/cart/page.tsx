@@ -111,7 +111,7 @@ export default function CartPage() {
                     </button>
                   </div>
                 </div>
-                <span className="font-mono text-ink">{money(item.lineTotalGross)}</span>
+                <span className="font-figure text-ink">{money(item.lineTotalGross)}</span>
               </li>
             ))}
           </ul>
@@ -139,7 +139,7 @@ export default function CartPage() {
             <div className="mt-6 flex items-center justify-between border-t border-line pt-6">
               <div>
                 <p className="text-sm text-muted">{t("total")}</p>
-                <p className="font-mono text-2xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+                <p className="font-figure text-2xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
               </div>
               {blocked ? (
                 // A DISABLED SPAN, not a disabled <Link>. next-intl's Link renders

@@ -179,12 +179,12 @@ export function ProductPurchasePanel({
         <span className={stock === "soldOut" ? "text-muted2" : "text-ink"}>{t(stock)}</span>
       </p>
 
-      <p data-testid="selected-price" className="mt-3 font-mono text-3xl text-ink">
+      <p data-testid="selected-price" className="mt-3 font-figure text-3xl text-ink">
         {formatMoney(unitPrice, currency, locale)}
       </p>
       {selected.price.compareAtGross !== null &&
         selected.price.compareAtGross > selected.price.gross && (
-          <p className="mt-1 font-mono text-sm text-muted2 line-through">
+          <p className="mt-1 font-figure text-sm text-muted2 line-through">
             {formatMoney(selected.price.compareAtGross, currency, locale)}
           </p>
         )}
@@ -236,7 +236,7 @@ export function ProductPurchasePanel({
                         "which one is this?" and "what does it cost?" are the
                         same question, and answering only the first makes a
                         shopper click every option to compare. */}
-                    <span className="font-mono text-xs opacity-70">
+                    <span className="font-figure text-xs opacity-70">
                       {formatMoney(variant.price.gross, variant.price.currency, locale)}
                     </span>
                   </span>
@@ -332,7 +332,7 @@ export function ProductPurchasePanel({
       {quantity > 1 && (
         <p className="mt-2 text-sm text-muted">
           {t("lineTotal")}{" "}
-          <span data-testid="line-total" className="font-mono text-ink">
+          <span data-testid="line-total" className="font-figure text-ink">
             {formatMoney(lineTotal, currency, locale)}
           </span>
         </p>

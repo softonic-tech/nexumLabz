@@ -33,6 +33,7 @@
   --font-sans: var(--font-schibsted), system-ui, sans-serif;
   --font-serif: var(--font-instrument), Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  /* Prices and the certificate purity figure, store-wide (`font-figure`). */
   --font-figure: var(--font-poppins), var(--font-schibsted), system-ui, sans-serif;
 }
 
@@ -654,7 +655,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .pcard__name { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
 .pcard__meta { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em; color: var(--muted-2); text-transform: uppercase; }
 .pcard__foot { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line-soft); padding-top: 15px; }
-.pcard__price { font-size: 15px; color: var(--ink); font-weight: 600; font-family: var(--font-mono); }
+.pcard__price { font-size: 15px; color: var(--ink); font-weight: 600; font-family: var(--font-figure); }
 .pcard__link { font-size: 14px; font-weight: 500; color: var(--accent-ink); display: inline-flex; gap: 6px; }
 .pcard:hover .pcard__link { gap: 10px; }
 .carousel__nav { display: flex; gap: 9px; flex: none; }
@@ -831,7 +832,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .stack__vial small { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted-2); text-align: center; }
 .stack__vial small b { display: block; color: var(--ink); font-size: 11px; }
 .stack__foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 18px; }
-.stack__price { font-size: 14px; color: var(--accent-ink); font-weight: 500; white-space: nowrap; }
+.stack__price { font-family: var(--font-figure); font-size: 14px; color: var(--accent-ink); font-weight: 500; white-space: nowrap; }
 .stack__explore { font-size: 14px; color: var(--muted); display: inline-flex; gap: 6px; }
 .stack__explore:hover { color: var(--ink); }
 
