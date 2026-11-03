@@ -316,7 +316,8 @@
         "question": "Is dit voor menselijk gebruik?",
         "answer": "Nee. Alle producten zijn uitsluitend bedoeld voor in-vitro-onderzoek en laboratoriumgebruik — niet voor menselijk, veterinair of voedingsgebruik."
       }
-    ]
+    ],
+    "stickyChooseVariant": "Kies concentratie"
   },
   "cart": {
     "heading": "Winkelwagen",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import {
@@ -114,6 +114,32 @@ export function ProductPurchasePanel({
   const [status, setStatus] = useState<Status>("idle");
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
+  // THE STICKY BAR (client request, 2026-11-03: "el sticky add to cart que se
+  // queda fijo en la página de producto"). It shows only while the real buy
+  // row is OFF screen, so the two are never on view together, and it lives in
+  // this component so it acts on the SAME selection, quantity and add-ons —
+  // a second copy of that state is how the two buttons would start to differ.
+  // Phones only, by CSS. No IntersectionObserver (old browsers, jsdom) means
+  // no bar: the page is then exactly what it was before.
+  const buyRowRef = useRef<HTMLDivElement | null>(null);
+  const pickerRef = useRef<HTMLFieldSetElement | null>(null);
+  const [stickyVisible, setStickyVisible] = useState(false);
+  useEffect(() => {
+    const row = buyRowRef.current;
+    if (row === null || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (entry !== undefined) setStickyVisible(!entry.isIntersecting);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+  // Room at the foot of the page, so the bar never covers the footer's last lines.
+  useEffect(() => {
+    document.body.classList.toggle("has-sticky-buy", stickyVisible);
+    return () => document.body.classList.remove("has-sticky-buy");
+  }, [stickyVisible]);
+
   if (selected === undefined) return null;
 
   // A picker is worth rendering only when at least one variant is actually
@@ -191,7 +217,7 @@ export function ProductPurchasePanel({
         )}
 
       {showPicker && (
-        <fieldset className="mt-6">
+        <fieldset ref={pickerRef} className="mt-6">
           <legend className="text-xs font-medium uppercase tracking-widest text-muted2">
             {t("variantHeading")}
           </legend>
@@ -268,7 +294,7 @@ export function ProductPurchasePanel({
         disabled={status === "adding"}
       />
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div ref={buyRowRef} className="mt-6 flex flex-wrap items-center gap-3">
         {/* A STEPPER, NOT A BARE NUMBER FIELD. Quantity is what moves a shopper
             down the tier table, so the two controls that change it by one are
             the ones the table is arguing for. The text input stays for typing a
@@ -343,6 +369,50 @@ export function ProductPurchasePanel({
         <p role="alert" className="mt-2 text-sm text-red-600">
           {t(errorKey)}
         </p>
+      )}
+
+      {stickyVisible && (
+        <div className="sticky-buy" data-testid="sticky-add-to-cart">
+          <div className="sticky-buy__row">
+            <span className="sticky-buy__name">{productName(product, locale)}</span>
+            <span className="sticky-buy__price">
+              {selected.price.compareAtGross !== null && selected.price.compareAtGross > unitPrice && (
+                <s className="font-figure">{formatMoney(multiply(selected.price.compareAtGross, quantity), currency, locale)}</s>
+              )}
+              <b className="font-figure">{formatMoney(lineTotal, currency, locale)}</b>
+            </span>
+          </div>
+          <div className="sticky-buy__row">
+            {/* Until a size is chosen the "preview" variant is only a guess, so
+                the chip would name a size nobody picked — and the add would be
+                refused. The button then takes the shopper TO the picker. */}
+            {(!showPicker || hasChosen) && (variantLabel(selected, locale) !== null || quantity > 1) && (
+              <span className="sticky-buy__chip">
+                {[variantLabel(selected, locale), quantity > 1 ? `×${quantity}` : null]
+                  .filter((part) => part !== null)
+                  .join(" · ")}
+              </span>
+            )}
+            {showPicker && !hasChosen ? (
+              <button
+                type="button"
+                onClick={() => pickerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                className="sticky-buy__add"
+              >
+                {t("stickyChooseVariant")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleAdd()}
+                disabled={!buyable || status === "adding"}
+                className="sticky-buy__add"
+              >
+                {status === "adding" ? t("adding") : status === "added" ? t("added") : t("addSelected")}
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

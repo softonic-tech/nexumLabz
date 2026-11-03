@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
@@ -461,5 +461,87 @@ describe("ProductPurchasePanel — option thumbnails", () => {
 
     expect(ten?.getAttribute("src")).toContain("gallery");
     expect(ten?.getAttribute("src")).not.toContain("vial-20");
+  });
+});
+
+describe("ProductPurchasePanel — sticky add-to-cart on mobile (client request, 2026-11-03)", () => {
+  /** A controllable IntersectionObserver: the test decides when the main button leaves view. */
+  let report: ((visible: boolean) => void) | null = null;
+  class FakeObserver {
+    constructor(private readonly callback: IntersectionObserverCallback) {
+      report = (visible) =>
+        this.callback([{ isIntersecting: visible } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    }
+    observe(): void {}
+    disconnect(): void {}
+    unobserve(): void {}
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+  }
+
+  beforeEach(() => {
+    report = null;
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.classList.remove("has-sticky-buy");
+    // jsdom has no scrollIntoView; one test installs a stub, so take it away again.
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("stays hidden while the main button is on screen, and appears once it scrolls away", () => {
+    renderPanel(variants({ name: null }));
+    expect(screen.queryByTestId("sticky-add-to-cart")).not.toBeInTheDocument();
+
+    act(() => report?.(false));
+    expect(screen.getByTestId("sticky-add-to-cart")).toBeInTheDocument();
+    expect(document.body).toHaveClass("has-sticky-buy");
+
+    act(() => report?.(true));
+    expect(screen.queryByTestId("sticky-add-to-cart")).not.toBeInTheDocument();
+  });
+
+  it("adds exactly what the main button would — same variant, same quantity", async () => {
+    const list = variants({ name: null });
+    renderPanel(list);
+    act(() => report?.(false));
+
+    await userEvent.click(within(screen.getByTestId("sticky-add-to-cart")).getByRole("button"));
+
+    expect(addMock.mock.calls).toEqual([[list[0]?.id, 1]]);
+  });
+
+  it("names the chosen size and shows the price for the chosen quantity", async () => {
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+    await userEvent.click(screen.getByRole("button", { name: /20 mg/ }));
+    act(() => report?.(false));
+
+    const bar = screen.getByTestId("sticky-add-to-cart");
+    expect(bar).toHaveTextContent("20 mg");
+    expect(bar).toHaveTextContent(/€/);
+  });
+
+  it("sends the shopper to the size picker until a size is chosen, instead of a dead button", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderPanel(variants(TEN_MG, TWENTY_MG));
+    act(() => report?.(false));
+
+    const bar = within(screen.getByTestId("sticky-add-to-cart"));
+    // No size named yet: the preview variant is not a choice.
+    expect(screen.getByTestId("sticky-add-to-cart")).not.toHaveTextContent("10 mg");
+    await userEvent.click(bar.getByRole("button", { name: "Elegir concentración" }));
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it("does nothing without IntersectionObserver — the page simply has no sticky bar", () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    renderPanel(variants({ name: null }));
+    expect(screen.queryByTestId("sticky-add-to-cart")).not.toBeInTheDocument();
   });
 });

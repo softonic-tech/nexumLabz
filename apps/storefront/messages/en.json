@@ -316,7 +316,8 @@
         "question": "Is this for human use?",
         "answer": "No. All products are for in vitro research and laboratory use only — not for human, veterinary or food use."
       }
-    ]
+    ],
+    "stickyChooseVariant": "Choose concentration"
   },
   "cart": {
     "heading": "Cart",

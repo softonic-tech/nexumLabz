@@ -316,7 +316,8 @@
         "question": "Est-ce destiné à l’usage humain ?",
         "answer": "Non. Tous les produits sont exclusivement destinés à la recherche in vitro et à l’usage en laboratoire — pas à un usage humain, vétérinaire ou alimentaire."
       }
-    ]
+    ],
+    "stickyChooseVariant": "Choisir la concentration"
   },
   "cart": {
     "heading": "Panier",
