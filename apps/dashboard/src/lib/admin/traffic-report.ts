@@ -14,12 +14,17 @@ export type SourceWindowDays = (typeof SOURCE_WINDOW_DAYS)[number];
 export const DEFAULT_SOURCE_WINDOW_DAYS: SourceWindowDays = 30;
 const MAX_RANGE_DAYS = 366;
 
-/** The four the client named — always shown, even at zero, so a quiet week reads as zero rather than missing. */
+/**
+ * The sources the client named — the original four, then ChatGPT / AI
+ * assistants — always shown, even at zero, so a quiet week reads as zero
+ * rather than missing.
+ */
 export const PRIMARY_SOURCES: readonly TrafficSource[] = [
   "TIKTOK",
   "INSTAGRAM",
   "FACEBOOK",
   "ORGANIC_SEARCH",
+  "AI_ASSISTANT",
 ];
 
 export interface SourceWindow {

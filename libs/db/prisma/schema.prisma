@@ -105,6 +105,8 @@ enum TrafficSource {
   FACEBOOK
   ORGANIC_SEARCH
   PAID_SEARCH
+  /// ChatGPT, Perplexity, Claude, Gemini, Copilot… (migration 20261103120000).
+  AI_ASSISTANT
   TELEGRAM
   EMAIL
   REFERRAL

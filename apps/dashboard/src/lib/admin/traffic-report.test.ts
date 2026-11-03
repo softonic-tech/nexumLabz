@@ -55,7 +55,7 @@ describe("resolveSourceWindow", () => {
 });
 
 describe("visibleSources", () => {
-  it("always shows the four sources the client named, and others only with activity", () => {
+  it("always shows the sources the client named, and others only with activity", () => {
     const sources = report().sources.map((row) =>
       row.source === "TELEGRAM" ? { ...row, visits: 3 } : row,
     );
@@ -64,6 +64,7 @@ describe("visibleSources", () => {
       "INSTAGRAM",
       "FACEBOOK",
       "ORGANIC_SEARCH",
+      "AI_ASSISTANT",
       "TELEGRAM",
     ]);
   });

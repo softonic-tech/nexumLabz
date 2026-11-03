@@ -77,11 +77,17 @@ describe("AdminTrafficSourcesPage", () => {
     });
   });
 
-  it("draws the four named sources even at zero, and hides the quiet others", async () => {
+  it("draws the named sources even at zero, and hides the quiet others", async () => {
     await renderSources({ from: "2026-11-01", to: "2026-11-03" });
 
     const cards = within(screen.getByTestId("traffic-source-cards"));
-    for (const key of ["sources.TIKTOK", "sources.INSTAGRAM", "sources.FACEBOOK", "sources.ORGANIC_SEARCH"]) {
+    for (const key of [
+      "sources.TIKTOK",
+      "sources.INSTAGRAM",
+      "sources.FACEBOOK",
+      "sources.ORGANIC_SEARCH",
+      "sources.AI_ASSISTANT",
+    ]) {
       expect(cards.getByRole("heading", { name: key })).toBeInTheDocument();
     }
     expect(cards.queryByRole("heading", { name: "sources.TELEGRAM" })).not.toBeInTheDocument();

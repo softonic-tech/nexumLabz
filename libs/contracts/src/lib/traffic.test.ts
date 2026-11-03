@@ -42,6 +42,62 @@ describe("classifyTrafficSource — UTM tags win", () => {
   });
 });
 
+describe("classifyTrafficSource — AI assistants", () => {
+  it.each([
+    [{ utmSource: "chatgpt.com" }, "AI_ASSISTANT"],
+    [{ utmSource: "chatgpt" }, "AI_ASSISTANT"],
+    [{ utmSource: "openai" }, "AI_ASSISTANT"],
+    [{ utmSource: "perplexity" }, "AI_ASSISTANT"],
+    [{ utmSource: "claude.ai" }, "AI_ASSISTANT"],
+    [{ utmSource: "gemini" }, "AI_ASSISTANT"],
+    [{ utmSource: "copilot.com" }, "AI_ASSISTANT"],
+    [{ utmSource: "deepseek" }, "AI_ASSISTANT"],
+  ] as const)("reads the tag %o as %s", (partial, expected) => {
+    expect(classifyTrafficSource(signals(partial))).toBe(expected);
+  });
+
+  it.each([
+    ["chatgpt.com", "AI_ASSISTANT"],
+    ["www.chatgpt.com", "AI_ASSISTANT"],
+    ["chat.openai.com", "AI_ASSISTANT"],
+    ["www.perplexity.ai", "AI_ASSISTANT"],
+    ["claude.ai", "AI_ASSISTANT"],
+    ["gemini.google.com", "AI_ASSISTANT"],
+    ["copilot.microsoft.com", "AI_ASSISTANT"],
+    ["chat.deepseek.com", "AI_ASSISTANT"],
+    ["com.openai.chatgpt", "AI_ASSISTANT"],
+    ["com.anthropic.claude", "AI_ASSISTANT"],
+    ["com.google.android.apps.bard", "AI_ASSISTANT"],
+  ] as const)("reads the referrer %s as %s", (referrerHost, expected) => {
+    expect(classifyTrafficSource(signals({ referrerHost }))).toBe(expected);
+  });
+
+  it("puts Gemini under AI, not Google search — by tag, by host, even with a Google Ads id", () => {
+    // `gemini.google.com` contains "google", a search tag: the AI check must run first.
+    expect(classifyTrafficSource(signals({ utmSource: "gemini.google.com" }))).toBe("AI_ASSISTANT");
+    expect(
+      classifyTrafficSource(signals({ utmSource: "gemini.google.com", utmMedium: "cpc" })),
+    ).toBe("AI_ASSISTANT");
+    expect(
+      classifyTrafficSource(signals({ referrerHost: "gemini.google.com", clickId: "gclid" })),
+    ).toBe("AI_ASSISTANT");
+    // …while Google's own search front page is still search.
+    expect(classifyTrafficSource(signals({ referrerHost: "www.google.com" }))).toBe("ORGANIC_SEARCH");
+    expect(classifyTrafficSource(signals({ utmSource: "google" }))).toBe("ORGANIC_SEARCH");
+  });
+
+  it("trusts ChatGPT's own tag over an unrelated referrer", () => {
+    expect(
+      classifyTrafficSource(signals({ utmSource: "chatgpt.com", referrerHost: "www.google.com" })),
+    ).toBe("AI_ASSISTANT");
+  });
+
+  it("does not mistake the rest of OpenAI, or a look-alike, for an assistant", () => {
+    expect(classifyTrafficSource(signals({ referrerHost: "platform.openai.com" }))).toBe("REFERRAL");
+    expect(classifyTrafficSource(signals({ referrerHost: "notchatgpt.com" }))).toBe("REFERRAL");
+  });
+});
+
 describe("classifyTrafficSource — the referring host", () => {
   it.each([
     ["www.tiktok.com", "TIKTOK"],

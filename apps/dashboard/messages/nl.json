@@ -1401,6 +1401,7 @@
         "FACEBOOK": "Facebook",
         "ORGANIC_SEARCH": "Organic search (SEO)",
         "PAID_SEARCH": "Paid search (Google Ads)",
+        "AI_ASSISTANT": "ChatGPT / AI-assistenten",
         "TELEGRAM": "Telegram",
         "EMAIL": "Email",
         "REFERRAL": "Other websites",

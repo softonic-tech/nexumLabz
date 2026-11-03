@@ -16,6 +16,9 @@ import { currencyCodeSchema } from "./money";
  * migration (the Postgres enum `TrafficSource` mirrors it), which is the point:
  * the admin report has one card per member and must never meet a value it has
  * no card for.
+ *
+ * `AI_ASSISTANT` (ChatGPT, Perplexity, Claude, Gemini, Copilot…) was the
+ * first such change: a visitor following a link an assistant cited.
  */
 export const TRAFFIC_SOURCES = [
   "TIKTOK",
@@ -23,6 +26,7 @@ export const TRAFFIC_SOURCES = [
   "FACEBOOK",
   "ORGANIC_SEARCH",
   "PAID_SEARCH",
+  "AI_ASSISTANT",
   "TELEGRAM",
   "EMAIL",
   "REFERRAL",
@@ -101,6 +105,23 @@ const TIKTOK_DOMAINS = ["tiktok.com", "tiktokv.com"];
 const INSTAGRAM_DOMAINS = ["instagram.com"];
 const FACEBOOK_DOMAINS = ["facebook.com", "fb.com", "fb.me", "messenger.com"];
 const TELEGRAM_DOMAINS = ["t.me", "telegram.org", "telegram.me"];
+/**
+ * AI assistants' chat front ends — the hosts, not the companies: `chat.openai.com`
+ * is ChatGPT, `platform.openai.com` linking to the shop is a referral. Google's
+ * and Microsoft's assistants live on the search giants' own domains, which is
+ * why this list is checked BEFORE search (`gemini.google.com` is not a search).
+ */
+const AI_ASSISTANT_DOMAINS = [
+  "chatgpt.com",
+  "chat.openai.com",
+  "perplexity.ai",
+  "claude.ai",
+  "gemini.google.com",
+  "bard.google.com",
+  "copilot.microsoft.com",
+  "chat.deepseek.com",
+  "chat.mistral.ai",
+];
 const WEBMAIL_HOSTS = [
   "outlook.live.com",
   "outlook.office.com",
@@ -144,6 +165,11 @@ const ANDROID_APPS: Readonly<Record<string, TrafficSource>> = {
   "com.facebook.orca": "FACEBOOK",
   "org.telegram.messenger": "TELEGRAM",
   "org.telegram.messenger.web": "TELEGRAM",
+  "com.openai.chatgpt": "AI_ASSISTANT",
+  "ai.perplexity.app.android": "AI_ASSISTANT",
+  "com.anthropic.claude": "AI_ASSISTANT",
+  "com.google.android.apps.bard": "AI_ASSISTANT",
+  "com.microsoft.copilot": "AI_ASSISTANT",
 };
 
 const PAID_MEDIUMS = new Set(["cpc", "ppc", "paid", "paidsearch", "paid_search", "paid-search", "sem"]);
@@ -157,6 +183,13 @@ function socialFromTag(tag: string): TrafficSource | null {
   return null;
 }
 
+/**
+ * ChatGPT tags the links it cites `utm_source=chatgpt.com` on its own; the
+ * others are matched by name the same way. Checked BEFORE the search tags:
+ * `gemini.google.com` contains "google".
+ */
+const AI_ASSISTANT_TAGS = ["chatgpt", "openai", "perplexity", "claude", "gemini", "copilot", "deepseek", "mistral"];
+
 const SEARCH_TAGS = ["google", "bing", "duckduckgo", "yahoo", "ecosia", "qwant", "yandex", "baidu", "brave"];
 
 function platformFromHost(host: string): TrafficSource | null {
@@ -166,6 +199,7 @@ function platformFromHost(host: string): TrafficSource | null {
   if (INSTAGRAM_DOMAINS.some((domain) => onDomain(host, domain))) return "INSTAGRAM";
   if (FACEBOOK_DOMAINS.some((domain) => onDomain(host, domain))) return "FACEBOOK";
   if (TELEGRAM_DOMAINS.some((domain) => onDomain(host, domain))) return "TELEGRAM";
+  if (AI_ASSISTANT_DOMAINS.some((domain) => onDomain(host, domain))) return "AI_ASSISTANT";
   // Webmail BEFORE search: `mail.google.com` is a Google host but an email click.
   if (host.startsWith("mail.") || host.startsWith("webmail.") || WEBMAIL_HOSTS.includes(host)) {
     return "EMAIL";
@@ -190,9 +224,12 @@ function isSearchHost(host: string): boolean {
  *     (`?utm_source=instagram`), the only signal that survives the in-app
  *     browsers that strip the referrer — which is why the client's UTM guide
  *     matters more than anything here.
+ *     An AI assistant's tag (`utm_source=chatgpt.com`) is read before the
+ *     search tags, so `gemini.google.com` is never "google" search.
  *  2. THE REFERRING HOST, for the platforms by name (TikTok, Instagram,
- *     Facebook, Telegram, webmail), then search engines: organic, or paid when
- *     a Google Ads click id came with it.
+ *     Facebook, Telegram, AI assistants, webmail), then search engines:
+ *     organic, or paid when a Google Ads click id came with it. An assistant
+ *     host wins even with a `gclid` — it is not a search results page.
  *  3. A CLICK ID with no usable referrer: `ttclid` is TikTok, `fbclid` is Meta
  *     (Facebook — Instagram's own links say so through rule 2 or a UTM tag),
  *     `gclid` is paid search.
@@ -207,6 +244,7 @@ export function classifyTrafficSource(
   if (source !== null) {
     const social = socialFromTag(source);
     if (social !== null) return social;
+    if (AI_ASSISTANT_TAGS.some((tag) => source.includes(tag))) return "AI_ASSISTANT";
     if (SEARCH_TAGS.some((tag) => source.includes(tag))) {
       return medium !== null && PAID_MEDIUMS.has(medium) ? "PAID_SEARCH" : "ORGANIC_SEARCH";
     }
