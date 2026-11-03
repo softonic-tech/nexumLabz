@@ -151,7 +151,26 @@
       "No spam, no pushy promotions",
       "Direct access to our support team"
     ],
-    "telegramCta": "Join the channel"
+    "telegramCta": "Join the channel",
+    "faqTitle": "Frequently asked questions",
+    "faqItems": [
+      {
+        "question": "How long does delivery take?",
+        "answer": "The estimated delivery time is 2–5 business days. Your order is shipped to a pickup point near you or to your door, whichever you choose at checkout."
+      },
+      {
+        "question": "Do you ship throughout Europe?",
+        "answer": "Yes! We offer shipping throughout Europe."
+      },
+      {
+        "question": "Are your peptides high quality?",
+        "answer": "We strive to be the #1 peptide supplier in Europe. Every batch is individually tested to ensure quality and consistency. Quality is our top priority, and we are committed to maintaining the highest standards across all our products."
+      },
+      {
+        "question": "Are your products intended for human use?",
+        "answer": "No. All compounds are intended exclusively for in vitro research and laboratory testing purposes. They are not intended for human, animal, or food use."
+      }
+    ]
   },
   "products": {
     "title": "Products",
@@ -270,7 +289,34 @@
     "decrease": "Remove one unit",
     "increase": "Add one unit",
     "addSelected": "Add to cart",
-    "lineTotal": "Total"
+    "lineTotal": "Total",
+    "faqHeading": "Questions",
+    "faqItems": [
+      {
+        "question": "What comes in the box?",
+        "answer": "The vials you ordered, sealed, plus any add-ons in your order — all in discreet packaging."
+      },
+      {
+        "question": "Which lot will I receive?",
+        "answer": "The batch currently in stock. Its number is shown on this page, and its certificate of analysis is published on our Certificates page."
+      },
+      {
+        "question": "Is the price per vial?",
+        "answer": "Yes. The price shown is per vial. When a product offers a multi-vial discount, it is applied automatically to the quantity you choose."
+      },
+      {
+        "question": "How is it shipped?",
+        "answer": "With tracking, in discreet packaging, to a pickup point or to your door — you choose at checkout. Delivery usually takes 2–5 business days."
+      },
+      {
+        "question": "What if the vial I want is out of stock?",
+        "answer": "Write to us from the Contact page and we will tell you when the next batch is expected."
+      },
+      {
+        "question": "Is this for human use?",
+        "answer": "No. All products are for in vitro research and laboratory use only — not for human, veterinary or food use."
+      }
+    ]
   },
   "cart": {
     "heading": "Cart",

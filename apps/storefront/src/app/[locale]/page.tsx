@@ -9,6 +9,7 @@ import { asArray } from "@/lib/messages";
 import { ProductGrid } from "@/components/product-grid";
 import { CertificateCard } from "@/components/certificate-card";
 import { IconTelegram } from "@/components/icon-telegram";
+import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
 import { certificateView } from "@/lib/catalog/certificates";
 import { TELEGRAM_URL } from "@/lib/social";
 import { FEATURED_PRODUCTS_COUNT, selectFeaturedProducts, selectHomeCategories } from "@/lib/home";
@@ -119,6 +120,7 @@ export default async function HomePage({ params }: HomePageProps) {
   const trustItems = asArray(titledItemSchema, t.raw("trust"));
   const explainer = asArray(titledItemSchema, t.raw("certificatesExplainer"));
   const telegramPoints = asArray(z.string(), t.raw("telegramPoints"));
+  const faqItems = asArray(faqEntrySchema, t.raw("faqItems"));
 
   // ART DIRECTION, not just responsive sizes: the phone crop is a different
   // picture (the vials alone), because the full scene's left half — where the
@@ -284,6 +286,21 @@ export default async function HomePage({ params }: HomePageProps) {
           </a>
         </div>
       </section>
+
+      {/* ── 7. FAQ ───────────────────────────────────────────────────────────────
+          The client's own four questions (2026-11-03, modelled on
+          optima-labs.eu). Deliberately WITHOUT a rating on the home page, as
+          asked. */}
+      {faqItems.length > 0 && (
+        <section className="section wrap" data-testid="home-faq" aria-labelledby="home-faq-title">
+          <div className="home-faq">
+            <h2 id="home-faq-title" className="h2 home-faq__title">
+              {t("faqTitle")}
+            </h2>
+            <FaqAccordion entries={faqItems} />
+          </div>
+        </section>
+      )}
     </>
   );
 }

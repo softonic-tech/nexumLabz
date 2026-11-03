@@ -151,7 +151,26 @@
       "Sin spam ni promociones invasivas",
       "Acceso directo a nuestro equipo de soporte"
     ],
-    "telegramCta": "Unirme al canal"
+    "telegramCta": "Unirme al canal",
+    "faqTitle": "Preguntas frecuentes",
+    "faqItems": [
+      {
+        "question": "¿Cuánto tarda la entrega?",
+        "answer": "El plazo de entrega estimado es de 2 a 5 días laborables. Tu pedido se envía a un punto de recogida cercano o a tu domicilio, según lo que elijas al pagar."
+      },
+      {
+        "question": "¿Hacéis envíos a toda Europa?",
+        "answer": "¡Sí! Enviamos a toda Europa."
+      },
+      {
+        "question": "¿Vuestros péptidos son de alta calidad?",
+        "answer": "Aspiramos a ser el proveedor de péptidos n.º 1 de Europa. Cada lote se analiza individualmente para garantizar su calidad y consistencia. La calidad es nuestra máxima prioridad y nos comprometemos a mantener los estándares más altos en todos nuestros productos."
+      },
+      {
+        "question": "¿Vuestros productos son para uso humano?",
+        "answer": "No. Todos los compuestos están destinados exclusivamente a la investigación in vitro y a pruebas de laboratorio. No están destinados al uso humano, animal ni alimentario."
+      }
+    ]
   },
   "products": {
     "title": "Productos",
@@ -270,7 +289,34 @@
     "decrease": "Quitar una unidad",
     "increase": "Añadir una unidad",
     "addSelected": "Añadir al carrito",
-    "lineTotal": "Total"
+    "lineTotal": "Total",
+    "faqHeading": "Preguntas",
+    "faqItems": [
+      {
+        "question": "¿Qué incluye el paquete?",
+        "answer": "Los viales que has pedido, precintados, junto con los complementos de tu pedido, todo en un embalaje discreto."
+      },
+      {
+        "question": "¿Qué lote recibiré?",
+        "answer": "El lote disponible en ese momento. Su número aparece en esta página y su certificado de análisis está publicado en nuestra página de Certificados."
+      },
+      {
+        "question": "¿El precio es por vial?",
+        "answer": "Sí. El precio mostrado es por vial. Si el producto tiene descuento por varios viales, se aplica automáticamente a la cantidad que elijas."
+      },
+      {
+        "question": "¿Cómo se envía?",
+        "answer": "Con seguimiento y en un embalaje discreto, a un punto de recogida o a tu domicilio: lo eliges al pagar. La entrega suele tardar de 2 a 5 días laborables."
+      },
+      {
+        "question": "¿Y si el vial que quiero está agotado?",
+        "answer": "Escríbenos desde la página de Contacto y te diremos cuándo esperamos el próximo lote."
+      },
+      {
+        "question": "¿Es para uso humano?",
+        "answer": "No. Todos los productos son exclusivamente para investigación in vitro y uso en laboratorio; no son para uso humano, veterinario ni alimentario."
+      }
+    ]
   },
   "cart": {
     "heading": "Carrito",

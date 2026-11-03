@@ -84,10 +84,17 @@ vi.mock("next-intl/server", () => ({
   // reached for the wrong namespace would still return a plausible-looking
   // string under a bare-key stub, so the namespace is pinned in the value the
   // assertion sees. The COPY itself is asserted against the real catalogues.
-  getTranslations: vi.fn(
-    async ({ namespace }: { locale: string; namespace: string }) =>
-      (key: string): string =>
-        `${namespace}.${key}`,
+  getTranslations: vi.fn(async ({ namespace }: { locale: string; namespace: string }) =>
+    Object.assign((key: string): string => `${namespace}.${key}`, {
+      // Arrays (the product FAQ) come from the REAL Spanish catalogue.
+      raw: (key: string): unknown => {
+        const catalogue: Readonly<Record<string, unknown>> = esMessages;
+        const section = catalogue[namespace];
+        return typeof section === "object" && section !== null && key in section
+          ? (section as Readonly<Record<string, unknown>>)[key]
+          : [];
+      },
+    }),
   ),
 }));
 
@@ -314,6 +321,17 @@ describe("ProductPage", () => {
     expect(screen.getByRole("heading", { name: "Creatine Monohydrate" })).toBeInTheDocument();
     expect(screen.getByText("Purity verified by LC-MS.")).toBeInTheDocument();
     expect(screen.getByText(/34\.50/)).toBeInTheDocument();
+  });
+
+  it("asks the shopper's six questions after the description (client request, 2026-11-03)", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    const faq = screen.getByTestId("product-faq");
+    expect(faq.querySelectorAll("details")).toHaveLength(6);
+    expect(faq).toHaveTextContent("¿El precio es por vial?");
+    expect(faq).toHaveTextContent("¿Es para uso humano?");
   });
 
   it("hands the cart a VARIANT id, preferring one that is actually in stock", async () => {

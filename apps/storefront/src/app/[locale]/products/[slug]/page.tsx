@@ -22,6 +22,8 @@ import { ProductHeroImage } from "@/components/product-hero-image";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { ProductJsonLd } from "@/components/product-json-ld";
 import { ProductSpecs } from "@/components/product-specs";
+import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { asArray } from "@/lib/messages";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 
 /** How many related products to show below the description. */
@@ -135,6 +137,7 @@ export default async function ProductPage({
   const translation = pickTranslation(product, activeLocale);
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
+  const productFaq = asArray(faqEntrySchema, t.raw("faqItems"));
   const category = product.categories.at(0);
 
   // AFTER the product, not alongside it, for two reasons: `notFound()` above
@@ -266,6 +269,17 @@ export default async function ProductPage({
               isolated from the shop — see <ProductDescription>. The section is
               full width so a custom layout or background can use the page. */}
           <ProductDescription description={translation.description} locale={activeLocale} />
+        </div>
+      )}
+      {/* After the description, as the client asked (2026-11-03): the
+          questions a shopper has at this point — box contents, lot, price per
+          vial, shipping, stock, use. The same six on every product page. */}
+      {productFaq.length > 0 && (
+        <div className="mt-16 border-t border-line pt-10" data-testid="product-faq">
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">{t("faqHeading")}</h2>
+          <div className="mt-6 max-w-3xl">
+            <FaqAccordion entries={productFaq} />
+          </div>
         </div>
       )}
       {related.length > 0 && (

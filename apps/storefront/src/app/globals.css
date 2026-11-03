@@ -451,6 +451,10 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
   .hero-banner__ctas { display: flex; flex-wrap: wrap; }
 }
 
+/* ---------- home: FAQ (client request, 2026-11-03) ---------- */
+.home-faq { max-width: 820px; margin-inline: auto; }
+.home-faq__title { text-align: center; margin-bottom: 28px; }
+
 /* ---------- home: trust strip (NX-12) ---------- */
 .trust-strip { position: relative; background: var(--paper); border-bottom: 1px solid var(--line); }
 .trust-strip__grid { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; list-style: none; }

@@ -151,7 +151,26 @@
       "Pas de spam ni de promotions intrusives",
       "Accès direct à notre équipe d’assistance"
     ],
-    "telegramCta": "Rejoindre le canal"
+    "telegramCta": "Rejoindre le canal",
+    "faqTitle": "Questions fréquentes",
+    "faqItems": [
+      {
+        "question": "Quel est le délai de livraison ?",
+        "answer": "Le délai de livraison estimé est de 2 à 5 jours ouvrés. Votre commande est expédiée vers un point relais proche de chez vous ou à votre domicile, selon l’option choisie lors du paiement."
+      },
+      {
+        "question": "Livrez-vous dans toute l’Europe ?",
+        "answer": "Oui ! Nous livrons dans toute l’Europe."
+      },
+      {
+        "question": "Vos peptides sont-ils de haute qualité ?",
+        "answer": "Nous aspirons à être le fournisseur de peptides n° 1 en Europe. Chaque lot est testé individuellement pour garantir sa qualité et sa constance. La qualité est notre priorité absolue, et nous nous engageons à maintenir les normes les plus élevées pour tous nos produits."
+      },
+      {
+        "question": "Vos produits sont-ils destinés à l’usage humain ?",
+        "answer": "Non. Tous les composés sont destinés exclusivement à la recherche in vitro et aux essais en laboratoire. Ils ne sont pas destinés à un usage humain, animal ou alimentaire."
+      }
+    ]
   },
   "products": {
     "title": "Produits",
@@ -270,7 +289,34 @@
     "decrease": "Retirer une unité",
     "increase": "Ajouter une unité",
     "addSelected": "Ajouter au panier",
-    "lineTotal": "Total"
+    "lineTotal": "Total",
+    "faqHeading": "Questions",
+    "faqItems": [
+      {
+        "question": "Que contient le colis ?",
+        "answer": "Les flacons commandés, scellés, ainsi que les compléments de votre commande, le tout dans un emballage discret."
+      },
+      {
+        "question": "Quel lot vais-je recevoir ?",
+        "answer": "Le lot actuellement en stock. Son numéro figure sur cette page et son certificat d’analyse est publié sur notre page Certificats."
+      },
+      {
+        "question": "Le prix est-il par flacon ?",
+        "answer": "Oui. Le prix affiché est par flacon. Si le produit propose une remise multi-flacons, elle s’applique automatiquement à la quantité choisie."
+      },
+      {
+        "question": "Comment est-il expédié ?",
+        "answer": "Avec suivi, dans un emballage discret, vers un point relais ou à votre domicile : vous choisissez lors du paiement. La livraison prend généralement 2 à 5 jours ouvrés."
+      },
+      {
+        "question": "Et si le flacon que je veux est en rupture de stock ?",
+        "answer": "Écrivez-nous depuis la page Contact et nous vous dirons quand le prochain lot est attendu."
+      },
+      {
+        "question": "Est-ce destiné à l’usage humain ?",
+        "answer": "Non. Tous les produits sont exclusivement destinés à la recherche in vitro et à l’usage en laboratoire — pas à un usage humain, vétérinaire ou alimentaire."
+      }
+    ]
   },
   "cart": {
     "heading": "Panier",

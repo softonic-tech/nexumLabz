@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import esMessages from "../../../messages/es.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   categoryListItemSchema,
@@ -39,6 +40,8 @@ const RAW: Readonly<Record<string, unknown>> = {
     { title: "Concentration", body: "c" },
   ],
   telegramPoints: ["one", "two", "three", "four"],
+  // The REAL questions, so the test pins the client's copy, not a stand-in.
+  faqItems: esMessages.home.faqItems,
 };
 
 vi.mock("next-intl/server", () => ({
@@ -124,7 +127,7 @@ beforeEach(() => {
 });
 
 describe("HomePage — the client's section order", () => {
-  it("renders banner, trust strip, featured, categories, certificates and Telegram, in that order", async () => {
+  it("renders banner, trust strip, featured, categories, certificates, Telegram and the FAQ, in that order", async () => {
     fetchProducts.mockResolvedValue(catalog([makeProduct("bpc-157")]));
     fetchCategories.mockResolvedValue([makeCategory("metabolico", "Metabólico", 2)]);
 
@@ -140,7 +143,25 @@ describe("HomePage — the client's section order", () => {
       "home-categories",
       "home-coa",
       "home-telegram",
+      "home-faq",
     ]);
+  });
+});
+
+describe("HomePage — FAQ (client request, 2026-11-03)", () => {
+  it("lists the client's four questions, and shows no rating", async () => {
+    render(await HomePage(params("es")));
+
+    const faq = screen.getByTestId("home-faq");
+    // The stub `t` returns the key; the title copy itself is the catalogue's.
+    expect(within(faq).getByRole("heading", { name: "faqTitle" })).toBeInTheDocument();
+    expect(Array.from(faq.querySelectorAll("summary")).map((node) => node.textContent?.replace("+", "").trim())).toEqual([
+      "¿Cuánto tarda la entrega?",
+      "¿Hacéis envíos a toda Europa?",
+      "¿Vuestros péptidos son de alta calidad?",
+      "¿Vuestros productos son para uso humano?",
+    ]);
+    expect(faq.textContent).not.toMatch(/★|estrellas|valoraci/i);
   });
 });
 

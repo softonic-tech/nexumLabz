@@ -151,7 +151,26 @@
       "Geen spam of opdringerige promoties",
       "Direct contact met ons supportteam"
     ],
-    "telegramCta": "Word lid van het kanaal"
+    "telegramCta": "Word lid van het kanaal",
+    "faqTitle": "Veelgestelde vragen",
+    "faqItems": [
+      {
+        "question": "Hoe lang duurt de levering?",
+        "answer": "De verwachte levertijd is 2–5 werkdagen. Je bestelling wordt verzonden naar een afhaalpunt bij jou in de buurt of naar je huisadres, afhankelijk van wat je bij het afrekenen kiest."
+      },
+      {
+        "question": "Verzenden jullie door heel Europa?",
+        "answer": "Ja! We verzenden door heel Europa."
+      },
+      {
+        "question": "Zijn jullie peptiden van hoge kwaliteit?",
+        "answer": "We streven ernaar de nummer 1 peptideleverancier van Europa te zijn. Elke batch wordt afzonderlijk getest om kwaliteit en consistentie te garanderen. Kwaliteit heeft bij ons de hoogste prioriteit en we zetten ons in om de hoogste normen te handhaven voor al onze producten."
+      },
+      {
+        "question": "Zijn jullie producten bedoeld voor menselijk gebruik?",
+        "answer": "Nee. Alle verbindingen zijn uitsluitend bedoeld voor in-vitro-onderzoek en laboratoriumtests. Ze zijn niet bedoeld voor menselijk, dierlijk of voedingsgebruik."
+      }
+    ]
   },
   "products": {
     "title": "Producten",
@@ -270,7 +289,34 @@
     "decrease": "Eén stuk minder",
     "increase": "Eén stuk meer",
     "addSelected": "In winkelwagen",
-    "lineTotal": "Totaal"
+    "lineTotal": "Totaal",
+    "faqHeading": "Vragen",
+    "faqItems": [
+      {
+        "question": "Wat zit er in het pakket?",
+        "answer": "De flacons die je hebt besteld, verzegeld, plus eventuele extra’s uit je bestelling — alles in discrete verpakking."
+      },
+      {
+        "question": "Welke batch ontvang ik?",
+        "answer": "De batch die op dat moment op voorraad is. Het nummer staat op deze pagina en het analysecertificaat staat op onze pagina Certificaten."
+      },
+      {
+        "question": "Is de prijs per flacon?",
+        "answer": "Ja. De getoonde prijs is per flacon. Biedt een product korting bij meerdere flacons, dan wordt die automatisch toegepast op het aantal dat je kiest."
+      },
+      {
+        "question": "Hoe wordt het verzonden?",
+        "answer": "Met track & trace, in discrete verpakking, naar een afhaalpunt of naar je huisadres — dat kies je bij het afrekenen. Levering duurt meestal 2–5 werkdagen."
+      },
+      {
+        "question": "Wat als de flacon die ik wil uitverkocht is?",
+        "answer": "Stuur ons een bericht via de contactpagina en we laten je weten wanneer de volgende batch wordt verwacht."
+      },
+      {
+        "question": "Is dit voor menselijk gebruik?",
+        "answer": "Nee. Alle producten zijn uitsluitend bedoeld voor in-vitro-onderzoek en laboratoriumgebruik — niet voor menselijk, veterinair of voedingsgebruik."
+      }
+    ]
   },
   "cart": {
     "heading": "Winkelwagen",

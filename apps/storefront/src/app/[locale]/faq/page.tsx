@@ -1,9 +1,6 @@
-import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { FaqAccordion } from "@/components/faq-accordion";
+import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
 import { asArray } from "@/lib/messages";
-
-const faqEntrySchema = z.object({ question: z.string(), answer: z.string() });
 
 interface FaqPageProps {
   params: Promise<{ locale: string }>;

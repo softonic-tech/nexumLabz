@@ -1,7 +1,12 @@
-export interface FaqEntry {
-  question: string;
-  answer: string;
-}
+import { z } from "zod";
+
+/**
+ * One question and answer, as the `faq.items`, `home.faqItems` and
+ * `product.faqItems` message arrays hold them — parsed through this one schema
+ * wherever they are read.
+ */
+export const faqEntrySchema = z.object({ question: z.string(), answer: z.string() });
+export type FaqEntry = z.infer<typeof faqEntrySchema>;
 
 export function FaqAccordion({ entries }: { entries: FaqEntry[] }) {
   return (
