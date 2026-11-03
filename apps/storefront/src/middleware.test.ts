@@ -95,6 +95,9 @@ describe("middleware", () => {
     // locale redirect in front of it would answer 307 and the revalidation would
     // silently never happen — the catalog would just look stale.
     expect(matches("/api/revalidate")).toBe(false);
+    // The container probe: if maintenance mode could reach it, the
+    // orchestrator would restart the storefront in a loop (2026-11-03).
+    expect(matches("/api/health")).toBe(false);
     expect(matches("/api")).toBe(false);
   });
 

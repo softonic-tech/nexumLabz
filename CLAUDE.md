@@ -286,7 +286,8 @@ or user-controlled content.
 
 Sign-in is the exception, and it is forced: `POST /v1/auth/login` returns a token pair
 whose own contract says it "must never be forwarded to a browser". So
-`apps/storefront/src/app/api/` now holds FOUR route handlers — `revalidate` (inbound),
+`apps/storefront/src/app/api/` now holds FIVE route handlers — `revalidate` (inbound),
+`health` (the container probe: it must NOT be `/`, which maintenance mode answers 503),
 plus `auth/login`, `auth/logout` and `auth/session`, the first two of which hold the token
 pair server-side in a sealed httpOnly cookie. Do not widen that set casually: anything the
 browser can call directly, it should. The bar for a new one is that it handles TOKEN

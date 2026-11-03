@@ -119,8 +119,10 @@ USER nexum
 
 EXPOSE 3000
 
+# /api/health, NOT /: with maintenance mode on, / is a deliberate 503, and a
+# probe on it had the orchestrator kill the container in a loop (2026-11-03).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Path mirrors the workspace layout because outputFileTracingRoot is the
 # workspace root — standalone preserves the app's position under it.
