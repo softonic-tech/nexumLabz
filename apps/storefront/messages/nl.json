@@ -72,7 +72,7 @@
     "becomeAffiliate": "Word affiliate",
     "terms": "Voorwaarden",
     "privacy": "Privacy",
-    "shipping": "Verzending",
+    "shipping": "Verzending en levering",
     "returns": "Retourneren",
     "disclaimerLead": "Uitsluitend voor laboratoriumonderzoek.",
     "disclaimer": "Producten op deze site worden uitsluitend voor onderzoeksdoeleinden verkocht en zijn niet bedoeld voor menselijke consumptie, medisch gebruik, diagnostische toepassingen of enig ander in-vivogebruik. Met je aankoop bevestig je dat je een gekwalificeerde onderzoeker bent.",
@@ -1319,11 +1319,93 @@
       "contentsHeading": "Inhoud"
     },
     "shipping": {
-      "title": "Verzending",
+      "title": "Verzending en levering",
       "sections": [
         {
-          "heading": "Verzending en levering",
-          "text": "Bestellingen die op werkdagen worden geplaatst, worden doorgaans binnen 24–48 uur met track-and-trace verzonden. Bij verzending van de bestelling wordt een trackingnummer per e-mail toegestuurd. Levertijden verschillen per bestemming; schattingen en beschikbare verzendmethoden worden bij het afrekenen weergegeven."
+          "id": "shipping-destinations",
+          "heading": "Bestemmingen",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Verzending door heel Europa 🌍",
+              "tone": "accent"
+            },
+            {
+              "type": "paragraph",
+              "text": "**Landen waarnaar we verzenden:** België, Duitsland, Frankrijk, Italië, Luxemburg, Nederland, Portugal en Spanje."
+            }
+          ]
+        },
+        {
+          "id": "shipping-rates",
+          "heading": "Tarieven en levertijden",
+          "content": [
+            {
+              "type": "table",
+              "columns": [
+                {
+                  "label": "Verzendmethode"
+                },
+                {
+                  "label": "Prijs",
+                  "kind": "figure"
+                },
+                {
+                  "label": "Geschatte levertijd"
+                }
+              ],
+              "rows": [
+                [
+                  "Afhaalpunt · Mondial Relay/InPost",
+                  "€ 8,95",
+                  "3 tot 5 dagen na verzending"
+                ],
+                [
+                  "UPS-afhaalpunt",
+                  "€ 19,99",
+                  "2 tot 4 dagen na verzending"
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "**Bij het afrekenen kies je het afhaalpunt dat het dichtst bij je huis ligt en haal je je bestelling op wanneer het jou uitkomt, zonder thuis op de bezorger te hoeven wachten.**"
+            },
+            {
+              "type": "paragraph",
+              "text": "Meer gemak, meer flexibiliteit en ophalen op het moment dat bij jouw planning past."
+            },
+            {
+              "type": "paragraph",
+              "text": "🕒 Haal je bestelling op bij het afhaalpunt wanneer het jou het beste uitkomt.",
+              "tone": "accent"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Verzending is gratis bij bestellingen **boven € 250**.",
+                "Bestellingen worden verzonden vanuit ons logistiek centrum in de Europese Unie."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "shipping-tracking",
+          "heading": "📦 Je bestelling volgen",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Elke bestelling krijgt een **eigen trackingnummer**, dat we je sturen zodra ze verzonden is."
+            },
+            {
+              "type": "paragraph",
+              "text": "Met dit nummer kun je op elk moment de status en locatie van je pakket bekijken en het volgen tot het bij het gekozen afhaalpunt is aangekomen."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Je bestelling altijd in beeld, van verzending tot ophalen.**"
+            }
+          ]
         }
       ]
     },

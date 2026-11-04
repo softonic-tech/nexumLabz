@@ -50,3 +50,21 @@ describe("the disclaimer, formatted like the reference", () => {
     expect(screen.getByRole("link", { name: "Análisis de lotes disponibles" })).toHaveAttribute("href", "/coa");
   });
 });
+
+describe("the shipping page, as the client wrote it", () => {
+  it("lays the rates out as a real table, with prices in the figure font", async () => {
+    const { container } = render(await LegalDocumentPage({ locale: "es", document: "shipping" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Envíos y entrega" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Precio" })).toBeInTheDocument();
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Punto de recogida · Mondial Relay/InPost8,95 €De 3 a 5 días después del envío",
+      "Punto de recogida UPS19,99 €De 2 a 4 días después del envío",
+    ]);
+    expect(screen.getByRole("cell", { name: "19,99 €" })).toHaveClass("font-figure");
+    expect(screen.getByRole("cell", { name: "Punto de recogida UPS" })).not.toHaveClass("font-figure");
+    expect(screen.getByText("Envíos a toda Europa 🌍")).toHaveClass("legal-text--accent");
+    expect(container).toHaveTextContent("Luxemburgo");
+  });
+});

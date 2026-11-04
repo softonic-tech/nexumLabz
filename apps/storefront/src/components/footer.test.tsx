@@ -41,7 +41,7 @@ describe("Footer", () => {
       expect(link).toHaveAttribute("href", "/es/disclaimer");
     }
     expect(screen.getByRole("link", { name: "Aviso legal" })).toHaveAttribute("href", "/es/notice");
-    expect(screen.getByRole("link", { name: "Envíos" })).toHaveAttribute("href", "/es/shipping-returns");
+    expect(screen.getByRole("link", { name: "Envíos y entrega" })).toHaveAttribute("href", "/es/shipping-returns");
     expect(screen.getByRole("link", { name: "Devoluciones" })).toHaveAttribute("href", "/es/returns");
   });
 

@@ -72,7 +72,7 @@
     "becomeAffiliate": "Hazte afiliado",
     "terms": "Términos",
     "privacy": "Privacidad",
-    "shipping": "Envíos",
+    "shipping": "Envíos y entrega",
     "returns": "Devoluciones",
     "disclaimerLead": "Solo para uso en investigación de laboratorio.",
     "disclaimer": "Los productos de este sitio se venden exclusivamente con fines de investigación y no están destinados al consumo humano, uso médico, aplicaciones diagnósticas ni ningún otro uso in vivo. Al comprar, confirmas que eres investigador cualificado.",
@@ -1319,11 +1319,93 @@
       "contentsHeading": "Índice"
     },
     "shipping": {
-      "title": "Envíos",
+      "title": "Envíos y entrega",
       "sections": [
         {
-          "heading": "Preparación y entrega",
-          "text": "Los pedidos realizados en días laborables suelen enviarse en un plazo de 24 a 48 horas con seguimiento. Recibirás el número de seguimiento por correo electrónico cuando se envíe el pedido. Los plazos varían según el destino y son estimados; los métodos disponibles se muestran al finalizar la compra."
+          "id": "shipping-destinations",
+          "heading": "Destinos",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Envíos a toda Europa 🌍",
+              "tone": "accent"
+            },
+            {
+              "type": "paragraph",
+              "text": "**Países atendidos:** Alemania, Bélgica, España, Francia, Italia, Luxemburgo, Países Bajos y Portugal."
+            }
+          ]
+        },
+        {
+          "id": "shipping-rates",
+          "heading": "Tarifas y plazos de entrega",
+          "content": [
+            {
+              "type": "table",
+              "columns": [
+                {
+                  "label": "Método de entrega"
+                },
+                {
+                  "label": "Precio",
+                  "kind": "figure"
+                },
+                {
+                  "label": "Tiempo estimado"
+                }
+              ],
+              "rows": [
+                [
+                  "Punto de recogida · Mondial Relay/InPost",
+                  "8,95 €",
+                  "De 3 a 5 días después del envío"
+                ],
+                [
+                  "Punto de recogida UPS",
+                  "19,99 €",
+                  "De 2 a 4 días después del envío"
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "**En la pantalla de pago, podrás seleccionar el punto de recogida más cercano a tu domicilio y recoger tu pedido cuando tengas disponibilidad, sin necesidad de estar pendiente de recibirlo en casa.**"
+            },
+            {
+              "type": "paragraph",
+              "text": "Más comodidad, más flexibilidad y una recogida adaptada a tu horario."
+            },
+            {
+              "type": "paragraph",
+              "text": "🕒 Recoge tu pedido en el punto de recogida cuando mejor te venga.",
+              "tone": "accent"
+            },
+            {
+              "type": "list",
+              "items": [
+                "El envío es gratuito para pedidos **superiores a 250 €**.",
+                "Los pedidos se envían desde nuestro centro logístico ubicado en la Unión Europea."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "shipping-tracking",
+          "heading": "📦 Seguimiento de tu pedido",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Cada pedido contará con un **número de seguimiento individual** que te proporcionaremos una vez haya sido enviado."
+            },
+            {
+              "type": "paragraph",
+              "text": "Con este número podrás consultar el estado y la ubicación de tu envío en todo momento, así como realizar el seguimiento hasta que llegue al punto de recogida seleccionado."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Tu pedido siempre localizado, desde el envío hasta la recogida.**"
+            }
+          ]
         }
       ]
     },

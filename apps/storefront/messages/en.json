@@ -72,7 +72,7 @@
     "becomeAffiliate": "Become an affiliate",
     "terms": "Terms",
     "privacy": "Privacy",
-    "shipping": "Shipping",
+    "shipping": "Shipping & delivery",
     "returns": "Returns",
     "disclaimerLead": "For laboratory research use only.",
     "disclaimer": "Products listed on this site are sold for research purposes only and are not intended for human consumption, medical use, diagnostic applications, or any other in-vivo use. By purchasing, you confirm you are a qualified researcher.",
@@ -1319,11 +1319,93 @@
       "contentsHeading": "Contents"
     },
     "shipping": {
-      "title": "Shipping",
+      "title": "Shipping & delivery",
       "sections": [
         {
-          "heading": "Dispatch and delivery",
-          "text": "Orders placed on business days are normally dispatched within 24–48 hours with tracking. A tracking number is emailed when the order ships. Delivery times vary by destination; estimates and available shipping methods are shown at checkout."
+          "id": "shipping-destinations",
+          "heading": "Destinations",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "We ship across Europe 🌍",
+              "tone": "accent"
+            },
+            {
+              "type": "paragraph",
+              "text": "**Countries served:** Belgium, France, Germany, Italy, Luxembourg, the Netherlands, Portugal and Spain."
+            }
+          ]
+        },
+        {
+          "id": "shipping-rates",
+          "heading": "Rates and delivery times",
+          "content": [
+            {
+              "type": "table",
+              "columns": [
+                {
+                  "label": "Delivery method"
+                },
+                {
+                  "label": "Price",
+                  "kind": "figure"
+                },
+                {
+                  "label": "Estimated time"
+                }
+              ],
+              "rows": [
+                [
+                  "Pickup point · Mondial Relay/InPost",
+                  "€8.95",
+                  "3 to 5 days after dispatch"
+                ],
+                [
+                  "UPS pickup point",
+                  "€19.99",
+                  "2 to 4 days after dispatch"
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "**At checkout you can choose the pickup point closest to your home and collect your order whenever it suits you, with no need to wait in for a delivery.**"
+            },
+            {
+              "type": "paragraph",
+              "text": "More convenience, more flexibility, and a collection that fits your schedule."
+            },
+            {
+              "type": "paragraph",
+              "text": "🕒 Collect your order from the pickup point whenever suits you best.",
+              "tone": "accent"
+            },
+            {
+              "type": "list",
+              "items": [
+                "Shipping is free on orders **over €250**.",
+                "Orders ship from our logistics centre in the European Union."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "shipping-tracking",
+          "heading": "📦 Tracking your order",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Every order comes with its own **individual tracking number**, which we send you once it has shipped."
+            },
+            {
+              "type": "paragraph",
+              "text": "With this number you can check the status and location of your parcel at any time, and follow it all the way to the pickup point you chose."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Your order, always located — from dispatch to collection.**"
+            }
+          ]
         }
       ]
     },

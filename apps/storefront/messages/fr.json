@@ -72,7 +72,7 @@
     "becomeAffiliate": "Devenir partenaire",
     "terms": "Conditions générales",
     "privacy": "Confidentialité",
-    "shipping": "Livraison",
+    "shipping": "Expédition et livraison",
     "returns": "Retours",
     "disclaimerLead": "Réservé à la recherche en laboratoire.",
     "disclaimer": "Les produits présentés sur ce site sont vendus exclusivement à des fins de recherche. Ils ne sont destinés ni à la consommation humaine, ni à un usage médical ou diagnostique, ni à aucune utilisation in vivo. En passant commande, vous confirmez être un chercheur qualifié.",
@@ -1319,11 +1319,93 @@
       "contentsHeading": "Sommaire"
     },
     "shipping": {
-      "title": "Livraison",
+      "title": "Expédition et livraison",
       "sections": [
         {
-          "heading": "Expédition et livraison",
-          "text": "Les commandes passées les jours ouvrés sont généralement expédiées sous 24 à 48 heures avec suivi. Le numéro de suivi est envoyé par e-mail après l’expédition. Les délais varient selon la destination et sont indicatifs ; les modes disponibles sont indiqués au règlement."
+          "id": "shipping-destinations",
+          "heading": "Destinations",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Livraison dans toute l’Europe 🌍",
+              "tone": "accent"
+            },
+            {
+              "type": "paragraph",
+              "text": "**Pays desservis :** Allemagne, Belgique, Espagne, France, Italie, Luxembourg, Pays-Bas et Portugal."
+            }
+          ]
+        },
+        {
+          "id": "shipping-rates",
+          "heading": "Tarifs et délais de livraison",
+          "content": [
+            {
+              "type": "table",
+              "columns": [
+                {
+                  "label": "Mode de livraison"
+                },
+                {
+                  "label": "Prix",
+                  "kind": "figure"
+                },
+                {
+                  "label": "Délai estimé"
+                }
+              ],
+              "rows": [
+                [
+                  "Point relais · Mondial Relay/InPost",
+                  "8,95 €",
+                  "3 à 5 jours après l’expédition"
+                ],
+                [
+                  "Point relais UPS",
+                  "19,99 €",
+                  "2 à 4 jours après l’expédition"
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "**Au moment du paiement, vous pourrez choisir le point relais le plus proche de chez vous et retirer votre commande quand vous le souhaitez, sans avoir à attendre la livraison à domicile.**"
+            },
+            {
+              "type": "paragraph",
+              "text": "Plus de confort, plus de flexibilité et un retrait adapté à votre emploi du temps."
+            },
+            {
+              "type": "paragraph",
+              "text": "🕒 Retirez votre commande au point relais quand cela vous arrange.",
+              "tone": "accent"
+            },
+            {
+              "type": "list",
+              "items": [
+                "La livraison est offerte pour les commandes **supérieures à 250 €**.",
+                "Les commandes sont expédiées depuis notre centre logistique situé dans l’Union européenne."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "shipping-tracking",
+          "heading": "📦 Suivi de votre commande",
+          "content": [
+            {
+              "type": "paragraph",
+              "text": "Chaque commande dispose d’un **numéro de suivi individuel**, que nous vous communiquons dès son expédition."
+            },
+            {
+              "type": "paragraph",
+              "text": "Grâce à ce numéro, vous pouvez consulter à tout moment le statut et la localisation de votre colis, et le suivre jusqu’au point relais choisi."
+            },
+            {
+              "type": "paragraph",
+              "text": "**Votre commande toujours localisée, de l’expédition au retrait.**"
+            }
+          ]
         }
       ]
     },

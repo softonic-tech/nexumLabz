@@ -10,8 +10,18 @@ const documentLinkSchema = z.object({
 });
 const contentsLinkSchema = z.object({ label: z.string(), href: z.string() });
 const contentBlockSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("paragraph"), text: z.string() }),
+  // `accent` sets a line in the brand colour — a short tagline between
+  // paragraphs (the shipping page's "Envíos a toda Europa").
+  z.object({ type: z.literal("paragraph"), text: z.string(), tone: z.literal("accent").optional() }),
   z.object({ type: z.literal("list"), items: z.array(z.string()) }),
+  // A small data table (the shipping page's rates). A `kind: "figure"` column
+  // holds prices, which the store always sets in `font-figure`. A string, not a
+  // boolean: the message catalog is a tree of strings (`i18n/messages.ts`).
+  z.object({
+    type: z.literal("table"),
+    columns: z.array(z.object({ label: z.string(), kind: z.literal("figure").optional() })).min(1),
+    rows: z.array(z.array(z.string())).min(1),
+  }),
   // A boxed notice inside a section: `note` for a regulatory mention (dashed,
   // italic — the English FDA line), `warning` for a usage warning (red).
   z.object({
@@ -116,9 +126,39 @@ export async function LegalDocumentPage({
                 <div className="space-y-4">
                   {section.content.map((block, blockIndex) =>
                     block.type === "paragraph" ? (
-                      <p key={`${section.heading}-paragraph-${blockIndex}`} className="legal-text leading-relaxed text-muted">
+                      <p
+                        key={`${section.heading}-paragraph-${blockIndex}`}
+                        className={`legal-text leading-relaxed ${block.tone === "accent" ? "legal-text--accent" : "text-muted"}`}
+                      >
                         {renderInline(block.text)}
                       </p>
+                    ) : block.type === "table" ? (
+                      <div key={`${section.heading}-table-${blockIndex}`} className="legal-table">
+                        <table>
+                          <thead>
+                            <tr>
+                              {block.columns.map((column) => (
+                                <th key={column.label} scope="col">{column.label}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {block.rows.map((row) => (
+                              <tr key={row.join("|")}>
+                                {row.map((cell, cellIndex) => (
+                                  <td
+                                    key={`${String(cellIndex)}-${cell}`}
+                                    data-label={block.columns[cellIndex]?.label}
+                                    className={block.columns[cellIndex]?.kind === "figure" ? "legal-table__figure font-figure" : undefined}
+                                  >
+                                    {renderInline(cell)}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     ) : block.type === "callout" ? (
                       <div
                         key={`${section.heading}-callout-${blockIndex}`}
