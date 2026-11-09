@@ -96,7 +96,7 @@
     "trustSupportTitle": "Assistance rapide",
     "trustSupportBody": "Réponse en moins de 24 h",
     "paymentMethodsLabel": "Moyens de paiement acceptés",
-    "officialSite": "Site officiel : nexumlabs.com — aucune autre boutique ne vend des peptides Nexum Labs.",
+    "officialSite": "Site officiel : nexumlabs.eu — aucune autre boutique ne vend des peptides Nexum Labs.",
     "legit": "Nexum Labs est-il fiable ?",
     "trust": "Pourquoi nous faire confiance",
     "about": "À propos"
@@ -2112,7 +2112,7 @@
       },
       {
         "strong": "Une seule boutique officielle.",
-        "rest": "nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs."
+        "rest": "nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs."
       }
     ],
     "faqSection": "Questions fréquentes",
@@ -2181,8 +2181,8 @@
         "answer": "Oui. Les commandes partent depuis l’UE vers les 27 États membres avec suivi, généralement sous 24–48 heures après paiement pour les commandes passées avant 14 h CET."
       },
       {
-        "question": "nexumlabs.com est-il la seule boutique officielle ?",
-        "answer": "Oui. nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs. Nous ne vendons pas en gros à des boutiques tierces : tout autre vendeur affirmant revendre nos lots n’est pas nous."
+        "question": "nexumlabs.eu est-il la seule boutique officielle ?",
+        "answer": "Oui. nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs. Nous ne vendons pas en gros à des boutiques tierces : tout autre vendeur affirmant revendre nos lots n’est pas nous."
       }
     ]
   },
@@ -2280,7 +2280,7 @@
     "whereHeading": "Où nous sommes",
     "where": "L’entité est enregistrée en Europe. Synthèse, analyses, stockage et expédition se font tous dans l’UE. Pas d’escale hors UE : un lot testé dans l’UE est un lot expédié depuis l’UE.",
     "notHeading": "Ce que nous ne sommes pas",
-    "not": "Nous ne revendons pas de lots de tiers. Chaque certificat sur la page des certificats correspond à un lot analysé par nos soins. Nous ne vendons pas en gros à d’autres boutiques : nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs.",
+    "not": "Nous ne revendons pas de lots de tiers. Chaque certificat sur la page des certificats correspond à un lot analysé par nos soins. Nous ne vendons pas en gros à d’autres boutiques : nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs.",
     "ctaBefore": "Pour aller plus loin : nos ",
     "ctaTrust": "piliers de confiance",
     "ctaMiddle": ", nos ",

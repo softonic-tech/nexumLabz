@@ -96,7 +96,7 @@
     "trustSupportTitle": "Fast support",
     "trustSupportBody": "Reply in under 24 h",
     "paymentMethodsLabel": "Accepted payment methods",
-    "officialSite": "Official site: nexumlabs.com — no other store sells Nexum Labs peptides.",
+    "officialSite": "Official site: nexumlabs.eu — no other store sells Nexum Labs peptides.",
     "legit": "Is Nexum Labs legit?",
     "trust": "Why trust us",
     "about": "About us"
@@ -2112,7 +2112,7 @@
       },
       {
         "strong": "One official store.",
-        "rest": "nexumlabs.com is the only online store selling Nexum Labs peptides."
+        "rest": "nexumlabs.eu is the only online store selling Nexum Labs peptides."
       }
     ],
     "faqSection": "Common questions",
@@ -2181,8 +2181,8 @@
         "answer": "Yes. Orders ship from within the EU to all 27 member states with tracked delivery, usually within 24–48 hours of a paid order placed before 2 pm CET."
       },
       {
-        "question": "Is nexumlabs.com the only official store?",
-        "answer": "Yes. nexumlabs.com is the only online store selling Nexum Labs peptides. We do not wholesale to third-party storefronts, so any other seller claiming to resell our batches is not us."
+        "question": "Is nexumlabs.eu the only official store?",
+        "answer": "Yes. nexumlabs.eu is the only online store selling Nexum Labs peptides. We do not wholesale to third-party storefronts, so any other seller claiming to resell our batches is not us."
       }
     ]
   },
@@ -2280,7 +2280,7 @@
     "whereHeading": "Where we are",
     "where": "The entity is European-registered. Synthesis, testing, storage and shipping all take place within the European Union. There is no non-EU warehousing hop: a batch tested in the EU is a batch shipped from the EU.",
     "notHeading": "What we are not",
-    "not": "We are not a reseller of third-party batches. Every certificate on the certificates page corresponds to a batch we have had tested ourselves. We do not wholesale to other storefronts: nexumlabs.com is the only online store selling Nexum Labs peptides.",
+    "not": "We are not a reseller of third-party batches. Every certificate on the certificates page corresponds to a batch we have had tested ourselves. We do not wholesale to other storefronts: nexumlabs.eu is the only online store selling Nexum Labs peptides.",
     "ctaBefore": "More: our ",
     "ctaTrust": "trust pillars",
     "ctaMiddle": ", our ",

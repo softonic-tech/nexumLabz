@@ -96,7 +96,7 @@
     "trustSupportTitle": "Atención inmediata",
     "trustSupportBody": "Respuesta en menos de 24 h",
     "paymentMethodsLabel": "Métodos de pago aceptados",
-    "officialSite": "Sitio oficial: nexumlabs.com — ninguna otra tienda vende péptidos Nexum Labs.",
+    "officialSite": "Sitio oficial: nexumlabs.eu — ninguna otra tienda vende péptidos Nexum Labs.",
     "legit": "¿Es Nexum Labs fiable?",
     "trust": "Por qué confiar",
     "about": "Sobre nosotros"
@@ -2112,7 +2112,7 @@
       },
       {
         "strong": "Una sola tienda oficial.",
-        "rest": "nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs."
+        "rest": "nexumlabs.eu es la única tienda en línea que vende péptidos Nexum Labs."
       }
     ],
     "faqSection": "Preguntas frecuentes",
@@ -2181,8 +2181,8 @@
         "answer": "Sí. Los envíos salen desde la UE hacia los 27 estados miembros con seguimiento, habitualmente en 24–48 horas tras el pago para pedidos realizados antes de las 14:00 CET."
       },
       {
-        "question": "¿Es nexumlabs.com la única tienda oficial?",
-        "answer": "Sí. nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs. No distribuimos al por mayor a tiendas de terceros, así que cualquier otro vendedor que afirme revender nuestros lotes no somos nosotros."
+        "question": "¿Es nexumlabs.eu la única tienda oficial?",
+        "answer": "Sí. nexumlabs.eu es la única tienda en línea que vende péptidos Nexum Labs. No distribuimos al por mayor a tiendas de terceros, así que cualquier otro vendedor que afirme revender nuestros lotes no somos nosotros."
       }
     ]
   },
@@ -2280,7 +2280,7 @@
     "whereHeading": "Dónde estamos",
     "where": "La entidad está registrada en Europa. Síntesis, análisis, almacenaje y envío se realizan dentro de la UE. No hay escala fuera de la UE: un lote analizado en la UE es un lote enviado desde la UE.",
     "notHeading": "Qué no somos",
-    "not": "No somos revendedores de lotes de terceros. Cada certificado en la página de certificados corresponde a un lote analizado por nosotros mismos. No distribuimos al por mayor a otras tiendas: nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs.",
+    "not": "No somos revendedores de lotes de terceros. Cada certificado en la página de certificados corresponde a un lote analizado por nosotros mismos. No distribuimos al por mayor a otras tiendas: nexumlabs.eu es la única tienda en línea que vende péptidos Nexum Labs.",
     "ctaBefore": "Más: nuestros ",
     "ctaTrust": "pilares de confianza",
     "ctaMiddle": ", nuestros ",

@@ -96,7 +96,7 @@
     "trustSupportTitle": "Snelle hulp",
     "trustSupportBody": "Antwoord binnen 24 uur",
     "paymentMethodsLabel": "Geaccepteerde betaalmethoden",
-    "officialSite": "Officiële site: nexumlabs.com — geen andere winkel verkoopt Nexum Labs-peptiden.",
+    "officialSite": "Officiële site: nexumlabs.eu — geen andere winkel verkoopt Nexum Labs-peptiden.",
     "legit": "Is Nexum Labs betrouwbaar?",
     "trust": "Waarom ons vertrouwen",
     "about": "Over ons"
@@ -2112,7 +2112,7 @@
       },
       {
         "strong": "Eén officiële winkel.",
-        "rest": "nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt."
+        "rest": "nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt."
       }
     ],
     "faqSection": "Veelgestelde vragen",
@@ -2181,8 +2181,8 @@
         "answer": "Ja. Bestellingen worden vanuit de EU verzonden naar alle 27 lidstaten met tracking, meestal binnen 24–48 uur na betaling voor bestellingen geplaatst vóór 14:00 CET."
       },
       {
-        "question": "Is nexumlabs.com de enige officiële winkel?",
-        "answer": "Ja. nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt. We leveren niet in bulk aan winkels van derden, dus elke andere verkoper die beweert onze batches door te verkopen zijn wij niet."
+        "question": "Is nexumlabs.eu de enige officiële winkel?",
+        "answer": "Ja. nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt. We leveren niet in bulk aan winkels van derden, dus elke andere verkoper die beweert onze batches door te verkopen zijn wij niet."
       }
     ]
   },
@@ -2280,7 +2280,7 @@
     "whereHeading": "Waar we zijn",
     "where": "De entiteit is in Europa geregistreerd. Synthese, analyse, opslag en verzending vinden allemaal binnen de EU plaats. Geen tussenstop buiten de EU: een batch getest in de EU is een batch verzonden vanuit de EU.",
     "notHeading": "Wat we niet zijn",
-    "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt.",
+    "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt.",
     "ctaBefore": "Meer: onze ",
     "ctaTrust": "vertrouwenspijlers",
     "ctaMiddle": ", onze ",
