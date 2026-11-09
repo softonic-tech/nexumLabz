@@ -480,7 +480,7 @@ describe("ProductsService.create", () => {
   });
 
   describe("stack discount", () => {
-    it("writes the fixed schedule, discarding any submitted tiers outright", async () => {
+    it("writes the fixed schedule, discarding every submitted tier outright", async () => {
       const input = createInput({ stackDiscountEnabled: true });
       const [variant] = input.variants;
       if (variant === undefined) throw new Error("fixture");
@@ -998,7 +998,7 @@ describe("ProductsService.updateVariant", () => {
       ]);
     });
 
-    it("ignores any priceTiers the caller submits, even with no price change", async () => {
+    it("ignores every priceTiers the caller submits, even with no price change", async () => {
       const harness = await buildHarness({
         productVariant: {
           findFirst: vi.fn(async () =>
