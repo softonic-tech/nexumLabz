@@ -1283,7 +1283,7 @@ describe("CartService", () => {
         expect(allValue).toBe(5499 * 3);
       });
 
-      it("removePack removes every split line atomically, same as every other component", async () => {
+      it("removePack removes every split line atomically, same as any other component", async () => {
         registerPack(5499, [1000, 1000, 3000], [1, 5, 1]);
         const created = await service.addPack(anonymous(), {
           packProductId: PACK_ID,

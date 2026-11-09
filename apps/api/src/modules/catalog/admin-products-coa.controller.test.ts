@@ -20,7 +20,7 @@ import { ProductsService } from "./products.service";
  * over every handler on this controller, these three included, and runs the
  * canonical RolesGuard against CUSTOMER, anonymous, STAFF and ADMIN. This
  * suite pins WHAT reaches the service: the 10 MB ceiling and the strict bodies
- * are enforced before every signing step happens, and ids are validated.
+ * are enforced before any signing happens, and ids are validated.
  */
 
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -78,7 +78,7 @@ describe("POST /admin/products/:id/coa/upload-url", () => {
     expect(service.createCoaUploadUrl).toHaveBeenCalledWith(PRODUCT_ID, { sizeBytes: 2048 });
   });
 
-  it("refuses a file over 10 MB, and every extra field, before signing something", async () => {
+  it("refuses a file over 10 MB, and any extra field, before signing anything", async () => {
     const tooLarge = await request(httpServerOf(app))
       .post(`/admin/products/${PRODUCT_ID}/coa/upload-url`)
       .send({ sizeBytes: 10 * 1024 * 1024 + 1 });

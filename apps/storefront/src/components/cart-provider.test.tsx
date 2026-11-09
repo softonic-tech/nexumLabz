@@ -309,7 +309,7 @@ describe("CartProvider", () => {
       renderProvider();
 
       await waitFor(() => expect(screen.getByTestId("discount")).toHaveTextContent("REF10"));
-      expect(api.applyDiscountCode).toHaveBeenCalledWith("REF10", { locale: "es" });
+      expect(api.applyDiscountCode).toHaveBeenCalledWith(["REF10"], { locale: "es" });
       expect(referralCookie.clearReferralDiscountCookie).toHaveBeenCalled();
     });
 
@@ -324,9 +324,26 @@ describe("CartProvider", () => {
       expect(api.applyDiscountCode).not.toHaveBeenCalled();
     });
 
-    it("never overrides a code already on the cart — customer-entered or otherwise", async () => {
+    it("stacks the referral next to a code already on the cart, never replacing it", async () => {
       vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
       vi.mocked(api.fetchCart).mockResolvedValue(result(cartWith(2, "OWNCODE")));
+      vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("REF10");
+      vi.mocked(api.applyDiscountCode).mockResolvedValue(
+        result({ ...cartWith(2, "OWNCODE"), discountCodes: ["OWNCODE", "REF10"] }),
+      );
+
+      renderProvider();
+
+      await waitFor(() => expect(referralCookie.clearReferralDiscountCookie).toHaveBeenCalled());
+      expect(api.applyDiscountCode).toHaveBeenCalledWith(["OWNCODE", "REF10"], { locale: "es" });
+      expect(screen.getByTestId("discount")).toHaveTextContent("OWNCODE");
+    });
+
+    it("never fires once both coupon slots are taken", async () => {
+      vi.mocked(api.readStoredCartToken).mockReturnValue(TOKEN);
+      vi.mocked(api.fetchCart).mockResolvedValue(
+        result({ ...cartWith(2, "OWNCODE"), discountCodes: ["OWNCODE", "SECOND"] }),
+      );
       vi.mocked(referralCookie.readReferralDiscountCode).mockReturnValue("REF10");
 
       renderProvider();

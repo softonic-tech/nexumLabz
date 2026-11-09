@@ -65,13 +65,16 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: nrwl/nx-set-shas@v4
 
+      # `-c ci`: only the storefront build defines it (compile without
+      # prerendering, since CI has no API to read); every other target runs its
+      # default configuration.
       - name: Typecheck, lint, test, build (affected)
         if: github.event_name == 'pull_request'
-        run: pnpm exec nx affected -t typecheck,lint,test,build --parallel=3
+        run: pnpm exec nx affected -t typecheck,lint,test,build -c ci --parallel=3
 
       - name: Typecheck, lint, test, build (all)
         if: github.event_name != 'pull_request'
-        run: pnpm exec nx run-many -t typecheck,lint,test,build --parallel=3
+        run: pnpm exec nx run-many -t typecheck,lint,test,build -c ci --parallel=3
 
       - name: Assert minimum test count
         # A Vitest `include` that matches ZERO files exits 0 and is

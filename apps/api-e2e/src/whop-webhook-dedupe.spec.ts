@@ -390,8 +390,10 @@ describe.skipIf(!isDockerAvailable())("Whop webhook — dedupe under concurrency
     const jobs = await db.prisma.outboxMessage.findMany();
     const topics = jobs.map((job) => job.topic).sort();
 
-    // 2 customer emails + 1 admin email = exactly one settlement's worth.
-    expect(topics).toEqual(["email", "email", "email"]);
+    // 2 customer emails + 1 admin email + 1 ad-platform purchase report =
+    // exactly one settlement's worth. A second `ads.conversion` would report
+    // the same purchase twice to Meta and TikTok.
+    expect(topics).toEqual(["ads.conversion", "email", "email", "email"]);
 
     // NO `invoice-pdf` AND NO `order-fulfilment`, and their absence is the
     // assertion rather than an omission. `settleOrderPaid` deliberately stopped
