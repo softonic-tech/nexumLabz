@@ -28,6 +28,11 @@ describe("dosagePages", () => {
     expect(dosagePages(buildProduct({ variants: [tenMg] }))).toEqual([]);
   });
 
+  it("gives none when a variant has no label, since there is no dose to name", () => {
+    const unnamed = buildVariant({ id: fixtureId(6), sku: "RET-X", name: null, priceGross: 7000 });
+    expect(dosagePages(buildProduct({ variants: [tenMg, unnamed] }))).toEqual([]);
+  });
+
   it("keeps a sold-out dosage's address, and drops an inactive one", () => {
     const soldOut = buildVariant({
       id: fixtureId(3),

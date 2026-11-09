@@ -21,18 +21,20 @@ export function dosageLabel(variant: PublicProductVariant, locale: Locale): stri
  * One page per dosage, for products that offer more than one.
  *
  * A single-variant product gets none: its dosage page would repeat the product
- * page word for word. Active variants count whatever their stock, so a dosage
- * that sells out keeps its URL. The segment comes from the content-source label,
- * so it is the same in every locale; a clash falls back to the SKU.
+ * page word for word. Neither does a product whose variants are not all
+ * labelled: an unnamed variant has no dose to put in an address or a title.
+ * Active variants count whatever their stock, so a dosage that sells out keeps
+ * its URL. The segment comes from the content-source label, so it is the same
+ * in every locale; a clash falls back to the SKU.
  */
 export function dosagePages(product: PublicProduct): readonly DosagePage[] {
   const variants = purchasableVariants(product);
-  if (variants.length < 2) return [];
+  const labels = variants.map((variant) => dosageLabel(variant, CONTENT_SOURCE_LOCALE));
+  if (variants.length < 2 || labels.some((label) => label === null || slugify(label) === "")) return [];
 
   const taken = new Set<string>();
-  return variants.flatMap((variant) => {
-    const label = dosageLabel(variant, CONTENT_SOURCE_LOCALE);
-    const preferred = label === null ? "" : slugify(label);
+  return variants.flatMap((variant, index) => {
+    const preferred = slugify(labels[index] ?? "");
     const slug = preferred !== "" && !taken.has(preferred) ? preferred : slugify(variant.sku);
     if (slug === "" || taken.has(slug)) return [];
     taken.add(slug);

@@ -122,6 +122,39 @@ describe("ProductJsonLd", () => {
     });
   });
 
+  it("publishes a product sold in several doses as a ProductGroup, one variant per dose", () => {
+    const product = buildProduct({
+      slug: "reta",
+      variants: [
+        buildVariant({ id: "11111111-1111-4111-8111-111111111111", sku: "RT10", name: { es: "10 mg" }, priceGross: 5000 }),
+        buildVariant({ id: "22222222-2222-4222-8222-222222222222", sku: "RT20", name: { es: "20 mg" }, priceGross: 9000, available: 0 }),
+      ],
+    });
+    const payload = parseLd(render(<ProductJsonLd product={product} locale="en" />).container);
+
+    expect(payload).toMatchObject({
+      "@type": "ProductGroup",
+      productGroupID: "reta",
+      variesBy: ["https://schema.org/size"],
+      url: "https://shop.test/products/reta",
+      hasVariant: [
+        {
+          "@type": "Product",
+          sku: "RT10",
+          size: "10 mg",
+          url: "https://shop.test/products/reta/10-mg",
+          offers: { price: "50.00", url: "https://shop.test/products/reta/10-mg", availability: "https://schema.org/InStock" },
+        },
+        {
+          sku: "RT20",
+          size: "20 mg",
+          offers: { price: "90.00", availability: "https://schema.org/OutOfStock" },
+        },
+      ],
+    });
+    expect(payload).not.toHaveProperty("offers");
+  });
+
   it("carries images and categories when the product has them", () => {
     const product = buildProduct({
       media: [buildMedia({ url: "https://media.test/nexum-media/a.jpg" })],

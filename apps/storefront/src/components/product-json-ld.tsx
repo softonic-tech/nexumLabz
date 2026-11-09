@@ -1,5 +1,6 @@
 import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { toDecimalString, type Minor } from "@nexum/money";
+import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
 import { mediaAlt, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { HANDLING_DAYS, SERVED_COUNTRIES, SHIPPING_RATES } from "@/lib/shipping/served-countries";
 import { absoluteUrl } from "@/lib/site";
@@ -84,21 +85,15 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
     },
   }));
 
-  const payload = {
+  const images = [...product.media].sort((a, b) => a.sortOrder - b.sortOrder).map((asset) => asset.url);
+  const common = {
     "@context": "https://schema.org",
-    "@type": "Product",
     name,
     url,
     ...(translation && translation.shortDescription.length > 0
       ? { description: translation.shortDescription }
       : {}),
-    ...(product.media.length > 0
-      ? {
-          image: [...product.media]
-            .sort((a, b) => a.sortOrder - b.sortOrder)
-            .map((asset) => asset.url),
-        }
-      : {}),
+    ...(images.length > 0 ? { image: images } : {}),
     ...(product.media.length > 0
       ? { alternateName: mediaAlt(product.media.at(0), locale, name) }
       : {}),
@@ -106,31 +101,65 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
       ? { category: product.categories.map((category) => category.slug).join(" > ") }
       : {}),
     brand: { "@type": "Brand", name: "Nexum Labs" },
-    offers: {
-      "@type": "AggregateOffer",
-      priceCurrency: currency,
-      lowPrice: toDecimalString(lowPrice, currency),
-      highPrice: toDecimalString(highPrice, currency),
-      offerCount: variants.length,
-      offers: variants.map((variant) => ({
-        "@type": "Offer",
-        sku: variant.sku,
-        url,
-        priceCurrency: variant.price.currency,
-        price: toDecimalString(variant.price.gross, variant.price.currency),
-        availability: availabilityOf(variant),
-        // VAT-inclusive is the EU display rule and the crawler has no way to
-        // infer it; saying so prevents a comparison site adding tax twice.
-        priceSpecification: {
-          "@type": "PriceSpecification",
-          priceCurrency: variant.price.currency,
-          price: toDecimalString(variant.price.gross, variant.price.currency),
-          valueAddedTaxIncluded: true,
-        },
-        shippingDetails,
-      })),
-    },
   };
+
+  const offerFor = (variant: PublicProductVariant, offerUrl: string) => ({
+    "@type": "Offer",
+    sku: variant.sku,
+    url: offerUrl,
+    priceCurrency: variant.price.currency,
+    price: toDecimalString(variant.price.gross, variant.price.currency),
+    availability: availabilityOf(variant),
+    // VAT-inclusive is the EU display rule and the crawler has no way to
+    // infer it; saying so prevents a comparison site adding tax twice.
+    priceSpecification: {
+      "@type": "PriceSpecification",
+      priceCurrency: variant.price.currency,
+      price: toDecimalString(variant.price.gross, variant.price.currency),
+      valueAddedTaxIncluded: true,
+    },
+    shippingDetails,
+  });
+
+  // A product sold in several doses is a ProductGroup: each dose a variant
+  // with its own `size`, page, price and stock — Google's variant markup, which
+  // is how a merchant listing shows "10 mg" rather than one undifferentiated
+  // price range. A product without dosage pages keeps the single offer list.
+  const dosages = dosagePages(product);
+  const payload =
+    dosages.length === 0
+      ? {
+          ...common,
+          "@type": "Product",
+          offers: {
+            "@type": "AggregateOffer",
+            priceCurrency: currency,
+            lowPrice: toDecimalString(lowPrice, currency),
+            highPrice: toDecimalString(highPrice, currency),
+            offerCount: variants.length,
+            offers: variants.map((variant) => offerFor(variant, url)),
+          },
+        }
+      : {
+          ...common,
+          "@type": "ProductGroup",
+          productGroupID: product.slug,
+          variesBy: ["https://schema.org/size"],
+          hasVariant: dosages.map((page) => {
+            const size = dosageLabel(page.variant, locale) ?? page.slug;
+            const variantUrl = absoluteUrl(locale, `/products/${product.slug}/${page.slug}`);
+            const image = page.variant.image?.url ?? images.at(0);
+            return {
+              "@type": "Product",
+              name: `${name} ${size}`,
+              sku: page.variant.sku,
+              size,
+              url: variantUrl,
+              ...(image === undefined ? {} : { image }),
+              offers: offerFor(page.variant, variantUrl),
+            };
+          }),
+        };
 
   return (
     <script
