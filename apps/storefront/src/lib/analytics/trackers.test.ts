@@ -8,7 +8,9 @@ import {
   gtmContainerId,
   rememberPendingPurchase,
   reportConfirmedPurchase,
+  tiktokPixelId,
   trackEvent,
+  trackPageView,
   umamiScriptUrl,
   umamiWebsiteId,
 } from "./trackers";
@@ -29,12 +31,18 @@ afterEach(() => {
   delete process.env.NEXT_PUBLIC_GTM_ID;
 });
 
-/** The Meta/TikTok pixels are gone; nothing may call them even if a stray global exists. */
-function strayPixelGlobals(): { fbq: ReturnType<typeof vi.fn>; ttqTrack: ReturnType<typeof vi.fn> } {
+/** A TikTok pixel on the page, and a stray Meta one that must never be called. */
+function pixelGlobals(): { fbq: ReturnType<typeof vi.fn>; ttqTrack: ReturnType<typeof vi.fn>; ttqPage: ReturnType<typeof vi.fn> } {
   const fbq = vi.fn();
   const ttqTrack = vi.fn();
-  Object.assign(window, { fbq, ttq: { track: ttqTrack, page: vi.fn() } });
-  return { fbq, ttqTrack };
+  const ttqPage = vi.fn();
+  Object.assign(window, { fbq, ttq: { track: ttqTrack, page: ttqPage, load: vi.fn() } });
+  return { fbq, ttqTrack, ttqPage };
+}
+
+function removePixelGlobals(): void {
+  Reflect.deleteProperty(window, "fbq");
+  Reflect.deleteProperty(window, "ttq");
 }
 
 describe("tracker ids", () => {
@@ -47,6 +55,10 @@ describe("tracker ids", () => {
     expect(umamiWebsiteId("not-a-uuid")).toBeNull();
     expect(umamiScriptUrl(undefined)).toBe("https://cloud.umami.is/script.js");
     expect(umamiScriptUrl("javascript:alert(1)")).toBe("https://cloud.umami.is/script.js");
+    expect(tiktokPixelId("DBP2DK3C77U4J2JR62UG")).toBe("DBP2DK3C77U4J2JR62UG");
+    expect(tiktokPixelId("DBP2');alert(1)//")).toBeNull();
+    expect(tiktokPixelId("dbp2dk3c77u4j2jr62ug")).toBeNull();
+    expect(tiktokPixelId(undefined)).toBeNull();
   });
 
   it("asks for consent only when a cookie-setting tracker is configured", () => {
@@ -60,11 +72,12 @@ describe("tracker ids", () => {
     expect(consentTrackersConfigured()).toBe(true);
   });
 
-  it("no longer treats a Meta or TikTok pixel id as a tracker", () => {
+  it("treats a TikTok pixel as a cookie-setting tracker, and no longer a Meta pixel id", () => {
     process.env.NEXT_PUBLIC_META_PIXEL_ID = "1141781928804319";
-    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DB8ASIRC77UC7FTGKS60";
     try {
       expect(consentTrackersConfigured()).toBe(false);
+      process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
+      expect(consentTrackersConfigured()).toBe(true);
     } finally {
       delete process.env.NEXT_PUBLIC_META_PIXEL_ID;
       delete process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID;
@@ -93,16 +106,61 @@ describe("trackEvent", () => {
     );
   });
 
-  it("never calls a Meta or TikTok pixel, even if one is somehow on the page", () => {
-    const { fbq, ttqTrack } = strayPixelGlobals();
+  it("never calls a Meta pixel, even if one is somehow on the page", () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    const { fbq } = pixelGlobals();
     try {
       trackEvent({ name: "add_to_cart", id: "BPC-10", itemName: "BPC-157 10 mg", value: toMinor(6499), currency: "EUR", quantity: 1 });
 
       expect(fbq).not.toHaveBeenCalled();
+    } finally {
+      removePixelGlobals();
+    }
+  });
+
+  it("reports AddToCart to TikTok in major units, with consent", () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    const { ttqTrack } = pixelGlobals();
+    try {
+      trackEvent({ name: "add_to_cart", id: "BPC-10", itemName: "BPC-157 10 mg", value: toMinor(6499), currency: "EUR", quantity: 2 });
+
+      expect(ttqTrack).toHaveBeenCalledWith("AddToCart", {
+        value: 64.99,
+        currency: "EUR",
+        contents: [{ content_id: "BPC-10", content_name: "BPC-157 10 mg", quantity: 2 }],
+        content_type: "product",
+      });
+    } finally {
+      removePixelGlobals();
+    }
+  });
+
+  it("reports a purchase to TikTok as CompletePayment, deduplicated by the order number", () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    const { ttqTrack } = pixelGlobals();
+    try {
+      trackEvent({ name: "purchase", orderNumber: "NX-2026-000123", value: toMinor(14797), currency: "EUR" });
+
+      expect(ttqTrack).toHaveBeenCalledWith("CompletePayment", {
+        value: 147.97,
+        currency: "EUR",
+        event_id: "NX-2026-000123",
+      });
+    } finally {
+      removePixelGlobals();
+    }
+  });
+
+  it("sends TikTok nothing without consent — its stub would replay the queue on accept", () => {
+    const { ttqTrack } = pixelGlobals();
+    try {
+      trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
+      window.localStorage.setItem("nexum_analytics_consent_v1", "denied");
+      trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 });
+
       expect(ttqTrack).not.toHaveBeenCalled();
     } finally {
-      Reflect.deleteProperty(window, "fbq");
-      Reflect.deleteProperty(window, "ttq");
+      removePixelGlobals();
     }
   });
 
@@ -112,6 +170,22 @@ describe("trackEvent", () => {
     expect(() =>
       trackEvent({ name: "begin_checkout", value: toMinor(100), currency: "EUR", quantity: 1 }),
     ).not.toThrow();
+  });
+});
+
+describe("trackPageView", () => {
+  it("tells TikTok about a client-side route change only with consent", () => {
+    const { ttqPage } = pixelGlobals();
+    try {
+      trackPageView();
+      expect(ttqPage).not.toHaveBeenCalled();
+
+      window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+      trackPageView();
+      expect(ttqPage).toHaveBeenCalledTimes(1);
+    } finally {
+      removePixelGlobals();
+    }
   });
 });
 

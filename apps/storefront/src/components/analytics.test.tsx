@@ -216,20 +216,72 @@ describe("<Analytics /> — Google Tag Manager", () => {
   });
 });
 
-describe("<Analytics /> — no ad pixels, cookieless Umami", () => {
+describe("<Analytics /> — TikTok pixel", () => {
+  let load: ReturnType<typeof vi.fn>;
+  let page: ReturnType<typeof vi.fn>;
+  const reload = vi.fn();
+  const realLocation = window.location;
+
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
+    // The root layout's head script defines TikTok's stub before hydration.
+    load = vi.fn();
+    page = vi.fn();
+    Object.assign(window, { ttq: { load, page, track: vi.fn() } });
+    reload.mockReset();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, "ttq");
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  });
+
+  it("asks first, and loads the pixel only when the visitor accepts", async () => {
+    renderAnalytics();
+    const accept = await screen.findByRole("button", { name: "Aceptar" });
+    expect(load).not.toHaveBeenCalled();
+
+    await userEvent.click(accept);
+
+    expect(load).toHaveBeenCalledWith("DBP2DK3C77U4J2JR62UG");
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+
+  it("never loads it for a visitor who rejects", async () => {
+    renderAnalytics();
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+
+    expect(load).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads to unload it when an earlier accept is withdrawn from the footer", async () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    renderAnalytics();
+
+    act(() => {
+      window.dispatchEvent(new Event(CONSENT_RESET_EVENT));
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("<Analytics /> — no Meta pixel, cookieless Umami", () => {
   function scriptIds(): (string | undefined)[] {
     return screen.queryAllByTestId("script").map((node) => node.dataset["id"] ?? node.dataset["src"]);
   }
 
-  it("never loads a Meta or TikTok pixel, even with their old ids still set", async () => {
+  it("never loads a Meta pixel, even with its old id still set", async () => {
     process.env.NEXT_PUBLIC_META_PIXEL_ID = "1141781928804319";
-    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DB8ASIRC77UC7FTGKS60";
     renderAnalytics();
 
     await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
 
     expect(scriptIds()).not.toContain("meta-pixel");
-    expect(scriptIds()).not.toContain("tiktok-pixel");
   });
 
   it("loads cookieless Umami for everyone, without asking", () => {

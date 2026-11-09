@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
 import {
   CONSENT_RESET_EVENT,
@@ -18,9 +18,12 @@ import {
   captureClickIds,
   consentTrackersConfigured,
   gtmContainerId,
+  tiktokPixelId,
+  trackPageView,
   umamiScriptUrl,
   umamiWebsiteId,
 } from "@/lib/analytics/trackers";
+import { loadTikTokPixel } from "@/lib/analytics/tiktok-pixel";
 import { updateGoogleConsent } from "@/lib/analytics/google-consent";
 import { applyTrafficConsent, captureTraffic } from "@/lib/analytics/traffic";
 import { recordVisit } from "@/lib/api";
@@ -56,11 +59,16 @@ function handleLanding(): void {
  * If both GTM and the direct GA4 id are set, GA4 must NOT also be configured
  * inside the container, or every page view is counted twice.
  *
- * NO META OR TIKTOK PIXEL. Both were removed at the client's request
- * (November 2026). If those platforms are wanted again, they belong inside the
- * Tag Manager container behind its consent checks, not back in this file.
- * Choosing "reject" after an earlier "accept" reloads the page, the only way
- * to unload tags that are already running.
+ * THE TIKTOK PIXEL (`NEXT_PUBLIC_TIKTOK_PIXEL_ID`) is split the same way: the
+ * root layout puts TikTok's stub in `<head>` and loads the pixel there for a
+ * returning visitor who accepted (`lib/analytics/tiktok-pixel.ts`); this
+ * banner loads it when a new visitor accepts, and tells it about client-side
+ * route changes, which it does not see by itself.
+ *
+ * NO META PIXEL. It was removed at the client's request (November 2026).
+ *
+ * Choosing "reject" after an "accept" that took effect on this page reloads
+ * it, the only way to unload tags that are already running.
  *
  * Rejecting under Consent Mode needs no reload for Google's tags, which
  * stop using cookies on the update; the reload stays for anything else the
@@ -73,6 +81,7 @@ export function Analytics() {
   const gaId = measurementId();
   const gtmId = gtmContainerId();
   const umamiId = umamiWebsiteId();
+  const tiktokId = tiktokPixelId();
   const t = useTranslations("cookies");
   // undefined until mounted: storage is browser-only, and rendering the banner
   // on the server would flash it at visitors who already chose.
@@ -80,11 +89,19 @@ export function Analytics() {
   // The banner waits for the age gate: while the gate is open the page is
   // inert, so a banner over it covers the gate's button and cannot be clicked.
   const [ageAccepted, setAgeAccepted] = useState(false);
+  // Did cookie-setting tags start on this page? Then a later "reject" must
+  // reload to unload them — including after the footer cleared the stored
+  // answer to reopen the banner, which a storage read alone cannot see.
+  const tagsRan = useRef(false);
+  const pathname = usePathname();
+  const firstPath = useRef<string | null>(null);
 
   useEffect(() => {
     captureClickIds();
     handleLanding();
-    setConsent(readConsent());
+    const stored = readConsent();
+    if (stored === "granted") tagsRan.current = true;
+    setConsent(stored);
     setAgeAccepted(hasAcceptedAgeGate());
     function ageGateAccepted(): void {
       setAgeAccepted(true);
@@ -101,14 +118,27 @@ export function Analytics() {
     };
   }, []);
 
+  // The landing page is recorded when the pixel loads; every later route
+  // change is a page view it would otherwise never see.
+  useEffect(() => {
+    if (firstPath.current === null) {
+      firstPath.current = pathname;
+      return;
+    }
+    trackPageView();
+  }, [pathname]);
+
   function choose(next: AnalyticsConsent): void {
-    const wasGranted = readConsent() === "granted" || consent === "granted";
     writeConsent(next);
     setConsent(next);
     // Accepting keeps this visit's source for 30 days; rejecting deletes it.
     applyTrafficConsent(next === "granted");
     if (gtmId !== null) updateGoogleConsent(next === "granted");
-    if (next === "denied" && wasGranted) window.location.reload();
+    if (next === "granted") {
+      tagsRan.current = true;
+      if (tiktokId !== null) loadTikTokPixel(tiktokId);
+    }
+    if (next === "denied" && tagsRan.current) window.location.reload();
   }
 
   // Every id below passed its documented-shape check, so it is safe to inline.

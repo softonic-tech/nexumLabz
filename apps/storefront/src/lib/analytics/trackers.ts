@@ -14,9 +14,11 @@ import type { AdAttribution } from "@nexum/contracts";
  * - Google Tag Manager (`NEXT_PUBLIC_GTM_ID`) is the client's own container. It
  *   is on every page under Consent Mode v2 (`google-consent.ts`), and shop
  *   events reach it as GA4-format ecommerce pushes on `window.dataLayer`.
- * - The Meta and TikTok browser pixels were removed at the client's request
- *   (November 2026). Do not add `fbq`/`ttq` calls back here; if those
- *   platforms are wanted again they belong inside the GTM container.
+ * - The TikTok pixel (`NEXT_PUBLIC_TIKTOK_PIXEL_ID`) is in `<head>` on every
+ *   page, but only TikTok's call-queue stub runs before consent; the pixel
+ *   itself loads on "accept" (`tiktok-pixel.ts`). Its events below are sent
+ *   only with consent, so nothing queued before it reaches TikTok later.
+ * - The Meta pixel was removed at the client's request (November 2026).
  * - Umami is cookieless, so it loads for everyone.
  *
  * Every id is a PUBLIC value baked in at build time (NEXT_PUBLIC_*) and
@@ -28,6 +30,11 @@ declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
     dataLayer?: unknown[];
+    ttq?: {
+      load: (pixelId: string) => void;
+      page: () => void;
+      track: (event: string, data?: Record<string, unknown>) => void;
+    };
     umami?: { track: (event: string, data?: Record<string, unknown>) => void };
   }
 }
@@ -40,6 +47,11 @@ function matching(raw: string | undefined, pattern: RegExp): string | null {
 /** Google Tag Manager container ids look like `GTM-KCDK35KC`. */
 export function gtmContainerId(raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID): string | null {
   return matching(raw, /^GTM-[A-Z0-9]{4,12}$/);
+}
+
+/** TikTok pixel ids are 20 upper-case alphanumerics (e.g. `DBP2DK3C77U4J2JR62UG`). */
+export function tiktokPixelId(raw: string | undefined = process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID): string | null {
+  return matching(raw, /^[A-Z0-9]{16,24}$/);
 }
 
 /** Umami website ids are UUIDs. */
@@ -59,7 +71,7 @@ export function umamiScriptUrl(raw: string | undefined = process.env.NEXT_PUBLIC
  * module, not the client component's, so the server-rendered footer can call it.
  */
 export function consentTrackersConfigured(): boolean {
-  return measurementId() !== null || gtmContainerId() !== null;
+  return measurementId() !== null || gtmContainerId() !== null || tiktokPixelId() !== null;
 }
 
 /** A shop event worth reporting to the analytics platforms. */
@@ -86,6 +98,15 @@ export type ShopEvent =
       readonly currency: CurrencyCode;
     };
 
+const TIKTOK_EVENT: Readonly<Record<ShopEvent["name"], string>> = {
+  view_item: "ViewContent",
+  add_to_cart: "AddToCart",
+  begin_checkout: "InitiateCheckout",
+  // The server-side Events API reports the same name with the same event_id
+  // (apps/api/src/modules/ads/ad-conversions.ts), so TikTok counts it once.
+  purchase: "CompletePayment",
+};
+
 /**
  * Report one shop event to every tracker the visitor allowed. Values cross to
  * the platforms in MAJOR units (they want 64.99, not 6499), converted through
@@ -105,6 +126,16 @@ export function trackEvent(event: ShopEvent): void {
     });
 
     pushToDataLayer(event, value, item);
+
+    if (readConsent() === "granted") {
+      window.ttq?.track(TIKTOK_EVENT[event.name], {
+        ...base,
+        ...(item === null
+          ? {}
+          : { contents: [{ content_id: item.id, content_name: item.name, quantity: item.quantity }], content_type: "product" }),
+        ...(event.name === "purchase" ? { event_id: event.orderNumber } : {}),
+      });
+    }
 
     window.umami?.track(event.name, { ...base, ...(event.name === "purchase" ? { order: event.orderNumber } : {}) });
   } catch {
@@ -140,6 +171,19 @@ function pushToDataLayer(
       ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
     },
   });
+}
+
+/**
+ * A client-side route change. GA4 and Tag Manager see these themselves; the
+ * TikTok pixel records only the page it loaded on, so it needs telling.
+ */
+export function trackPageView(): void {
+  if (typeof window === "undefined" || readConsent() !== "granted") return;
+  try {
+    window.ttq?.page();
+  } catch {
+    // As above.
+  }
 }
 
 // ---------------------------------------------------------------------------

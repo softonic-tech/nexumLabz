@@ -72,9 +72,10 @@ ARG NEXT_PUBLIC_GA_MEASUREMENT_ID
 # The client's Tag Manager container (GTM-XXXX). Public, inlined; unset at
 # BUILD time means no container.
 ARG NEXT_PUBLIC_GTM_ID
+# The TikTok pixel id — public, inlined. Unset at BUILD time means no pixel.
+ARG NEXT_PUBLIC_TIKTOK_PIXEL_ID
 # The Umami website id — public, inlined like the rest. Unset at BUILD time
-# means Umami is simply absent. (The Meta and TikTok pixel args were removed
-# with the pixels themselves.)
+# means Umami is simply absent. (The Meta pixel arg was removed with the pixel.)
 ARG NEXT_PUBLIC_UMAMI_WEBSITE_ID
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
@@ -83,6 +84,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
     NEXT_PUBLIC_GA_MEASUREMENT_ID=$NEXT_PUBLIC_GA_MEASUREMENT_ID \
     NEXT_PUBLIC_GTM_ID=$NEXT_PUBLIC_GTM_ID \
+    NEXT_PUBLIC_TIKTOK_PIXEL_ID=$NEXT_PUBLIC_TIKTOK_PIXEL_ID \
     NEXT_PUBLIC_UMAMI_WEBSITE_ID=$NEXT_PUBLIC_UMAMI_WEBSITE_ID \
     NEXT_TELEMETRY_DISABLED=1
 
