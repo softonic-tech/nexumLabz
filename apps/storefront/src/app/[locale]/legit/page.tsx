@@ -18,7 +18,9 @@ export async function generateMetadata({ params }: LegitPageProps): Promise<Meta
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const alternates = localeAlternates("/legit");
   return {
-    title: t("meta.title"),
+    // `absolute`: the title already names the brand, so the layout's
+    // "%s | Nexum Labs" template would print it twice.
+    title: { absolute: t("meta.title") },
     description: t("meta.description"),
     alternates: {
       ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
@@ -30,10 +32,9 @@ export async function generateMetadata({ params }: LegitPageProps): Promise<Meta
 const provenItemSchema = z.object({ strong: z.string(), rest: z.string() });
 
 /**
- * « Is Nexum Labs legit? » — page de réassurance marque, servie dans les quatre
- * langues à la même URL `/legit` (`/es/legit`, `/fr/legit`, `/nl/legit`). Le
- * contenu est entièrement localisé par `messages/<locale>.json#legit` et le
- * balisage FAQ est publié en JSON-LD pour un rich snippet.
+ * "Is Nexum Labs legit?" — the brand-trust landing page for the searches that
+ * put the brand next to "legit", "fiable" or "betrouwbaar". Its FAQ is also
+ * published as FAQPage JSON-LD, which is what makes it eligible for a rich result.
  */
 export default async function LegitPage({ params }: LegitPageProps) {
   const { locale } = await params;
@@ -158,8 +159,6 @@ export default async function LegitPage({ params }: LegitPageProps) {
   );
 }
 
-/* Pré-rendue pour toutes les langues : `generateStaticParams` évite un rendu à
-   la volée sur un contenu entièrement statique. */
 export function generateStaticParams() {
   return [{ locale: "en" }, { locale: "es" }, { locale: "fr" }, { locale: "nl" }];
 }

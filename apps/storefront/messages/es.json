@@ -325,7 +325,7 @@
       }
     ],
     "stickyChooseVariant": "Elegir concentración",
-    "buyTitle": "Comprar {name} — Nexum Labs"
+    "buyTitle": "Comprar {name}"
   },
   "cart": {
     "heading": "Carrito",
@@ -2092,7 +2092,7 @@
     "eyebrow": "Confianza de marca",
     "heading": "¿Es Nexum Labs fiable?",
     "intro": "Respuesta corta: sí. Nexum Labs lleva más de 3 años en activo, publica un certificado de análisis independiente por cada lote y envía desde la Unión Europea. Toda la prueba en una página.",
-    "provenSection": "Cuatro datos verificables",
+    "provenSection": "Cinco datos verificables",
     "proven": [
       {
         "strong": "Más de 3 años en activo.",
@@ -2158,7 +2158,33 @@
       "faq": "preguntas frecuentes",
       "after": "."
     },
-    "crumb": "¿Es Nexum Labs fiable?"
+    "crumb": "¿Es Nexum Labs fiable?",
+    "faq": [
+      {
+        "question": "¿Es Nexum Labs fiable?",
+        "answer": "Sí. Nexum Labs lleva más de 3 años operando, publica un certificado de análisis independiente para cada lote (Janoshik Analytical, HPLC y LC-MS) y envía desde la Unión Europea con seguimiento. Consulta la página de certificados para el registro completo."
+      },
+      {
+        "question": "¿Cuál es la pureza media de vuestros péptidos?",
+        "answer": "Nuestra media sobre todos los lotes analizados es del 99,5 %. La cifra exacta de cada lote figura en su certificado de análisis, publicado antes de cualquier envío."
+      },
+      {
+        "question": "¿Están vuestros péptidos analizados por terceros?",
+        "answer": "Cada lote se analiza en Janoshik Analytical, laboratorio independiente situado en la UE. Su informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio para que cualquiera pueda comprobar el resultado en origen."
+      },
+      {
+        "question": "¿Quién es Janoshik Analytical?",
+        "answer": "Janoshik Analytical es un laboratorio independiente especializado en análisis HPLC y LC-MS de péptidos de investigación. Se ha convertido en el laboratorio de referencia del mercado europeo; sus informes son verificables públicamente en su propia web."
+      },
+      {
+        "question": "¿Enviáis a toda la Unión Europea?",
+        "answer": "Sí. Los envíos salen desde la UE hacia los 27 estados miembros con seguimiento, habitualmente en 24–48 horas tras el pago para pedidos realizados antes de las 14:00 CET."
+      },
+      {
+        "question": "¿Es nexumlabs.com la única tienda oficial?",
+        "answer": "Sí. nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs. No distribuimos al por mayor a tiendas de terceros, así que cualquier otro vendedor que afirme revender nuestros lotes no somos nosotros."
+      }
+    ]
   },
   "labAnalysis": {
     "meta": {

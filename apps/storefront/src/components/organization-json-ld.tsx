@@ -1,20 +1,17 @@
+import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES } from "@nexum/i18n";
 import { absoluteUrl, siteOrigin } from "@/lib/site";
-import { DEFAULT_STOREFRONT_LOCALE } from "@nexum/i18n";
 import { INSTAGRAM_URL, SUPPORT_EMAIL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/social";
 
 /**
- * schema.org `Organization` + `WebSite`.
+ * schema.org `Organization` + `WebSite`, on every page.
  *
- * Deux blocs insérés dans chaque page : l’entité « marque » que Google relie
- * aux profils sociaux (sameAs), et le site dont elle est l’éditeur. Sans eux,
- * les snippets de marque (knowledge panel, carré à droite) n’ont aucun signal
- * à agréger ; avec eux, les profils sociaux de la marque sont rattachés à une
- * même identité dans l’index.
+ * `sameAs` ties the brand's own social profiles to one entity, which is what a
+ * search engine needs to build a brand panel — and what keeps a lookalike
+ * account from being read as an official one.
  */
 export function OrganizationJsonLd() {
   const origin = siteOrigin();
   const home = absoluteUrl(DEFAULT_STOREFRONT_LOCALE, "/");
-  const logoUrl = `${origin}/icon.png`;
 
   const data = {
     "@context": "https://schema.org",
@@ -24,11 +21,8 @@ export function OrganizationJsonLd() {
         "@id": `${origin}#organization`,
         name: "Nexum Labs",
         url: home,
-        logo: logoUrl,
+        logo: `${origin}/icon.png`,
         email: SUPPORT_EMAIL,
-        /* sameAs : les profils officiels déclarés par la marque. Google les lie
-           au knowledge panel et stop les comptes usurpateurs d’apparaître
-           comme profils officiels. */
         sameAs: [INSTAGRAM_URL, TIKTOK_URL, TELEGRAM_URL],
       },
       {
@@ -37,7 +31,7 @@ export function OrganizationJsonLd() {
         url: home,
         name: "Nexum Labs",
         publisher: { "@id": `${origin}#organization` },
-        inLanguage: ["en", "es", "fr", "nl"],
+        inLanguage: [...STOREFRONT_LOCALES],
       },
     ],
   };
@@ -45,9 +39,7 @@ export function OrganizationJsonLd() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(data).replace(/</g, "\\u003c"),
-      }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
     />
   );
 }

@@ -286,8 +286,7 @@ export function Footer({ categories = [] }: FooterProps) {
           <PaymentMarks label={tf("paymentMethodsLabel")} />
         </div>
 
-        {/* Ligne unique « site officiel » : prévient le détournement de marque et
-            ajoute un signal de confiance supplémentaire. */}
+        {/* Names the one official domain, so a copycat store cannot pass as us. */}
         <p className="footer__official">{tf("officialSite")}</p>
 
         <div className="footer__bar">

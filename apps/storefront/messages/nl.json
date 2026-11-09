@@ -325,7 +325,7 @@
       }
     ],
     "stickyChooseVariant": "Kies concentratie",
-    "buyTitle": "Koop {name} — Nexum Labs"
+    "buyTitle": "Koop {name}"
   },
   "cart": {
     "heading": "Winkelwagen",
@@ -2092,7 +2092,7 @@
     "eyebrow": "Merkvertrouwen",
     "heading": "Is Nexum Labs betrouwbaar?",
     "intro": "Kort antwoord: ja. Nexum Labs is al meer dan 3 jaar actief, publiceert een onafhankelijk analysecertificaat voor elke batch en verzendt vanuit de Europese Unie. Alle bewijzen op één pagina.",
-    "provenSection": "Vier verifieerbare feiten",
+    "provenSection": "Vijf verifieerbare feiten",
     "proven": [
       {
         "strong": "3+ jaar actief.",
@@ -2158,7 +2158,33 @@
       "faq": "FAQ",
       "after": "."
     },
-    "crumb": "Is Nexum Labs betrouwbaar?"
+    "crumb": "Is Nexum Labs betrouwbaar?",
+    "faq": [
+      {
+        "question": "Is Nexum Labs betrouwbaar?",
+        "answer": "Ja. Nexum Labs is al meer dan 3 jaar actief, publiceert voor elke batch een onafhankelijk analysecertificaat (Janoshik Analytical, HPLC en LC-MS) en verzendt binnen de Europese Unie met tracking. Op onze certificatenpagina staat het volledige register."
+      },
+      {
+        "question": "Wat is de gemiddelde zuiverheid van jullie peptiden?",
+        "answer": "Ons lopende gemiddelde over alle geteste batches is 99,5%. Het exacte cijfer per batch staat op het analysecertificaat, dat wordt gepubliceerd voordat de batch wordt verzonden."
+      },
+      {
+        "question": "Worden jullie peptiden door derden getest?",
+        "answer": "Elke batch wordt geanalyseerd door Janoshik Analytical, een onafhankelijk laboratorium in de EU. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium, zodat iedereen het resultaat aan de bron kan controleren."
+      },
+      {
+        "question": "Wie is Janoshik Analytical?",
+        "answer": "Janoshik Analytical is een onafhankelijk laboratorium dat gespecialiseerd is in HPLC- en LC-MS-analyse van onderzoekspeptiden. Het is het referentielaboratorium voor de Europese markt geworden; zijn rapporten zijn openbaar verifieerbaar op zijn eigen website."
+      },
+      {
+        "question": "Verzenden jullie naar de hele Europese Unie?",
+        "answer": "Ja. Bestellingen worden vanuit de EU verzonden naar alle 27 lidstaten met tracking, meestal binnen 24–48 uur na betaling voor bestellingen geplaatst vóór 14:00 CET."
+      },
+      {
+        "question": "Is nexumlabs.com de enige officiële winkel?",
+        "answer": "Ja. nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt. We leveren niet in bulk aan winkels van derden, dus elke andere verkoper die beweert onze batches door te verkopen zijn wij niet."
+      }
+    ]
   },
   "labAnalysis": {
     "meta": {

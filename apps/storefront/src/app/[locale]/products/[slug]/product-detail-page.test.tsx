@@ -472,9 +472,7 @@ describe("ProductPage", () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     const metadata = await generateMetadata(params("en"));
-    // Verbe transactionnel par langue devant le nom : capte l'intent d'achat
-    // sur la SERP, où un title qui promet « Buy » devance les pages qui ne
-    // disent que le nom du produit.
+    // The localized "Buy {name}" pattern, not the bare name.
     expect(metadata.title).toBe("product.buyTitle");
     expect(metadata.description).toBe("Purity verified by LC-MS.");
     // WordPress used to synthesise the share card; nothing did after the
