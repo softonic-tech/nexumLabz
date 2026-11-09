@@ -1172,6 +1172,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .footer__contact a { color: var(--on-dark); text-decoration: underline; text-decoration-color: var(--dark-line); text-underline-offset: 3px; }
 .footer__contact a:hover { text-decoration-color: currentColor; }
 
+.footer__countries,
+.footer__official { margin: 24px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--muted-2); }
+.footer__countries a { color: #c8c8ba; text-decoration: underline; text-underline-offset: 2px; }
+.footer__official { margin-top: 8px; }
+
 .footer__bar { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; padding-block: 24px; border-top: 1px solid var(--dark-line); font-size: 13px; color: var(--on-dark-muted); gap: 16px; flex-wrap: wrap; }
 .footer__bar .made { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
 

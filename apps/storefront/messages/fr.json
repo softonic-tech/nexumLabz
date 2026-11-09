@@ -96,10 +96,11 @@
     "trustSupportTitle": "Assistance rapide",
     "trustSupportBody": "Réponse en moins de 24 h",
     "paymentMethodsLabel": "Moyens de paiement acceptés",
-    "officialSite": "Site officiel : nexumlabs.com — aucune autre boutique ne vend des peptides Nexum Labs.",
+    "officialSite": "Site officiel : nexumlabs.eu — aucune autre boutique ne vend des peptides Nexum Labs.",
     "legit": "Nexum Labs est-il fiable ?",
     "trust": "Pourquoi nous faire confiance",
-    "about": "À propos"
+    "about": "À propos",
+    "deliverTo": "Pays livrés :"
   },
   "home": {
     "bannerTitle": "Peptides premium partout en Europe",
@@ -189,7 +190,8 @@
     "empty": "Aucun produit disponible pour le moment.",
     "resultsForQuery": "Résultats pour « {query} »",
     "noResultsForQuery": "Aucun résultat pour « {query} ».",
-    "notFoundTitle": "Produit introuvable"
+    "notFoundTitle": "Produit introuvable",
+    "azHeading": "Tous les produits de A à Z"
   },
   "product": {
     "addToCart": "Ajouter au panier",
@@ -325,7 +327,9 @@
       }
     ],
     "stickyChooseVariant": "Choisir la concentration",
-    "buyTitle": "Acheter {name}"
+    "buyTitle": "Acheter {name} en France",
+    "dosagesLabel": "Dosages :",
+    "labAnalysesLink": "Analyses de laboratoire de {product} ({count, plural, one {# lot} other {# lots}})"
   },
   "cart": {
     "heading": "Panier",
@@ -531,7 +535,27 @@
     "enlarge": "Agrandir le document",
     "download": "Télécharger le document",
     "verify": "Vérifier sur {site}",
-    "viewAll": "Voir tous les certificats"
+    "viewAll": "Voir tous les certificats",
+    "byCompound": "Par molécule :",
+    "howWeTest": "Comment un lot est analysé : HPLC et LC-MS expliqués",
+    "molecule": {
+      "metaTitle": "COA {product} — analyses de laboratoire par lot",
+      "metaDescription": "{count, plural, one {# certificat d’analyse publié} other {# certificats d’analyse publiés}} pour {product}, lot par lot, chacun vérifiable sur le site du laboratoire.",
+      "heading": "{product} — certificats d’analyse",
+      "lede": "{count, plural, one {# lot publié} other {# lots publiés}}, chacun avec son rapport et un lien pour le vérifier sur le site du laboratoire.",
+      "buyLink": "Acheter {product}",
+      "lotLink": "Page du lot {lot}"
+    },
+    "lot": {
+      "metaTitle": "{product} lot {lot} — certificat d’analyse",
+      "metaTitleWithPurity": "{product} lot {lot} — pureté {purity}, COA",
+      "metaDescription": "Certificat d’analyse de {product}, lot {lot}. Vérifiez le rapport à la source, sur le site du laboratoire.",
+      "metaDescriptionWithLab": "Certificat d’analyse de {product}, lot {lot}, analysé par {lab}. Vérifiez le rapport à la source, sur le site du laboratoire.",
+      "heading": "{product} — lot {lot}",
+      "lede": "Pureté mesurée du lot {lot} : {purity}. Le rapport ci-dessous se vérifie sur le site du laboratoire.",
+      "ledeNoPurity": "Le certificat d’analyse du lot {lot} de {product}, vérifiable sur le site du laboratoire.",
+      "allLots": "Tous les lots de {product}"
+    }
   },
   "cookies": {
     "title": "Cookies",
@@ -2112,7 +2136,7 @@
       },
       {
         "strong": "Une seule boutique officielle.",
-        "rest": "nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs."
+        "rest": "nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs."
       }
     ],
     "faqSection": "Questions fréquentes",
@@ -2132,7 +2156,7 @@
     "compliance": [
       "Usage réservé à la recherche — indiqué clairement sur chaque page.",
       "Aucune allégation de santé, aucune consigne de dosage, aucun usage in vivo.",
-      "Entité juridique, numéro de TVA et adresse publiés.",
+      "La société exploitante, Nexum Labs LLC, est nommée dans les mentions légales.",
       "Conforme au RGPD, aucune donnée vendue à un tiers."
     ],
     "complianceFooter": {
@@ -2181,10 +2205,11 @@
         "answer": "Oui. Les commandes partent depuis l’UE vers les 27 États membres avec suivi, généralement sous 24–48 heures après paiement pour les commandes passées avant 14 h CET."
       },
       {
-        "question": "nexumlabs.com est-il la seule boutique officielle ?",
-        "answer": "Oui. nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs. Nous ne vendons pas en gros à des boutiques tierces : tout autre vendeur affirmant revendre nos lots n’est pas nous."
+        "question": "nexumlabs.eu est-il la seule boutique officielle ?",
+        "answer": "Oui. nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs. Nous ne vendons pas en gros à des boutiques tierces : tout autre vendeur affirmant revendre nos lots n’est pas nous."
       }
-    ]
+    ],
+    "howWeTest": "Comment un lot est analysé : HPLC et LC-MS expliqués"
   },
   "labAnalysis": {
     "meta": {
@@ -2221,7 +2246,8 @@
       "faqLink": "FAQ",
       "faqAfter": " pour en savoir plus sur notre politique d’analyse."
     },
-    "crumb": "Laboratoire d’analyse des peptides"
+    "crumb": "Laboratoire d’analyse des peptides",
+    "legitLink": "Nexum Labs est-il fiable ? Toute la preuve sur une page"
   },
   "trust": {
     "meta": {
@@ -2235,7 +2261,7 @@
     "pillars": [
       {
         "strong": "Plus de 3 ans d’activité.",
-        "rest": "Activité continue depuis 2023. Entité juridique et numéro de TVA publiés."
+        "rest": "Activité continue depuis 2023, par Nexum Labs LLC, la société nommée dans les mentions légales."
       },
       {
         "strong": "99,5 % de pureté moyenne.",
@@ -2255,7 +2281,7 @@
       }
     ],
     "companyHeading": "La société",
-    "company": "Nexum Labs est exploité par une entité juridique européenne enregistrée, spécialisée dans les peptides de recherche. Dénomination, numéro de TVA, adresse et contact figurent sur la page mentions légales.",
+    "company": "Nexum Labs est exploité par Nexum Labs LLC, une société à responsabilité limitée constituée dans l’État du Nouveau-Mexique (États-Unis). Les commandes partent de son centre logistique dans l’Union européenne, avec un suivi de bout en bout dans l’UE. Les mentions légales identifient la société ; les demandes passent par le formulaire de contact.",
     "shipHeading": "Expédition",
     "ship": "Expédition depuis l’Union européenne vers les 27 États membres, avec suivi. Commandes payées avant 14 h CET expédiées sous 24–48 heures.",
     "ctaBefore": "Vérifier la preuve : ",
@@ -2269,18 +2295,18 @@
   },
   "about": {
     "meta": {
-      "title": "À propos de Nexum Labs — fournisseur européen de peptides de recherche",
-      "description": "Nexum Labs fournit des peptides de recherche depuis l’Union européenne. 3+ ans d’activité, chaque lot testé Janoshik, livraison directe UE."
+      "title": "À propos de Nexum Labs — peptides de recherche expédiés depuis l’UE",
+      "description": "Nexum Labs fournit des peptides de recherche depuis un centre logistique dans l’UE. 3+ ans d’activité, chaque lot testé par Janoshik, livraison suivie dans 8 pays."
     },
     "eyebrow": "À propos",
     "heading": "À propos de Nexum Labs",
-    "intro": "Nexum Labs est un fournisseur européen de peptides de recherche. Nous opérons depuis 2023. Chaque lot est analysé indépendamment par Janoshik Analytical et expédié depuis l’Union européenne vers les 27 États membres.",
+    "intro": "Nexum Labs fournit des peptides de recherche dans toute l’Europe. Nous opérons depuis 2023. Chaque lot est analysé de façon indépendante par Janoshik Analytical et expédié depuis notre centre logistique dans l’Union européenne.",
     "missionHeading": "Ce que nous faisons",
     "mission": "Nous fournissons des peptides de recherche aux laboratoires européens, aux universités et aux chercheurs qualifiés. Chaque lot est caractérisé par HPLC et LC-MS avant libération, et le certificat d’analyse est publié avant expédition.",
     "whereHeading": "Où nous sommes",
-    "where": "L’entité est enregistrée en Europe. Synthèse, analyses, stockage et expédition se font tous dans l’UE. Pas d’escale hors UE : un lot testé dans l’UE est un lot expédié depuis l’UE.",
+    "where": "La société derrière la boutique est Nexum Labs LLC, constituée dans l’État du Nouveau-Mexique (États-Unis). Les commandes partent de notre centre logistique dans l’Union européenne vers l’Allemagne, la Belgique, l’Espagne, la France, l’Italie, le Luxembourg, les Pays-Bas et le Portugal, chacune avec son numéro de suivi.",
     "notHeading": "Ce que nous ne sommes pas",
-    "not": "Nous ne revendons pas de lots de tiers. Chaque certificat sur la page des certificats correspond à un lot analysé par nos soins. Nous ne vendons pas en gros à d’autres boutiques : nexumlabs.com est la seule boutique en ligne qui vend des peptides Nexum Labs.",
+    "not": "Nous ne revendons pas de lots de tiers. Chaque certificat sur la page des certificats correspond à un lot analysé par nos soins. Nous ne vendons pas en gros à d’autres boutiques : nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs.",
     "ctaBefore": "Pour aller plus loin : nos ",
     "ctaTrust": "piliers de confiance",
     "ctaMiddle": ", nos ",
@@ -2289,5 +2315,232 @@
     "ctaContact": "contact",
     "ctaEnd": ".",
     "crumb": "À propos"
+  },
+  "buy": {
+    "meta": {
+      "title": "Acheter des peptides de recherche {in} — livraison UE suivie",
+      "description": "Nexum Labs livre des peptides de recherche {in} depuis son centre logistique dans l’UE : point relais {pickup}, UPS {ups}, offert dès {free}. Lots testés par Janoshik."
+    },
+    "heading": "Peptides de recherche livrés {in}",
+    "intro": "Nexum Labs livre {in} depuis son centre logistique dans l’Union européenne. Chaque commande est suivie, et chaque lot a un certificat d’analyse indépendant que vous pouvez vérifier auprès du laboratoire.",
+    "ratesHeading": "Options de livraison {in}",
+    "rates": {
+      "pickup": "Point relais · Mondial Relay / InPost",
+      "ups": "Point relais UPS",
+      "transit": "{min} à {max} jours après l’expédition"
+    },
+    "freeShipping": "Livraison offerte dès {amount} d’achat.",
+    "dispatch": "Les commandes partent sous 24 à 48 heures, avec un numéro de suivi individuel.",
+    "shippingLink": "Détails de l’expédition et de la livraison",
+    "legitLink": "Nexum Labs est-il fiable ?",
+    "coaLink": "Certificats d’analyse",
+    "productsHeading": "Peptides de recherche populaires",
+    "allProducts": "Voir tous les produits",
+    "otherCountries": "Nous livrons aussi :",
+    "in": {
+      "belgium": "en Belgique",
+      "france": "en France",
+      "germany": "en Allemagne",
+      "italy": "en Italie",
+      "luxembourg": "au Luxembourg",
+      "netherlands": "aux Pays-Bas",
+      "portugal": "au Portugal",
+      "spain": "en Espagne"
+    }
+  },
+  "guides": {
+    "readCoa": {
+      "meta": {
+        "title": "Comment lire un certificat d’analyse (COA) de peptides",
+        "description": "Un COA de peptides champ par champ : lot, laboratoire, pureté HPLC, identité LC-MS, contenu par flacon, signaux d’alerte et vérification à la source."
+      },
+      "eyebrow": "Guide de recherche",
+      "heading": "Comment lire un certificat d’analyse (COA) de peptides",
+      "intro": "Le certificat d’analyse est le seul document qui relie un flacon à une mesure de laboratoire. Savoir ce que veut dire chaque champ — et ce qu’il ne veut pas dire — permet de distinguer un vrai rapport d’un document décoratif. Ce guide parcourt un COA de peptide type, ligne par ligne.",
+      "sections": [
+        {
+          "heading": "Qu’est-ce qu’un certificat d’analyse ?",
+          "paragraphs": [
+            "Un certificat d’analyse (COA) est le rapport qu’émet un laboratoire d’analyse après avoir testé un échantillon. Pour les peptides de recherche, il indique ce qui a été trouvé dans un échantillon précis : quel composé, avec quelle pureté et, parfois, quelle quantité contient le flacon.",
+            "Le mot important est précis. Un COA décrit l’échantillon envoyé au laboratoire, prélevé sur un lot de production. Il ne dit rien des autres lots, d’un ancien stock ni de la matière d’un autre fournisseur : il n’a donc de valeur que s’il peut être rattaché au lot que vous recevez réellement."
+          ]
+        },
+        {
+          "heading": "L’en-tête : qui a analysé quoi, et quand",
+          "paragraphs": [
+            "Avant de regarder le moindre chiffre, lisez l’en-tête. C’est lui qui identifie l’analyse et qui rend le rapport vérifiable."
+          ],
+          "list": [
+            "Échantillon : le nom donné par le client à l’échantillon, en général le composé et sa quantité nominale (par exemple « BPC-157 10 mg »).",
+            "Numéro de lot : le lot de production dont provient l’échantillon. Il doit correspondre au lot imprimé sur le flacon ou indiqué sur la fiche produit.",
+            "Date : le jour de l’analyse ou de l’émission du rapport. Une date récente pour un lot récent est cohérente ; un rapport vieux de plusieurs années pour un produit vendu aujourd’hui ne l’est pas.",
+            "Laboratoire : le nom du laboratoire qui a réalisé l’analyse. C’est un laboratoire indépendant, et non le vendeur lui-même, qui donne du poids au rapport.",
+            "Clé ou code de vérification : un identifiant unique qui permet à n’importe qui d’ouvrir le même rapport sur le site du laboratoire."
+          ]
+        },
+        {
+          "heading": "La pureté HPLC : ce que signifie le pourcentage",
+          "paragraphs": [
+            "La chromatographie liquide haute performance (HPLC) sépare les composants d’un échantillon et les enregistre sous forme de pics sur un chromatogramme. La pureté s’exprime en général comme l’aire du pic principal divisée par l’aire totale de tous les pics détectés.",
+            "Un résultat de 99 % signifie que, de tout ce que la méthode a détecté, 99 % du signal appartient au composé visé et 1 % à des impuretés, comme des séquences tronquées ou des sous-produits de synthèse. Un résultat de 98 % représente deux fois plus de signal d’impuretés qu’un résultat de 99 %.",
+            "Pureté ne veut pas dire quantité. Un flacon peut être pur à 99 % et contenir moins de matière que ne l’indique l’étiquette : la pureté décrit la composition de ce qui se trouve dans le flacon, pas la quantité présente."
+          ]
+        },
+        {
+          "heading": "L’identité LC-MS : est-ce la bonne molécule ?",
+          "paragraphs": [
+            "La chromatographie liquide couplée à la spectrométrie de masse (LC-MS) répond à une autre question : le composé principal est-il bien celui de l’étiquette ? L’appareil mesure la masse moléculaire de ce qui sort de la colonne et la compare à la masse attendue du peptide.",
+            "Une masse concordante confirme l’identité. Une pureté HPLC élevée sans contrôle d’identité prouve seulement que le flacon contient une substance dominante, pas qu’il s’agit de la bonne."
+          ]
+        },
+        {
+          "heading": "Le contenu par flacon",
+          "paragraphs": [
+            "Certains rapports indiquent aussi une quantité : la masse de peptide mesurée dans le flacon, en milligrammes, parfois à côté de la quantité nominale. Quand elle figure, comparez-la à l’étiquette. Un petit écart est normal pour toute mesure ; un écart important signifie que le flacon ne contient pas ce qu’il annonce.",
+            "Tous les COA n’indiquent pas de quantité. Dans ce cas, le rapport ne dit rien de la quantité de matière présente dans le flacon, aussi élevée que soit la pureté."
+          ]
+        },
+        {
+          "heading": "Les signaux d’alerte",
+          "paragraphs": [
+            "Aucun ne prouve à lui seul qu’un rapport est faux, mais chacun retire une raison de lui faire confiance."
+          ],
+          "list": [
+            "Pas de numéro de lot, ou un lot qui n’apparaît nulle part sur le produit.",
+            "Pas de nom de laboratoire, ou seulement le logo du vendeur.",
+            "Pas de clé de vérification, ou une clé que le site du laboratoire ne reconnaît pas.",
+            "La même pureté ronde, par exemple exactement 99,00 %, sur tous les lots de tous les produits.",
+            "Un rapport visible uniquement sous forme d’image sur le site du vendeur, impossible à vérifier auprès du laboratoire.",
+            "Un COA portant sur un autre composé, une autre quantité nominale ou un lot bien plus ancien que celui qui est vendu."
+          ]
+        },
+        {
+          "heading": "Vérifier un rapport Janoshik à la source",
+          "paragraphs": [
+            "Janoshik Analytical est un laboratoire d’analyse indépendant dont les rapports HPLC et LC-MS portent une clé de vérification. Pour en contrôler un, ouvrez la page de vérification du site de Janoshik (janoshik.com/verify) et saisissez la clé imprimée sur le rapport.",
+            "Le laboratoire affiche alors sa propre copie du rapport. Comparez-la à celle qui vous a été fournie : même nom d’échantillon, même lot, même date, mêmes résultats. Si un élément diffère, ou si la clé est introuvable, le document que vous avez n’est pas le rapport émis par le laboratoire."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "question": "Une pureté de 99 % signifie-t-elle que le flacon contient 99 % de la quantité indiquée ?",
+          "answer": "Non. La pureté HPLC décrit la composition de la matière du flacon : la part du signal détecté qui appartient au composé visé. La quantité de matière est une mesure distincte, indiquée comme contenu par flacon lorsque le laboratoire la mesure."
+        },
+        {
+          "question": "Pourquoi l’HPLC et la LC-MS figurent-elles sur le même rapport ?",
+          "answer": "Parce qu’elles répondent à des questions différentes. L’HPLC mesure la pureté ; la LC-MS confirme l’identité en comparant la masse moléculaire du composé principal à la masse attendue. Ensemble, elles montrent que le flacon contient le bon composé et avec quelle pureté."
+        },
+        {
+          "question": "Un COA vaut-il pour tous les lots d’un produit ?",
+          "answer": "Non. Un COA décrit un échantillon issu d’un lot. Chaque nouveau lot de production nécessite sa propre analyse, et le numéro de lot du rapport doit correspondre à celui du lot que vous recevez."
+        },
+        {
+          "question": "Comment vérifier qu’un COA est authentique ?",
+          "answer": "Saisissez la clé de vérification du rapport sur le site du laboratoire — pour les rapports Janoshik, janoshik.com/verify — et comparez la copie du laboratoire avec le document qui vous a été remis."
+        }
+      ],
+      "cta": {
+        "before": "Chaque rapport de lot publié par Nexum Labs se vérifie de cette façon : consultez le ",
+        "coaLink": "registre des certificats",
+        "middle": " ou lisez ",
+        "legitLink": "Nexum Labs est-il fiable ?",
+        "after": "."
+      }
+    },
+    "verifySupplier": {
+      "meta": {
+        "title": "Comment vérifier un fournisseur de peptides de recherche",
+        "description": "Les points à vérifier avant de commander des peptides de recherche : COA par lot, laboratoire indépendant, contrôle à la source, société, expédition, alertes."
+      },
+      "eyebrow": "Guide de recherche",
+      "heading": "Comment vérifier un fournisseur de peptides de recherche",
+      "intro": "Beaucoup de sites qui vendent des peptides de recherche se ressemblent. Quelques vérifications, rapides et indépendantes de ce qu’affirme le vendeur, permettent de distinguer un fournisseur traçable de celui qui ne l’est pas.",
+      "sections": [
+        {
+          "heading": "Des certificats par lot, pas un COA générique",
+          "paragraphs": [
+            "Cherchez d’abord un certificat d’analyse pour chaque lot de production, et non un rapport unique réutilisé pour tous les produits et toutes les années. Les peptides sont synthétisés par lots, et chaque lot peut différer. Un fournisseur qui analyse ses lots publie un rapport par lot, avec le numéro de lot dessus.",
+            "Si la même image de COA apparaît sur plusieurs produits, ou si le lot du rapport ne figure ni sur la fiche produit ni sur le flacon, le rapport ne décrit pas ce que vous achetez."
+          ]
+        },
+        {
+          "heading": "Un laboratoire indépendant",
+          "paragraphs": [
+            "L’auteur de l’analyse compte autant que le résultat. Le rapport d’un laboratoire d’analyse indépendant, nommé sur le document, a du poids parce que ce laboratoire n’a aucun intérêt au résultat. Un rapport portant seulement le logo du vendeur, ou un test « interne » sans laboratoire identifié, est une affirmation, pas une preuve."
+          ]
+        },
+        {
+          "heading": "Vérifiable à la source",
+          "paragraphs": [
+            "Un rapport qu’on ne peut pas vérifier n’est qu’une image. Les laboratoires sérieux attribuent à chaque rapport une clé de vérification qui ouvre leur propre copie sur leur site ; Janoshik Analytical, par exemple, vérifie ses rapports par clé sur janoshik.com/verify.",
+            "Prenez un rapport du fournisseur, saisissez sa clé sur le site du laboratoire et comparez : composé, lot, date et résultats doivent être identiques. Un fournisseur sûr de ses analyses facilite ce contrôle en imprimant la clé et en renvoyant vers la page de vérification."
+          ]
+        },
+        {
+          "heading": "Le lot reçu correspond au rapport",
+          "paragraphs": [
+            "Une analyse n’a de sens que si le lot analysé est celui qui est expédié. Vérifiez que la fiche produit ou l’étiquette du flacon indique un numéro de lot, et qu’un COA publié existe pour ce même lot. Si le fournisseur ne peut pas vous dire quel lot vous recevrez, rien ne relie le flacon à un rapport."
+          ]
+        },
+        {
+          "heading": "Une vraie société derrière le site",
+          "paragraphs": [
+            "Cherchez des mentions légales qui nomment la société exploitante, le lieu où elle est immatriculée et un moyen de la contacter. Lisez les conditions de vente, la politique de confidentialité et la politique de retour : elles doivent exister, nommer la même société et être cohérentes entre elles."
+          ],
+          "list": [
+            "Une entité juridique nommée, pas seulement une marque.",
+            "Des conditions de vente, une politique de confidentialité et une politique de retour publiées.",
+            "Un moyen de contact qui répond : formulaire, adresse e-mail, ou les deux.",
+            "Des informations claires sur le lieu d’expédition, les délais et le suivi."
+          ]
+        },
+        {
+          "heading": "Un usage réservé à la recherche",
+          "paragraphs": [
+            "Les peptides de recherche sont vendus pour la recherche en laboratoire. Un fournisseur en règle le dit clairement et ne présente pas ses produits comme des traitements : aucune allégation de santé, aucune consigne de dosage ou d’administration, aucune promesse « avant/après ». Un site qui fait des promesses médicales est un plus mauvais signe, et non un meilleur, qu’un site qui s’y refuse."
+          ]
+        },
+        {
+          "heading": "Les signaux d’alerte",
+          "paragraphs": [
+            "Chacun justifie de s’arrêter pour vérifier davantage ; plusieurs à la fois justifient de ne pas commander."
+          ],
+          "list": [
+            "Paiement uniquement en cryptomonnaie, sans moyen de paiement traçable.",
+            "Aucune entité juridique, pas de mentions légales, ou une adresse impossible à identifier.",
+            "Un seul COA générique pour tout le catalogue, ou des rapports sans numéro de lot.",
+            "Des rapports de laboratoire impossibles à vérifier auprès du laboratoire.",
+            "Des allégations de santé ou des consignes de dosage sur les fiches produit.",
+            "Un nom de domaine qui imite un fournisseur connu avec une lettre en plus, une autre extension ou un tiret. Les sites clonés copient le design et même les rapports de vraies boutiques : vérifiez toujours que vous êtes sur le domaine officiel du fournisseur avant de payer."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "question": "Quelle est la vérification la plus utile ?",
+          "answer": "Vérifier un certificat d’analyse sur le site du laboratoire grâce à sa clé de vérification, puis confirmer que le numéro de lot de ce rapport correspond au lot que vous allez recevoir. Vous contrôlez ainsi à la fois la preuve du laboratoire et la traçabilité du fournisseur."
+        },
+        {
+          "question": "Une pureté élevée suffit-elle pour faire confiance à un fournisseur ?",
+          "answer": "Non. Un chiffre de pureté ne compte que s’il provient d’un laboratoire indépendant, s’il est vérifiable à la source et s’il porte sur le lot vendu. Un chiffre élevé sur un rapport invérifiable ne prouve rien."
+        },
+        {
+          "question": "Comment reconnaître le site cloné d’un fournisseur ?",
+          "answer": "Comparez le nom de domaine lettre par lettre avec le domaine officiel, repérez les petites différences comme un tiret ajouté ou une autre extension, et vérifiez que les mentions légales nomment la même société. Les sites clonés réutilisent souvent de vrais rapports : vérifier un rapport ne suffit donc pas, le domaine doit aussi être l’officiel."
+        },
+        {
+          "question": "Pourquoi un fournisseur de recherche ne donne-t-il pas d’informations de dosage ?",
+          "answer": "Parce que les peptides de recherche sont vendus uniquement pour la recherche en laboratoire. Des allégations de santé ou des consignes de dosage les présenteraient comme des produits destinés à l’usage humain, ce que ne fait pas un fournisseur de recherche en règle."
+        }
+      ],
+      "cta": {
+        "before": "Pour appliquer ces vérifications à Nexum Labs, commencez par le ",
+        "coaLink": "registre des certificats",
+        "middle": " et la page ",
+        "legitLink": "Nexum Labs est-il fiable ?",
+        "after": "."
+      }
+    }
   }
 }

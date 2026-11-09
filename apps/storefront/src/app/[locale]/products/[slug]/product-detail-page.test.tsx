@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import {
+  publicCertificateSchema,
   publicProductSchema,
   type ProductKind,
+  type PublicCertificate,
   type PublicPackComponent,
   type PublicProduct,
 } from "@nexum/contracts";
@@ -29,7 +31,9 @@ const {
   fetchProductAddOns,
   fetchProductPackComponents,
   fetchProducts,
+  fetchCertificates,
 } = vi.hoisted(() => ({
+  fetchCertificates: vi.fn(async (): Promise<PublicCertificate[]> => []),
   fetchProductBySlug: vi.fn(),
   fetchAllProducts: vi.fn(),
   fetchProductAddOns: vi.fn(async () => []),
@@ -64,6 +68,8 @@ vi.mock("@/lib/api", () => ({
   // Read in the browser by the spec block's free-shipping line. Null = no
   // store-wide threshold, so the line stays absent in this suite.
   fetchFreeShippingThreshold: vi.fn(async () => null),
+  // The link to the product's own analysis pages. Empty register = no link.
+  fetchCertificates,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -124,6 +130,7 @@ vi.mock("@/components/cart-provider", () => ({
 }));
 
 import ProductPage, { generateMetadata, generateStaticParams, revalidate } from "./page";
+import DosagePage, { generateMetadata as generateDosageMetadata } from "./[dosage]/page";
 
 const ISO = "2026-01-01T00:00:00.000Z";
 
@@ -715,5 +722,71 @@ describe("ProductPage — PACK products", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     expect(fetchProductPackComponents).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProductPage — dosage pages and analyses", () => {
+  const dosed = () =>
+    makeProduct({
+      variants: [
+        { gross: 3450, available: 5, name: { es: "10 mg", en: "10 mg" } },
+        { gross: 4950, available: 5, name: { es: "20 mg", en: "20 mg" } },
+      ],
+    });
+
+  function dosageParams(locale: string, dosage: string) {
+    return { params: Promise.resolve({ locale, slug: "creatine-monohydrate", dosage }) };
+  }
+
+  it("links every dosage to its own page, so a crawler can reach them", async () => {
+    fetchProductBySlug.mockResolvedValue(dosed());
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("/products/creatine-monohydrate/10-mg");
+    expect(hrefs).toContain("/products/creatine-monohydrate/20-mg");
+  });
+
+  it("opens a dosage page with that dosage already chosen", async () => {
+    fetchProductBySlug.mockResolvedValue(dosed());
+
+    renderPage(await DosagePage(dosageParams("es", "20-mg")), "es");
+
+    expect(screen.getByTestId("selected-price")).toHaveTextContent("49,50");
+    expect(screen.getByRole("link", { name: "20 mg" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("answers 404 for a dosage the product does not have", async () => {
+    fetchProductBySlug.mockResolvedValue(dosed());
+    await expect(DosagePage(dosageParams("es", "99-mg"))).rejects.toBeInstanceOf(NotFoundSignal);
+  });
+
+  it("gives a dosage page its own canonical address", async () => {
+    fetchProductBySlug.mockResolvedValue(dosed());
+    const metadata = await generateDosageMetadata(dosageParams("en", "20-mg"));
+    expect(String(metadata.alternates?.canonical)).toMatch(/\/products\/creatine-monohydrate\/20-mg$/);
+  });
+
+  it("links to the product's own analysis pages once a certificate is published", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+    fetchCertificates.mockResolvedValue([
+      publicCertificateSchema.parse({
+        id: "11111111-1111-4111-8111-111111111111",
+        sample: "Creatine 300 g",
+        lotCode: "CRE-001",
+        purityPercent: 99.5,
+        laboratory: "Janoshik",
+        verificationKey: null,
+        verificationUrl: null,
+        fileType: "application/pdf",
+        product: { slug: "creatine-monohydrate", translations: [{ locale: "es", name: "Creatina" }] },
+      }),
+    ]);
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("/coa/creatine-monohydrate");
   });
 });

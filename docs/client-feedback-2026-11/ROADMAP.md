@@ -588,6 +588,8 @@ Steps outside the code that items need before or after they go live. Tick them w
 - [ ] NX-12 · Get Q13 answered (same-day vs 24–48 h; 18,000+ orders) and align the FAQ and shipping policy before launch.
 - [ ] NX-11 · Run Lighthouse mobile on the new home and check LCP < 2.5 s.
 - [ ] NX-01 · Unset `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `TIKTOK_PIXEL_ID`, `TIKTOK_EVENTS_ACCESS_TOKEN` on the API (unless Q1 says keep server-side reporting).
+- [ ] SEO · Set `INDEXNOW_KEY` (runtime env, any 32 letters/digits) on the storefront in Dokploy. After each storefront deploy run `INDEXNOW_KEY=<same key> pnpm indexnow:submit https://nexumlabs.eu`.
+- [ ] SEO · Submit `https://nexumlabs.eu/sitemap.xml` in Google Search Console and Bing Webmaster Tools after the SEO deploy.
 
 ---
 

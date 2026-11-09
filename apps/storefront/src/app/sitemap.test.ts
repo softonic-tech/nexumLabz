@@ -10,11 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * catalog, it covers BOTH locales, and it never fails a build.
  */
 
-const { fetchAllProducts, fetchAllBlogPosts } = vi.hoisted(() => ({
+const { fetchAllProducts, fetchAllBlogPosts, fetchCertificates } = vi.hoisted(() => ({
   fetchAllProducts: vi.fn(),
   fetchAllBlogPosts: vi.fn(),
+  fetchCertificates: vi.fn(),
 }));
-vi.mock("@/lib/api", () => ({ fetchAllProducts, fetchAllBlogPosts }));
+vi.mock("@/lib/api", () => ({ fetchAllProducts, fetchAllBlogPosts, fetchCertificates }));
 
 import sitemap from "./sitemap";
 import robots from "./robots";
@@ -23,6 +24,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
   fetchAllProducts.mockReset().mockResolvedValue([]);
   fetchAllBlogPosts.mockReset().mockResolvedValue([]);
+  fetchCertificates.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -44,7 +46,7 @@ describe("sitemap", () => {
   it("pages the API to exhaustion rather than taking the first 100", async () => {
     // `fetchAllProducts` follows `nextCursor`; a sitemap that silently stops at
     // product 100 is worse than none, because it looks complete.
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine" }, { slug: "omega-3" }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }, { slug: "omega-3", variants: [] }]);
 
     const urls = (await sitemap()).map((entry) => entry.url);
 
@@ -54,7 +56,7 @@ describe("sitemap", () => {
   });
 
   it("declares hreflang alternates in all storefront locales", async () => {
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine" }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
     const entry = (await sitemap()).find(
       (row) => row.url === "https://shop.test/products/creatine",
     );
@@ -80,13 +82,57 @@ describe("sitemap", () => {
   });
 
   it("ranks product pages above marketing pages", async () => {
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine" }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
     const entries = await sitemap();
 
     const product = entries.find((row) => row.url.endsWith("/products/creatine"));
     const terms = entries.find((row) => row.url.endsWith("/terms"));
 
     expect(product?.priority).toBeGreaterThan(terms?.priority ?? 1);
+  });
+});
+
+describe("sitemap — SEO landing pages", () => {
+  it("lists each localized page at its own address in each locale, with matching alternates", async () => {
+    const entries = await sitemap();
+    const legit = entries.find((row) => row.url === "https://shop.test/fr/est-nexumlabs-fiable");
+
+    expect(entries.map((row) => row.url)).toContain("https://shop.test/is-nexumlabs-legit");
+    expect(entries.map((row) => row.url)).not.toContain("https://shop.test/fr/is-nexumlabs-legit");
+    expect(legit?.alternates?.languages?.["nl"]).toBe("https://shop.test/nl/is-nexumlabs-betrouwbaar");
+  });
+
+  it("lists every country page in every locale", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls).toContain("https://shop.test/buy/belgium");
+    expect(urls).toContain("https://shop.test/fr/buy/luxembourg");
+  });
+
+  it("lists the dosage pages of a product with more than one dosage", async () => {
+    fetchAllProducts.mockResolvedValue([
+      {
+        slug: "reta",
+        variants: [
+          { id: "a", sku: "R-10", isActive: true, price: { gross: 100 }, name: { es: "10 mg" } },
+          { id: "b", sku: "R-20", isActive: true, price: { gross: 200 }, name: { es: "20 mg" } },
+        ],
+      },
+    ]);
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls).toContain("https://shop.test/products/reta/10-mg");
+    expect(urls).toContain("https://shop.test/nl/products/reta/20-mg");
+  });
+
+  it("lists the analysis pages, and survives a failed certificate read", async () => {
+    fetchCertificates.mockResolvedValue([
+      { id: "c1", lotCode: "RET15-001", product: { slug: "reta", translations: [] } },
+    ]);
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls).toContain("https://shop.test/coa/reta");
+    expect(urls).toContain("https://shop.test/es/coa/reta/ret15-001");
+
+    fetchCertificates.mockRejectedValue(new Error("ECONNREFUSED"));
+    expect((await sitemap()).map((entry) => entry.url)).toContain("https://shop.test/coa");
   });
 });
 
@@ -136,7 +182,7 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
 
   it("still emits everything else when the blog read fails", async () => {
     fetchAllBlogPosts.mockRejectedValue(new Error("ECONNREFUSED"));
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine" }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
 
     const urls = (await sitemap()).map((entry) => entry.url);
 

@@ -7,7 +7,9 @@ import { IconTelegram } from "@/components/icon-telegram";
 import { CookiePreferencesButton } from "@/components/analytics";
 import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 import { accountUrl, ordersUrl } from "@/lib/account";
-import { categoryName } from "@/lib/catalog/view";
+import { categoryName, languageTag } from "@/lib/catalog/view";
+import { LOCALIZED_PAGES } from "@/lib/localized-pages";
+import { SERVED_COUNTRIES } from "@/lib/shipping/served-countries";
 import { PaymentMarks } from "@/components/payment-marks";
 import { INSTAGRAM_URL, SUPPORT_EMAIL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/social";
 
@@ -81,6 +83,7 @@ export function Footer({ categories = [] }: FooterProps) {
   const tf = useTranslations("footer");
   const locale = useLocale();
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const regionNames = new Intl.DisplayNames([languageTag(activeLocale)], { type: "region" });
 
   // Both null when no dashboard origin is configured; the column collapses
   // rather than rendering links to a guessed hostname.
@@ -219,7 +222,7 @@ export function Footer({ categories = [] }: FooterProps) {
                 <Link href="/about">{tf("about")}</Link>
               </li>
               <li>
-                <Link href="/legit">{tf("legit")}</Link>
+                <Link href={LOCALIZED_PAGES.legit[activeLocale]}>{tf("legit")}</Link>
               </li>
               <li>
                 <Link href="/faq">{tf("faq")}</Link>
@@ -285,6 +288,16 @@ export function Footer({ categories = [] }: FooterProps) {
           </div>
           <PaymentMarks label={tf("paymentMethodsLabel")} />
         </div>
+
+        <p className="footer__countries">
+          {tf("deliverTo")}{" "}
+          {SERVED_COUNTRIES.map((country, index) => (
+            <span key={country.slug}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <Link href={`/buy/${country.slug}`}>{regionNames.of(country.code) ?? country.code}</Link>
+            </span>
+          ))}
+        </p>
 
         {/* Names the one official domain, so a copycat store cannot pass as us. */}
         <p className="footer__official">{tf("officialSite")}</p>

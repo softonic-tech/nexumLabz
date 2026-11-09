@@ -3,8 +3,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 
 import { CertificateCard } from "@/components/certificate-card";
+import { Link } from "@/i18n/navigation";
 import { fetchCertificates } from "@/lib/api";
+import { moleculePages } from "@/lib/catalog/certificate-pages";
 import { certificateView } from "@/lib/catalog/certificates";
+import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { localeAlternates } from "@/lib/site";
 
 export const revalidate = 60;
@@ -40,10 +43,18 @@ export default async function CoaPage({ params }: CoaPageProps) {
   setRequestLocale(locale);
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const t = await getTranslations({ locale, namespace: "coa" });
+  const tGuides = await getTranslations({ locale: activeLocale, namespace: "guides" });
 
-  const certificates = (await fetchCertificates()).map((certificate) =>
-    certificateView(certificate, activeLocale),
-  );
+  const published = await fetchCertificates();
+  const certificates = published.map((certificate) => certificateView(certificate, activeLocale));
+  // One link per compound, to its own page of lots — the register itself is a
+  // single long list, and these are the pages a "<compound> COA" search lands on.
+  const compounds = moleculePages(published).map((page) => ({
+    slug: page.productSlug,
+    name:
+      certificates.find((view) => view.id === page.lots.at(0)?.certificate.id)?.productName ??
+      page.productSlug,
+  }));
   const laboratories = [
     ...new Set(certificates.flatMap((certificate) => (certificate.laboratory === null ? [] : [certificate.laboratory]))),
   ];
@@ -67,6 +78,28 @@ export default async function CoaPage({ params }: CoaPageProps) {
             {verifiable && <li>{t("factVerifiable")}</li>}
           </ul>
         )}
+        {compounds.length > 0 && (
+          <nav aria-label={t("byCompound")} className="reveal mt-6 text-sm">
+            <span className="text-muted2">{t("byCompound")} </span>
+            {compounds.map((compound, index) => (
+              <span key={compound.slug}>
+                {index > 0 && <span aria-hidden="true"> · </span>}
+                <Link href={`/coa/${compound.slug}`} className="text-accent hover:underline">
+                  {compound.name}
+                </Link>
+              </span>
+            ))}
+          </nav>
+        )}
+        <p className="reveal mt-3 text-sm">
+          <Link href={LOCALIZED_PAGES.labAnalysis[activeLocale]} className="text-accent hover:underline">
+            {t("howWeTest")}
+          </Link>
+          <span aria-hidden="true"> · </span>
+          <Link href={LOCALIZED_PAGES.readCoa[activeLocale]} className="text-accent hover:underline">
+            {tGuides("readCoa.heading")}
+          </Link>
+        </p>
       </section>
 
       <section className="wrap coa-register">

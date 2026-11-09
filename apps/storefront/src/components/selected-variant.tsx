@@ -60,18 +60,27 @@ const SelectedVariantContext = createContext<SelectedVariantContextValue | null>
 
 interface SelectedVariantProviderProps {
   readonly variants: readonly PublicProductVariant[];
+  /**
+   * A dosage page's variant (`/products/x/10-mg`). It starts CHOSEN: the address
+   * names the dose, which is as explicit a choice as touching the picker.
+   */
+  readonly initialVariantId?: string | undefined;
   readonly children: ReactNode;
 }
 
-export function SelectedVariantProvider({ variants, children }: SelectedVariantProviderProps) {
+export function SelectedVariantProvider({
+  variants,
+  initialVariantId,
+  children,
+}: SelectedVariantProviderProps) {
   // `null` means "nothing chosen yet". A single-variant product has no real
   // choice to make, so it starts pre-chosen; a product with more than one
   // variant starts UNCHOSEN on purpose — landing on the page and clicking "Añadir
   // al carrito" without ever touching the picker used to silently buy whichever
   // SKU sorted first purchasable, which is exactly the "obligatorio de
   // seleccionar" bug this field exists to close.
-  const [selectedId, setSelectedId] = useState<string | null>(() =>
-    variants.length === 1 ? (variants.at(0)?.id ?? null) : null,
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => initialVariantId ?? (variants.length === 1 ? (variants.at(0)?.id ?? null) : null),
   );
 
   const select = useCallback((variantId: string) => {

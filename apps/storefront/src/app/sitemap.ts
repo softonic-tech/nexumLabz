@@ -1,7 +1,11 @@
 import type { MetadataRoute } from "next";
 import { STOREFRONT_LOCALES } from "@nexum/i18n";
-import { fetchAllBlogPosts, fetchAllProducts } from "@/lib/api";
+import { fetchAllBlogPosts, fetchAllProducts, fetchCertificates } from "@/lib/api";
+import { moleculePages } from "@/lib/catalog/certificate-pages";
+import { dosagePages } from "@/lib/catalog/dosage";
 import { blogLocales } from "@/lib/catalog/view";
+import { LOCALIZED_PAGES, localizedPageAlternates, type LocalizedPage } from "@/lib/localized-pages";
+import { SERVED_COUNTRIES } from "@/lib/shipping/served-countries";
 import { absoluteUrl, localeAlternates } from "@/lib/site";
 
 /**
@@ -26,6 +30,7 @@ import { absoluteUrl, localeAlternates } from "@/lib/site";
  * ALL LOCALES, WITH `alternates.languages`. English is served unprefixed, while
  * the other languages use their prefix (`/es`, `/fr`, …); declaring them as alternates of one
  * another keeps translated pages from being treated as duplicate content.
+ * A localized page (`LOCALIZED_PAGES`) lists each locale's own address instead.
  */
 export const revalidate = 3600;
 
@@ -45,28 +50,57 @@ const STATIC_PATHS: readonly string[] = [
   "/notice",
   "/returns",
   "/shipping-returns",
-  "/legit",
-  "/peptide-lab-analysis",
   "/trust",
   "/about",
+  ...SERVED_COUNTRIES.map((country) => `/buy/${country.slug}`),
 ];
 
+type Entry = MetadataRoute.Sitemap[number];
+
+/** One entry per locale for a path that is the same in every locale. */
+function everyLocale(path: string, priority: number, changeFrequency: Entry["changeFrequency"]): Entry[] {
+  return STOREFRONT_LOCALES.map((locale) => ({
+    url: absoluteUrl(locale, path),
+    lastModified: new Date(),
+    changeFrequency,
+    priority,
+    alternates: { languages: localeAlternates(path) },
+  }));
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [productSlugs, posts] = await Promise.all([safeProductSlugs(), safeBlogPosts()]);
+  const [products, certificates, posts] = await Promise.all([
+    safeProducts(),
+    safeCertificates(),
+    safeBlogPosts(),
+  ]);
 
-  const paths = [...STATIC_PATHS, ...productSlugs.map((slug) => `/products/${slug}`)];
+  const staticEntries = STATIC_PATHS.flatMap((path) => everyLocale(path, 0.5, "monthly"));
 
-  const catalogEntries = paths.flatMap((path) =>
+  const localizedEntries = (Object.keys(LOCALIZED_PAGES) as LocalizedPage[]).flatMap((page) =>
     STOREFRONT_LOCALES.map((locale) => ({
-      url: absoluteUrl(locale, path),
+      url: absoluteUrl(locale, LOCALIZED_PAGES[page][locale]),
       lastModified: new Date(),
-      changeFrequency: path.startsWith("/products/") ? ("weekly" as const) : ("monthly" as const),
-      // Products get the higher priority: they are what the store sells and what
-      // a search result should land on.
-      priority: path.startsWith("/products/") ? 0.8 : 0.5,
-      alternates: { languages: localeAlternates(path) },
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+      alternates: { languages: localizedPageAlternates(page) },
     })),
   );
+
+  // Products get the higher priority: they are what the store sells and what a
+  // search result should land on. Dosage pages exist only for products with
+  // more than one dosage (`dosagePages`).
+  const productEntries = products.flatMap((product) => [
+    ...everyLocale(`/products/${product.slug}`, 0.8, "weekly"),
+    ...dosagePages(product).flatMap((page) =>
+      everyLocale(`/products/${product.slug}/${page.slug}`, 0.7, "weekly"),
+    ),
+  ]);
+
+  const analysisEntries = moleculePages(certificates).flatMap((page) => [
+    ...everyLocale(`/coa/${page.productSlug}`, 0.6, "weekly"),
+    ...page.lots.flatMap((lot) => everyLocale(`/coa/${page.productSlug}/${lot.lotSlug}`, 0.5, "monthly")),
+  ]);
 
   // POSTS ARE LISTED ONLY IN THE LOCALES THEY EXIST IN (decision D8c): a
   // Spanish-only post gets one entry and no English alternate, because the
@@ -83,14 +117,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
   });
 
-  return [...catalogEntries, ...blogEntries];
+  return [...staticEntries, ...localizedEntries, ...productEntries, ...analysisEntries, ...blogEntries];
 }
 
-/** Product slugs, or none — never a thrown build failure. See the module note. */
-async function safeProductSlugs(): Promise<readonly string[]> {
+/** Every product, or none — never a thrown build failure. See the module note. */
+async function safeProducts(): Promise<Awaited<ReturnType<typeof fetchAllProducts>>> {
   try {
-    const products = await fetchAllProducts();
-    return products.map((product) => product.slug);
+    return await fetchAllProducts();
+  } catch {
+    return [];
+  }
+}
+
+/** Every published certificate, or none — never a thrown build failure. */
+async function safeCertificates(): Promise<Awaited<ReturnType<typeof fetchCertificates>>> {
+  try {
+    return await fetchCertificates();
   } catch {
     return [];
   }

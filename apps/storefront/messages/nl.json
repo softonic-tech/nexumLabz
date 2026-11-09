@@ -96,10 +96,11 @@
     "trustSupportTitle": "Snelle hulp",
     "trustSupportBody": "Antwoord binnen 24 uur",
     "paymentMethodsLabel": "Geaccepteerde betaalmethoden",
-    "officialSite": "Officiële site: nexumlabs.com — geen andere winkel verkoopt Nexum Labs-peptiden.",
+    "officialSite": "Officiële site: nexumlabs.eu — geen andere winkel verkoopt Nexum Labs-peptiden.",
     "legit": "Is Nexum Labs betrouwbaar?",
     "trust": "Waarom ons vertrouwen",
-    "about": "Over ons"
+    "about": "Over ons",
+    "deliverTo": "Wij leveren in:"
   },
   "home": {
     "bannerTitle": "Premium peptiden in heel Europa",
@@ -189,7 +190,8 @@
     "empty": "Er zijn op dit moment geen producten beschikbaar.",
     "resultsForQuery": "Resultaten voor “{query}”",
     "noResultsForQuery": "Geen resultaten voor “{query}”.",
-    "notFoundTitle": "Product niet gevonden"
+    "notFoundTitle": "Product niet gevonden",
+    "azHeading": "Alle producten van A tot Z"
   },
   "product": {
     "addToCart": "In winkelwagen",
@@ -325,7 +327,9 @@
       }
     ],
     "stickyChooseVariant": "Kies concentratie",
-    "buyTitle": "Koop {name}"
+    "buyTitle": "Koop {name} in Nederland",
+    "dosagesLabel": "Doseringen:",
+    "labAnalysesLink": "Labanalyses van {product} ({count, plural, one {# batch} other {# batches}})"
   },
   "cart": {
     "heading": "Winkelwagen",
@@ -531,7 +535,27 @@
     "enlarge": "Document vergroten",
     "download": "Document downloaden",
     "verify": "Controleren op {site}",
-    "viewAll": "Alle certificaten bekijken"
+    "viewAll": "Alle certificaten bekijken",
+    "byCompound": "Per verbinding:",
+    "howWeTest": "Hoe een batch wordt getest: HPLC en LC-MS uitgelegd",
+    "molecule": {
+      "metaTitle": "{product} COA — labanalyses per batch",
+      "metaDescription": "{count, plural, one {# gepubliceerd analysecertificaat} other {# gepubliceerde analysecertificaten}} voor {product}, batch per batch, elk controleerbaar op de website van het laboratorium.",
+      "heading": "{product} — analysecertificaten",
+      "lede": "{count, plural, one {# gepubliceerde batch} other {# gepubliceerde batches}}, elk met het rapport en een link om het op de website van het laboratorium te controleren.",
+      "buyLink": "Koop {product}",
+      "lotLink": "Pagina van batch {lot}"
+    },
+    "lot": {
+      "metaTitle": "{product} batch {lot} — analysecertificaat",
+      "metaTitleWithPurity": "{product} batch {lot} — zuiverheid {purity}, COA",
+      "metaDescription": "Analysecertificaat van {product}, batch {lot}. Controleer het rapport bij de bron, op de website van het laboratorium.",
+      "metaDescriptionWithLab": "Analysecertificaat van {product}, batch {lot}, getest door {lab}. Controleer het rapport bij de bron, op de website van het laboratorium.",
+      "heading": "{product} — batch {lot}",
+      "lede": "Gemeten zuiverheid van batch {lot}: {purity}. Het rapport hieronder is te controleren op de website van het laboratorium.",
+      "ledeNoPurity": "Het analysecertificaat van batch {lot} van {product}, controleerbaar op de website van het laboratorium.",
+      "allLots": "Alle batches van {product}"
+    }
   },
   "cookies": {
     "title": "Cookies",
@@ -2112,7 +2136,7 @@
       },
       {
         "strong": "Eén officiële winkel.",
-        "rest": "nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt."
+        "rest": "nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt."
       }
     ],
     "faqSection": "Veelgestelde vragen",
@@ -2132,7 +2156,7 @@
     "compliance": [
       "Uitsluitend voor onderzoek — duidelijk vermeld op elke pagina.",
       "Geen gezondheidsclaims, geen doseringsadvies, geen in-vivogebruik.",
-      "Rechtspersoon, btw-nummer en vestigingsadres gepubliceerd.",
+      "Het bedrijf achter de winkel, Nexum Labs LLC, staat in de juridische informatie.",
       "AVG-conform, geen gegevens verkocht aan derden."
     ],
     "complianceFooter": {
@@ -2181,10 +2205,11 @@
         "answer": "Ja. Bestellingen worden vanuit de EU verzonden naar alle 27 lidstaten met tracking, meestal binnen 24–48 uur na betaling voor bestellingen geplaatst vóór 14:00 CET."
       },
       {
-        "question": "Is nexumlabs.com de enige officiële winkel?",
-        "answer": "Ja. nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt. We leveren niet in bulk aan winkels van derden, dus elke andere verkoper die beweert onze batches door te verkopen zijn wij niet."
+        "question": "Is nexumlabs.eu de enige officiële winkel?",
+        "answer": "Ja. nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt. We leveren niet in bulk aan winkels van derden, dus elke andere verkoper die beweert onze batches door te verkopen zijn wij niet."
       }
-    ]
+    ],
+    "howWeTest": "Hoe een batch wordt getest: HPLC en LC-MS uitgelegd"
   },
   "labAnalysis": {
     "meta": {
@@ -2221,7 +2246,8 @@
       "faqLink": "FAQ",
       "faqAfter": " voor meer informatie over ons testbeleid."
     },
-    "crumb": "Peptide-labanalyse"
+    "crumb": "Peptide-labanalyse",
+    "legitLink": "Is Nexum Labs betrouwbaar? Alle bewijzen op één pagina"
   },
   "trust": {
     "meta": {
@@ -2235,7 +2261,7 @@
     "pillars": [
       {
         "strong": "3+ jaar actief.",
-        "rest": "Continue activiteit sinds 2023. Rechtspersoon en btw-nummer gepubliceerd."
+        "rest": "Continue activiteit sinds 2023, door Nexum Labs LLC, het bedrijf dat in de juridische informatie staat."
       },
       {
         "strong": "99,5% gemiddelde zuiverheid.",
@@ -2255,7 +2281,7 @@
       }
     ],
     "companyHeading": "Het bedrijf",
-    "company": "Nexum Labs wordt geëxploiteerd door een geregistreerde Europese rechtspersoon, gespecialiseerd in onderzoekspeptiden. Benaming, btw-nummer, adres en contact staan op de juridische informatie-pagina.",
+    "company": "Nexum Labs wordt geëxploiteerd door Nexum Labs LLC, een vennootschap met beperkte aansprakelijkheid opgericht in de staat New Mexico (Verenigde Staten). Bestellingen vertrekken vanuit het logistieke centrum in de Europese Unie, met tracking van begin tot eind binnen de EU. De juridische informatie noemt het bedrijf; vragen lopen via het contactformulier.",
     "shipHeading": "Verzending",
     "ship": "Verzending vanuit de Europese Unie naar alle 27 lidstaten, met tracking. Bestellingen betaald vóór 14:00 CET worden binnen 24–48 uur verstuurd.",
     "ctaBefore": "Bekijk het bewijs: ",
@@ -2269,18 +2295,18 @@
   },
   "about": {
     "meta": {
-      "title": "Over Nexum Labs — Europese leverancier van onderzoekspeptiden",
-      "description": "Nexum Labs levert onderzoekspeptiden vanuit de Europese Unie. 3+ jaar actief, elke batch Janoshik-getest, directe EU-verzending."
+      "title": "Over Nexum Labs — onderzoekspeptiden verzonden vanuit de EU",
+      "description": "Nexum Labs levert onderzoekspeptiden vanuit een logistiek centrum in de EU. 3+ jaar actief, elke batch door Janoshik getest, verzending met tracking naar 8 landen."
     },
     "eyebrow": "Over ons",
     "heading": "Over Nexum Labs",
-    "intro": "Nexum Labs is een Europese leverancier van onderzoekspeptiden. We draaien sinds 2023. Elke vrijgegeven batch wordt onafhankelijk getest door Janoshik Analytical en verzonden vanuit de Europese Unie naar alle 27 lidstaten.",
+    "intro": "Nexum Labs levert onderzoekspeptiden in heel Europa. We draaien sinds 2023. Elke vrijgegeven batch wordt onafhankelijk getest door Janoshik Analytical en verzonden vanuit ons logistieke centrum in de Europese Unie.",
     "missionHeading": "Wat we doen",
     "mission": "Wij leveren onderzoekspeptiden aan Europese onderzoekslaboratoria, universiteiten en gekwalificeerde onderzoekers. Elke batch wordt vóór vrijgave gekarakteriseerd via HPLC en LC-MS, en het analysecertificaat wordt gepubliceerd vóór verzending.",
     "whereHeading": "Waar we zijn",
-    "where": "De entiteit is in Europa geregistreerd. Synthese, analyse, opslag en verzending vinden allemaal binnen de EU plaats. Geen tussenstop buiten de EU: een batch getest in de EU is een batch verzonden vanuit de EU.",
+    "where": "Het bedrijf achter de winkel is Nexum Labs LLC, opgericht in de staat New Mexico (Verenigde Staten). Bestellingen vertrekken vanuit ons logistieke centrum in de Europese Unie naar België, Duitsland, Frankrijk, Italië, Luxemburg, Nederland, Portugal en Spanje, elk met een eigen trackingnummer.",
     "notHeading": "Wat we niet zijn",
-    "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt.",
+    "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt.",
     "ctaBefore": "Meer: onze ",
     "ctaTrust": "vertrouwenspijlers",
     "ctaMiddle": ", onze ",
@@ -2289,5 +2315,232 @@
     "ctaContact": "contact",
     "ctaEnd": ".",
     "crumb": "Over ons"
+  },
+  "buy": {
+    "meta": {
+      "title": "Onderzoekspeptiden kopen {in} — EU-verzending met tracking",
+      "description": "Nexum Labs verzendt onderzoekspeptiden {in} vanuit het logistieke centrum in de EU: afhaalpunt {pickup}, UPS {ups}, gratis vanaf {free}. Batches getest door Janoshik."
+    },
+    "heading": "Onderzoekspeptiden geleverd {in}",
+    "intro": "Nexum Labs levert {in} vanuit het logistieke centrum in de Europese Unie. Elke bestelling heeft tracking, en elke batch een onafhankelijk analysecertificaat dat je bij het laboratorium kunt controleren.",
+    "ratesHeading": "Verzendopties {in}",
+    "rates": {
+      "pickup": "Afhaalpunt · Mondial Relay / InPost",
+      "ups": "UPS-afhaalpunt",
+      "transit": "{min}–{max} dagen na verzending"
+    },
+    "freeShipping": "Gratis verzending vanaf {amount}.",
+    "dispatch": "Bestellingen worden binnen 24–48 uur verzonden, met een eigen trackingnummer.",
+    "shippingLink": "Details over verzending en levering",
+    "legitLink": "Is Nexum Labs betrouwbaar?",
+    "coaLink": "Analysecertificaten",
+    "productsHeading": "Populaire onderzoekspeptiden",
+    "allProducts": "Alle producten bekijken",
+    "otherCountries": "We leveren ook in:",
+    "in": {
+      "belgium": "in België",
+      "france": "in Frankrijk",
+      "germany": "in Duitsland",
+      "italy": "in Italië",
+      "luxembourg": "in Luxemburg",
+      "netherlands": "in Nederland",
+      "portugal": "in Portugal",
+      "spain": "in Spanje"
+    }
+  },
+  "guides": {
+    "readCoa": {
+      "meta": {
+        "title": "Een analysecertificaat (COA) van peptiden lezen",
+        "description": "Zo lees je een COA van peptiden, veld voor veld: lot, laboratorium, HPLC-zuiverheid, LC-MS-identiteit, inhoud per flacon, alarmsignalen en controle bij de bron."
+      },
+      "eyebrow": "Onderzoeksgids",
+      "heading": "Een analysecertificaat (COA) lezen",
+      "intro": "Een analysecertificaat is het enige document dat een flacon koppelt aan een laboratoriummeting. Wie weet wat elk veld betekent — en wat niet — kan een echt rapport onderscheiden van een decoratief document. Deze gids loopt een typisch COA van een peptide regel voor regel door.",
+      "sections": [
+        {
+          "heading": "Wat is een analysecertificaat?",
+          "paragraphs": [
+            "Een analysecertificaat (Certificate of Analysis, COA) is het rapport dat een analytisch laboratorium opstelt nadat het een monster heeft getest. Voor onderzoekspeptiden vermeldt het wat er in één bepaald monster is gevonden: welke verbinding, hoe zuiver en soms hoeveel er in de flacon zit.",
+            "Het sleutelwoord is bepaald. Een COA beschrijft het monster dat naar het laboratorium is gestuurd, afkomstig uit één productielot. Het zegt niets over andere lots, oude voorraad of materiaal van een andere leverancier. Daarom heeft een COA alleen waarde als het te koppelen is aan het lot dat je daadwerkelijk ontvangt."
+          ]
+        },
+        {
+          "heading": "De kop: wie testte wat, en wanneer",
+          "paragraphs": [
+            "Lees eerst de kop, voordat je naar cijfers kijkt. Die identificeert de analyse en maakt het rapport controleerbaar."
+          ],
+          "list": [
+            "Monster: de naam die de opdrachtgever aan het monster gaf, meestal de verbinding en de nominale hoeveelheid (bijvoorbeeld ‘BPC-157 10 mg’).",
+            "Lot- of batchnummer: het productielot waar het monster uit komt. Het moet overeenkomen met het lot op de flacon of op de productpagina.",
+            "Datum: wanneer de analyse is uitgevoerd of het rapport is opgesteld. Een recente datum bij een recent lot klopt; een jaren oud rapport bij een product dat vandaag wordt verkocht niet.",
+            "Laboratorium: de naam van het laboratorium dat de analyse uitvoerde. Een onafhankelijk laboratorium, niet de verkoper zelf, geeft het rapport gewicht.",
+            "Verificatiesleutel of -code: een unieke code waarmee iedereen hetzelfde rapport op de website van het laboratorium kan openen."
+          ]
+        },
+        {
+          "heading": "HPLC-zuiverheid: wat het percentage betekent",
+          "paragraphs": [
+            "Hogedrukvloeistofchromatografie (HPLC) scheidt de bestanddelen van een monster en registreert ze als pieken in een chromatogram. De zuiverheid wordt meestal uitgedrukt als het oppervlak van de hoofdpiek gedeeld door het totale oppervlak van alle gedetecteerde pieken.",
+            "Een resultaat van 99% betekent dat van alles wat de methode detecteerde 99% van het signaal bij de beoogde verbinding hoort en 1% bij onzuiverheden, zoals afgebroken sequenties of bijproducten van de synthese. Bij 98% is er twee keer zoveel signaal van onzuiverheden als bij 99%.",
+            "Zuiverheid is geen hoeveelheid. Een flacon kan 99% zuiver zijn en toch minder materiaal bevatten dan het etiket vermeldt: zuiverheid beschrijft de samenstelling van wat er in de flacon zit, niet hoeveel het is."
+          ]
+        },
+        {
+          "heading": "LC-MS-identiteit: is het de juiste molecule?",
+          "paragraphs": [
+            "Vloeistofchromatografie met massaspectrometrie (LC-MS) beantwoordt een andere vraag: is de hoofdverbinding de stof die op het etiket staat? Het apparaat meet de molecuulmassa van wat uit de kolom komt en vergelijkt die met de verwachte massa van het peptide.",
+            "Een overeenkomende massa bevestigt de identiteit. Een hoge HPLC-zuiverheid zonder identiteitscontrole bewijst alleen dat er één overheersende stof in de flacon zit, niet dat het de juiste is."
+          ]
+        },
+        {
+          "heading": "Inhoud per flacon",
+          "paragraphs": [
+            "Sommige rapporten vermelden ook een hoeveelheid: de gemeten massa peptide in de flacon, in milligram, soms naast de nominale hoeveelheid. Staat die erop, vergelijk haar dan met het etiket. Een kleine afwijking is normaal bij elke meting; een grote betekent dat de flacon niet bevat wat er beloofd wordt.",
+            "Niet elk COA vermeldt een hoeveelheid. Doet het dat niet, dan zegt het rapport niets over hoeveel materiaal er in de flacon zit, hoe hoog de zuiverheid ook is."
+          ]
+        },
+        {
+          "heading": "Alarmsignalen",
+          "paragraphs": [
+            "Geen van deze signalen bewijst op zichzelf dat een rapport vals is, maar elk ervan neemt een reden weg om het te vertrouwen."
+          ],
+          "list": [
+            "Geen lotnummer, of een lot dat nergens op het product terug te vinden is.",
+            "Geen naam van een laboratorium, of alleen het logo van de verkoper.",
+            "Geen verificatiesleutel, of een sleutel die de website van het laboratorium niet herkent.",
+            "Hetzelfde ronde zuiverheidscijfer, bijvoorbeeld precies 99,00%, op elk lot van elk product.",
+            "Een rapport dat alleen als afbeelding op de site van de verkoper staat en niet bij het laboratorium te controleren is.",
+            "Een COA voor een andere verbinding, een andere nominale hoeveelheid of een veel ouder lot dan het lot dat wordt verkocht."
+          ]
+        },
+        {
+          "heading": "Een rapport van Janoshik bij de bron controleren",
+          "paragraphs": [
+            "Janoshik Analytical is een onafhankelijk analytisch laboratorium waarvan de HPLC- en LC-MS-rapporten een verificatiesleutel hebben. Om er een te controleren, open je de verificatiepagina op de eigen website van Janoshik (janoshik.com/verify) en voer je de sleutel van het rapport in.",
+            "Het laboratorium toont dan zijn eigen exemplaar van het rapport. Vergelijk het met het exemplaar dat je hebt gekregen: dezelfde monsternaam, hetzelfde lot, dezelfde datum, dezelfde resultaten. Wijkt er iets af, of wordt de sleutel niet gevonden, dan is jouw document niet het rapport dat het laboratorium heeft uitgegeven."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "question": "Betekent 99% zuiverheid dat de flacon 99% van de vermelde hoeveelheid bevat?",
+          "answer": "Nee. HPLC-zuiverheid beschrijft de samenstelling van het materiaal in de flacon: welk deel van het gedetecteerde signaal bij de beoogde verbinding hoort. De hoeveelheid materiaal is een aparte meting, vermeld als inhoud per flacon wanneer het laboratorium die meet."
+        },
+        {
+          "question": "Waarom staan HPLC en LC-MS op hetzelfde rapport?",
+          "answer": "Omdat ze verschillende vragen beantwoorden. HPLC meet de zuiverheid; LC-MS bevestigt de identiteit door de molecuulmassa van de hoofdverbinding te vergelijken met de verwachte massa. Samen laten ze zien dat de flacon de juiste verbinding bevat en hoe zuiver die is."
+        },
+        {
+          "question": "Geldt een COA voor elk lot van een product?",
+          "answer": "Nee. Een COA beschrijft één monster uit één lot. Elk nieuw productielot heeft een eigen analyse nodig, en het lotnummer op het rapport moet overeenkomen met het lot dat je ontvangt."
+        },
+        {
+          "question": "Hoe controleer ik of een COA echt is?",
+          "answer": "Voer de verificatiesleutel van het rapport in op de website van het laboratorium zelf — voor rapporten van Janoshik is dat janoshik.com/verify — en vergelijk het exemplaar van het laboratorium met het document dat je hebt gekregen."
+        }
+      ],
+      "cta": {
+        "before": "Elk batchrapport dat Nexum Labs publiceert, is zo te controleren: bekijk het ",
+        "coaLink": "certificatenregister",
+        "middle": " of lees ",
+        "legitLink": "Is Nexum Labs betrouwbaar?",
+        "after": "."
+      }
+    },
+    "verifySupplier": {
+      "meta": {
+        "title": "Een leverancier van onderzoekspeptiden controleren",
+        "description": "Controleer dit vóór je onderzoekspeptiden bestelt: COA per lot, onafhankelijk lab, verificatie bij de bron, bedrijfsgegevens, verzending en alarmsignalen."
+      },
+      "eyebrow": "Onderzoeksgids",
+      "heading": "Een leverancier van onderzoekspeptiden controleren",
+      "intro": "Veel websites die onderzoekspeptiden verkopen lijken op elkaar. Een paar snelle controles, die niet afhangen van wat de verkoper over zichzelf zegt, scheiden een traceerbare leverancier van een leverancier die dat niet is.",
+      "sections": [
+        {
+          "heading": "Certificaten per lot, geen algemeen COA",
+          "paragraphs": [
+            "Zoek eerst naar een analysecertificaat voor elk productielot, niet naar één rapport dat voor alle producten en alle jaren wordt hergebruikt. Peptiden worden in batches gesynthetiseerd en elke batch kan verschillen. Een leverancier die zijn batches laat testen, publiceert per lot een rapport, met het lotnummer erop.",
+            "Staat hetzelfde COA-plaatje bij meerdere producten, of is het lot van het rapport niet terug te vinden op de productpagina of de flacon, dan beschrijft het rapport niet wat je koopt."
+          ]
+        },
+        {
+          "heading": "Een onafhankelijk laboratorium",
+          "paragraphs": [
+            "Wie de analyse uitvoerde, is net zo belangrijk als het resultaat. Een rapport van een onafhankelijk analytisch laboratorium dat met naam op het document staat, heeft gewicht omdat dat laboratorium geen belang heeft bij de uitkomst. Een rapport met alleen het logo van de verkoper, of een ‘interne’ test zonder genoemd laboratorium, is een bewering en geen bewijs."
+          ]
+        },
+        {
+          "heading": "Controleerbaar bij de bron",
+          "paragraphs": [
+            "Een rapport dat je niet kunt controleren, is een plaatje. Serieuze laboratoria geven elk rapport een verificatiesleutel waarmee hun eigen exemplaar op hun website opent; Janoshik Analytical verifieert rapporten bijvoorbeeld per sleutel op janoshik.com/verify.",
+            "Neem een rapport van de leverancier, voer de sleutel in op de site van het laboratorium en vergelijk: verbinding, lot, datum en resultaten moeten identiek zijn. Een leverancier die zeker is van zijn analyses maakt dat makkelijk door de sleutel te vermelden en naar de verificatiepagina te linken."
+          ]
+        },
+        {
+          "heading": "Het lot dat je ontvangt, komt overeen met het rapport",
+          "paragraphs": [
+            "Testen heeft alleen zin als het geteste lot het lot is dat wordt verzonden. Controleer of de productpagina of het etiket van de flacon een lotnummer vermeldt en of er voor datzelfde lot een gepubliceerd COA bestaat. Kan de leverancier niet zeggen welk lot je krijgt, dan is de flacon aan geen enkel rapport te koppelen."
+          ]
+        },
+        {
+          "heading": "Een echt bedrijf achter de website",
+          "paragraphs": [
+            "Zoek naar juridische informatie met de naam van het bedrijf dat de site exploiteert, waar het is geregistreerd en hoe je het kunt bereiken. Lees de verkoopvoorwaarden, het privacybeleid en het retourbeleid: ze moeten bestaan, hetzelfde bedrijf noemen en met elkaar overeenkomen."
+          ],
+          "list": [
+            "Een genoemde rechtspersoon, niet alleen een merknaam.",
+            "Gepubliceerde verkoopvoorwaarden, privacybeleid en retourbeleid.",
+            "Een contactmogelijkheid die reageert: een formulier, een e-mailadres of allebei.",
+            "Duidelijke informatie over waar bestellingen vandaan worden verzonden, levertijden en tracking."
+          ]
+        },
+        {
+          "heading": "Uitsluitend voor onderzoek",
+          "paragraphs": [
+            "Onderzoekspeptiden worden verkocht voor laboratoriumonderzoek. Een leverancier die zich aan de regels houdt, zegt dat duidelijk en presenteert zijn producten niet als behandeling: geen gezondheidsclaims, geen doserings- of toedieningsadvies, geen voor-en-na-beloftes. Een site die medische beloftes doet, is een slechter teken, niet een beter, dan een site die dat weigert."
+          ]
+        },
+        {
+          "heading": "Alarmsignalen",
+          "paragraphs": [
+            "Elk van deze signalen is een reden om te stoppen en verder te controleren; meerdere tegelijk zijn een reden om niet te bestellen."
+          ],
+          "list": [
+            "Alleen betalen met cryptovaluta, zonder traceerbare betaalmethode.",
+            "Geen rechtspersoon, geen juridische informatie of een adres dat niet te achterhalen is.",
+            "Eén algemeen COA voor de hele catalogus, of rapporten zonder lotnummer.",
+            "Laboratoriumrapporten die niet bij het laboratorium te verifiëren zijn.",
+            "Gezondheidsclaims of doseringsadvies op productpagina's.",
+            "Een domeinnaam die een bekende leverancier nabootst met een extra letter, een andere extensie of een koppelteken. Gekloonde sites kopiëren het ontwerp en zelfs de rapporten van echte winkels: controleer altijd of je op het officiële domein van de leverancier zit voordat je betaalt."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "question": "Wat is de nuttigste controle?",
+          "answer": "Een analysecertificaat met de verificatiesleutel controleren op de website van het laboratorium zelf, en daarna nagaan of het lotnummer op dat rapport overeenkomt met het lot dat je gaat ontvangen. Zo test je tegelijk het bewijs van het laboratorium en de traceerbaarheid van de leverancier."
+        },
+        {
+          "question": "Is een hoge zuiverheid genoeg om een leverancier te vertrouwen?",
+          "answer": "Nee. Een zuiverheidscijfer telt alleen als het van een onafhankelijk laboratorium komt, bij de bron te controleren is en over het verkochte lot gaat. Een hoog cijfer op een rapport dat niet te verifiëren is, bewijst niets."
+        },
+        {
+          "question": "Hoe herken ik een gekloonde website van een leverancier?",
+          "answer": "Vergelijk de domeinnaam letter voor letter met het officiële domein, let op kleine verschillen zoals een extra koppelteken of een andere extensie, en controleer of de juridische informatie hetzelfde bedrijf noemt. Gekloonde sites hergebruiken vaak echte rapporten, dus alleen een rapport verifiëren is niet genoeg: ook het domein moet het officiële zijn."
+        },
+        {
+          "question": "Waarom geeft een leverancier van onderzoeksmateriaal geen doseringsinformatie?",
+          "answer": "Omdat onderzoekspeptiden uitsluitend voor laboratoriumonderzoek worden verkocht. Gezondheidsclaims en doseringsadvies zouden ze presenteren als producten voor menselijk gebruik, en dat doet een leverancier die zich aan de regels houdt niet."
+        }
+      ],
+      "cta": {
+        "before": "Wil je deze controles op Nexum Labs toepassen? Begin bij het ",
+        "coaLink": "certificatenregister",
+        "middle": " en de pagina ",
+        "legitLink": "Is Nexum Labs betrouwbaar?",
+        "after": "."
+      }
+    }
   }
 }
