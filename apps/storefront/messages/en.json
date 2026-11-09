@@ -1,6 +1,9 @@
 {
   "marquee": {
     "items": [
+      "3+ years in operation",
+      "99.5% average purity",
+      "Independent COAs by Janoshik Analytical",
       "Third-party testing · Certificates published per batch",
       "Discreet packaging",
       "Tracked shipping",
@@ -92,7 +95,11 @@
     "trustSecureBody": "SSL encryption at all times",
     "trustSupportTitle": "Fast support",
     "trustSupportBody": "Reply in under 24 h",
-    "paymentMethodsLabel": "Accepted payment methods"
+    "paymentMethodsLabel": "Accepted payment methods",
+    "officialSite": "Official site: nexumlabs.com — no other store sells Nexum Labs peptides.",
+    "legit": "Is Nexum Labs legit?",
+    "trust": "Why trust us",
+    "about": "About us"
   },
   "home": {
     "bannerTitle": "Premium peptides across Europe",
@@ -317,7 +324,8 @@
         "answer": "No. All products are for in vitro research and laboratory use only — not for human, veterinary or food use."
       }
     ],
-    "stickyChooseVariant": "Choose concentration"
+    "stickyChooseVariant": "Choose concentration",
+    "buyTitle": "Buy {name} — Nexum Labs"
   },
   "cart": {
     "heading": "Cart",
@@ -559,6 +567,26 @@
       {
         "question": "Are these products for human use?",
         "answer": "No. All products are for laboratory research use only — not for human or veterinary use."
+      },
+      {
+        "question": "Is Nexum Labs legit?",
+        "answer": "Yes. Nexum Labs has been operating for more than 3 years, publishes an independent certificate of analysis for every batch (Janoshik Analytical, HPLC and LC-MS), and ships from within the European Union with tracked delivery. See our certificates page for the full register."
+      },
+      {
+        "question": "What is the average purity of your peptides?",
+        "answer": "Our running average across all tested batches is 99.5%. Each batch’s exact figure is on its certificate of analysis, published before the batch ever ships."
+      },
+      {
+        "question": "Are your peptides third-party tested?",
+        "answer": "Every batch is analysed by Janoshik Analytical, an independent EU laboratory. Their report is published on the certificates page, with a verification link back to the lab’s own portal so anyone can check the result at source."
+      },
+      {
+        "question": "Who is Janoshik Analytical?",
+        "answer": "Janoshik Analytical is an independent laboratory specialised in HPLC and LC-MS analysis of research peptides. They have become the reference lab for the European research peptide market; their reports are publicly verifiable on their own site."
+      },
+      {
+        "question": "Do you ship across the European Union?",
+        "answer": "Yes. Orders ship from within the EU to all 27 member states with tracked delivery, usually within 24–48 hours of a paid order placed before 2 pm CET."
       }
     ]
   },
@@ -2055,5 +2083,185 @@
     "heading": "Ratings",
     "outOf": "out of 5",
     "total": "{count, plural, one {# rating} other {# ratings}}"
+  },
+  "legit": {
+    "meta": {
+      "title": "Is Nexum Labs legit? — 3+ years, 99.5% purity, Janoshik COAs",
+      "description": "Nexum Labs has run since 2023, publishes a Janoshik COA for every batch, averages 99.5% purity and ships tracked across the EU. The whole proof is on one page."
+    },
+    "eyebrow": "Brand trust",
+    "heading": "Is Nexum Labs legit?",
+    "intro": "Short answer: yes. Nexum Labs has been operating for more than 3 years, publishes an independent certificate of analysis for every batch, and ships from within the European Union. Here is the whole proof in one place.",
+    "provenSection": "Four verifiable facts",
+    "proven": [
+      {
+        "strong": "3+ years in operation.",
+        "rest": "Nexum Labs has been running continuously since 2023."
+      },
+      {
+        "strong": "99.5% average purity.",
+        "rest": "Running average across all tested batches, each batch’s exact figure on its certificate."
+      },
+      {
+        "strong": "Janoshik Analytical COAs.",
+        "rest": "Independent EU laboratory, HPLC + LC-MS, with a verification link back to the lab’s own portal."
+      },
+      {
+        "strong": "EU-domestic shipping.",
+        "rest": "Dispatched from within the Union to all 27 member states, with tracking."
+      },
+      {
+        "strong": "One official store.",
+        "rest": "nexumlabs.com is the only online store selling Nexum Labs peptides."
+      }
+    ],
+    "faqSection": "Common questions",
+    "verifySection": "How to check it yourself",
+    "verifySteps": [
+      "Open the certificates page and pick any batch.",
+      "Note its batch code and purity %.",
+      "Click the verification link to open the same report on the lab’s own portal.",
+      "Confirm the figures match."
+    ],
+    "verifyFooter": {
+      "before": "If anything on a certificate does not match the lab portal, ",
+      "link": "contact us",
+      "after": " — we would want to hear about it before anyone else."
+    },
+    "complianceSection": "Compliance you can check",
+    "compliance": [
+      "Research use only — clearly stated on every page.",
+      "No health claims, no dosing advice, no in-vivo use.",
+      "Legal entity, VAT number and registered address published.",
+      "GDPR-compliant, no data sold to third parties."
+    ],
+    "complianceFooter": {
+      "before": "Full disclosures: our ",
+      "legal": "legal notice",
+      "middle1": ", our ",
+      "privacy": "privacy policy",
+      "middle2": " and our ",
+      "terms": "terms of service",
+      "after": "."
+    },
+    "officialSection": "Beware of copycats",
+    "official": {
+      "before": "The only official online store for Nexum Labs peptides is ",
+      "after": ". Any other seller claiming to resell our batches is not us: we do not wholesale to third-party storefronts."
+    },
+    "more": {
+      "before": "Keep reading: our ",
+      "coa": "certificates page",
+      "middle1": " for the full register, our ",
+      "contact": "contact page",
+      "middle2": " and the ",
+      "faq": "FAQ",
+      "after": "."
+    },
+    "crumb": "Is Nexum Labs legit?"
+  },
+  "labAnalysis": {
+    "meta": {
+      "title": "Peptide lab analysis — HPLC + LC-MS COAs by Janoshik",
+      "description": "How Nexum Labs analyses every batch of research peptides: HPLC and LC-MS at Janoshik Analytical, with a verifiable report published before shipping."
+    },
+    "eyebrow": "Lab testing",
+    "heading": "Peptide lab analysis",
+    "intro": "Every batch of Nexum Labs peptides is analysed by an independent EU laboratory before it is released for sale. The report is published on the certificates page, with a verification link back to the lab’s own portal.",
+    "methodsSection": "The two methods, in plain terms",
+    "methods": [
+      {
+        "strong": "HPLC (High-Performance Liquid Chromatography)",
+        "rest": "measures the purity of the peptide: how much of the sample is actually the target compound. The answer is a percentage, and that percentage is what we average to 99.5%."
+      },
+      {
+        "strong": "LC-MS (Liquid Chromatography — Mass Spectrometry)",
+        "rest": "measures the identity: whether the molecule in the sample has the exact mass of the target peptide. It is how we rule out a close-but-wrong structure."
+      }
+    ],
+    "labSection": "The laboratory",
+    "lab": "The lab is Janoshik Analytical, an independent EU facility specialised in research peptide analysis. Their reports are publicly verifiable on their own portal — a link we publish on every certificate.",
+    "runSection": "What a batch report contains",
+    "run": [
+      "The batch code and sample name.",
+      "The HPLC purity %, with the chromatogram.",
+      "The LC-MS identity, with the mass spectrum.",
+      "The laboratory’s date, signature and verification key."
+    ],
+    "cta": {
+      "before": "Browse the full register on the ",
+      "link": "certificates page",
+      "after": ", or read the ",
+      "faqLink": "FAQ",
+      "faqAfter": " for more detail on our testing policy."
+    },
+    "crumb": "Peptide lab analysis"
+  },
+  "trust": {
+    "meta": {
+      "title": "Why trust Nexum Labs — testing, lab, EU shipping",
+      "description": "Five pillars behind every Nexum Labs peptide: 3+ years in operation, 99.5% average purity, Janoshik COAs, EU-domestic shipping, GDPR-compliant."
+    },
+    "eyebrow": "Trust & transparency",
+    "heading": "Why trust Nexum Labs",
+    "intro": "Trust in a research peptide supplier reduces to five things. We publish all five, with a way for anyone to check each one at source.",
+    "pillarsHeading": "The five pillars",
+    "pillars": [
+      {
+        "strong": "3+ years in operation.",
+        "rest": "Continuous activity since 2023. Legal entity and VAT number published."
+      },
+      {
+        "strong": "99.5% average purity.",
+        "rest": "Running mean across all tested batches, verifiable per batch on the certificates page."
+      },
+      {
+        "strong": "Janoshik Analytical COAs.",
+        "rest": "Independent EU lab, HPLC + LC-MS, verification link on every certificate."
+      },
+      {
+        "strong": "EU-domestic shipping.",
+        "rest": "From within the Union to all 27 member states, with tracking."
+      },
+      {
+        "strong": "GDPR compliance.",
+        "rest": "No data sold, full disclosure in the privacy policy, cookie consent with Google Consent Mode v2."
+      }
+    ],
+    "companyHeading": "The company",
+    "company": "Nexum Labs is operated by a registered European legal entity specialised in research peptides. Legal name, VAT number, registered address and contact details are published on the legal notice page.",
+    "shipHeading": "Shipping",
+    "ship": "We ship from within the European Union to all 27 member states, with tracked delivery. Orders paid before 2 pm CET are dispatched within 24–48 hours.",
+    "ctaBefore": "See the proof: ",
+    "ctaCoa": "certificates",
+    "ctaMiddle": ", read the ",
+    "ctaFaq": "FAQ",
+    "ctaAfter": ", or ",
+    "ctaContact": "contact us",
+    "ctaEnd": " directly.",
+    "crumb": "Trust"
+  },
+  "about": {
+    "meta": {
+      "title": "About Nexum Labs — European research peptide supplier",
+      "description": "Nexum Labs supplies research-grade peptides from within the European Union. 3+ years in operation, every batch Janoshik-tested, direct EU shipping."
+    },
+    "eyebrow": "About us",
+    "heading": "About Nexum Labs",
+    "intro": "Nexum Labs is a European supplier of research-grade peptides. We have been running since 2023. Every batch we release is independently tested by Janoshik Analytical and shipped from within the European Union to all 27 member states.",
+    "missionHeading": "What we do",
+    "mission": "We supply research-grade peptides to European research laboratories, universities and qualified researchers. Each batch is characterised by HPLC and LC-MS before release, and the certificate of analysis is published before the batch ever ships.",
+    "whereHeading": "Where we are",
+    "where": "The entity is European-registered. Synthesis, testing, storage and shipping all take place within the European Union. There is no non-EU warehousing hop: a batch tested in the EU is a batch shipped from the EU.",
+    "notHeading": "What we are not",
+    "not": "We are not a reseller of third-party batches. Every certificate on the certificates page corresponds to a batch we have had tested ourselves. We do not wholesale to other storefronts: nexumlabs.com is the only online store selling Nexum Labs peptides.",
+    "ctaBefore": "More: our ",
+    "ctaTrust": "trust pillars",
+    "ctaMiddle": ", our ",
+    "ctaCoa": "certificates",
+    "ctaAfter": " and ",
+    "ctaContact": "contact",
+    "ctaEnd": ".",
+    "crumb": "About"
   }
 }

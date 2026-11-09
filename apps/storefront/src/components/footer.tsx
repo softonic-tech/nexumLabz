@@ -213,6 +213,15 @@ export function Footer({ categories = [] }: FooterProps) {
                 </li>
               )}
               <li>
+                <Link href="/trust">{tf("trust")}</Link>
+              </li>
+              <li>
+                <Link href="/about">{tf("about")}</Link>
+              </li>
+              <li>
+                <Link href="/legit">{tf("legit")}</Link>
+              </li>
+              <li>
                 <Link href="/faq">{tf("faq")}</Link>
               </li>
               <li>
@@ -276,6 +285,10 @@ export function Footer({ categories = [] }: FooterProps) {
           </div>
           <PaymentMarks label={tf("paymentMethodsLabel")} />
         </div>
+
+        {/* Ligne unique « site officiel » : prévient le détournement de marque et
+            ajoute un signal de confiance supplémentaire. */}
+        <p className="footer__official">{tf("officialSite")}</p>
 
         <div className="footer__bar">
           <span>{tf("rights")}</span>

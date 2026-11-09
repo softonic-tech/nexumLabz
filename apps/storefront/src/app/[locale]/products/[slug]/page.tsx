@@ -27,6 +27,7 @@ import { ProductRatings } from "@/components/product-ratings";
 import { StarRating } from "@/components/star-rating";
 import { productRating, productReviews } from "@/lib/catalog/ratings";
 import { asArray } from "@/lib/messages";
+import { localeAlternates } from "@/lib/site";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 
 /** How many related products to show below the description. */
@@ -94,14 +95,28 @@ export async function generateMetadata({
   const name = translation?.name ?? product.slug;
   const image = primaryMedia(product);
 
+  /* Verbe transactionnel par langue : « Buy X — Nexum Labs », « Acheter X »,
+     « Comprar X », « Koop X ». Capte l’intent transactionnelle sur la SERP :
+     une recherche d’achat voit un title qui le promet. */
+  const tp = await getTranslations({ locale: activeLocale, namespace: "product" });
+  const title = tp("buyTitle", { name });
+
+  const alternates = localeAlternates(`/products/${product.slug}`);
+  const canonical = alternates[activeLocale];
+
   return {
-    title: name,
+    title,
     ...(translation && translation.shortDescription.length > 0
       ? { description: translation.shortDescription }
       : {}),
+    alternates: {
+      ...(canonical === undefined ? {} : { canonical }),
+      languages: alternates,
+    },
     openGraph: {
-      title: name,
+      title,
       type: "website",
+      ...(canonical === undefined ? {} : { url: canonical }),
       ...(translation && translation.shortDescription.length > 0
         ? { description: translation.shortDescription }
         : {}),

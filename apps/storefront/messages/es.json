@@ -1,6 +1,9 @@
 {
   "marquee": {
     "items": [
+      "Más de 3 años en activo",
+      "99,5 % de pureza media",
+      "COA independientes por Janoshik Analytical",
       "Análisis de terceros · Certificados publicados por lotes",
       "Embalaje discreto",
       "Envío con seguimiento",
@@ -92,7 +95,11 @@
     "trustSecureBody": "Cifrado SSL en todo momento",
     "trustSupportTitle": "Atención inmediata",
     "trustSupportBody": "Respuesta en menos de 24 h",
-    "paymentMethodsLabel": "Métodos de pago aceptados"
+    "paymentMethodsLabel": "Métodos de pago aceptados",
+    "officialSite": "Sitio oficial: nexumlabs.com — ninguna otra tienda vende péptidos Nexum Labs.",
+    "legit": "¿Es Nexum Labs fiable?",
+    "trust": "Por qué confiar",
+    "about": "Sobre nosotros"
   },
   "home": {
     "bannerTitle": "Péptidos premium en toda Europa",
@@ -317,7 +324,8 @@
         "answer": "No. Todos los productos son exclusivamente para investigación in vitro y uso en laboratorio; no son para uso humano, veterinario ni alimentario."
       }
     ],
-    "stickyChooseVariant": "Elegir concentración"
+    "stickyChooseVariant": "Elegir concentración",
+    "buyTitle": "Comprar {name} — Nexum Labs"
   },
   "cart": {
     "heading": "Carrito",
@@ -559,6 +567,26 @@
       {
         "question": "¿Son productos para uso humano?",
         "answer": "No. Todos los productos son solo para uso en investigación de laboratorio — no aptos para uso humano ni veterinario."
+      },
+      {
+        "question": "¿Es Nexum Labs fiable?",
+        "answer": "Sí. Nexum Labs lleva más de 3 años operando, publica un certificado de análisis independiente para cada lote (Janoshik Analytical, HPLC y LC-MS) y envía desde la Unión Europea con seguimiento. Consulta la página de certificados para el registro completo."
+      },
+      {
+        "question": "¿Cuál es la pureza media de vuestros péptidos?",
+        "answer": "Nuestra media sobre todos los lotes analizados es del 99,5 %. La cifra exacta de cada lote figura en su certificado de análisis, publicado antes de cualquier envío."
+      },
+      {
+        "question": "¿Están vuestros péptidos analizados por terceros?",
+        "answer": "Cada lote se analiza en Janoshik Analytical, laboratorio independiente situado en la UE. Su informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio para que cualquiera pueda comprobar el resultado en origen."
+      },
+      {
+        "question": "¿Quién es Janoshik Analytical?",
+        "answer": "Janoshik Analytical es un laboratorio independiente especializado en análisis HPLC y LC-MS de péptidos de investigación. Se ha convertido en el laboratorio de referencia del mercado europeo; sus informes son verificables públicamente en su propia web."
+      },
+      {
+        "question": "¿Enviáis a toda la Unión Europea?",
+        "answer": "Sí. Los envíos salen desde la UE hacia los 27 estados miembros con seguimiento, habitualmente en 24–48 horas tras el pago para pedidos realizados antes de las 14:00 CET."
       }
     ]
   },
@@ -2055,5 +2083,185 @@
     "heading": "Valoraciones",
     "outOf": "de 5",
     "total": "{count, plural, one {# valoración} other {# valoraciones}}"
+  },
+  "legit": {
+    "meta": {
+      "title": "¿Es Nexum Labs fiable? — Más de 3 años, 99,5 % de pureza, COA Janoshik",
+      "description": "Nexum Labs opera desde 2023, publica un COA Janoshik por lote, promedia un 99,5 % de pureza y envía con seguimiento a toda la UE. Toda la prueba en una página."
+    },
+    "eyebrow": "Confianza de marca",
+    "heading": "¿Es Nexum Labs fiable?",
+    "intro": "Respuesta corta: sí. Nexum Labs lleva más de 3 años en activo, publica un certificado de análisis independiente por cada lote y envía desde la Unión Europea. Toda la prueba en una página.",
+    "provenSection": "Cuatro datos verificables",
+    "proven": [
+      {
+        "strong": "Más de 3 años en activo.",
+        "rest": "Nexum Labs opera de forma continua desde 2023."
+      },
+      {
+        "strong": "99,5 % de pureza media.",
+        "rest": "Media sobre todos los lotes analizados; la cifra exacta de cada lote figura en su certificado."
+      },
+      {
+        "strong": "COA Janoshik Analytical.",
+        "rest": "Laboratorio independiente de la UE, HPLC + LC-MS, con enlace de verificación al portal del propio laboratorio."
+      },
+      {
+        "strong": "Envíos desde la UE.",
+        "rest": "Expedición desde la Unión a los 27 estados miembros, con seguimiento."
+      },
+      {
+        "strong": "Una sola tienda oficial.",
+        "rest": "nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs."
+      }
+    ],
+    "faqSection": "Preguntas frecuentes",
+    "verifySection": "Cómo comprobarlo tú mismo",
+    "verifySteps": [
+      "Abre la página de certificados y elige cualquier lote.",
+      "Apunta su código de lote y su pureza en %.",
+      "Pulsa el enlace de verificación para abrir el mismo informe en el portal del laboratorio.",
+      "Confirma que las cifras coinciden."
+    ],
+    "verifyFooter": {
+      "before": "Si algo de un certificado no coincide con el portal del laboratorio, ",
+      "link": "contáctanos",
+      "after": " — queremos saberlo antes que nadie."
+    },
+    "complianceSection": "Cumplimiento verificable",
+    "compliance": [
+      "Uso exclusivo para investigación — indicado claramente en cada página.",
+      "Sin alegaciones sanitarias, sin pautas de dosificación, sin uso in vivo.",
+      "Entidad legal, NIF y dirección registrada publicados.",
+      "Cumplimiento RGPD, ningún dato vendido a terceros."
+    ],
+    "complianceFooter": {
+      "before": "Información completa en nuestro ",
+      "legal": "aviso legal",
+      "middle1": ", nuestra ",
+      "privacy": "política de privacidad",
+      "middle2": " y nuestros ",
+      "terms": "términos del servicio",
+      "after": "."
+    },
+    "officialSection": "Cuidado con las imitaciones",
+    "official": {
+      "before": "La única tienda oficial en línea de los péptidos Nexum Labs es ",
+      "after": ". Cualquier otro vendedor que afirme revender nuestros lotes no somos nosotros: no distribuimos al por mayor a tiendas de terceros."
+    },
+    "more": {
+      "before": "Sigue leyendo: nuestra ",
+      "coa": "página de certificados",
+      "middle1": " con el registro completo, nuestra ",
+      "contact": "página de contacto",
+      "middle2": " y las ",
+      "faq": "preguntas frecuentes",
+      "after": "."
+    },
+    "crumb": "¿Es Nexum Labs fiable?"
+  },
+  "labAnalysis": {
+    "meta": {
+      "title": "Análisis de laboratorio de péptidos — COA HPLC + LC-MS por Janoshik",
+      "description": "Cómo analiza Nexum Labs cada lote de péptidos de investigación: HPLC y LC-MS en Janoshik Analytical, con informe verificable publicado antes del envío."
+    },
+    "eyebrow": "Análisis de laboratorio",
+    "heading": "Análisis de laboratorio de péptidos",
+    "intro": "Cada lote de péptidos Nexum Labs se analiza en un laboratorio independiente de la UE antes de ponerse a la venta. El informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio.",
+    "methodsSection": "Los dos métodos, en claro",
+    "methods": [
+      {
+        "strong": "HPLC (Cromatografía Líquida de Alta Resolución)",
+        "rest": "mide la pureza del péptido: qué proporción de la muestra es realmente el compuesto buscado. El resultado es un porcentaje, y ese porcentaje es el que promediamos al 99,5 %."
+      },
+      {
+        "strong": "LC-MS (Cromatografía Líquida — Espectrometría de Masas)",
+        "rest": "mide la identidad: si la molécula de la muestra tiene la masa exacta del péptido buscado. Nos permite descartar una estructura parecida pero errónea."
+      }
+    ],
+    "labSection": "El laboratorio",
+    "lab": "El laboratorio es Janoshik Analytical, instalación independiente de la UE especializada en péptidos de investigación. Sus informes son verificables públicamente en su propio portal — un enlace que publicamos en cada certificado.",
+    "runSection": "Qué contiene un informe de lote",
+    "run": [
+      "Código de lote y nombre de la muestra.",
+      "Pureza HPLC %, con el cromatograma.",
+      "Identidad LC-MS, con el espectro de masas.",
+      "Fecha, firma y clave de verificación del laboratorio."
+    ],
+    "cta": {
+      "before": "Consulta el registro completo en la ",
+      "link": "página de certificados",
+      "after": ", o lee las ",
+      "faqLink": "preguntas frecuentes",
+      "faqAfter": " para más detalles sobre nuestra política de análisis."
+    },
+    "crumb": "Análisis de laboratorio de péptidos"
+  },
+  "trust": {
+    "meta": {
+      "title": "Por qué confiar en Nexum Labs — análisis, laboratorio, envíos UE",
+      "description": "Los cinco pilares detrás de cada péptido Nexum Labs: más de 3 años en activo, 99,5 % de pureza media, COA Janoshik, envíos desde la UE, RGPD."
+    },
+    "eyebrow": "Confianza y transparencia",
+    "heading": "Por qué confiar en Nexum Labs",
+    "intro": "La confianza en un proveedor de péptidos de investigación se reduce a cinco cosas. Publicamos las cinco, con una forma de comprobar cada una en origen.",
+    "pillarsHeading": "Los cinco pilares",
+    "pillars": [
+      {
+        "strong": "Más de 3 años en activo.",
+        "rest": "Actividad continua desde 2023. Entidad legal y NIF publicados."
+      },
+      {
+        "strong": "99,5 % de pureza media.",
+        "rest": "Media sobre todos los lotes analizados, verificable por lote en la página de certificados."
+      },
+      {
+        "strong": "COA Janoshik Analytical.",
+        "rest": "Laboratorio independiente de la UE, HPLC + LC-MS, enlace de verificación en cada certificado."
+      },
+      {
+        "strong": "Envíos desde la UE.",
+        "rest": "Desde la Unión a los 27 estados miembros, con seguimiento."
+      },
+      {
+        "strong": "Cumplimiento RGPD.",
+        "rest": "Ningún dato vendido, información completa en la política de privacidad, consentimiento de cookies con Google Consent Mode v2."
+      }
+    ],
+    "companyHeading": "La empresa",
+    "company": "Nexum Labs está operada por una entidad legal europea registrada, especializada en péptidos de investigación. Denominación, NIF, domicilio social y datos de contacto se publican en el aviso legal.",
+    "shipHeading": "Envíos",
+    "ship": "Envíos desde la Unión Europea a los 27 estados miembros, con seguimiento. Pedidos pagados antes de las 14:00 CET se despachan en 24–48 horas.",
+    "ctaBefore": "Comprueba la prueba: ",
+    "ctaCoa": "certificados",
+    "ctaMiddle": ", lee las ",
+    "ctaFaq": "preguntas frecuentes",
+    "ctaAfter": " o ",
+    "ctaContact": "contáctanos",
+    "ctaEnd": " directamente.",
+    "crumb": "Confianza"
+  },
+  "about": {
+    "meta": {
+      "title": "Sobre Nexum Labs — proveedor europeo de péptidos de investigación",
+      "description": "Nexum Labs suministra péptidos de investigación desde la Unión Europea. Más de 3 años operando, cada lote analizado por Janoshik, envíos directos UE."
+    },
+    "eyebrow": "Sobre nosotros",
+    "heading": "Sobre Nexum Labs",
+    "intro": "Nexum Labs es un proveedor europeo de péptidos de investigación. Operamos desde 2023. Cada lote se analiza de forma independiente en Janoshik Analytical y se envía desde la Unión Europea a los 27 estados miembros.",
+    "missionHeading": "Qué hacemos",
+    "mission": "Suministramos péptidos de investigación a laboratorios europeos, universidades e investigadores cualificados. Cada lote se caracteriza por HPLC y LC-MS antes de la liberación, y el certificado de análisis se publica antes del envío.",
+    "whereHeading": "Dónde estamos",
+    "where": "La entidad está registrada en Europa. Síntesis, análisis, almacenaje y envío se realizan dentro de la UE. No hay escala fuera de la UE: un lote analizado en la UE es un lote enviado desde la UE.",
+    "notHeading": "Qué no somos",
+    "not": "No somos revendedores de lotes de terceros. Cada certificado en la página de certificados corresponde a un lote analizado por nosotros mismos. No distribuimos al por mayor a otras tiendas: nexumlabs.com es la única tienda en línea que vende péptidos Nexum Labs.",
+    "ctaBefore": "Más: nuestros ",
+    "ctaTrust": "pilares de confianza",
+    "ctaMiddle": ", nuestros ",
+    "ctaCoa": "certificados",
+    "ctaAfter": " y ",
+    "ctaContact": "contacto",
+    "ctaEnd": ".",
+    "crumb": "Sobre nosotros"
   }
 }

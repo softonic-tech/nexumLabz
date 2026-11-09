@@ -1,0 +1,91 @@
+import type { Metadata } from "next";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { z } from "zod";
+
+import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
+import { Link } from "@/i18n/navigation";
+import { asArray } from "@/lib/messages";
+import { localeAlternates } from "@/lib/site";
+
+interface TrustPageProps {
+  params: Promise<{ locale: string }>;
+}
+
+export async function generateMetadata({ params }: TrustPageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "trust" });
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const alternates = localeAlternates("/trust");
+  return {
+    title: t("meta.title"),
+    description: t("meta.description"),
+    alternates: {
+      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
+      languages: alternates,
+    },
+  };
+}
+
+const pillarSchema = z.object({ strong: z.string(), rest: z.string() });
+
+/** « Trust & transparency » — les cinq piliers synthétisés en une page. */
+export default async function TrustPage({ params }: TrustPageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const t = await getTranslations({ locale: activeLocale, namespace: "trust" });
+  const pillars = asArray(pillarSchema, t.raw("pillars") as unknown);
+
+  return (
+    <div className="min-h-screen bg-base">
+      <section className="mx-auto max-w-3xl px-6 py-20">
+        <header className="mb-10">
+          <span className="text-xs uppercase tracking-wide text-muted">{t("eyebrow")}</span>
+          <h1 className="mt-2 text-3xl font-semibold text-ink sm:text-4xl">{t("heading")}</h1>
+          <p className="mt-4 text-muted">{t("intro")}</p>
+        </header>
+
+        <section className="mt-10">
+          <h2 className="mb-4 text-xl font-semibold text-ink">{t("pillarsHeading")}</h2>
+          <ul className="space-y-3 text-sm text-muted">
+            {pillars.map((item) => (
+              <li key={item.strong}>
+                <strong className="text-ink">{item.strong}</strong> {item.rest}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="mb-4 text-xl font-semibold text-ink">{t("companyHeading")}</h2>
+          <p className="text-sm text-muted">{t("company")}</p>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="mb-4 text-xl font-semibold text-ink">{t("shipHeading")}</h2>
+          <p className="text-sm text-muted">{t("ship")}</p>
+        </section>
+
+        <p className="mt-10 text-sm text-muted">
+          {t("ctaBefore")}
+          <Link href="/coa" className="text-accent underline">
+            {t("ctaCoa")}
+          </Link>
+          {t("ctaMiddle")}
+          <Link href="/faq" className="text-accent underline">
+            {t("ctaFaq")}
+          </Link>
+          {t("ctaAfter")}
+          <Link href="/contact" className="text-accent underline">
+            {t("ctaContact")}
+          </Link>
+          {t("ctaEnd")}
+        </p>
+      </section>
+    </div>
+  );
+}
+
+export function generateStaticParams() {
+  return [{ locale: "en" }, { locale: "es" }, { locale: "fr" }, { locale: "nl" }];
+}

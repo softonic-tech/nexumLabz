@@ -15,6 +15,7 @@ import { EmailOfferPopup } from "@/components/email-offer-popup";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
+import { OrganizationJsonLd } from "@/components/organization-json-ld";
 import { UnverifiedBanner } from "@/components/unverified-banner";
 import "../globals.css";
 
@@ -116,6 +117,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         </head>
       )}
       <body className="font-sans antialiased">
+        <OrganizationJsonLd />
         <NextIntlClientProvider>
           {/* MOUNTED FIRST, and outside `CartProvider` — it needs no cart
               context, and its own note explains why it resolves on the client

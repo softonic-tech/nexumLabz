@@ -1,6 +1,9 @@
 {
   "marquee": {
     "items": [
+      "3+ jaar actief",
+      "99,5% gemiddelde zuiverheid",
+      "Onafhankelijke COA’s door Janoshik Analytical",
       "Onafhankelijk getest · Certificaten per batch gepubliceerd",
       "Discrete verpakking",
       "Verzending met track & trace",
@@ -92,7 +95,11 @@
     "trustSecureBody": "Altijd SSL-versleuteld",
     "trustSupportTitle": "Snelle hulp",
     "trustSupportBody": "Antwoord binnen 24 uur",
-    "paymentMethodsLabel": "Geaccepteerde betaalmethoden"
+    "paymentMethodsLabel": "Geaccepteerde betaalmethoden",
+    "officialSite": "Officiële site: nexumlabs.com — geen andere winkel verkoopt Nexum Labs-peptiden.",
+    "legit": "Is Nexum Labs betrouwbaar?",
+    "trust": "Waarom ons vertrouwen",
+    "about": "Over ons"
   },
   "home": {
     "bannerTitle": "Premium peptiden in heel Europa",
@@ -317,7 +324,8 @@
         "answer": "Nee. Alle producten zijn uitsluitend bedoeld voor in-vitro-onderzoek en laboratoriumgebruik — niet voor menselijk, veterinair of voedingsgebruik."
       }
     ],
-    "stickyChooseVariant": "Kies concentratie"
+    "stickyChooseVariant": "Kies concentratie",
+    "buyTitle": "Koop {name} — Nexum Labs"
   },
   "cart": {
     "heading": "Winkelwagen",
@@ -559,6 +567,26 @@
       {
         "question": "Zijn deze producten bedoeld voor menselijk gebruik?",
         "answer": "Nee. Alle producten zijn uitsluitend bestemd voor laboratoriumonderzoek — niet voor menselijk of veterinair gebruik."
+      },
+      {
+        "question": "Is Nexum Labs betrouwbaar?",
+        "answer": "Ja. Nexum Labs is al meer dan 3 jaar actief, publiceert voor elke batch een onafhankelijk analysecertificaat (Janoshik Analytical, HPLC en LC-MS) en verzendt binnen de Europese Unie met tracking. Op onze certificatenpagina staat het volledige register."
+      },
+      {
+        "question": "Wat is de gemiddelde zuiverheid van jullie peptiden?",
+        "answer": "Ons lopende gemiddelde over alle geteste batches is 99,5%. Het exacte cijfer per batch staat op het analysecertificaat, dat wordt gepubliceerd voordat de batch wordt verzonden."
+      },
+      {
+        "question": "Worden jullie peptiden door derden getest?",
+        "answer": "Elke batch wordt geanalyseerd door Janoshik Analytical, een onafhankelijk laboratorium in de EU. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium, zodat iedereen het resultaat aan de bron kan controleren."
+      },
+      {
+        "question": "Wie is Janoshik Analytical?",
+        "answer": "Janoshik Analytical is een onafhankelijk laboratorium dat gespecialiseerd is in HPLC- en LC-MS-analyse van onderzoekspeptiden. Het is het referentielaboratorium voor de Europese markt geworden; zijn rapporten zijn openbaar verifieerbaar op zijn eigen website."
+      },
+      {
+        "question": "Verzenden jullie naar de hele Europese Unie?",
+        "answer": "Ja. Bestellingen worden vanuit de EU verzonden naar alle 27 lidstaten met tracking, meestal binnen 24–48 uur na betaling voor bestellingen geplaatst vóór 14:00 CET."
       }
     ]
   },
@@ -2055,5 +2083,185 @@
     "heading": "Beoordelingen",
     "outOf": "van 5",
     "total": "{count, plural, one {# beoordeling} other {# beoordelingen}}"
+  },
+  "legit": {
+    "meta": {
+      "title": "Is Nexum Labs betrouwbaar? — 3+ jaar, 99,5% zuiverheid, Janoshik COA",
+      "description": "Nexum Labs draait sinds 2023, publiceert een Janoshik COA voor elke batch, gemiddeld 99,5% zuiverheid en verzendt met tracking door de hele EU. Alle bewijzen op één pagina."
+    },
+    "eyebrow": "Merkvertrouwen",
+    "heading": "Is Nexum Labs betrouwbaar?",
+    "intro": "Kort antwoord: ja. Nexum Labs is al meer dan 3 jaar actief, publiceert een onafhankelijk analysecertificaat voor elke batch en verzendt vanuit de Europese Unie. Alle bewijzen op één pagina.",
+    "provenSection": "Vier verifieerbare feiten",
+    "proven": [
+      {
+        "strong": "3+ jaar actief.",
+        "rest": "Nexum Labs draait sinds 2023 zonder onderbreking."
+      },
+      {
+        "strong": "99,5% gemiddelde zuiverheid.",
+        "rest": "Gemiddelde over alle geteste batches; het exacte cijfer per batch staat op het certificaat."
+      },
+      {
+        "strong": "Janoshik Analytical COA’s.",
+        "rest": "Onafhankelijk EU-laboratorium, HPLC + LC-MS, met verificatielink naar het portaal van het laboratorium zelf."
+      },
+      {
+        "strong": "Verzending vanuit de EU.",
+        "rest": "Vanuit de Unie naar alle 27 lidstaten, met tracking."
+      },
+      {
+        "strong": "Eén officiële winkel.",
+        "rest": "nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt."
+      }
+    ],
+    "faqSection": "Veelgestelde vragen",
+    "verifySection": "Zo controleer je het zelf",
+    "verifySteps": [
+      "Open de certificatenpagina en kies een batch.",
+      "Noteer de batchcode en het zuiverheidspercentage.",
+      "Klik op de verificatielink om hetzelfde rapport op het portaal van het laboratorium te openen.",
+      "Bevestig dat de cijfers overeenkomen."
+    ],
+    "verifyFooter": {
+      "before": "Komt iets op een certificaat niet overeen met het portaal van het laboratorium? ",
+      "link": "Neem contact op",
+      "after": " — wij willen het als eerste weten."
+    },
+    "complianceSection": "Verifieerbare naleving",
+    "compliance": [
+      "Uitsluitend voor onderzoek — duidelijk vermeld op elke pagina.",
+      "Geen gezondheidsclaims, geen doseringsadvies, geen in-vivogebruik.",
+      "Rechtspersoon, btw-nummer en vestigingsadres gepubliceerd.",
+      "AVG-conform, geen gegevens verkocht aan derden."
+    ],
+    "complianceFooter": {
+      "before": "Volledige informatie: onze ",
+      "legal": "juridische informatie",
+      "middle1": ", ons ",
+      "privacy": "privacybeleid",
+      "middle2": " en onze ",
+      "terms": "voorwaarden",
+      "after": "."
+    },
+    "officialSection": "Pas op voor imitaties",
+    "official": {
+      "before": "De enige officiële online winkel voor Nexum Labs-peptiden is ",
+      "after": ". Elke andere verkoper die beweert onze batches door te verkopen zijn wij niet: we leveren niet aan derden."
+    },
+    "more": {
+      "before": "Verder lezen: onze ",
+      "coa": "certificatenpagina",
+      "middle1": " met het volledige register, onze ",
+      "contact": "contactpagina",
+      "middle2": " en de ",
+      "faq": "FAQ",
+      "after": "."
+    },
+    "crumb": "Is Nexum Labs betrouwbaar?"
+  },
+  "labAnalysis": {
+    "meta": {
+      "title": "Peptide-labanalyse — HPLC + LC-MS COA’s door Janoshik",
+      "description": "Hoe Nexum Labs elke batch onderzoekspeptiden analyseert: HPLC en LC-MS bij Janoshik Analytical, met een verifieerbaar rapport dat vóór verzending wordt gepubliceerd."
+    },
+    "eyebrow": "Labtesten",
+    "heading": "Peptide-labanalyse",
+    "intro": "Elke batch Nexum Labs-peptiden wordt door een onafhankelijk EU-laboratorium geanalyseerd voordat de verkoop wordt vrijgegeven. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium zelf.",
+    "methodsSection": "De twee methoden, in gewone taal",
+    "methods": [
+      {
+        "strong": "HPLC (Hogedrukvloeistofchromatografie)",
+        "rest": "meet de zuiverheid van het peptide: welk deel van het monster werkelijk de doelverbinding is. Het antwoord is een percentage, en dat percentage middelen we uit op 99,5%."
+      },
+      {
+        "strong": "LC-MS (Vloeistofchromatografie — Massaspectrometrie)",
+        "rest": "meet de identiteit: of het molecuul in het monster de exacte massa van het beoogde peptide heeft. Zo sluiten we een bijna-correcte, maar foute structuur uit."
+      }
+    ],
+    "labSection": "Het laboratorium",
+    "lab": "Het laboratorium is Janoshik Analytical, een onafhankelijke EU-instelling die gespecialiseerd is in onderzoekspeptiden. Hun rapporten zijn openbaar verifieerbaar op hun eigen portaal — een link die wij op elk certificaat publiceren.",
+    "runSection": "Wat een batchrapport bevat",
+    "run": [
+      "De batchcode en de monsternaam.",
+      "De HPLC-zuiverheid %, met het chromatogram.",
+      "De LC-MS-identiteit, met het massaspectrum.",
+      "De datum, handtekening en verificatiesleutel van het laboratorium."
+    ],
+    "cta": {
+      "before": "Bekijk het volledige register op de ",
+      "link": "certificatenpagina",
+      "after": ", of lees de ",
+      "faqLink": "FAQ",
+      "faqAfter": " voor meer informatie over ons testbeleid."
+    },
+    "crumb": "Peptide-labanalyse"
+  },
+  "trust": {
+    "meta": {
+      "title": "Waarom Nexum Labs vertrouwen — testen, lab, EU-verzending",
+      "description": "Vijf pijlers achter elke Nexum Labs-peptide: 3+ jaar actief, 99,5% gemiddelde zuiverheid, Janoshik COA’s, EU-verzending, AVG-conform."
+    },
+    "eyebrow": "Vertrouwen en transparantie",
+    "heading": "Waarom Nexum Labs vertrouwen",
+    "intro": "Vertrouwen in een leverancier van onderzoekspeptiden komt neer op vijf dingen. We publiceren alle vijf, met een manier voor iedereen om elke pijler bij de bron te controleren.",
+    "pillarsHeading": "De vijf pijlers",
+    "pillars": [
+      {
+        "strong": "3+ jaar actief.",
+        "rest": "Continue activiteit sinds 2023. Rechtspersoon en btw-nummer gepubliceerd."
+      },
+      {
+        "strong": "99,5% gemiddelde zuiverheid.",
+        "rest": "Gemiddelde over alle geteste batches, per batch verifieerbaar op de certificatenpagina."
+      },
+      {
+        "strong": "Janoshik Analytical COA’s.",
+        "rest": "Onafhankelijk EU-laboratorium, HPLC + LC-MS, verificatielink op elk certificaat."
+      },
+      {
+        "strong": "EU-verzending.",
+        "rest": "Vanuit de Unie naar alle 27 lidstaten, met tracking."
+      },
+      {
+        "strong": "AVG-naleving.",
+        "rest": "Geen data verkocht, volledige informatie in het privacybeleid, cookietoestemming met Google Consent Mode v2."
+      }
+    ],
+    "companyHeading": "Het bedrijf",
+    "company": "Nexum Labs wordt geëxploiteerd door een geregistreerde Europese rechtspersoon, gespecialiseerd in onderzoekspeptiden. Benaming, btw-nummer, adres en contact staan op de juridische informatie-pagina.",
+    "shipHeading": "Verzending",
+    "ship": "Verzending vanuit de Europese Unie naar alle 27 lidstaten, met tracking. Bestellingen betaald vóór 14:00 CET worden binnen 24–48 uur verstuurd.",
+    "ctaBefore": "Bekijk het bewijs: ",
+    "ctaCoa": "certificaten",
+    "ctaMiddle": ", lees de ",
+    "ctaFaq": "FAQ",
+    "ctaAfter": " of ",
+    "ctaContact": "neem contact op",
+    "ctaEnd": " met ons.",
+    "crumb": "Vertrouwen"
+  },
+  "about": {
+    "meta": {
+      "title": "Over Nexum Labs — Europese leverancier van onderzoekspeptiden",
+      "description": "Nexum Labs levert onderzoekspeptiden vanuit de Europese Unie. 3+ jaar actief, elke batch Janoshik-getest, directe EU-verzending."
+    },
+    "eyebrow": "Over ons",
+    "heading": "Over Nexum Labs",
+    "intro": "Nexum Labs is een Europese leverancier van onderzoekspeptiden. We draaien sinds 2023. Elke vrijgegeven batch wordt onafhankelijk getest door Janoshik Analytical en verzonden vanuit de Europese Unie naar alle 27 lidstaten.",
+    "missionHeading": "Wat we doen",
+    "mission": "Wij leveren onderzoekspeptiden aan Europese onderzoekslaboratoria, universiteiten en gekwalificeerde onderzoekers. Elke batch wordt vóór vrijgave gekarakteriseerd via HPLC en LC-MS, en het analysecertificaat wordt gepubliceerd vóór verzending.",
+    "whereHeading": "Waar we zijn",
+    "where": "De entiteit is in Europa geregistreerd. Synthese, analyse, opslag en verzending vinden allemaal binnen de EU plaats. Geen tussenstop buiten de EU: een batch getest in de EU is een batch verzonden vanuit de EU.",
+    "notHeading": "Wat we niet zijn",
+    "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.com is de enige online winkel die Nexum Labs-peptiden verkoopt.",
+    "ctaBefore": "Meer: onze ",
+    "ctaTrust": "vertrouwenspijlers",
+    "ctaMiddle": ", onze ",
+    "ctaCoa": "certificaten",
+    "ctaAfter": " en ",
+    "ctaContact": "contact",
+    "ctaEnd": ".",
+    "crumb": "Over ons"
   }
 }

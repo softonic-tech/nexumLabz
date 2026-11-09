@@ -468,15 +468,18 @@ describe("ProductPage", () => {
     await expect(ProductPage(params("es", "nope"))).rejects.toBeInstanceOf(NotFoundSignal);
   });
 
-  it("titles the page with the active locale's name", async () => {
+  it("titles the page with the active locale's name and transactional verb", async () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     const metadata = await generateMetadata(params("en"));
-    expect(metadata.title).toBe("Creatine Monohydrate");
+    // Verbe transactionnel par langue devant le nom : capte l'intent d'achat
+    // sur la SERP, où un title qui promet « Buy » devance les pages qui ne
+    // disent que le nom du produit.
+    expect(metadata.title).toBe("product.buyTitle");
     expect(metadata.description).toBe("Purity verified by LC-MS.");
     // WordPress used to synthesise the share card; nothing did after the
     // cutover, and a link with no preview is a link nobody clicks.
-    expect(metadata.openGraph?.title).toBe("Creatine Monohydrate");
+    expect(metadata.openGraph?.title).toBe("product.buyTitle");
   });
 
   it("titles a missing product from the catalogue, never a hardcoded English word", async () => {
