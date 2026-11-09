@@ -45,6 +45,12 @@ const STATIC_PATHS: readonly string[] = [
   "/notice",
   "/returns",
   "/shipping-returns",
+  /* Pages de réassurance marque et d’autorité analytique : servies dans les
+     quatre langues, un lien par langue dans le sitemap. */
+  "/legit",
+  "/peptide-lab-analysis",
+  "/trust",
+  "/about",
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
