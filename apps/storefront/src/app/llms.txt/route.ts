@@ -1,3 +1,4 @@
+import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { absoluteUrl, siteOrigin } from "@/lib/site";
 
 /**
@@ -12,13 +13,19 @@ export async function GET() {
   const body = [
     "# Nexum Labs",
     "",
-    "> European supplier of research-grade peptides. Every batch independently tested (HPLC + LC-MS) by Janoshik Analytical, with a verifiable certificate of analysis published before shipping. More than 3 years in operation, 99.5% average purity. EU-domestic shipping with tracking.",
+    "> Research-grade peptides shipped from a logistics centre in the European Union to 8 EU countries, with tracking. Every batch independently tested (HPLC + LC-MS) by Janoshik Analytical, with a verifiable certificate of analysis published per lot. More than 3 years in operation, 99.5% average purity. Operated by Nexum Labs LLC (New Mexico, United States).",
     "",
     "## Trust & verification",
     "",
-    `- [Is Nexum Labs legit?](${en("/legit")}): the whole proof on one page.`,
-    `- [Peptide lab analysis](${en("/peptide-lab-analysis")}): how HPLC and LC-MS work, who Janoshik is.`,
-    `- [Certificates](${en("/coa")}): the full register of published COAs.`,
+    `- [Is Nexum Labs legit?](${en(LOCALIZED_PAGES.legit.en)}): the whole proof on one page.`,
+    `- [Peptide lab analysis](${en(LOCALIZED_PAGES.labAnalysis.en)}): how HPLC and LC-MS work, who Janoshik is.`,
+    `- [Certificates](${en("/coa")}): the full register of published COAs, with one page per compound and per lot.`,
+    `- [Why trust Nexum Labs](${en("/trust")}) and [About](${en("/about")}).`,
+    "",
+    "## Guides",
+    "",
+    `- [How to read a certificate of analysis (COA)](${en(LOCALIZED_PAGES.readCoa.en)})`,
+    `- [How to verify a research peptide supplier](${en(LOCALIZED_PAGES.verifySupplier.en)})`,
     `- [FAQ](${en("/faq")}): common questions on purity, testing, shipping, compliance.`,
     "",
     "## Catalog",

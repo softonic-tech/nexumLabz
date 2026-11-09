@@ -1,6 +1,7 @@
 import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { toDecimalString, type Minor } from "@nexum/money";
 import { mediaAlt, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
+import { HANDLING_DAYS, SERVED_COUNTRIES, SHIPPING_RATES } from "@/lib/shipping/served-countries";
 import { absoluteUrl } from "@/lib/site";
 
 /**
@@ -51,6 +52,38 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
   const highPrice = prices.reduce((high, price) => (price > high ? price : high));
   const currency = variants[0]?.price.currency ?? "EUR";
 
+  // Google's merchant listings ask where an offer ships, at what price and how
+  // fast; without it they flag every product. The same figures as the shipping
+  // page (`SHIPPING_RATES`). No return policy is published here: the store's
+  // policy sets no fixed number of days to declare.
+  const shippingDetails = SHIPPING_RATES.map((rate) => ({
+    "@type": "OfferShippingDetails",
+    shippingRate: {
+      "@type": "MonetaryAmount",
+      value: toDecimalString(rate.gross, "EUR"),
+      currency: "EUR",
+    },
+    shippingDestination: SERVED_COUNTRIES.map((country) => ({
+      "@type": "DefinedRegion",
+      addressCountry: country.code,
+    })),
+    deliveryTime: {
+      "@type": "ShippingDeliveryTime",
+      handlingTime: {
+        "@type": "QuantitativeValue",
+        minValue: HANDLING_DAYS[0],
+        maxValue: HANDLING_DAYS[1],
+        unitCode: "DAY",
+      },
+      transitTime: {
+        "@type": "QuantitativeValue",
+        minValue: rate.transitDays[0],
+        maxValue: rate.transitDays[1],
+        unitCode: "DAY",
+      },
+    },
+  }));
+
   const payload = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -94,6 +127,7 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
           price: toDecimalString(variant.price.gross, variant.price.currency),
           valueAddedTaxIncluded: true,
         },
+        shippingDetails,
       })),
     },
   };

@@ -11,12 +11,21 @@ import { publicProductSchema, type PublicProduct } from "@nexum/contracts";
  * suite used for `@/lib/wp/store-api`.
  */
 
-const { fetchProducts, fetchCategories } = vi.hoisted(() => ({
+const { fetchProducts, fetchCategories, fetchAllProducts } = vi.hoisted(() => ({
   fetchProducts: vi.fn(),
   fetchCategories: vi.fn(),
+  fetchAllProducts: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories }));
+vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchAllProducts }));
+
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
@@ -165,6 +174,7 @@ function makeCategory(slug: string, name: string, productCount: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   fetchCategories.mockResolvedValue([]);
+  fetchAllProducts.mockResolvedValue([]);
 });
 
 describe("ProductsPage", () => {
@@ -422,6 +432,29 @@ describe("ProductsPage", () => {
       search: "bpc-157",
       category: "peptides",
     });
+  });
+
+  it("lists every product A–Z as plain links on the unfiltered catalog", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+    fetchAllProducts.mockResolvedValue([
+      makeProduct("tirzepatida", "Tirzepatida"),
+      makeProduct("bpc-157", "BPC-157"),
+    ]);
+
+    render(await ProductsPage(props("es")));
+
+    const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links).toEqual(["/products/bpc-157", "/products/tirzepatida"]);
+  });
+
+  it("leaves the A–Z index out of a search, and survives a failed read", async () => {
+    fetchProducts.mockResolvedValue(page([]));
+    render(await ProductsPage(props("es", { q: "bpc-157" })));
+    expect(fetchAllProducts).not.toHaveBeenCalled();
+
+    fetchAllProducts.mockRejectedValue(new Error("API down"));
+    render(await ProductsPage(props("es")));
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("titles the page from the translated catalog namespace", async () => {

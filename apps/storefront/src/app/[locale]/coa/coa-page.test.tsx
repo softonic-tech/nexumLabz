@@ -13,6 +13,10 @@ vi.mock("next-intl/server", () => ({
   ),
 }));
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+}));
+
 vi.mock("@/components/certificate-card", () => ({
   CertificateCard: ({ certificate }: { certificate: { id: string; productName: string | null } }) => (
     <div data-testid="certificate-card" data-id={certificate.id} data-product={certificate.productName} />
@@ -69,6 +73,18 @@ describe("CoaPage", () => {
     expect(facts).toHaveTextContent("factVerifiable");
     expect(facts).not.toHaveTextContent("factLots");
     expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+  });
+
+  it("links each compound to its own page of lots, once", async () => {
+    fetchCertificates.mockResolvedValue([
+      certificate("11111111-1111-4111-8111-111111111111"),
+      certificate("22222222-2222-4222-8222-222222222222"),
+    ]);
+
+    render(await CoaPage(params("fr")));
+
+    const compound = screen.getAllByRole("link", { name: "BPC-157 fr" });
+    expect(compound.map((link) => link.getAttribute("href"))).toEqual(["/coa/bpc-157"]);
   });
 
   it("says so, rather than rendering an empty grid, when none is published", async () => {

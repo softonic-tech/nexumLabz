@@ -1,33 +1,13 @@
-import type { Metadata } from "next";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import type { Locale } from "@nexum/contracts";
 
-import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { localizedPageRoute } from "@/components/localized-page-route";
 import { Link } from "@/i18n/navigation";
+import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { asArray } from "@/lib/messages";
-import { localeAlternates, siteOrigin } from "@/lib/site";
-
-interface LegitPageProps {
-  params: Promise<{ locale: string }>;
-}
-
-export async function generateMetadata({ params }: LegitPageProps): Promise<Metadata> {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: "legit" });
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-  const alternates = localeAlternates("/legit");
-  return {
-    // `absolute`: the title already names the brand, so the layout's
-    // "%s | Nexum Labs" template would print it twice.
-    title: { absolute: t("meta.title") },
-    description: t("meta.description"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
-}
+import { siteOrigin } from "@/lib/site";
 
 const provenItemSchema = z.object({ strong: z.string(), rest: z.string() });
 
@@ -36,16 +16,13 @@ const provenItemSchema = z.object({ strong: z.string(), rest: z.string() });
  * put the brand next to "legit", "fiable" or "betrouwbaar". Its FAQ is also
  * published as FAQPage JSON-LD, which is what makes it eligible for a rich result.
  */
-export default async function LegitPage({ params }: LegitPageProps) {
-  const { locale } = await params;
-  setRequestLocale(locale);
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-
-  const t = await getTranslations({ locale: activeLocale, namespace: "legit" });
-  const faqItems = asArray(faqEntrySchema, t.raw("faq") as unknown);
-  const proven = asArray(provenItemSchema, t.raw("proven") as unknown);
-  const verifySteps = asArray(z.string(), t.raw("verifySteps") as unknown);
-  const compliance = asArray(z.string(), t.raw("compliance") as unknown);
+async function LegitView({ locale }: { readonly locale: Locale }) {
+  const t = await getTranslations({ locale, namespace: "legit" });
+  const tGuides = await getTranslations({ locale, namespace: "guides" });
+  const faqItems = asArray(faqEntrySchema, t.raw("faq"));
+  const proven = asArray(provenItemSchema, t.raw("proven"));
+  const verifySteps = asArray(z.string(), t.raw("verifySteps"));
+  const compliance = asArray(z.string(), t.raw("compliance"));
 
   const origin = new URL(siteOrigin()).host;
   const faqSchema = {
@@ -62,9 +39,7 @@ export default async function LegitPage({ params }: LegitPageProps) {
     <div className="min-h-screen bg-base">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(faqSchema).replace(/</g, "\\u003c"),
-        }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema).replace(/</g, "\\u003c") }}
       />
 
       <section className="mx-auto max-w-3xl px-6 py-20">
@@ -103,6 +78,15 @@ export default async function LegitPage({ params }: LegitPageProps) {
               {t("verifyFooter.link")}
             </Link>
             {t("verifyFooter.after")}
+          </p>
+          <p className="mt-2 text-sm">
+            <Link href={LOCALIZED_PAGES.labAnalysis[locale]} className="text-accent underline">
+              {t("howWeTest")}
+            </Link>
+            <span aria-hidden="true"> · </span>
+            <Link href={LOCALIZED_PAGES.verifySupplier[locale]} className="text-accent underline">
+              {tGuides("verifySupplier.heading")}
+            </Link>
           </p>
         </section>
 
@@ -159,6 +143,12 @@ export default async function LegitPage({ params }: LegitPageProps) {
   );
 }
 
-export function generateStaticParams() {
-  return [{ locale: "en" }, { locale: "es" }, { locale: "fr" }, { locale: "nl" }];
+export function legitRoute(locale: Locale) {
+  return localizedPageRoute({
+    page: "legit",
+    namespace: "legit",
+    locale,
+    absoluteTitle: true,
+    render: async (pageLocale) => <LegitView locale={pageLocale} />,
+  });
 }

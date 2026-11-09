@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { MIN_SEARCH_TERM_LENGTH, slugSchema } from "@nexum/contracts";
+import { MIN_SEARCH_TERM_LENGTH, slugSchema, type Locale, type PublicProduct } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
-import { fetchCategories, fetchProducts } from "@/lib/api";
+import { fetchAllProducts, fetchCategories, fetchProducts } from "@/lib/api";
 import { ProductCatalog } from "@/components/product-catalog";
+import { Link } from "@/i18n/navigation";
 import { catalogKindQuery } from "@/lib/catalog/listing";
+import { languageTag, pickTranslation } from "@/lib/catalog/view";
 import { localeAlternates } from "@/lib/site";
 
 /**
@@ -165,6 +167,11 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
       ? requested
       : null;
   const page = requested !== null && selected === null ? await fetchProducts(unfilteredQuery) : requestedPage;
+  // The A–Z index belongs to the unfiltered catalog only; a failed read hides it.
+  const indexProducts =
+    selected === null && search === undefined
+      ? await fetchAllProducts({ locale: activeLocale }).catch(() => [])
+      : [];
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
@@ -189,6 +196,58 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
           {...(search === undefined ? {} : { initialSearch: search })}
         />
       </div>
+      <ProductIndex products={indexProducts} locale={activeLocale} heading={t("azHeading")} />
     </div>
+  );
+}
+
+/**
+ * Every product, A–Z, as plain links. The grid above pages in more products
+ * on the client, so past its first page a crawler reaching the catalog sees
+ * no link to the rest; this list is that link.
+ */
+function ProductIndex({
+  products,
+  locale,
+  heading,
+}: {
+  readonly products: readonly PublicProduct[];
+  readonly locale: Locale;
+  readonly heading: string;
+}) {
+  if (products.length === 0) return null;
+
+  const collator = new Intl.Collator(languageTag(locale), { sensitivity: "base" });
+  const entries = products
+    .map((product) => ({ slug: product.slug, name: pickTranslation(product, locale)?.name ?? product.slug }))
+    .sort((a, b) => collator.compare(a.name, b.name));
+  const groups = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    const letter = entry.name.charAt(0).toLocaleUpperCase(languageTag(locale));
+    groups.set(letter, [...(groups.get(letter) ?? []), entry]);
+  }
+
+  return (
+    <section className="mt-16 border-t border-line pt-10" aria-labelledby="product-index">
+      <h2 id="product-index" className="text-sm font-medium uppercase tracking-widest text-muted2">
+        {heading}
+      </h2>
+      <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {[...groups].map(([letter, items]) => (
+          <div key={letter}>
+            <h3 className="text-sm font-semibold text-ink">{letter}</h3>
+            <ul className="mt-2 space-y-1 text-sm">
+              {items.map((item) => (
+                <li key={item.slug}>
+                  <Link href={`/products/${item.slug}`} className="text-muted hover:text-accent">
+                    {item.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

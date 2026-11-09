@@ -22,6 +22,7 @@
     "db:migrate": "nx run db:migrate-dev",
     "db:deploy": "nx run db:migrate-deploy",
     "check:no-any": "node tools/scripts/check-no-any.mjs",
+    "indexnow:submit": "node tools/scripts/indexnow-submit.mjs",
     "db:seed": "nx run api:seed",
     "db:studio": "prisma studio --schema libs/db/prisma/schema.prisma",
     "db:reset": "prisma migrate reset --schema libs/db/prisma/schema.prisma",
