@@ -100,14 +100,24 @@ function* walk(dir) {
  * Without this, every prose mention of "any" in a doc comment — and this
  * codebase has many, deliberately — is a false positive, and the gate gets
  * disabled within a week for crying wolf.
+ *
+ * ONE left-to-right pass, not one pass per token kind. Sequential passes let a
+ * token of one kind open inside another: `"http://localhost"` lost its closing
+ * quote to the `//` pass, and the apostrophe in `"customer's"` opened a
+ * single-quoted string. Either one flips inside/outside for the rest of the
+ * file, so English prose in test names was scanned as code. Newlines inside a
+ * stripped token are kept, so reported line numbers match the source file.
  */
+const NON_CODE =
+  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|`(?:\\[\s\S]|[^`\\])*`|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
+
 function stripNonCode(source) {
   return source
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\n]*/g, " ")
-    .replace(/`(?:\\.|[^`\\])*`/g, "``")
-    .replace(/'(?:\\.|[^'\\])*'/g, "''")
-    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(NON_CODE, (token) => {
+      const newlines = token.replace(/[^\n]/g, "");
+      const isComment = token.startsWith("/");
+      return isComment ? ` ${newlines}` : `${token[0]}${token[0]}${newlines}`;
+    })
     // Vitest's asymmetric matcher `expect.any(String)` is a FUNCTION CALL, not
     // a type annotation, but the explicit-any detector sees the bare token
     // `any` and fails the build. That made the gate fire on the most idiomatic

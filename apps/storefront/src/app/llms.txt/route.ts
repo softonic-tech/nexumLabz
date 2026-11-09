@@ -1,11 +1,9 @@
 import { absoluteUrl, siteOrigin } from "@/lib/site";
 
 /**
- * `/llms.txt` — convention de la communauté AI pour indiquer aux LLM quelles
- * pages lire pour comprendre le site. Les crawlers de ChatGPT, Claude et
- * Perplexity l’utilisent pour s’abonner aux signaux essentiels sans parcourir
- * l’index entier. Pas un standard IETF mais en voie de devenir la norme de facto
- * pour GEO (Generative Engine Optimization).
+ * `/llms.txt` — the llmstxt.org convention: a short, plain-text map of the pages
+ * an AI assistant should read to describe the store, so an answer about Nexum
+ * Labs cites the trust and testing pages rather than whatever it crawled first.
  */
 export async function GET() {
   const origin = siteOrigin();

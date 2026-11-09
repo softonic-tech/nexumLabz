@@ -15,7 +15,8 @@ export async function generateMetadata({ params }: AboutPageProps): Promise<Meta
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const alternates = localeAlternates("/about");
   return {
-    title: t("meta.title"),
+    // `absolute`: the title already names the brand (see `legit/page.tsx`).
+    title: { absolute: t("meta.title") },
     description: t("meta.description"),
     alternates: {
       ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: AboutPageProps): Promise<Meta
   };
 }
 
-/** « About » — la société, ce qu’elle fait, ce qu’elle n’est pas. */
+/** "About Nexum Labs" — what the company does, where, and what it is not. */
 export default async function AboutPage({ params }: AboutPageProps) {
   const { locale } = await params;
   setRequestLocale(locale);

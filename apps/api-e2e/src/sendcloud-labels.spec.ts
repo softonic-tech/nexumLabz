@@ -309,7 +309,9 @@ describe.skipIf(!isDockerAvailable())("Sendcloud labels — bulk generate → ou
       expect(call.body).toMatchObject({
         from_address: { sender_address_id: 920582 },
         ship_with: { properties: { shipping_option_code: "sendcloud:letter" } },
-        parcels: [{ weight: { value: "750", unit: "g" } }],
+        // Every label is bought at the fixed 500 g, not the order's own
+        // 750 g parcel weight (`LABEL_PARCEL_WEIGHT_GRAMS`).
+        parcels: [{ weight: { value: "500", unit: "g" } }],
         to_address: { house_number: "1", phone_number: "+34600111222" },
       });
       // Test mode never sends the pickup point (a letter cannot go to one).

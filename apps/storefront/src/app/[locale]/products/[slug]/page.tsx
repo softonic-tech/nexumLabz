@@ -95,9 +95,9 @@ export async function generateMetadata({
   const name = translation?.name ?? product.slug;
   const image = primaryMedia(product);
 
-  /* Verbe transactionnel par langue : « Buy X — Nexum Labs », « Acheter X »,
-     « Comprar X », « Koop X ». Capte l’intent transactionnelle sur la SERP :
-     une recherche d’achat voit un title qui le promet. */
+  // A purchase verb per locale ("Buy X", "Acheter X", "Comprar X", "Koop X"):
+  // a shopper searching to buy sees a result that promises exactly that. The
+  // layout's template appends "| Nexum Labs".
   const tp = await getTranslations({ locale: activeLocale, namespace: "product" });
   const title = tp("buyTitle", { name });
 

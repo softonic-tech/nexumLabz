@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: TrustPageProps): Promise<Meta
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const alternates = localeAlternates("/trust");
   return {
-    title: t("meta.title"),
+    // `absolute`: the title already names the brand (see `legit/page.tsx`).
+    title: { absolute: t("meta.title") },
     description: t("meta.description"),
     alternates: {
       ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: TrustPageProps): Promise<Meta
 
 const pillarSchema = z.object({ strong: z.string(), rest: z.string() });
 
-/** « Trust & transparency » — les cinq piliers synthétisés en une page. */
+/** "Why trust Nexum Labs" — the five verifiable pillars on one page. */
 export default async function TrustPage({ params }: TrustPageProps) {
   const { locale } = await params;
   setRequestLocale(locale);

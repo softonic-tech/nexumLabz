@@ -23,6 +23,7 @@
       }
     },
     "build": {
+      "//": "The `ci` configuration compiles without prerendering: every [locale] page reads the API at build time, and CI has no API to read. Vercel's build keeps the full prerender against the real API.",
       "executor": "nx:run-commands",
       "outputs": [
         "{projectRoot}/.next"
@@ -30,6 +31,11 @@
       "options": {
         "command": "next build",
         "cwd": "apps/storefront"
+      },
+      "configurations": {
+        "ci": {
+          "command": "next build --experimental-build-mode=compile"
+        }
       }
     },
     "start": {

@@ -29,9 +29,8 @@ export async function generateMetadata({ params }: LabAnalysisPageProps): Promis
 const methodItemSchema = z.object({ strong: z.string(), rest: z.string() });
 
 /**
- * « Peptide lab analysis » — page SEO ciblée sur les requêtes « peptide
- * analysis », « laboratoire d'analyse peptides », « análisis de péptidos ».
- * Explique HPLC + LC-MS et pointe vers la page des certificats.
+ * "Peptide lab analysis" — answers the searches for peptide lab testing
+ * (HPLC, LC-MS, who tests) and sends them on to the certificates register.
  */
 export default async function LabAnalysisPage({ params }: LabAnalysisPageProps) {
   const { locale } = await params;
