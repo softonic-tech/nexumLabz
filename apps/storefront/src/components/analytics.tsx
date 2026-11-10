@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
 import {
+  CONSENT_DECIDED_EVENT,
   CONSENT_RESET_EVENT,
   clearConsent,
   measurementId,
@@ -138,6 +139,7 @@ export function Analytics() {
       tagsRan.current = true;
       if (tiktokId !== null) loadTikTokPixel(tiktokId);
     }
+    window.dispatchEvent(new Event(CONSENT_DECIDED_EVENT));
     if (next === "denied" && tagsRan.current) window.location.reload();
   }
 

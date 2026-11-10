@@ -22,6 +22,14 @@ const STORAGE_KEY = CONSENT_STORAGE_KEY;
 /** Fired by the footer's "cookie preferences" link to reopen the banner. */
 export const CONSENT_RESET_EVENT = "nexum:analytics-consent-reset";
 
+/**
+ * Fired by the banner once the visitor answers it. The welcome-offer popup
+ * waits for it: a modal opened over an unanswered banner makes the banner
+ * inert, and a visitor who cannot press "accept" is invisible to GA4 and the
+ * TikTok pixel.
+ */
+export const CONSENT_DECIDED_EVENT = "nexum:analytics-consent-decided";
+
 export function readConsent(): AnalyticsConsent | null {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
