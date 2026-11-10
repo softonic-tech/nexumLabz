@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Locale, PublicPackComponent, PublicProduct } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
@@ -12,6 +12,7 @@ import {
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
 import { isApiError } from "@/lib/api";
+import { trackProductView } from "@/lib/analytics/trackers";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, productName } from "@/lib/catalog/view";
 
@@ -70,6 +71,11 @@ export function PackPurchasePanel({
 }: PackPurchasePanelProps) {
   const t = useTranslations("product");
   const { addPack, add } = useCart();
+
+  // view_item, under the pack's own SKU — once per pack page.
+  useEffect(() => {
+    trackProductView(product, locale);
+  }, [product, locale]);
 
   const [quantity, setQuantity] = useState(1);
   // Same reasoning `ProductPurchasePanel` gives for its own identical state:

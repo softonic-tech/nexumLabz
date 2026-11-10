@@ -10,6 +10,7 @@ import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
 import { FreeShippingHint } from "@/components/free-shipping-hint";
 import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
+import { useTrackCartOnce } from "@/lib/analytics/use-track-cart";
 
 /**
  * The basket.
@@ -44,6 +45,7 @@ export default function CartPage() {
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove } = useCart();
+  useTrackCartOnce("view_cart", true, cart);
   const freeShippingThreshold = useFreeShippingThreshold();
   const items = cart?.items ?? [];
   const problems = cart?.problems ?? [];

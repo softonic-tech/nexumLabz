@@ -112,6 +112,23 @@ describe("updateGoogleConsent", () => {
     ]);
   });
 
+  it("follows each update with a cookie_consent_update event, for the container's non-Google tags", () => {
+    runHeadScript();
+
+    updateGoogleConsent(true);
+    updateGoogleConsent(false);
+
+    const layer = window.dataLayer ?? [];
+    const events = layer.filter((entry) => !isArguments(entry) && typeof entry === "object" && entry !== null && "cookie_consent" in entry);
+    expect(events).toEqual([
+      { event: "cookie_consent_update", cookie_consent: "granted" },
+      { event: "cookie_consent_update", cookie_consent: "denied" },
+    ]);
+    // After the consent command, so a tag fired by the event sees the new state.
+    const lastUpdate = layer.findLastIndex((entry) => isArguments(entry) && entry[1] === "update");
+    expect(layer.indexOf(events[1])).toBeGreaterThan(lastUpdate);
+  });
+
   it("does nothing when no container created a dataLayer", () => {
     expect(() => updateGoogleConsent(true)).not.toThrow();
     expect(window.dataLayer).toBeUndefined();

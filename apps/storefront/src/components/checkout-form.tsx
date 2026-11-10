@@ -13,7 +13,7 @@ import {
   type ShippingOptionDto,
 } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
-import { add, formatMoney, subtract, type Minor } from "@nexum/money";
+import { add, formatMoney, subtract, ZERO, type Minor } from "@nexum/money";
 import { Link } from "@/i18n/navigation";
 import { useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
@@ -28,7 +28,8 @@ import {
 import { countryOptions } from "@/lib/countries";
 import { TERMS_VERSION } from "@/lib/legal";
 import { rememberChosenServicePoint } from "@/lib/shipping/chosen-point";
-import { collectAdAttribution, rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
+import { cartItems, collectAdAttribution, rememberPendingPurchase, trackEvent } from "@/lib/analytics/trackers";
+import { useTrackCartOnce } from "@/lib/analytics/use-track-cart";
 import { collectTrafficSignals } from "@/lib/analytics/traffic";
 
 /**
@@ -110,6 +111,8 @@ export function CheckoutForm() {
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart } = useCart();
+  // begin_checkout: the shopper opened checkout with something in the basket.
+  useTrackCartOnce("begin_checkout", true, cart);
 
   const countries = useMemo(() => countryOptions(locale), [locale]);
 
@@ -327,15 +330,26 @@ export function CheckoutForm() {
         rememberChosenServicePoint(session.orderNumber, servicePoint);
       }
 
-      // Measurement, after the order exists and before leaving for payment:
-      // the confirmation page reports Purchase with this total once paid.
+      // Measurement, after the order exists and before leaving for payment.
+      // The "pay" click is add_shipping_info — the address and delivery method
+      // were just submitted — and NEVER a purchase: the shopper may still
+      // abandon the payment page. The confirmation page reports the purchase
+      // with these lines and this total once the API says the order is PAID.
+      const items = cartItems(cart);
       trackEvent({
-        name: "begin_checkout",
+        name: "add_shipping_info",
+        items,
         value: displayedTotal,
         currency: cart.totals.currency,
-        quantity: cart.itemCount,
+        shippingTier: selectedOption === null ? "" : shippingMethodLabel(selectedOption, locale, ""),
       });
-      rememberPendingPurchase(session.orderNumber, displayedTotal, cart.totals.currency);
+      rememberPendingPurchase({
+        orderNumber: session.orderNumber,
+        value: displayedTotal,
+        shipping: selectedOption === null || selectedOption.isFree ? ZERO : selectedOption.priceGross,
+        currency: cart.totals.currency,
+        items,
+      });
 
       // A full navigation, not a router push: the destination is the payment
       // provider's own domain and Next's client router cannot route to it.

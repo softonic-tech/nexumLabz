@@ -1,25 +1,26 @@
 import { z } from "zod";
 import { currencyCodeSchema, nonNegativeMinorSchema } from "@nexum/contracts";
-import { toDecimalString, type CurrencyCode, type Minor } from "@nexum/money";
+import type { AdAttribution, Cart, Locale, PublicProduct } from "@nexum/contracts";
+import { multiply, sum, toDecimalString, type CurrencyCode, type Minor } from "@nexum/money";
+
+import { categoryName, primaryVariant, productName, variantLabel } from "@/lib/catalog/view";
 
 import { measurementId, readConsent } from "./consent";
-import type { AdAttribution } from "@nexum/contracts";
 
 /**
  * The storefront's third-party measurement, in one place.
  *
- * - Google Analytics 4 sets cookies, so it loads ONLY after the visitor accepts
- *   the cookie banner (`components/analytics.tsx`). Before that, `window.gtag`
- *   does not exist and every call below is a no-op.
- * - Google Tag Manager (`NEXT_PUBLIC_GTM_ID`) is the client's own container. It
- *   is on every page under Consent Mode v2 (`google-consent.ts`), and shop
- *   events reach it as GA4-format ecommerce pushes on `window.dataLayer`.
- * - The TikTok pixel (`NEXT_PUBLIC_TIKTOK_PIXEL_ID`) is in `<head>` on every
- *   page, but only TikTok's call-queue stub runs before consent; the pixel
- *   itself loads on "accept" (`tiktok-pixel.ts`). Its events below are sent
- *   only with consent, so nothing queued before it reaches TikTok later.
- * - The Meta pixel was removed at the client's request (November 2026).
- * - Umami is cookieless, so it loads for everyone.
+ * ONE SOURCE OF EVENTS: the dataLayer. Every shop and account event is pushed
+ * there in GA4's recommended ecommerce shape, plus the fields a TikTok pixel
+ * tag needs, and the client's Tag Manager container (`NEXT_PUBLIC_GTM_ID`)
+ * routes them to GA4, Google Ads and the TikTok pixel. The site itself loads
+ * NO ad pixel (November 2026: the client manages TikTok entirely in GTM); the
+ * container decides what fires, under the Consent Mode signals the cookie
+ * banner sets (`google-consent.ts`).
+ *
+ * - A direct GA4 tag (`NEXT_PUBLIC_GA_MEASUREMENT_ID`, unset in production)
+ *   still receives the same events through `window.gtag` when it exists.
+ * - Umami is cookieless, so it loads for everyone and gets a value summary.
  *
  * Every id is a PUBLIC value baked in at build time (NEXT_PUBLIC_*) and
  * validated against its documented shape, because each one is interpolated
@@ -30,11 +31,6 @@ declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
     dataLayer?: unknown[];
-    ttq?: {
-      load: (pixelId: string) => void;
-      page: () => void;
-      track: (event: string, data?: Record<string, unknown>) => void;
-    };
     umami?: { track: (event: string, data?: Record<string, unknown>) => void };
   }
 }
@@ -47,11 +43,6 @@ function matching(raw: string | undefined, pattern: RegExp): string | null {
 /** Google Tag Manager container ids look like `GTM-KCDK35KC`. */
 export function gtmContainerId(raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID): string | null {
   return matching(raw, /^GTM-[A-Z0-9]{4,12}$/);
-}
-
-/** TikTok pixel ids are 20 upper-case alphanumerics (e.g. `DBP2DK3C77U4J2JR62UG`). */
-export function tiktokPixelId(raw: string | undefined = process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID): string | null {
-  return matching(raw, /^[A-Z0-9]{16,24}$/);
 }
 
 /** Umami website ids are UUIDs. */
@@ -71,145 +62,256 @@ export function umamiScriptUrl(raw: string | undefined = process.env.NEXT_PUBLIC
  * module, not the client component's, so the server-rendered footer can call it.
  */
 export function consentTrackersConfigured(): boolean {
-  return measurementId() !== null || gtmContainerId() !== null || tiktokPixelId() !== null;
+  return measurementId() !== null || gtmContainerId() !== null;
 }
 
-/** A shop event worth reporting to the analytics platforms. */
-export type ShopEvent =
-  | {
-      readonly name: "view_item" | "add_to_cart";
-      readonly id: string;
-      readonly itemName: string;
-      readonly value: Minor;
-      readonly currency: CurrencyCode;
-      readonly quantity: number;
-    }
-  | {
-      readonly name: "begin_checkout";
-      readonly value: Minor;
-      readonly currency: CurrencyCode;
-      readonly quantity: number;
-    }
-  | {
-      readonly name: "purchase";
-      /** Doubles as the dedup key for a future server-side conversion. */
-      readonly orderNumber: string;
-      readonly value: Minor;
-      readonly currency: CurrencyCode;
-    };
-
-const TIKTOK_EVENT: Readonly<Record<ShopEvent["name"], string>> = {
-  view_item: "ViewContent",
-  add_to_cart: "AddToCart",
-  begin_checkout: "InitiateCheckout",
-  // The server-side Events API reports the same name with the same event_id
-  // (apps/api/src/modules/ads/ad-conversions.ts), so TikTok counts it once.
-  purchase: "CompletePayment",
-};
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
 
 /**
- * Report one shop event to every tracker the visitor allowed. Values cross to
- * the platforms in MAJOR units (they want 64.99, not 6499), converted through
- * `@nexum/money` only. Never throws: measurement must not break a purchase.
+ * One product line as the analytics platforms see it.
+ *
+ * `id` IS THE VARIANT'S SKU, on every event, so a product keeps one id from
+ * view to purchase — and it is the `content_id` the TikTok catalog must use.
+ * A pack in the cart is its component lines (that is what the cart and the
+ * order hold); only the pack's own page reports the pack's SKU.
+ */
+export interface AnalyticsItem {
+  readonly id: string;
+  readonly name: string;
+  readonly variant: string | null;
+  /** Known on product pages; the cart API carries no category. */
+  readonly category: string | null;
+  /** Unit price, gross, minor units. */
+  readonly price: Minor;
+  readonly quantity: number;
+}
+
+interface EcommerceFields {
+  readonly items: readonly AnalyticsItem[];
+  readonly value: Minor;
+  readonly currency: CurrencyCode;
+}
+
+/** A shop event worth reporting. Each fires only when its action really happened. */
+export type ShopEvent =
+  | (EcommerceFields & {
+      readonly name: "view_item" | "add_to_cart" | "remove_from_cart" | "view_cart" | "begin_checkout";
+    })
+  | (EcommerceFields & {
+      /** Fired by the "pay" button once the order exists, just before the redirect to payment. */
+      readonly name: "add_shipping_info";
+      readonly shippingTier: string;
+    })
+  | (EcommerceFields & {
+      /** Only after the API confirmed the order PAID (signature-verified webhook). */
+      readonly name: "purchase";
+      /** The order number: GA4's transaction_id, and the event_id a server-side event dedupes on. */
+      readonly transactionId: string;
+      readonly shipping: Minor;
+    });
+
+/** An account event: fired after the API accepted the sign-up or sign-in. */
+export interface AccountEvent {
+  readonly name: "sign_up" | "login";
+  readonly method: string;
+}
+
+/** Report an account event. Never throws. */
+export function trackAccountEvent(event: AccountEvent): void {
+  if (typeof window === "undefined") return;
+  try {
+    pushToDataLayer({ event: event.name, event_id: newEventId(), method: event.method });
+    window.gtag?.("event", event.name, { method: event.method });
+    window.umami?.track(event.name, { method: event.method });
+  } catch {
+    // As in `trackEvent`.
+  }
+}
+
+const ITEM_MAX = 200;
+
+type CartLine = Cart["items"][number];
+
+/** One cart line as an analytics item; `quantity` defaults to the line's own. */
+export function cartLineItem(line: CartLine, quantity: number = line.quantity): AnalyticsItem {
+  return {
+    id: line.sku,
+    name: line.name,
+    variant: line.variantName,
+    category: null,
+    price: line.unitPriceGross,
+    quantity,
+  };
+}
+
+/** The cart's lines as analytics items, in cart order. */
+export function cartItems(cart: Cart): AnalyticsItem[] {
+  return cart.items.slice(0, ITEM_MAX).map((line) => cartLineItem(line));
+}
+
+/**
+ * add_to_cart / remove_from_cart for a set of lines. Nothing is reported for
+ * an empty set — an action that moved nothing is not an event.
+ */
+export function trackCartChange(
+  name: "add_to_cart" | "remove_from_cart",
+  items: readonly AnalyticsItem[],
+  currency: CurrencyCode,
+): void {
+  if (items.length === 0) return;
+  trackEvent({ name, items, value: itemsValue(items), currency });
+}
+
+/**
+ * view_item for a product page, priced at the product's lead variant — what
+ * the page leads with, not a later pick. A pack page reports the pack's own
+ * SKU. Nothing is reported for a product with no variant to show.
+ */
+export function trackProductView(product: PublicProduct, locale: Locale): void {
+  const lead = primaryVariant(product);
+  if (lead === undefined) return;
+  const first = product.categories[0];
+  const item: AnalyticsItem = {
+    id: lead.sku,
+    name: productName(product, locale),
+    variant: variantLabel(lead, locale),
+    category: first === undefined ? null : categoryName(first, locale),
+    price: lead.price.gross,
+    quantity: 1,
+  };
+  trackEvent({ name: "view_item", items: [item], value: lead.price.gross, currency: lead.price.currency });
+}
+
+/** The value of a set of items: unit price × quantity, summed. */
+export function itemsValue(items: readonly AnalyticsItem[]): Minor {
+  return sum(items.map((item) => multiply(item.price, item.quantity)));
+}
+
+/** A unique id per pushed event, for platform-side deduplication. */
+function newEventId(): string {
+  try {
+    return window.crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+/**
+ * Report one event to every configured tracker. Money crosses to the platforms
+ * in MAJOR units (they want 64.99, not 6499), converted through `@nexum/money`
+ * only. Never throws: measurement must not break a purchase.
  */
 export function trackEvent(event: ShopEvent): void {
   if (typeof window === "undefined") return;
   try {
-    const value = Number(toDecimalString(event.value, event.currency));
-    const base = { value, currency: event.currency };
-    const item = "id" in event ? { id: event.id, name: event.itemName, quantity: event.quantity } : null;
+    const major = (amount: Minor): number => Number(toDecimalString(amount, event.currency));
+    const items = event.items.map((item) => ({
+      item_id: item.id,
+      item_name: item.name,
+      ...(item.variant === null ? {} : { item_variant: item.variant }),
+      ...(item.category === null ? {} : { item_category: item.category }),
+      price: major(item.price),
+      quantity: item.quantity,
+    }));
+    const ga4 = {
+      currency: event.currency,
+      value: major(event.value),
+      items,
+      ...(event.name === "add_shipping_info" ? { shipping_tier: event.shippingTier } : {}),
+      ...(event.name === "purchase" ? { transaction_id: event.transactionId, shipping: major(event.shipping) } : {}),
+    };
 
-    window.gtag?.("event", event.name, {
-      ...base,
-      ...(event.name === "purchase" ? { transaction_id: event.orderNumber } : {}),
-      ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
+    window.gtag?.("event", event.name, ga4);
+
+    // TikTok's own field names ride inside `ecommerce`, so Google's documented
+    // reset (`ecommerce: null`) clears them too: GTM merges pushes, and a
+    // stale content_ids would otherwise leak into the next event.
+    const contentIds = event.items.map((item) => item.id);
+    pushToDataLayer(
+      {
+        event: event.name,
+        event_id: event.name === "purchase" ? event.transactionId : newEventId(),
+        ecommerce: {
+          ...ga4,
+          content_type: "product",
+          content_ids: contentIds,
+          ...(contentIds.length === 1 ? { content_id: contentIds[0] } : {}),
+          contents: items.map((item) => ({
+            content_id: item.item_id,
+            content_name: item.item_name,
+            price: item.price,
+            quantity: item.quantity,
+          })),
+        },
+      },
+      true,
+    );
+
+    window.umami?.track(event.name, {
+      value: major(event.value),
+      currency: event.currency,
+      ...(event.name === "purchase" ? { order: event.transactionId } : {}),
     });
-
-    pushToDataLayer(event, value, item);
-
-    if (readConsent() === "granted") {
-      window.ttq?.track(TIKTOK_EVENT[event.name], {
-        ...base,
-        ...(item === null
-          ? {}
-          : { contents: [{ content_id: item.id, content_name: item.name, quantity: item.quantity }], content_type: "product" }),
-        ...(event.name === "purchase" ? { event_id: event.orderNumber } : {}),
-      });
-    }
-
-    window.umami?.track(event.name, { ...base, ...(event.name === "purchase" ? { order: event.orderNumber } : {}) });
   } catch {
     // A tracker's own failure is not the shopper's problem.
   }
 }
 
 /**
- * The same event for the Tag Manager container, in GA4's ecommerce shape so
- * the client's tags can use the standard "ecommerce" variables. `ecommerce:
- * null` first is Google's documented reset: without it, fields from the
- * previous push leak into this one.
+ * Hand one event to the Tag Manager container. `ecommerce: null` first is
+ * Google's documented reset for ecommerce pushes.
  *
  * PUSHED WHATEVER THE BANNER SAID. Under Consent Mode the container's Google
  * tags read the consent state themselves and, when it is denied, send only a
  * cookieless ping — which is what lets Google model the conversions of
- * visitors who declined. Gating the push here as well would throw that away.
+ * visitors who declined. Non-Google tags (the TikTok pixel) must be given
+ * consent checks in the container; that is the container's job.
  */
-function pushToDataLayer(
-  event: ShopEvent,
-  value: number,
-  item: { readonly id: string; readonly name: string; readonly quantity: number } | null,
-): void {
+function pushToDataLayer(payload: Record<string, unknown>, ecommerce = false): void {
   if (gtmContainerId() === null) return;
   window.dataLayer = window.dataLayer ?? [];
-  window.dataLayer.push({ ecommerce: null });
-  window.dataLayer.push({
-    event: event.name,
-    ecommerce: {
-      currency: event.currency,
-      value,
-      ...(event.name === "purchase" ? { transaction_id: event.orderNumber } : {}),
-      ...(item === null ? {} : { items: [{ item_id: item.id, item_name: item.name, quantity: item.quantity }] }),
-    },
-  });
-}
-
-/**
- * A client-side route change. GA4 and Tag Manager see these themselves; the
- * TikTok pixel records only the page it loaded on, so it needs telling.
- */
-export function trackPageView(): void {
-  if (typeof window === "undefined" || readConsent() !== "granted") return;
-  try {
-    window.ttq?.page();
-  } catch {
-    // As above.
-  }
+  if (ecommerce) window.dataLayer.push({ ecommerce: null });
+  window.dataLayer.push(payload);
 }
 
 // ---------------------------------------------------------------------------
 // Purchase hand-off across the payment provider's redirect.
 // ---------------------------------------------------------------------------
 
-const PENDING_PURCHASE_KEY = "nexum_pending_purchase_v1";
+const PENDING_PURCHASE_KEY = "nexum_pending_purchase_v2";
 const REPORTED_PURCHASE_PREFIX = "nexum_purchase_reported_v1:";
+
+const pendingItemSchema = z.object({
+  id: z.string().min(1).max(200),
+  name: z.string().max(300),
+  variant: z.string().max(300).nullable(),
+  category: z.string().max(300).nullable(),
+  price: nonNegativeMinorSchema,
+  quantity: z.number().int().min(1).max(999),
+});
 
 const pendingPurchaseSchema = z.object({
   orderNumber: z.string().min(1),
   value: nonNegativeMinorSchema,
+  shipping: nonNegativeMinorSchema,
   currency: currencyCodeSchema,
+  items: z.array(pendingItemSchema).max(ITEM_MAX),
 });
 
+export type PendingPurchase = z.infer<typeof pendingPurchaseSchema>;
+
 /**
- * Remember the order's total when the shopper leaves for the payment page:
- * the "payment confirmed" page only learns the order NUMBER from the API, and
- * Purchase needs a value.
+ * Remember the order when the shopper leaves for the payment page. The public
+ * status endpoint the confirmation page polls says only WHETHER the order is
+ * paid — deliberately: it is keyed by order number alone, so it must not hand
+ * out amounts or contents. The purchase event's details therefore come from
+ * here, and its trigger (PAID) from the API.
  */
-export function rememberPendingPurchase(orderNumber: string, value: Minor, currency: CurrencyCode): void {
+export function rememberPendingPurchase(purchase: PendingPurchase): void {
   try {
-    window.sessionStorage.setItem(
-      PENDING_PURCHASE_KEY,
-      JSON.stringify({ orderNumber, value, currency }),
-    );
+    window.sessionStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify(purchase));
   } catch {
     // Unpersisted: the purchase simply goes unreported client-side.
   }
@@ -217,7 +319,7 @@ export function rememberPendingPurchase(orderNumber: string, value: Minor, curre
 
 /**
  * Report a confirmed purchase ONCE per order and browser — reloading the
- * confirmation page must not count the sale twice. The stored total is parsed,
+ * confirmation page must not count the sale twice. The stored order is parsed,
  * not trusted: it came back out of browser storage.
  */
 export function reportConfirmedPurchase(orderNumber: string): void {
@@ -227,7 +329,8 @@ export function reportConfirmedPurchase(orderNumber: string): void {
     if (raw === null) return;
     const pending = pendingPurchaseSchema.safeParse(JSON.parse(raw));
     if (!pending.success || pending.data.orderNumber !== orderNumber) return;
-    trackEvent({ name: "purchase", orderNumber, value: pending.data.value, currency: pending.data.currency });
+    const { value, shipping, currency, items } = pending.data;
+    trackEvent({ name: "purchase", transactionId: orderNumber, value, shipping, currency, items });
     window.localStorage.setItem(REPORTED_PURCHASE_PREFIX + orderNumber, "1");
     window.sessionStorage.removeItem(PENDING_PURCHASE_KEY);
   } catch {

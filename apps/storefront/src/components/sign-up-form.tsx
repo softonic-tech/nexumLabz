@@ -8,6 +8,7 @@ import { Link } from "@/i18n/navigation";
 import { registerCustomer } from "@/lib/api/auth";
 import { isApiError } from "@/lib/api";
 import { TurnstileWidget, readTurnstileToken } from "./turnstile-widget";
+import { trackAccountEvent } from "@/lib/analytics/trackers";
 
 /**
  * Storefront registration.
@@ -120,6 +121,8 @@ export function SignUpForm() {
         turnstileToken,
         marketingConsent,
       });
+      // The account exists (its email still to be confirmed).
+      trackAccountEvent({ name: "sign_up", method: "email" });
       setSubmitted(true);
     } catch (cause) {
       setErrorKey(errorKeyFor(cause));

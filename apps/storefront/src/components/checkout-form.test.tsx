@@ -410,6 +410,41 @@ describe("CheckoutForm", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.test/session/1"));
   });
 
+  it("measures checkout: begin_checkout on arrival, add_shipping_info on pay — never a purchase", async () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.dataLayer = [];
+    try {
+      startCheckout.mockResolvedValue({ orderNumber: "NX-2026-000123", checkoutUrl: "https://pay.test/session/1" });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderForm();
+      await fillAddress(user);
+      await user.click(await screen.findByRole("radio"));
+      await user.click(screen.getByRole("checkbox"));
+      await user.click(screen.getByRole("button", { name: "Ir al pago" }));
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+
+      const events = (window.dataLayer ?? []).flatMap((entry) =>
+        typeof entry === "object" && entry !== null && "event" in entry ? [entry as Record<string, unknown>] : [],
+      );
+      expect(events.map((entry) => entry["event"])).toEqual(["begin_checkout", "add_shipping_info"]);
+      expect(events[1]).toMatchObject({
+        ecommerce: { shipping_tier: "Estándar (2-3 días)", content_ids: ["NX-CRE-300"] },
+      });
+
+      // The confirmation page reports the purchase from this, once the API says PAID.
+      const pending: unknown = JSON.parse(window.sessionStorage.getItem("nexum_pending_purchase_v2") ?? "null");
+      expect(pending).toMatchObject({
+        orderNumber: "NX-2026-000123",
+        shipping: 495,
+        currency: "EUR",
+        items: [expect.objectContaining({ id: "NX-CRE-300" })],
+      });
+    } finally {
+      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete window.dataLayer;
+    }
+  });
+
   it("generates the idempotency key ONCE, not per render", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderForm();

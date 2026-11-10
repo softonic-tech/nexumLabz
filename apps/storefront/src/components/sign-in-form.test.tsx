@@ -87,6 +87,13 @@ async function submit(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
 }
 
+/** The dataLayer's account events, by name. */
+function accountEvents(): unknown[] {
+  return (window.dataLayer ?? []).flatMap((entry) =>
+    typeof entry === "object" && entry !== null && "event" in entry ? [(entry as { event: unknown }).event] : [],
+  );
+}
+
 describe("<SignInForm />", () => {
   beforeEach(() => {
     document.cookie = `${CSRF_COOKIE_NAME}=csrf-token-value`;
@@ -166,6 +173,40 @@ describe("<SignInForm />", () => {
     // navigates and no refresh is issued on this leg.
     expect(push).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("pushes login only once the session exists — not on the first factor of a 2FA account", async () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.dataLayer = [];
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ requiresTwoFactor: true }), { status: 200 })),
+      );
+      await submit(userEvent.setup());
+      await screen.findByLabelText("Código de verificación");
+      expect(accountEvents()).toEqual([]);
+    } finally {
+      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete window.dataLayer;
+    }
+  });
+
+  it("pushes login with its method on success", async () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.dataLayer = [];
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ requiresTwoFactor: false, customer: {} }), { status: 200 })),
+      );
+      await submit(userEvent.setup());
+      await waitFor(() => expect(accountEvents()).toEqual(["login"]));
+      expect(window.dataLayer).toContainEqual(expect.objectContaining({ event: "login", method: "password" }));
+    } finally {
+      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete window.dataLayer;
+    }
   });
 
   it("refreshes from the server on success, so the header reflects the session", async () => {

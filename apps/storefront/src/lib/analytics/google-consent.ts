@@ -83,7 +83,17 @@ export function gtmHeadScript(containerId: string): string {
  */
 export function updateGoogleConsent(granted: boolean): void {
   pushConsentCommand("consent", "update", granted ? GRANTED : DENIED);
+  // A trigger for the container's NON-Google tags. GTM does not re-run a tag
+  // that was held back for missing consent once consent arrives, so a TikTok
+  // pixel blocked on page load needs an event to fire on when the visitor
+  // accepts on that same page. Pushed after the update, so a tag fired by it
+  // already sees the new state. (A returning visitor's stored answer is
+  // applied in the head script before `gtm.js`, so their page loads need none.)
+  window.dataLayer?.push({ event: CONSENT_UPDATE_EVENT, cookie_consent: granted ? "granted" : "denied" });
 }
+
+/** The dataLayer event the banner's answer pushes — a GTM Custom Event trigger name. */
+export const CONSENT_UPDATE_EVENT = "cookie_consent_update";
 
 /**
  * gtag.js ignores a command pushed as an array; it must be the function's own

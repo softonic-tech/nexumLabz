@@ -16,6 +16,7 @@ import { FreeShippingHint } from "@/components/free-shipping-hint";
 import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 import { groupCartItems } from "@/lib/cart/group-pack-lines";
 import { useModalDialog } from "@/lib/dialog/use-modal-dialog";
+import { useTrackCartOnce } from "@/lib/analytics/use-track-cart";
 
 /**
  * The basket, as a slide-over panel.
@@ -53,6 +54,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove, removePack, refresh } = useCart();
+  useTrackCartOnce("view_cart", open, cart);
   const freeShippingThreshold = useFreeShippingThreshold(open);
 
   const titleId = useId();

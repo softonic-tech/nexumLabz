@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { toMinor } from "@nexum/money";
-import type { Cart } from "@nexum/contracts";
+import { cartItemSchema, type Cart } from "@nexum/contracts";
 import { CartProvider, useCart } from "@/components/cart-provider";
 
 /**
@@ -32,6 +32,12 @@ vi.mock("@/lib/api", () => ({
   discountCodeSchema: z.string().trim().min(1).max(64),
 }));
 
+// Analytics: the real line mapping, a recorded report.
+vi.mock("@/lib/analytics/trackers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/analytics/trackers")>()),
+  trackCartChange: vi.fn(),
+}));
+
 vi.mock("@/lib/referral/referral-cookie", () => ({
   readReferralDiscountCode: vi.fn((): string | null => null),
   clearReferralDiscountCookie: vi.fn(),
@@ -39,6 +45,7 @@ vi.mock("@/lib/referral/referral-cookie", () => ({
 
 import * as api from "@/lib/api";
 import * as referralCookie from "@/lib/referral/referral-cookie";
+import { trackCartChange } from "@/lib/analytics/trackers";
 
 const TOKEN = "17I8KugQ3nQnQvJmXk9wYQ1cZ2bF4tR6sN8pL0aB1cD";
 const VARIANT_ID = "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
@@ -395,5 +402,109 @@ describe("CartProvider", () => {
     } finally {
       silence.mockRestore();
     }
+  });
+});
+
+describe("CartProvider — analytics", () => {
+  /** One cart line, parsed through the contract so a drifted fixture fails here. */
+  const line = (overrides: Record<string, unknown>) =>
+    cartItemSchema.parse({
+      id: ITEM_ID,
+      variantId: VARIANT_ID,
+      productId: "1d2c1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+      productSlug: "bpc-157",
+      name: "BPC-157",
+      variantName: "10 mg",
+      sku: "BPC-10",
+      imageUrl: null,
+      quantity: 2,
+      unitPriceGross: 6499,
+      lineTotalGross: 12998,
+      priceChanged: false,
+      ...overrides,
+    });
+  const cartOf = (items: Cart["items"]): Cart => ({ ...cartWith(items.length), items });
+
+  beforeEach(() => {
+    vi.mocked(trackCartChange).mockReset();
+    vi.mocked(api.readStoredCartToken).mockReset().mockReturnValue(TOKEN);
+    vi.mocked(api.fetchCart).mockReset().mockResolvedValue(result(cartOf([line({})])));
+    vi.mocked(api.removeCartItem).mockReset();
+    vi.mocked(api.updateCartItemQuantity).mockReset();
+    vi.mocked(api.addPackToCart).mockReset();
+    vi.mocked(api.removePack).mockReset();
+  });
+
+  async function renderLoaded(): Promise<void> {
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("1"));
+  }
+
+  it("remove() reports the removed line at its full quantity", async () => {
+    vi.mocked(api.removeCartItem).mockResolvedValue(result(cartOf([])));
+    await renderLoaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "remove" }));
+
+    await waitFor(() =>
+      expect(trackCartChange).toHaveBeenCalledWith(
+        "remove_from_cart",
+        [{ id: "BPC-10", name: "BPC-157", variant: "10 mg", category: null, price: 6499, quantity: 2 }],
+        "EUR",
+      ),
+    );
+  });
+
+  it("update() reports only the difference, as an add when the quantity grew", async () => {
+    vi.mocked(api.updateCartItemQuantity).mockResolvedValue(result(cartOf([line({ quantity: 3, lineTotalGross: 19497 })])));
+    await renderLoaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "update" }));
+
+    await waitFor(() =>
+      expect(trackCartChange).toHaveBeenCalledWith("add_to_cart", [expect.objectContaining({ id: "BPC-10", quantity: 1 })], "EUR"),
+    );
+  });
+
+  it("a failed mutation reports nothing", async () => {
+    vi.mocked(api.removeCartItem).mockRejectedValue(new Error("conflict"));
+    await renderLoaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "remove" }));
+
+    await waitFor(() => expect(vi.mocked(api.fetchCart).mock.calls.length).toBe(2));
+    expect(trackCartChange).not.toHaveBeenCalled();
+  });
+
+  it("addPack() reports the pack as its component lines, times the packs added", async () => {
+    const component = (id: string, sku: string) =>
+      line({ id, sku, quantity: 1, packProductId: PACK_PRODUCT_ID, packInstanceId: PACK_INSTANCE_ID });
+    vi.mocked(api.addPackToCart).mockResolvedValue(
+      result(cartOf([line({}), component("6d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c1d", "TB-5"), component("7d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c1d", "GHK-50")])),
+    );
+    await renderLoaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "add-pack" }));
+
+    await waitFor(() =>
+      expect(trackCartChange).toHaveBeenCalledWith(
+        "add_to_cart",
+        [expect.objectContaining({ id: "TB-5", quantity: 2 }), expect.objectContaining({ id: "GHK-50", quantity: 2 })],
+        "EUR",
+      ),
+    );
+  });
+
+  it("removePack() reports every line of that pack instance", async () => {
+    const packLine = line({ sku: "TB-5", quantity: 1, packProductId: PACK_PRODUCT_ID, packInstanceId: PACK_INSTANCE_ID });
+    vi.mocked(api.fetchCart).mockResolvedValue(result(cartOf([packLine])));
+    vi.mocked(api.removePack).mockResolvedValue(result(cartOf([])));
+    await renderLoaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "remove-pack" }));
+
+    await waitFor(() =>
+      expect(trackCartChange).toHaveBeenCalledWith("remove_from_cart", [expect.objectContaining({ id: "TB-5", quantity: 1 })], "EUR"),
+    );
   });
 });

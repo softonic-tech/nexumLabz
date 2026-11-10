@@ -66,6 +66,13 @@ async function fillAndSubmit(
   await user.click(screen.getByRole("button", { name: "Crear cuenta" }));
 }
 
+/** The dataLayer's account events, by name. */
+function accountEvents(): unknown[] {
+  return (window.dataLayer ?? []).flatMap((entry) =>
+    typeof entry === "object" && entry !== null && "event" in entry ? [(entry as { event: unknown }).event] : [],
+  );
+}
+
 describe("<SignUpForm />", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -124,6 +131,20 @@ describe("<SignUpForm />", () => {
     // The form is gone: there is nothing to retry and re-submitting would spend
     // another rate-limited attempt for no information.
     expect(screen.queryByLabelText("Contraseña")).not.toBeInTheDocument();
+  });
+
+  it("pushes sign_up once the API accepted the registration", async () => {
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.dataLayer = [];
+    try {
+      renderForm();
+      await fillAndSubmit(userEvent.setup());
+      await screen.findByText("Revisa tu correo");
+      expect(accountEvents()).toEqual(["sign_up"]);
+    } finally {
+      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete window.dataLayer;
+    }
   });
 
   it("shows the SAME neutral confirmation for an address that already exists", async () => {

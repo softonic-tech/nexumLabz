@@ -27,8 +27,7 @@ import {
   updateCartItemQuantity,
 } from "@/lib/api";
 import { clearReferralDiscountCookie, readReferralDiscountCode } from "@/lib/referral/referral-cookie";
-import { trackEvent } from "@/lib/analytics/trackers";
-import { multiply, sum } from "@nexum/money";
+import { cartLineItem, trackCartChange } from "@/lib/analytics/trackers";
 
 /**
  * The cart, held once for the whole app.
@@ -122,6 +121,14 @@ export const MAX_PACK_QUANTITY = 10;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<Cart | null>(null);
+  // The cart as it was BEFORE a mutation, for the analytics events that need
+  // the line that is about to change or disappear. The callbacks below are
+  // memoised on the locale alone, so they read it here rather than closing
+  // over a stale `cart`.
+  const cartRef = useRef<Cart | null>(null);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   // `useLocale` is typed `string` because next-intl cannot know our vocabulary.
   // Narrow it rather than assert it: an unexpected segment falls back to the
@@ -208,16 +215,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const { cart: next } = await addCartItem({ variantId, quantity }, { locale });
       setCart(next);
       const line = next.items.find((item) => item.variantId === variantId && item.packInstanceId === null);
-      if (line !== undefined) {
-        trackEvent({
-          name: "add_to_cart",
-          id: line.sku,
-          itemName: line.variantName === null ? line.name : `${line.name} ${line.variantName}`,
-          value: multiply(line.unitPriceGross, quantity),
-          currency: next.totals.currency,
-          quantity,
-        });
-      }
+      if (line !== undefined) trackCartChange("add_to_cart", [cartLineItem(line, quantity)], next.totals.currency);
     },
     [locale],
   );
@@ -225,8 +223,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const update = useCallback(
     async (itemId: string, quantity: number) => {
       try {
+        const before = cartRef.current?.items.find((item) => item.id === itemId);
         const { cart: next } = await updateCartItemQuantity(itemId, quantity, { locale });
         setCart(next);
+        if (before !== undefined && quantity !== before.quantity) {
+          // A tier price may have moved with the quantity: the line as it is NOW.
+          const after = next.items.find((item) => item.id === itemId) ?? before;
+          const delta = quantity - before.quantity;
+          trackCartChange(
+            delta > 0 ? "add_to_cart" : "remove_from_cart",
+            [cartLineItem(after, Math.abs(delta))],
+            next.totals.currency,
+          );
+        }
       } catch {
         // Re-read rather than guess: a rejected quantity change means our idea
         // of the cart and the server's have diverged.
@@ -239,8 +248,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const remove = useCallback(
     async (itemId: string) => {
       try {
+        const before = cartRef.current?.items.find((item) => item.id === itemId);
         const { cart: next } = await removeCartItem(itemId, { locale });
         setCart(next);
+        if (before !== undefined) trackCartChange("remove_from_cart", [cartLineItem(before)], next.totals.currency);
       } catch {
         void refresh();
       }
@@ -252,20 +263,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     async (packProductId: string, quantity = 1) => {
       const { cart: next } = await addPackToCart({ packProductId, quantity }, { locale });
       setCart(next);
-      // One pack's price is the sum of one instance's component lines; every
-      // instance of the same pack costs the same.
+      // A pack is reported as its component lines — what the cart and the
+      // order hold. Every instance of the same pack is the same lines, so one
+      // instance's lines times the number of packs added.
       const lines = next.items.filter((item) => item.packProductId === packProductId);
       const instance = lines[0]?.packInstanceId;
       if (instance !== undefined && instance !== null) {
-        const perPack = sum(lines.filter((item) => item.packInstanceId === instance).map((item) => item.lineTotalGross));
-        trackEvent({
-          name: "add_to_cart",
-          id: packProductId,
-          itemName: "Pack",
-          value: multiply(perPack, quantity),
-          currency: next.totals.currency,
-          quantity,
-        });
+        trackCartChange(
+          "add_to_cart",
+          lines.filter((item) => item.packInstanceId === instance).map((item) => cartLineItem(item, item.quantity * quantity)),
+          next.totals.currency,
+        );
       }
     },
     [locale],
@@ -274,8 +282,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const removePackInstance = useCallback(
     async (packInstanceId: string) => {
       try {
+        const before = cartRef.current?.items.filter((item) => item.packInstanceId === packInstanceId) ?? [];
         const { cart: next } = await removePack(packInstanceId, { locale });
         setCart(next);
+        trackCartChange("remove_from_cart", before.map((item) => cartLineItem(item)), next.totals.currency);
       } catch {
         void refresh();
       }

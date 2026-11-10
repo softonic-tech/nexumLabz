@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { useTranslations } from "next-intl";
 
-import { Link, usePathname } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
 import {
   CONSENT_DECIDED_EVENT,
@@ -19,12 +19,9 @@ import {
   captureClickIds,
   consentTrackersConfigured,
   gtmContainerId,
-  tiktokPixelId,
-  trackPageView,
   umamiScriptUrl,
   umamiWebsiteId,
 } from "@/lib/analytics/trackers";
-import { loadTikTokPixel } from "@/lib/analytics/tiktok-pixel";
 import { updateGoogleConsent } from "@/lib/analytics/google-consent";
 import { applyTrafficConsent, captureTraffic } from "@/lib/analytics/traffic";
 import { recordVisit } from "@/lib/api";
@@ -60,13 +57,9 @@ function handleLanding(): void {
  * If both GTM and the direct GA4 id are set, GA4 must NOT also be configured
  * inside the container, or every page view is counted twice.
  *
- * THE TIKTOK PIXEL (`NEXT_PUBLIC_TIKTOK_PIXEL_ID`) is split the same way: the
- * root layout puts TikTok's stub in `<head>` and loads the pixel there for a
- * returning visitor who accepted (`lib/analytics/tiktok-pixel.ts`); this
- * banner loads it when a new visitor accepts, and tells it about client-side
- * route changes, which it does not see by itself.
- *
- * NO META PIXEL. It was removed at the client's request (November 2026).
+ * NO AD PIXEL IN THE SITE'S CODE. The TikTok pixel lives in the client's
+ * Tag Manager container, which they manage, behind the consent signals this
+ * banner sends (November 2026). The Meta pixel was removed earlier.
  *
  * Choosing "reject" after an "accept" that took effect on this page reloads
  * it, the only way to unload tags that are already running.
@@ -82,7 +75,6 @@ export function Analytics() {
   const gaId = measurementId();
   const gtmId = gtmContainerId();
   const umamiId = umamiWebsiteId();
-  const tiktokId = tiktokPixelId();
   const t = useTranslations("cookies");
   // undefined until mounted: storage is browser-only, and rendering the banner
   // on the server would flash it at visitors who already chose.
@@ -94,8 +86,6 @@ export function Analytics() {
   // reload to unload them — including after the footer cleared the stored
   // answer to reopen the banner, which a storage read alone cannot see.
   const tagsRan = useRef(false);
-  const pathname = usePathname();
-  const firstPath = useRef<string | null>(null);
 
   useEffect(() => {
     captureClickIds();
@@ -119,26 +109,13 @@ export function Analytics() {
     };
   }, []);
 
-  // The landing page is recorded when the pixel loads; every later route
-  // change is a page view it would otherwise never see.
-  useEffect(() => {
-    if (firstPath.current === null) {
-      firstPath.current = pathname;
-      return;
-    }
-    trackPageView();
-  }, [pathname]);
-
   function choose(next: AnalyticsConsent): void {
     writeConsent(next);
     setConsent(next);
     // Accepting keeps this visit's source for 30 days; rejecting deletes it.
     applyTrafficConsent(next === "granted");
     if (gtmId !== null) updateGoogleConsent(next === "granted");
-    if (next === "granted") {
-      tagsRan.current = true;
-      if (tiktokId !== null) loadTikTokPixel(tiktokId);
-    }
+    if (next === "granted") tagsRan.current = true;
     window.dispatchEvent(new Event(CONSENT_DECIDED_EVENT));
     if (next === "denied" && tagsRan.current) window.location.reload();
   }

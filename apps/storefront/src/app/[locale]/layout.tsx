@@ -10,8 +10,7 @@ import { fetchCategories } from "@/lib/api";
 import { AgeGate } from "@/components/age-gate";
 import { Analytics } from "@/components/analytics";
 import { gtmHeadScript } from "@/lib/analytics/google-consent";
-import { tiktokHeadScript } from "@/lib/analytics/tiktok-pixel";
-import { gtmContainerId, tiktokPixelId } from "@/lib/analytics/trackers";
+import { gtmContainerId } from "@/lib/analytics/trackers";
 import { EmailOfferPopup } from "@/components/email-offer-popup";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
@@ -92,8 +91,6 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   const categories = await fetchCategories({ locale: activeLocale }).catch(() => []);
   // Validated against the documented GTM-XXXX shape: it is inlined into a script.
   const gtmId = gtmContainerId();
-  // Same shape check, same reason.
-  const tiktokId = tiktokPixelId();
 
   // THE SESSION IS DELIBERATELY NOT RESOLVED HERE, and this is load-bearing.
   //
@@ -111,19 +108,14 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       lang={locale}
       className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable} ${poppins.variable}`}
     >
-      {(gtmId !== null || tiktokId !== null) && (
+      {gtmId !== null && (
         <head>
           {/* Tag Manager under Consent Mode v2: consent DENIED until the
               banner says otherwise. Server-rendered so it runs before
               hydration and Google's installation check can see it. */}
-          {gtmId !== null && (
-            <script id="gtm-consent-mode" dangerouslySetInnerHTML={{ __html: gtmHeadScript(gtmId) }} />
-          )}
-          {/* TikTok's stub on every page; the pixel itself loads only for a
-              visitor who accepted cookies (lib/analytics/tiktok-pixel.ts). */}
-          {tiktokId !== null && (
-            <script id="tiktok-pixel" dangerouslySetInnerHTML={{ __html: tiktokHeadScript(tiktokId) }} />
-          )}
+          {/* Ad pixels (TikTok) live in this container, not in the site's
+              code: the client manages them there (November 2026). */}
+          <script id="gtm-consent-mode" dangerouslySetInnerHTML={{ __html: gtmHeadScript(gtmId) }} />
         </head>
       )}
       <body className="font-sans antialiased">

@@ -216,48 +216,51 @@ describe("<Analytics /> — Google Tag Manager", () => {
   });
 });
 
-describe("<Analytics /> — TikTok pixel", () => {
-  let load: ReturnType<typeof vi.fn>;
-  let page: ReturnType<typeof vi.fn>;
+describe("<Analytics /> — Tag Manager owns the ad pixels", () => {
   const reload = vi.fn();
   const realLocation = window.location;
 
   beforeEach(() => {
     delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
-    // The root layout's head script defines TikTok's stub before hydration.
-    load = vi.fn();
-    page = vi.fn();
-    Object.assign(window, { ttq: { load, page, track: vi.fn() } });
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.dataLayer = [];
     reload.mockReset();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
   });
 
   afterEach(() => {
+    delete window.dataLayer;
     Reflect.deleteProperty(window, "ttq");
     Object.defineProperty(window, "location", { configurable: true, value: realLocation });
   });
 
-  it("asks first, and loads the pixel only when the visitor accepts", async () => {
+  it("loads no TikTok pixel itself, even with the old pixel id still set — the container does", async () => {
+    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
+    const load = vi.fn();
+    Object.assign(window, { ttq: { load, page: vi.fn(), track: vi.fn() } });
     renderAnalytics();
-    const accept = await screen.findByRole("button", { name: "Aceptar" });
-    expect(load).not.toHaveBeenCalled();
 
-    await userEvent.click(accept);
-
-    expect(load).toHaveBeenCalledWith("DBP2DK3C77U4J2JR62UG");
-    expect(page).toHaveBeenCalledTimes(1);
-  });
-
-  it("never loads it for a visitor who rejects", async () => {
-    renderAnalytics();
-    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
 
     expect(load).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
   });
 
-  it("reloads to unload it when an earlier accept is withdrawn from the footer", async () => {
+  it("asks only when a cookie-setting tracker is configured: a stale pixel id alone is none", () => {
+    delete process.env.NEXT_PUBLIC_GTM_ID;
+    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
+    renderAnalytics();
+
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  });
+
+  it("tells the container the answer, as a consent update and a cookie_consent_update event", async () => {
+    renderAnalytics();
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+
+    expect(window.dataLayer).toContainEqual({ event: "cookie_consent_update", cookie_consent: "granted" });
+  });
+
+  it("reloads to unload the container's tags when an earlier accept is withdrawn from the footer", async () => {
     window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
     renderAnalytics();
 
@@ -267,6 +270,13 @@ describe("<Analytics /> — TikTok pixel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
 
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reload a visitor whose first answer is a reject", async () => {
+    renderAnalytics();
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+
+    expect(reload).not.toHaveBeenCalled();
   });
 });
 

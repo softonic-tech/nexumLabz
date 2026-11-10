@@ -8,6 +8,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { isApiError } from "@/lib/api";
 import { requestLoginCode } from "@/lib/api/auth";
 import { notifySessionChanged } from "@/lib/session/session-changed";
+import { trackAccountEvent } from "@/lib/analytics/trackers";
 import { TurnstileWidget, readTurnstileToken, resetTurnstile } from "./turnstile-widget";
 
 /**
@@ -242,6 +243,8 @@ export function SignInForm() {
       // so a server-rendered identity would be shared by every visitor) and it
       // lives in the layout, which survives this navigation. `router.refresh()`
       // re-renders server components and cannot reset it, so it is told directly.
+      // Signed in for real: past any second factor, the session cookie set.
+      trackAccountEvent({ name: "login", method: usingCode ? "email_code" : "password" });
       notifySessionChanged();
       router.push("/");
       router.refresh();

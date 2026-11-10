@@ -20,8 +20,8 @@ import {
   type AddOnSelection,
 } from "@/components/product-add-ons-field";
 import { useSelectedVariant } from "@/components/selected-variant";
-import { trackEvent } from "@/lib/analytics/trackers";
-import { primaryVariant, productName } from "@/lib/catalog/view";
+import { trackProductView } from "@/lib/analytics/trackers";
+import { productName } from "@/lib/catalog/view";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, variantLabel, variantMedia } from "@/lib/catalog/view";
 
@@ -76,19 +76,10 @@ export function ProductPurchasePanel({
   const t = useTranslations("product");
   const { variants, selected, select, hasChosen } = useSelectedVariant();
 
-  // ViewContent for the ad platforms — once per product page, priced at the
-  // product's lead variant (what the page leads with), not at a later pick.
+  // view_item — once per product page, priced at the product's lead variant
+  // (what the page leads with), not at a later pick.
   useEffect(() => {
-    const lead = primaryVariant(product);
-    if (lead === undefined) return;
-    trackEvent({
-      name: "view_item",
-      id: lead.sku,
-      itemName: productName(product, locale),
-      value: lead.price.gross,
-      currency: lead.price.currency,
-      quantity: 1,
-    });
+    trackProductView(product, locale);
   }, [product, locale]);
   const { add } = useCart();
 
