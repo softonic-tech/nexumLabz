@@ -559,11 +559,19 @@
   },
   "cookies": {
     "title": "Cookies",
-    "message": "We gebruiken analytische cookies en advertentiecookies om te meten hoe de site en onze campagnes presteren, maar alleen als je ze accepteert.",
+    "message": "We gebruiken analytische cookies om te meten hoe de site wordt gebruikt en marketingcookies om onze advertentiecampagnes te meten. Ze worden alleen geplaatst als je ze accepteert.",
     "privacyLink": "Privacybeleid",
-    "accept": "Accepteren",
-    "reject": "Weigeren",
-    "preferences": "Cookievoorkeuren"
+    "accept": "Alles accepteren",
+    "reject": "Alles weigeren",
+    "preferences": "Cookievoorkeuren",
+    "customize": "Aanpassen",
+    "save": "Keuze opslaan",
+    "necessaryTitle": "Noodzakelijk.",
+    "necessaryText": "Laten de winkel werken (winkelwagen, inloggen, taal). Altijd aan.",
+    "analyticsTitle": "Analytisch.",
+    "analyticsText": "Vertellen ons hoe de site wordt gebruikt en waar bezoeken vandaan komen (Google Analytics).",
+    "marketingTitle": "Marketing.",
+    "marketingText": "Meten welke advertenties werken (TikTok, Google Ads) en laten ons aankopen aan die platforms melden."
   },
   "faq": {
     "title": "Veelgestelde vragen",

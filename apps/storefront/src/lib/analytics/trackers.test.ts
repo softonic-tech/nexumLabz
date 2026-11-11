@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toMinor } from "@nexum/money";
+import { cartItemSchema } from "@nexum/contracts";
 
 import {
   captureClickIds,
+  cartLineItem,
   collectAdAttribution,
   consentTrackersConfigured,
   gtmContainerId,
@@ -22,7 +24,7 @@ const BPC: AnalyticsItem = {
   id: "BPC-10",
   name: "BPC-157",
   variant: "10 mg",
-  category: "Recuperación",
+  category: "Recovery",
   price: toMinor(6499),
   quantity: 2,
 };
@@ -94,11 +96,11 @@ describe("trackEvent — the dataLayer", () => {
       ecommerce: {
         currency: "EUR",
         value: 129.98,
-        items: [{ item_id: "BPC-10", item_name: "BPC-157", item_variant: "10 mg", item_category: "Recuperación", price: 64.99, quantity: 2 }],
+        items: [{ item_id: "BPC-10", item_name: "BPC-157", item_variant: "10 mg", item_category: "Recovery", price: 64.99, quantity: 2 }],
         content_type: "product",
         content_id: "BPC-10",
         content_ids: ["BPC-10"],
-        contents: [{ content_id: "BPC-10", content_name: "BPC-157", price: 64.99, quantity: 2 }],
+        contents: [{ content_id: "BPC-10", content_name: "BPC-157", content_category: "Recovery", price: 64.99, quantity: 2 }],
       },
     });
     expect(typeof (layer[1] as { event_id: unknown }).event_id).toBe("string");
@@ -134,7 +136,7 @@ describe("trackEvent — the dataLayer", () => {
   });
 
   it("pushes before consent too — the container's tags read the consent state themselves", () => {
-    expect(window.localStorage.getItem("nexum_analytics_consent_v1")).toBeNull();
+    expect(window.localStorage.getItem("nexum_consent_v2")).toBeNull();
     trackEvent({ name: "begin_checkout", items: [BPC], value: toMinor(12998), currency: "EUR" });
     expect(eventPushes()).toHaveLength(1);
   });
@@ -163,6 +165,28 @@ describe("trackEvent — the dataLayer", () => {
     trackAccountEvent({ name: "login", method: "password" });
 
     expect(track).not.toHaveBeenCalled();
+  });
+});
+
+describe("cartLineItem", () => {
+  it("carries the cart line's category, so cart and checkout events name it like the product page", () => {
+    const line = cartItemSchema.parse({
+      id: "5d4c3b2a-1e0f-4a9b-8c7d-6e5f4a3b2c10",
+      variantId: "8c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+      productId: "1d2c1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+      productSlug: "bpc-157",
+      name: "BPC-157",
+      variantName: "10 mg",
+      sku: "BPC-10",
+      imageUrl: null,
+      quantity: 2,
+      unitPriceGross: 6499,
+      lineTotalGross: 12998,
+      priceChanged: false,
+      category: "Recovery",
+    });
+
+    expect(cartLineItem(line)).toEqual({ ...BPC, category: "Recovery" });
   });
 });
 
@@ -238,8 +262,15 @@ describe("collectAdAttribution", () => {
     expect(collectAdAttribution()).toBeNull();
   });
 
-  it("sends the pixels' cookies and the captured click id once the visitor accepted", () => {
-    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+  it("sends nothing with analytics consent alone — the ids are for advertising", () => {
+    window.localStorage.setItem("nexum_consent_v2", JSON.stringify({ analytics: true, marketing: false }));
+    document.cookie = "_ttp=ttp-abc";
+
+    expect(collectAdAttribution()).toBeNull();
+  });
+
+  it("sends the pixels' cookies and the captured click id once the visitor accepted marketing", () => {
+    window.localStorage.setItem("nexum_consent_v2", JSON.stringify({ analytics: false, marketing: true }));
     document.cookie = "_fbp=fb.1.123.456";
     document.cookie = "_ttp=ttp-abc";
     captureClickIds("?ttclid=click-1&utm_source=tiktok");

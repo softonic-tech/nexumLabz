@@ -2,7 +2,7 @@ import { z } from "zod";
 import { trafficSignalsSchema, type ClickIdKind, type TrafficSignals } from "@nexum/contracts";
 
 import { accountOrigin } from "@/lib/account";
-import { readConsent } from "./consent";
+import { hasConsent } from "./consent";
 
 /**
  * TRAFFIC SOURCE CAPTURE (roadmap NX-20) — where a visitor came from, for the
@@ -204,7 +204,7 @@ export function captureTraffic(
   if (signals === null) return null;
 
   if (hasSignal(signals) || landing === null) landing = signals;
-  if (readConsent() === "granted") keep(signals, now);
+  if (hasConsent("analytics")) keep(signals, now);
 
   return signals;
 }
@@ -233,7 +233,7 @@ export function applyTrafficConsent(granted: boolean, now: number = Date.now()):
  * from an earlier visit (within 30 days), else null: "unattributed".
  */
 export function collectTrafficSignals(now: number = Date.now()): TrafficSignals | null {
-  if (typeof window === "undefined" || readConsent() !== "granted") return null;
+  if (typeof window === "undefined" || !hasConsent("analytics")) return null;
   const session = readSession();
   if (session !== null && hasSignal(session)) return session;
   if (landing !== null && hasSignal(landing)) return landing;

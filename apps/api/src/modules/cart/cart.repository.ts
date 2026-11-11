@@ -116,6 +116,11 @@ export interface VariantSnapshot {
    * `addPack` is the only way a pack reaches a cart.
    */
   readonly isPackVariant: boolean;
+  /**
+   * The product's primary category, named for analytics
+   * (`analyticsCategoryName`); null when it has none.
+   */
+  readonly category: string | null;
 }
 
 export interface CreateCartInput {

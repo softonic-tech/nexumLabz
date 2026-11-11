@@ -477,6 +477,8 @@ export const serverEnvShape = z
     META_CAPI_ACCESS_TOKEN: z.string().trim().optional(),
     TIKTOK_PIXEL_ID: z.string().trim().regex(/^[A-Z0-9]{16,24}$/).optional(),
     TIKTOK_EVENTS_ACCESS_TOKEN: z.string().trim().optional(),
+    /** Events Manager "Test events" code — set only while validating; such events are not counted. */
+    TIKTOK_TEST_EVENT_CODE: z.string().trim().max(64).optional(),
   });
 
 export const serverEnvSchema = serverEnvShape

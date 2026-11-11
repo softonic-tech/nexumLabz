@@ -89,7 +89,7 @@ describe("attribution without cookie consent", () => {
 
 describe("attribution with cookie consent", () => {
   beforeEach(() => {
-    writeConsent("granted");
+    writeConsent({ analytics: true, marketing: false });
   });
 
   it("labels this session's checkout with its landing", () => {
@@ -124,7 +124,7 @@ describe("answering the banner after landing", () => {
     captureTraffic(`${SHOP}/?utm_source=facebook`, "", 0);
     expect(window.localStorage.length).toBe(0);
 
-    writeConsent("granted");
+    writeConsent({ analytics: true, marketing: false });
     applyTrafficConsent(true, 0);
     expect(collectTrafficSignals(DAY_MS)?.utmSource).toBe("facebook");
 
@@ -140,8 +140,8 @@ describe("answering the banner after landing", () => {
  */
 function applyTrafficConsentKeepingConsent(): void {
   const kept = window.localStorage.getItem("nexum_traffic_v1");
-  const consent = window.localStorage.getItem("nexum_analytics_consent_v1");
+  const consent = window.localStorage.getItem("nexum_consent_v2");
   applyTrafficConsent(false);
   if (kept !== null) window.localStorage.setItem("nexum_traffic_v1", kept);
-  if (consent !== null) window.localStorage.setItem("nexum_analytics_consent_v1", consent);
+  if (consent !== null) window.localStorage.setItem("nexum_consent_v2", consent);
 }

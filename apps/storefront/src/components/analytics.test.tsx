@@ -41,6 +41,11 @@ function renderAnalytics() {
   );
 }
 
+function storedConsent(): unknown {
+  const raw = window.localStorage.getItem("nexum_consent_v2");
+  return raw === null ? null : (JSON.parse(raw) as unknown);
+}
+
 function scriptSources(): (string | undefined)[] {
   return screen.queryAllByTestId("script").map((node) => node.dataset["src"]);
 }
@@ -104,20 +109,20 @@ describe("<Analytics />", () => {
 
   it("loads gtag.js for the configured id only after the visitor accepts, and remembers it", async () => {
     renderAnalytics();
-    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar todo" }));
 
     expect(scriptSources()).toContain("https://www.googletagmanager.com/gtag/js?id=G-TEST1234");
     expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
-    expect(window.localStorage.getItem("nexum_analytics_consent_v1")).toBe("granted");
+    expect(storedConsent()).toEqual({ analytics: true, marketing: true });
   });
 
   it("loads nothing when the visitor rejects, and does not ask again", async () => {
     renderAnalytics();
-    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar todo" }));
 
     expect(screen.queryAllByTestId("script")).toHaveLength(0);
     expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
-    expect(window.localStorage.getItem("nexum_analytics_consent_v1")).toBe("denied");
+    expect(storedConsent()).toEqual({ analytics: false, marketing: false });
   });
 
   it("reopens the banner from the footer's preferences control", async () => {
@@ -177,7 +182,7 @@ describe("<Analytics /> — Google Tag Manager", () => {
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     renderAnalytics();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar todo" }));
 
     expect(consentUpdates()).toEqual([
       [
@@ -193,7 +198,7 @@ describe("<Analytics /> — Google Tag Manager", () => {
     process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
     renderAnalytics();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar todo" }));
 
     expect(consentUpdates()).toEqual([
       [
@@ -203,6 +208,54 @@ describe("<Analytics /> — Google Tag Manager", () => {
       ],
     ]);
     expect(scriptIds()).toEqual([]);
+  });
+
+  it("asks about analytics and marketing separately, both off until switched on", async () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    renderAnalytics();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    const analytics = screen.getByRole("checkbox", { name: /Análisis/ });
+    const marketing = screen.getByRole("checkbox", { name: /Marketing/ });
+    expect(analytics).not.toBeChecked();
+    expect(marketing).not.toBeChecked();
+
+    await userEvent.click(analytics);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar selección" }));
+
+    expect(consentUpdates()).toEqual([
+      [
+        "consent",
+        "update",
+        { ad_storage: "denied", analytics_storage: "granted", ad_user_data: "denied", ad_personalization: "denied" },
+      ],
+    ]);
+    expect(storedConsent()).toEqual({ analytics: true, marketing: false });
+    expect(window.dataLayer).toContainEqual({
+      event: "cookie_consent_update",
+      analytics_storage: "granted",
+      ad_storage: "denied",
+    });
+  });
+
+  it("loads a direct GA4 tag on analytics consent alone", async () => {
+    renderAnalytics();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Análisis/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar selección" }));
+
+    expect(scriptSources()).toContain("https://www.googletagmanager.com/gtag/js?id=G-TEST1234");
+  });
+
+  it("reads the answer stored before the choice was split as consent to both", () => {
+    delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
+    window.localStorage.setItem("nexum_analytics_consent_v1", "granted");
+    renderAnalytics();
+
+    expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
   });
 
   it("ignores a malformed container id instead of inlining it", async () => {
@@ -240,7 +293,7 @@ describe("<Analytics /> — Tag Manager owns the ad pixels", () => {
     Object.assign(window, { ttq: { load, page: vi.fn(), track: vi.fn() } });
     renderAnalytics();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar todo" }));
 
     expect(load).not.toHaveBeenCalled();
   });
@@ -255,9 +308,13 @@ describe("<Analytics /> — Tag Manager owns the ad pixels", () => {
 
   it("tells the container the answer, as a consent update and a cookie_consent_update event", async () => {
     renderAnalytics();
-    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar todo" }));
 
-    expect(window.dataLayer).toContainEqual({ event: "cookie_consent_update", cookie_consent: "granted" });
+    expect(window.dataLayer).toContainEqual({
+      event: "cookie_consent_update",
+      analytics_storage: "granted",
+      ad_storage: "granted",
+    });
   });
 
   it("reloads to unload the container's tags when an earlier accept is withdrawn from the footer", async () => {
@@ -267,14 +324,30 @@ describe("<Analytics /> — Tag Manager owns the ad pixels", () => {
     act(() => {
       window.dispatchEvent(new Event(CONSENT_RESET_EVENT));
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar todo" }));
 
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("reloads when only marketing is withdrawn, and starts the switches at the earlier answer", async () => {
+    window.localStorage.setItem("nexum_consent_v2", JSON.stringify({ analytics: true, marketing: true }));
+    renderAnalytics();
+
+    act(() => {
+      window.dispatchEvent(new Event(CONSENT_RESET_EVENT));
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    expect(screen.getByRole("checkbox", { name: /Análisis/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Marketing/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar selección" }));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(storedConsent()).toEqual({ analytics: true, marketing: false });
+  });
+
   it("does not reload a visitor whose first answer is a reject", async () => {
     renderAnalytics();
-    await userEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rechazar todo" }));
 
     expect(reload).not.toHaveBeenCalled();
   });
@@ -289,7 +362,7 @@ describe("<Analytics /> — no Meta pixel, cookieless Umami", () => {
     process.env.NEXT_PUBLIC_META_PIXEL_ID = "1141781928804319";
     renderAnalytics();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Aceptar todo" }));
 
     expect(scriptIds()).not.toContain("meta-pixel");
   });

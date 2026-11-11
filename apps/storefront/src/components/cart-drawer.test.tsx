@@ -86,6 +86,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
         priceChanged: false,
         packProductId: null,
         packInstanceId: null,
+        category: null,
       },
     ],
     itemCount: 2,
@@ -128,6 +129,7 @@ function cartWithPack(): Cart {
         priceChanged: false,
         packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
         packInstanceId: PACK_INSTANCE_ID,
+        category: null,
       },
       {
         id: "20b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
@@ -144,6 +146,7 @@ function cartWithPack(): Cart {
         priceChanged: false,
         packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
         packInstanceId: PACK_INSTANCE_ID,
+        category: null,
       },
     ],
     itemCount: 2,

@@ -60,6 +60,13 @@ export const cartItemSchema = z
      */
     packProductId: idSchema.nullable().default(null),
     packInstanceId: idSchema.nullable().default(null),
+    /**
+     * The product's primary category (lowest `sortOrder`) as
+     * `analyticsCategoryName` names it — for the storefront's ecommerce
+     * events, not for display. Null for a product in no category. Defaulted
+     * for the same rollout reason as the pack fields above.
+     */
+    category: z.string().max(200).nullable().default(null),
   })
   .strict();
 

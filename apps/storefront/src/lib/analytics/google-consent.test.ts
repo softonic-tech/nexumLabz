@@ -82,6 +82,37 @@ describe("gtmHeadScript", () => {
     ]);
   });
 
+  it("restores a split answer signal by signal", () => {
+    window.localStorage.setItem("nexum_consent_v2", JSON.stringify({ analytics: true, marketing: false }));
+
+    runHeadScript();
+
+    expect(consentCommands()).toEqual([
+      ["consent", "default", DENIED],
+      ["consent", "update", { ad_storage: "denied", analytics_storage: "granted", ad_user_data: "denied", ad_personalization: "denied" }],
+    ]);
+  });
+
+  it("restores marketing-only consent too", () => {
+    window.localStorage.setItem("nexum_consent_v2", JSON.stringify({ analytics: false, marketing: true }));
+
+    runHeadScript();
+
+    expect(consentCommands()[1]).toEqual([
+      "consent",
+      "update",
+      { ad_storage: "granted", analytics_storage: "denied", ad_user_data: "granted", ad_personalization: "granted" },
+    ]);
+  });
+
+  it("ignores an unreadable stored answer", () => {
+    window.localStorage.setItem("nexum_consent_v2", "{not json");
+
+    runHeadScript();
+
+    expect(consentCommands()).toEqual([["consent", "default", DENIED]]);
+  });
+
   it("keeps a visitor who rejected at the denied default", () => {
     window.localStorage.setItem("nexum_analytics_consent_v1", "denied");
 
@@ -102,8 +133,8 @@ describe("updateGoogleConsent", () => {
   it("pushes the banner's answer as a gtag command (an Arguments object, never an array)", () => {
     runHeadScript();
 
-    updateGoogleConsent(true);
-    updateGoogleConsent(false);
+    updateGoogleConsent({ analytics: true, marketing: true });
+    updateGoogleConsent({ analytics: false, marketing: false });
 
     expect(consentCommands()).toEqual([
       ["consent", "default", DENIED],
@@ -115,14 +146,14 @@ describe("updateGoogleConsent", () => {
   it("follows each update with a cookie_consent_update event, for the container's non-Google tags", () => {
     runHeadScript();
 
-    updateGoogleConsent(true);
-    updateGoogleConsent(false);
+    updateGoogleConsent({ analytics: true, marketing: true });
+    updateGoogleConsent({ analytics: true, marketing: false });
 
     const layer = window.dataLayer ?? [];
-    const events = layer.filter((entry) => !isArguments(entry) && typeof entry === "object" && entry !== null && "cookie_consent" in entry);
+    const events = layer.filter((entry) => !isArguments(entry) && typeof entry === "object" && entry !== null && "ad_storage" in entry);
     expect(events).toEqual([
-      { event: "cookie_consent_update", cookie_consent: "granted" },
-      { event: "cookie_consent_update", cookie_consent: "denied" },
+      { event: "cookie_consent_update", analytics_storage: "granted", ad_storage: "granted" },
+      { event: "cookie_consent_update", analytics_storage: "granted", ad_storage: "denied" },
     ]);
     // After the consent command, so a tag fired by the event sees the new state.
     const lastUpdate = layer.findLastIndex((entry) => isArguments(entry) && entry[1] === "update");
@@ -130,7 +161,7 @@ describe("updateGoogleConsent", () => {
   });
 
   it("does nothing when no container created a dataLayer", () => {
-    expect(() => updateGoogleConsent(true)).not.toThrow();
+    expect(() => updateGoogleConsent({ analytics: true, marketing: true })).not.toThrow();
     expect(window.dataLayer).toBeUndefined();
   });
 });

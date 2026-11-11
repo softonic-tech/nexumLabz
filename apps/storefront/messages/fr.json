@@ -559,11 +559,19 @@
   },
   "cookies": {
     "title": "Cookies",
-    "message": "Nous utilisons des cookies d’analyse et publicitaires pour mesurer l’utilisation du site et de nos campagnes, uniquement si vous les acceptez.",
+    "message": "Nous utilisons des cookies d’analyse pour mesurer l’utilisation du site et des cookies marketing pour mesurer nos campagnes publicitaires. Ils ne sont activés que si vous les acceptez.",
     "privacyLink": "Politique de confidentialité",
-    "accept": "Accepter",
-    "reject": "Refuser",
-    "preferences": "Préférences de cookies"
+    "accept": "Tout accepter",
+    "reject": "Tout refuser",
+    "preferences": "Préférences de cookies",
+    "customize": "Personnaliser",
+    "save": "Enregistrer mes choix",
+    "necessaryTitle": "Nécessaires.",
+    "necessaryText": "Font fonctionner la boutique (panier, connexion, langue). Toujours actifs.",
+    "analyticsTitle": "Analyse.",
+    "analyticsText": "Nous indiquent comment le site est utilisé et d’où viennent les visites (Google Analytics).",
+    "marketingTitle": "Marketing.",
+    "marketingText": "Mesurent quelles publicités fonctionnent (TikTok, Google Ads) et nous permettent de signaler les achats à ces plateformes."
   },
   "faq": {
     "title": "Questions fréquentes",

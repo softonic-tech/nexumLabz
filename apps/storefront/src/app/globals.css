@@ -1109,6 +1109,10 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.04; margi
 .cookie-banner__text { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
 .cookie-banner__link { color: var(--accent-ink); text-decoration: underline; }
 .cookie-banner__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.cookie-banner__purposes { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
+.cookie-banner__purpose { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.cookie-banner__purpose input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: var(--accent); }
+.cookie-banner__purpose b { color: var(--ink); font-weight: 600; }
 
 .footer__telegram {
   display: flex; align-items: flex-start; gap: 12px; margin-top: 22px;

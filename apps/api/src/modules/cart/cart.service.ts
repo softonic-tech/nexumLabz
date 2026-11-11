@@ -1445,6 +1445,7 @@ export class CartService {
         priceChanged,
         packProductId: line.packProductId,
         packInstanceId: line.packInstanceId,
+        category: variant.category,
       },
       problems,
       totalsLine: {

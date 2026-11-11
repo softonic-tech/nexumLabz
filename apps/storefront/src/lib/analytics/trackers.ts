@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { currencyCodeSchema, nonNegativeMinorSchema } from "@nexum/contracts";
+import { analyticsCategoryName } from "@nexum/contracts";
 import type { AdAttribution, Cart, Locale, PublicProduct } from "@nexum/contracts";
 import { multiply, sum, toDecimalString, type CurrencyCode, type Minor } from "@nexum/money";
 
-import { categoryName, primaryVariant, productName, variantLabel } from "@/lib/catalog/view";
+import { primaryVariant, productName, variantLabel } from "@/lib/catalog/view";
 
-import { measurementId, readConsent } from "./consent";
+import { hasConsent, measurementId } from "./consent";
 
 /**
  * The storefront's third-party measurement, in one place.
@@ -81,7 +82,11 @@ export interface AnalyticsItem {
   readonly id: string;
   readonly name: string;
   readonly variant: string | null;
-  /** Known on product pages; the cart API carries no category. */
+  /**
+   * The product's primary category, named ONE way in every language and on
+   * every event (`analyticsCategoryName`) — the same name the API's
+   * server-side purchase report sends. Null for a product in no category.
+   */
   readonly category: string | null;
   /** Unit price, gross, minor units. */
   readonly price: Minor;
@@ -140,7 +145,7 @@ export function cartLineItem(line: CartLine, quantity: number = line.quantity): 
     id: line.sku,
     name: line.name,
     variant: line.variantName,
-    category: null,
+    category: line.category,
     price: line.unitPriceGross,
     quantity,
   };
@@ -177,7 +182,7 @@ export function trackProductView(product: PublicProduct, locale: Locale): void {
     id: lead.sku,
     name: productName(product, locale),
     variant: variantLabel(lead, locale),
-    category: first === undefined ? null : categoryName(first, locale),
+    category: first === undefined ? null : analyticsCategoryName(first),
     price: lead.price.gross,
     quantity: 1,
   };
@@ -241,6 +246,7 @@ export function trackEvent(event: ShopEvent): void {
           contents: items.map((item) => ({
             content_id: item.item_id,
             content_name: item.item_name,
+            ...(item.item_category === undefined ? {} : { content_category: item.item_category }),
             price: item.price,
             quantity: item.quantity,
           })),
@@ -371,7 +377,7 @@ function cookie(name: string): string | null {
  * otherwise, and the API then reports nothing about the order.
  */
 export function collectAdAttribution(): AdAttribution | null {
-  if (typeof window === "undefined" || readConsent() !== "granted") return null;
+  if (typeof window === "undefined" || !hasConsent("marketing")) return null;
   let ttclid: string | null = null;
   try {
     ttclid = window.sessionStorage.getItem(TTCLID_KEY);

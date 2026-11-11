@@ -64,6 +64,7 @@ function cartItem(variantId: string, quantity: number): Cart["items"][number] {
     priceChanged: false,
     packProductId: null,
     packInstanceId: null,
+    category: null,
   };
 }
 

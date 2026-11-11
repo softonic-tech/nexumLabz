@@ -332,6 +332,7 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     allowBackorder: false,
     restrictedCountries: [],
     isPackVariant: false,
+    category: "Recovery",
     ...overrides,
   };
 }
@@ -415,6 +416,15 @@ describe("CartService", () => {
 
       const parsed = cartSchema.safeParse(created.cart);
       expect(parsed.success).toBe(true);
+    });
+
+    it("names each line's primary category, for the storefront's analytics events", async () => {
+      const item = registerVariant({ category: "Recovery" });
+      const uncategorised = registerVariant({ category: null });
+      await service.addItem(signedIn(CUSTOMER_A), { variantId: item.variantId, quantity: 1 });
+      const { cart } = await service.addItem(signedIn(CUSTOMER_A), { variantId: uncategorised.variantId, quantity: 1 });
+
+      expect(cart.items.map((line) => line.category)).toEqual(["Recovery", null]);
     });
 
     it("returns the signed-in customer's own cart", async () => {

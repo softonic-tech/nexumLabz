@@ -51,7 +51,7 @@ describe("<EmailOfferPopup /> — never covers an unanswered cookie banner", () 
     await waitOutDelay();
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    window.localStorage.setItem(CONSENT_STORAGE_KEY, "granted");
+    window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ analytics: true, marketing: true }));
     act(() => {
       window.dispatchEvent(new Event(CONSENT_DECIDED_EVENT));
     });
@@ -69,7 +69,7 @@ describe("<EmailOfferPopup /> — never covers an unanswered cookie banner", () 
   });
 
   it("opens for a returning visitor who already answered", async () => {
-    window.localStorage.setItem(CONSENT_STORAGE_KEY, "denied");
+    window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ analytics: false, marketing: false }));
     renderPopup();
     await waitOutDelay();
     expect(screen.getByRole("dialog")).toBeTruthy();

@@ -105,6 +105,7 @@ function cart(overrides: Partial<Cart> = {}): Cart {
         priceChanged: false,
         packProductId: null,
         packInstanceId: null,
+        category: null,
       },
     ],
     itemCount: 2,

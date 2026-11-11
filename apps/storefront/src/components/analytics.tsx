@@ -11,9 +11,11 @@ import {
   CONSENT_RESET_EVENT,
   clearConsent,
   measurementId,
+  ALL_DENIED,
+  ALL_GRANTED,
   readConsent,
   writeConsent,
-  type AnalyticsConsent,
+  type ConsentChoice,
 } from "@/lib/analytics/consent";
 import {
   captureClickIds,
@@ -44,8 +46,11 @@ function handleLanding(): void {
  * The storefront's measurement: Google Analytics 4 behind one cookie banner,
  * plus cookieless Umami for everyone.
  *
- * Nothing that sets a cookie loads until the visitor presses "accept" (basic
- * consent, see `lib/analytics/consent.ts`). Once granted, GA4 loads and records
+ * The banner asks about two purposes, analytics and marketing
+ * (`lib/analytics/consent.ts`): "accept all", "reject all" with equal weight,
+ * or "customize" for one switch per purpose, both off until switched on.
+ *
+ * A direct GA4 tag loads only once ANALYTICS is granted (basic consent). Once granted, GA4 loads and records
  * the landing page; later client-side route changes are recorded by GA4's
  * enhanced measurement itself. Shop events go through `trackEvent` in
  * `lib/analytics/trackers.ts`.
@@ -61,8 +66,8 @@ function handleLanding(): void {
  * Tag Manager container, which they manage, behind the consent signals this
  * banner sends (November 2026). The Meta pixel was removed earlier.
  *
- * Choosing "reject" after an "accept" that took effect on this page reloads
- * it, the only way to unload tags that are already running.
+ * Withdrawing a purpose that took effect on this page reloads it, the only
+ * way to unload tags that are already running.
  *
  * Rejecting under Consent Mode needs no reload for Google's tags, which
  * stop using cookies on the update; the reload stays for anything else the
@@ -78,20 +83,22 @@ export function Analytics() {
   const t = useTranslations("cookies");
   // undefined until mounted: storage is browser-only, and rendering the banner
   // on the server would flash it at visitors who already chose.
-  const [consent, setConsent] = useState<AnalyticsConsent | null | undefined>(undefined);
+  const [consent, setConsent] = useState<ConsentChoice | null | undefined>(undefined);
   // The banner waits for the age gate: while the gate is open the page is
   // inert, so a banner over it covers the gate's button and cannot be clicked.
   const [ageAccepted, setAgeAccepted] = useState(false);
-  // Did cookie-setting tags start on this page? Then a later "reject" must
-  // reload to unload them — including after the footer cleared the stored
-  // answer to reopen the banner, which a storage read alone cannot see.
-  const tagsRan = useRef(false);
+  const [customizing, setCustomizing] = useState(false);
+  const [draft, setDraft] = useState<ConsentChoice>(ALL_DENIED);
+  // Which purposes started tags on this page? Withdrawing one must reload to
+  // unload them — including after the footer cleared the stored answer to
+  // reopen the banner, which a storage read alone cannot see.
+  const ran = useRef<ConsentChoice>(ALL_DENIED);
 
   useEffect(() => {
     captureClickIds();
     handleLanding();
     const stored = readConsent();
-    if (stored === "granted") tagsRan.current = true;
+    if (stored !== null) ran.current = stored;
     setConsent(stored);
     setAgeAccepted(hasAcceptedAgeGate());
     function ageGateAccepted(): void {
@@ -99,6 +106,9 @@ export function Analytics() {
     }
     window.addEventListener(AGE_ACCEPTED_EVENT, ageGateAccepted);
     function reopen(): void {
+      // Reopened from the footer: the switches start at the current answer.
+      setDraft(readConsent() ?? ALL_DENIED);
+      setCustomizing(false);
       clearConsent();
       setConsent(null);
     }
@@ -109,15 +119,19 @@ export function Analytics() {
     };
   }, []);
 
-  function choose(next: AnalyticsConsent): void {
+  function choose(next: ConsentChoice): void {
     writeConsent(next);
     setConsent(next);
-    // Accepting keeps this visit's source for 30 days; rejecting deletes it.
-    applyTrafficConsent(next === "granted");
-    if (gtmId !== null) updateGoogleConsent(next === "granted");
-    if (next === "granted") tagsRan.current = true;
+    // Keeping this visit's source is measurement: analytics consent.
+    applyTrafficConsent(next.analytics);
+    if (gtmId !== null) updateGoogleConsent(next);
+    const withdrawn = (ran.current.analytics && !next.analytics) || (ran.current.marketing && !next.marketing);
+    ran.current = {
+      analytics: ran.current.analytics || next.analytics,
+      marketing: ran.current.marketing || next.marketing,
+    };
     window.dispatchEvent(new Event(CONSENT_DECIDED_EVENT));
-    if (next === "denied" && tagsRan.current) window.location.reload();
+    if (withdrawn) window.location.reload();
   }
 
   // Every id below passed its documented-shape check, so it is safe to inline.
@@ -127,7 +141,7 @@ export function Analytics() {
         <Script src={umamiScriptUrl()} data-website-id={umamiId} strategy="afterInteractive" />
       )}
 
-      {consent === "granted" && gaId !== null && (
+      {consent?.analytics === true && gaId !== null && (
         <>
           <Script
             id="ga-init"
@@ -148,12 +162,54 @@ export function Analytics() {
               {t("privacyLink")}
             </Link>
           </p>
+          {customizing && (
+            <fieldset className="cookie-banner__purposes">
+              <legend className="sr-only">{t("customize")}</legend>
+              <div className="cookie-banner__purpose">
+                <input id="cookie-necessary" type="checkbox" checked disabled />
+                <label htmlFor="cookie-necessary">
+                  <b>{t("necessaryTitle")}</b> {t("necessaryText")}
+                </label>
+              </div>
+              <div className="cookie-banner__purpose">
+                <input
+                  id="cookie-analytics"
+                  type="checkbox"
+                  checked={draft.analytics}
+                  onChange={(event) => setDraft({ ...draft, analytics: event.target.checked })}
+                />
+                <label htmlFor="cookie-analytics">
+                  <b>{t("analyticsTitle")}</b> {t("analyticsText")}
+                </label>
+              </div>
+              <div className="cookie-banner__purpose">
+                <input
+                  id="cookie-marketing"
+                  type="checkbox"
+                  checked={draft.marketing}
+                  onChange={(event) => setDraft({ ...draft, marketing: event.target.checked })}
+                />
+                <label htmlFor="cookie-marketing">
+                  <b>{t("marketingTitle")}</b> {t("marketingText")}
+                </label>
+              </div>
+            </fieldset>
+          )}
           {/* Equal weight on purpose: refusing must be as easy as accepting. */}
           <div className="cookie-banner__actions">
-            <button type="button" className="btn btn--primary btn--sm" onClick={() => choose("denied")}>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => choose(ALL_DENIED)}>
               {t("reject")}
             </button>
-            <button type="button" className="btn btn--primary btn--sm" onClick={() => choose("granted")}>
+            {customizing ? (
+              <button type="button" className="btn btn--primary btn--sm" onClick={() => choose(draft)}>
+                {t("save")}
+              </button>
+            ) : (
+              <button type="button" className="btn btn--primary btn--sm" onClick={() => setCustomizing(true)}>
+                {t("customize")}
+              </button>
+            )}
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => choose(ALL_GRANTED)}>
               {t("accept")}
             </button>
           </div>

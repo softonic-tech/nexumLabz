@@ -67,6 +67,32 @@ export const categorySchema = z
 export type Category = z.infer<typeof categorySchema>;
 
 /**
+ * A category's name as the analytics and ad platforms see it — on every
+ * ecommerce event, from the storefront's dataLayer and from the API's
+ * server-side purchase report alike.
+ *
+ * ONE LANGUAGE, whatever the visitor's: a report grouped by category must not
+ * split "Recovery" from "Recuperación". English first, then the content source
+ * (Spanish), then any name, then the slug.
+ */
+export function analyticsCategoryName(category: { readonly slug: string; readonly name: unknown }): string {
+  // `name` is per-locale text; the API reads it from a JSON column, so it is
+  // narrowed here rather than trusted.
+  const names: Record<string, unknown> =
+    typeof category.name === "object" && category.name !== null ? (category.name as Record<string, unknown>) : {};
+  const named = (value: unknown): string | null => {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    return trimmed === "" ? null : trimmed;
+  };
+  return (
+    named(names["en"]) ??
+    named(names["es"]) ??
+    Object.values(names).map(named).find((value) => value !== null) ??
+    category.slug
+  );
+}
+
+/**
  * Public category navigation.
  *
  * `productCount` is the number of products a shopper would actually see under

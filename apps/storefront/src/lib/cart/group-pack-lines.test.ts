@@ -20,6 +20,7 @@ function item(overrides: Partial<CartItem> = {}): CartItem {
     priceChanged: false,
     packProductId: null,
     packInstanceId: null,
+    category: null,
     ...overrides,
   };
 }

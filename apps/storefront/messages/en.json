@@ -559,11 +559,19 @@
   },
   "cookies": {
     "title": "Cookies",
-    "message": "We use analytics and advertising cookies to measure how the site and our campaigns perform, only if you accept them.",
+    "message": "We use analytics cookies to measure how the site is used and marketing cookies to measure our ad campaigns. They are only set if you accept them.",
     "privacyLink": "Privacy policy",
-    "accept": "Accept",
-    "reject": "Reject",
-    "preferences": "Cookie preferences"
+    "accept": "Accept all",
+    "reject": "Reject all",
+    "preferences": "Cookie preferences",
+    "customize": "Customize",
+    "save": "Save choices",
+    "necessaryTitle": "Necessary.",
+    "necessaryText": "Keep the shop working (cart, sign-in, language). Always on.",
+    "analyticsTitle": "Analytics.",
+    "analyticsText": "Tell us how the site is used and where visits come from (Google Analytics).",
+    "marketingTitle": "Marketing.",
+    "marketingText": "Measure which ads work (TikTok, Google Ads) and let us report purchases to those platforms."
   },
   "faq": {
     "title": "Frequently asked questions",

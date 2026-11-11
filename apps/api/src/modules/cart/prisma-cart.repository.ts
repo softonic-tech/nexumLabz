@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ProductStatus } from "@nexum/db";
 import { toMinor } from "@nexum/money";
+import { analyticsCategoryName } from "@nexum/contracts";
 import { z } from "zod";
 
 import { PrismaService } from "../prisma/prisma.service";
@@ -351,6 +352,12 @@ export class PrismaCartRepository implements CartRepository {
           include: {
             translations: true,
             media: { orderBy: { sortOrder: "asc" }, take: 1 },
+            categories: {
+              where: { category: { deletedAt: null } },
+              orderBy: { sortOrder: "asc" },
+              take: 1,
+              include: { category: { select: { slug: true, name: true } } },
+            },
           },
         },
       },
@@ -405,6 +412,7 @@ export class PrismaCartRepository implements CartRepository {
         allowBackorder: inventory?.allowBackorder ?? false,
         restrictedCountries: product.restrictedCountries,
         isPackVariant: product.kind === "PACK",
+        category: product.categories[0] === undefined ? null : analyticsCategoryName(product.categories[0].category),
       });
     }
 
@@ -514,3 +522,4 @@ function toDisplayableUrl(value: string | undefined): string | null {
   }
   return z.string().url().safeParse(value).success ? value : null;
 }
+

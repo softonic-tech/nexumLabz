@@ -1,4 +1,4 @@
-import { CONSENT_STORAGE_KEY } from "./consent";
+import { CONSENT_STORAGE_KEY, LEGACY_CONSENT_STORAGE_KEY, type ConsentChoice } from "./consent";
 
 /**
  * Google Consent Mode v2, ADVANCED: the Tag Manager container is on every page
@@ -10,35 +10,41 @@ import { CONSENT_STORAGE_KEY } from "./consent";
  * conversions from visitors who said no.
  *
  * WHAT THAT MEANS IN PRACTICE:
- * - Before any choice, and after "reject", every storage type below is
+ * - Before any choice, and after "reject all", every storage type below is
  *   DENIED. Google's own tags then set no cookies and send only cookieless
  *   pings; `ads_data_redaction` also strips ad click ids from them.
- * - "Accept" updates all four to GRANTED, on the page, without a reload.
+ * - The banner asks about two purposes. ANALYTICS drives `analytics_storage`;
+ *   MARKETING drives `ad_storage`, `ad_user_data` and `ad_personalization`.
+ *   An answer is applied on the page, without a reload.
  * - Google's tags honour these signals by themselves. A NON-Google tag added
- *   to the container (a Meta pixel, say) does NOT — it must be given GTM's
+ *   to the container (the TikTok pixel) does NOT — it must be given GTM's
  *   consent checks ("Require additional consent: ad_storage") in the
  *   container, or it fires without consent. That is container configuration,
  *   not code, and it belongs to whoever manages the container.
  */
 
+type Signal = "granted" | "denied";
+
 type ConsentState = Readonly<Record<
   "ad_storage" | "analytics_storage" | "ad_user_data" | "ad_personalization",
-  "granted" | "denied"
+  Signal
 >>;
 
-const DENIED: ConsentState = {
-  ad_storage: "denied",
-  analytics_storage: "denied",
-  ad_user_data: "denied",
-  ad_personalization: "denied",
-};
+function signal(granted: boolean): Signal {
+  return granted ? "granted" : "denied";
+}
 
-const GRANTED: ConsentState = {
-  ad_storage: "granted",
-  analytics_storage: "granted",
-  ad_user_data: "granted",
-  ad_personalization: "granted",
-};
+/** The four Consent Mode v2 signals for a banner answer. */
+export function consentState(choice: ConsentChoice): ConsentState {
+  return {
+    ad_storage: signal(choice.marketing),
+    analytics_storage: signal(choice.analytics),
+    ad_user_data: signal(choice.marketing),
+    ad_personalization: signal(choice.marketing),
+  };
+}
+
+const DENIED = consentState({ analytics: false, marketing: false });
 
 /**
  * The inline script the root layout server-renders into `<head>`.
@@ -67,7 +73,16 @@ export function gtmHeadScript(containerId: string): string {
     "function g(){w.dataLayer.push(arguments);}" +
     `g('consent','default',${JSON.stringify(DENIED)});` +
     "g('set','ads_data_redaction',true);" +
-    `try{if(w.localStorage.getItem(${JSON.stringify(CONSENT_STORAGE_KEY)})==='granted'){g('consent','update',${JSON.stringify(GRANTED)});}}catch(e){}` +
+    // A returning visitor's stored answer (the current JSON shape, else the
+    // pre-split single answer), mapped as `consentState` maps it. Nothing is
+    // pushed for an all-denied answer: the default already says so.
+    "try{var s=w.localStorage,c=null,r=s.getItem(" + JSON.stringify(CONSENT_STORAGE_KEY) + ");" +
+    "if(r){c=JSON.parse(r);}else{r=s.getItem(" + JSON.stringify(LEGACY_CONSENT_STORAGE_KEY) + ");" +
+    "if(r==='granted'){c={analytics:true,marketing:true};}}" +
+    "if(c&&(c.analytics===true||c.marketing===true)){" +
+    "var a=c.analytics===true?'granted':'denied',m=c.marketing===true?'granted':'denied';" +
+    "g('consent','update',{ad_storage:m,analytics_storage:a,ad_user_data:m,ad_personalization:m});}" +
+    "}catch(e){}" +
     "w.dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});" +
     "var j=d.createElement('script');j.async=true;" +
     `j.src=${JSON.stringify(src)};` +
@@ -81,15 +96,21 @@ export function gtmHeadScript(containerId: string): string {
  * script has created the dataLayer, which it always has when a container is
  * configured.
  */
-export function updateGoogleConsent(granted: boolean): void {
-  pushConsentCommand("consent", "update", granted ? GRANTED : DENIED);
+export function updateGoogleConsent(choice: ConsentChoice): void {
+  const state = consentState(choice);
+  pushConsentCommand("consent", "update", state);
   // A trigger for the container's NON-Google tags. GTM does not re-run a tag
   // that was held back for missing consent once consent arrives, so a TikTok
   // pixel blocked on page load needs an event to fire on when the visitor
   // accepts on that same page. Pushed after the update, so a tag fired by it
-  // already sees the new state. (A returning visitor's stored answer is
-  // applied in the head script before `gtm.js`, so their page loads need none.)
-  window.dataLayer?.push({ event: CONSENT_UPDATE_EVENT, cookie_consent: granted ? "granted" : "denied" });
+  // already sees the new state; it carries the two signals a tag's trigger
+  // condition can test. (A returning visitor's stored answer is applied in
+  // the head script before `gtm.js`, so their page loads need none.)
+  window.dataLayer?.push({
+    event: CONSENT_UPDATE_EVENT,
+    analytics_storage: state.analytics_storage,
+    ad_storage: state.ad_storage,
+  });
 }
 
 /** The dataLayer event the banner's answer pushes — a GTM Custom Event trigger name. */
