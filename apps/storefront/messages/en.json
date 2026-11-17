@@ -164,7 +164,7 @@
     "faqItems": [
       {
         "question": "How long does delivery take?",
-        "answer": "The estimated delivery time is 2–5 business days. Your order is shipped to a pickup point near you or to your door, whichever you choose at checkout."
+        "answer": "The estimated delivery time is 2–5 business days. Your order is shipped to the pickup point you choose at checkout (InPost, Mondial Relay or UPS)."
       },
       {
         "question": "Do you ship throughout Europe?",
@@ -226,12 +226,12 @@
     },
     "breadcrumbHome": "Home",
     "tiers": {
-      "stockUpHeading": "Buy more, save more",
+      "stockUpHeading": "Extra discount",
       "stockUpHint": "Tap to choose",
       "perUnit": "unit",
       "bestValue": "Best value for money",
       "bestPrice": "Best price",
-      "savingBadge": "Save {percent}%",
+      "savingBadge": "Extra {percent}% off",
       "units": "{count, plural, one {# unit} other {# units}}",
       "buy": "Buy {count}",
       "each": "{price} each"
@@ -331,7 +331,15 @@
       },
       {
         "question": "How is it shipped?",
-        "answer": "With tracking, in discreet packaging, to a pickup point or to your door — you choose at checkout. Delivery usually takes 2–5 business days."
+        "answer": "With tracking, in discreet packaging, to a pickup point (InPost, Mondial Relay or UPS) anywhere in Europe. Delivery usually takes 2–5 business days."
+      },
+      {
+        "question": "Do you ship throughout Europe?",
+        "answer": "Yes! We offer shipping throughout Europe."
+      },
+      {
+        "question": "Are your peptides high quality?",
+        "answer": "We strive to be the #1 peptide supplier in Europe. Every batch is individually tested to ensure quality and consistency. Quality is our top priority, and we are committed to maintaining the highest standards across all our products."
       },
       {
         "question": "What if the vial I want is out of stock?",
@@ -2607,5 +2615,18 @@
         "after": "."
       }
     }
+  },
+  "promo": {
+    "eyebrow": "Black Month",
+    "title": "2×1 on all products",
+    "subtitle": "Buy one, get one free",
+    "footnote": "*Excludes bacteriostatic water.",
+    "endsIn": "Ends in",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "productNotice": "Black Month 2×1 — buy 1, get 2. The free unit is added to your basket automatically.",
+    "cartStrip": "Black Month 2×1 — 1 free of every product you buy",
+    "free": "Free",
+    "freeLine": "Black Month 2×1 · ×{count}",
+    "freePack": "Free pack"
   }
 }

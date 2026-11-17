@@ -12,6 +12,7 @@ import { emailSchema, idSchema, isoDateTimeSchema, localeSchema } from "./common
 import { currencyCodeSchema, nonNegativeMinorSchema } from "./money";
 import { addressFieldsSchema } from "./identity";
 import { trafficSignalsSchema } from "./traffic";
+import { promotionSchema } from "./promotion";
 
 /**
  * Cart, checkout, orders, payments, refunds, shipments.
@@ -67,6 +68,14 @@ export const cartItemSchema = z
      * for the same rollout reason as the pack fields above.
      */
     category: z.string().max(200).nullable().default(null),
+    /**
+     * Units of this same variant the running promotion gives free with this
+     * line (the 2x1: one per unit bought). NOT part of `quantity`, priced at
+     * zero, and never in the totals; checkout writes them onto the order as
+     * zero-priced lines. 0 when no promotion applies. Defaulted for the same
+     * rollout reason as the pack fields above.
+     */
+    freeQuantity: z.number().int().min(0).max(99).default(0),
   })
   .strict();
 
@@ -121,6 +130,8 @@ export const cartSchema = z
     /** Submitted coupon codes; discountCode is the sole selected winner. */
     discountCodes: z.array(z.string()),
     problems: z.array(cartProblemSchema),
+    /** The promotion pricing this cart right now, or null. Defaulted for rollout. */
+    promotion: promotionSchema.nullable().default(null),
     expiresAt: isoDateTimeSchema,
     updatedAt: isoDateTimeSchema,
   })

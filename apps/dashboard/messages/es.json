@@ -1045,7 +1045,7 @@
       "stackDiscountTitle": "Descuento por volumen automático",
       "stackDiscountHint": "Un descuento fijo según la cantidad, calculado a partir del precio de cada variante. No se escribe ni el precio ni el porcentaje: se calculan solos.",
       "stackDiscountEnabled": "Activar descuento por volumen",
-      "stackDiscountScheduleNote": "2 uds. −10 % · 3 uds. −15 % (Mejor precio). El descuento llega hasta 3 unidades.",
+      "stackDiscountScheduleNote": "2 uds. −5 % · 3 uds. −10 % (Mejor precio). El descuento llega hasta 3 unidades.",
       "bestPriceBadge": "Mejor precio"
     },
     "customers": {

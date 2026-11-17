@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
@@ -13,6 +13,7 @@ import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
 import { FreeShippingHint } from "@/components/free-shipping-hint";
+import { CartPromoStrip, FreeCartLine, FreeCartPack } from "@/components/promo";
 import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 import { groupCartItems } from "@/lib/cart/group-pack-lines";
 import { useModalDialog } from "@/lib/dialog/use-modal-dialog";
@@ -52,7 +53,9 @@ export interface CartDrawerProps {
 export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const t = useTranslations("cart");
   const activeLocale = useLocale();
-  const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
+  const locale = isStorefrontLocale(activeLocale)
+    ? activeLocale
+    : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove, removePack, refresh } = useCart();
   useTrackCartOnce("view_cart", open, cart);
   const freeShippingThreshold = useFreeShippingThreshold(open);
@@ -169,60 +172,84 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
             <>
               {problems.length > 0 && cart && (
                 <div className="pt-4">
-                  <CartProblems cart={cart} problems={problems} blocked={blocked} compact />
+                  <CartProblems
+                    cart={cart}
+                    problems={problems}
+                    blocked={blocked}
+                    compact
+                  />
                 </div>
               )}
+
+              {cart?.promotion != null && <CartPromoStrip />}
 
               <ul className="divide-y divide-line">
                 {rows.map((row) =>
                   row.kind === "item" ? (
-                    <li key={row.item.id} className="flex gap-3 py-4">
-                      <CartLineThumb item={row.item} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm text-ink">{row.item.name}</p>
-                        {row.item.variantName && (
-                          <p className="truncate text-xs text-muted2">{row.item.variantName}</p>
-                        )}
-                        <div className="mt-2 flex items-center gap-2 text-sm">
-                          <button
-                            type="button"
-                            aria-label={t("decrease")}
-                            onClick={() =>
-                              void update(row.item.id, Math.max(1, row.item.quantity - 1))
-                            }
-                            className="rounded border border-line px-2 text-ink hover:border-accent"
-                          >
-                            −
-                          </button>
-                          <span className="w-8 text-center text-ink">{row.item.quantity}</span>
-                          <button
-                            type="button"
-                            aria-label={t("increase")}
-                            // Clamped to the API's per-line ceiling: sending 100 is
-                            // a 400 the shopper would experience as a dead button.
-                            onClick={() =>
-                              void update(
-                                row.item.id,
-                                Math.min(MAX_LINE_QUANTITY, row.item.quantity + 1),
-                              )
-                            }
-                            className="rounded border border-line px-2 text-ink hover:border-accent"
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void remove(row.item.id)}
-                            className="ml-2 text-muted2 hover:text-red-600"
-                          >
-                            {t("remove")}
-                          </button>
+                    <Fragment key={row.item.id}>
+                      <li className="flex gap-3 py-4">
+                        <CartLineThumb item={row.item} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm text-ink">
+                            {row.item.name}
+                          </p>
+                          {row.item.variantName && (
+                            <p className="truncate text-xs text-muted2">
+                              {row.item.variantName}
+                            </p>
+                          )}
+                          <div className="mt-2 flex items-center gap-2 text-sm">
+                            <button
+                              type="button"
+                              aria-label={t("decrease")}
+                              onClick={() =>
+                                void update(
+                                  row.item.id,
+                                  Math.max(1, row.item.quantity - 1),
+                                )
+                              }
+                              className="rounded border border-line px-2 text-ink hover:border-accent"
+                            >
+                              −
+                            </button>
+                            <span className="w-8 text-center text-ink">
+                              {row.item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={t("increase")}
+                              // Clamped to the API's per-line ceiling: sending 100 is
+                              // a 400 the shopper would experience as a dead button.
+                              onClick={() =>
+                                void update(
+                                  row.item.id,
+                                  Math.min(
+                                    MAX_LINE_QUANTITY,
+                                    row.item.quantity + 1,
+                                  ),
+                                )
+                              }
+                              className="rounded border border-line px-2 text-ink hover:border-accent"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void remove(row.item.id)}
+                              className="ml-2 text-muted2 hover:text-red-600"
+                            >
+                              {t("remove")}
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                      <span className="font-figure text-sm text-ink">
-                        {money(row.item.lineTotalGross)}
-                      </span>
-                    </li>
+                        <span className="font-figure text-sm text-ink">
+                          {money(row.item.lineTotalGross)}
+                        </span>
+                      </li>
+                      {row.item.freeQuantity > 0 && (
+                        <FreeCartLine item={row.item} compact />
+                      )}
+                    </Fragment>
                   ) : (
                     // A PACK GROUP: every component line of one "add pack to
                     // cart" event, under one label and one "remove pack"
@@ -230,43 +257,52 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                     // the API refuses editing one line of a pack individually
                     // (`assertNotPackLine`), so offering that control here
                     // would only produce a 409 the shopper cannot explain.
-                    <li key={row.packInstanceId} className="py-4">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-xs font-medium uppercase tracking-wider text-muted2">
-                          {t("pack.label")}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void removePack(row.packInstanceId)}
-                          className="text-xs text-muted2 hover:text-red-600"
-                        >
-                          {t("pack.remove")}
-                        </button>
-                      </div>
-                      <ul className="grid gap-3 rounded-[12px] border border-line p-3">
-                        {row.items.map((item) => (
-                          <li key={item.id} className="flex gap-3">
-                            <CartLineThumb item={item} size={12} />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm text-ink">{item.name}</p>
-                              {item.variantName && (
-                                <p className="truncate text-xs text-muted2">
-                                  {item.variantName}
+                    <Fragment key={row.packInstanceId}>
+                      <li className="py-4">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-xs font-medium uppercase tracking-wider text-muted2">
+                            {t("pack.label")}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void removePack(row.packInstanceId)}
+                            className="text-xs text-muted2 hover:text-red-600"
+                          >
+                            {t("pack.remove")}
+                          </button>
+                        </div>
+                        <ul className="grid gap-3 rounded-[12px] border border-line p-3">
+                          {row.items.map((item) => (
+                            <li key={item.id} className="flex gap-3">
+                              <CartLineThumb item={item} size={12} />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm text-ink">
+                                  {item.name}
                                 </p>
-                              )}
-                              <p className="mt-0.5 text-xs text-muted2">×{item.quantity}</p>
-                            </div>
-                            <span className="font-figure text-sm text-ink">
-                              {money(item.lineTotalGross)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-2 flex items-center justify-between text-sm">
-                        <span className="text-muted2">{t("total")}</span>
-                        <span className="font-figure text-ink">{money(row.lineTotalGross)}</span>
-                      </p>
-                    </li>
+                                {item.variantName && (
+                                  <p className="truncate text-xs text-muted2">
+                                    {item.variantName}
+                                  </p>
+                                )}
+                                <p className="mt-0.5 text-xs text-muted2">
+                                  ×{item.quantity}
+                                </p>
+                              </div>
+                              <span className="font-figure text-sm text-ink">
+                                {money(item.lineTotalGross)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 flex items-center justify-between text-sm">
+                          <span className="text-muted2">{t("total")}</span>
+                          <span className="font-figure text-ink">
+                            {money(row.lineTotalGross)}
+                          </span>
+                        </p>
+                      </li>
+                      <FreeCartPack items={row.items} />
+                    </Fragment>
                   ),
                 )}
               </ul>
@@ -290,7 +326,9 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
 
             <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
               <p className="text-sm text-muted">{t("total")}</p>
-              <p className="font-figure text-xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+              <p className="font-figure text-xl text-ink">
+                {cart && money(cart.totals.grandTotal)}
+              </p>
             </div>
 
             {blocked ? (
@@ -327,7 +365,9 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
               {t("viewFullCart")}
             </Link>
 
-            <p className="mt-3 text-center text-xs text-muted2">{t("secureNote")}</p>
+            <p className="mt-3 text-center text-xs text-muted2">
+              {t("secureNote")}
+            </p>
           </div>
         )}
       </div>
@@ -337,7 +377,13 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
 }
 
 /** One line's thumbnail — shared between a standalone row and a pack member row. */
-function CartLineThumb({ item, size = 16 }: { readonly item: CartItem; readonly size?: 12 | 16 }) {
+function CartLineThumb({
+  item,
+  size = 16,
+}: {
+  readonly item: CartItem;
+  readonly size?: 12 | 16;
+}) {
   const box = size === 12 ? "h-12 w-12" : "h-16 w-16";
   return (
     <div

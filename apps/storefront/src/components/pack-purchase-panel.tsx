@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Locale, PublicPackComponent, PublicProduct } from "@nexum/contracts";
+import type { Locale, Promotion, PublicPackComponent, PublicProduct } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 
 import { MAX_PACK_QUANTITY, useCart } from "@/components/cart-provider";
@@ -15,6 +15,7 @@ import { isApiError } from "@/lib/api";
 import { trackProductView } from "@/lib/analytics/trackers";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, productName } from "@/lib/catalog/view";
+import { PromoProductNotice } from "@/components/promo";
 
 /**
  * THE PACK BUY COLUMN: a genuinely separate, smaller sibling of
@@ -53,6 +54,8 @@ interface PackPurchasePanelProps {
    * locale; empty degrades that message to the generic sold-out sentence.
    */
   readonly components?: readonly PublicPackComponent[];
+  /** The promotion running now; its notice sits under the price. */
+  readonly promotion?: Promotion | null;
 }
 
 /** A component the API reported short, named from this page's own data. */
@@ -68,6 +71,7 @@ export function PackPurchasePanel({
   product,
   addOns = [],
   components = [],
+  promotion = null,
 }: PackPurchasePanelProps) {
   const t = useTranslations("product");
   const { addPack, add } = useCart();
@@ -146,6 +150,7 @@ export function PackPurchasePanel({
       <p data-testid="selected-price" className="mt-3 font-figure text-3xl text-ink">
         {formatMoney(variant.price.gross, currency, locale)}
       </p>
+      {promotion !== null && <PromoProductNotice />}
 
       <ProductAddOnsField
         addOns={addOns}

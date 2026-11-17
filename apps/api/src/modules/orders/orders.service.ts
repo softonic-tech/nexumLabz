@@ -25,6 +25,7 @@ import { storefrontUrl } from "@nexum/i18n";
 import { RecordNotFoundError, assertFound, ownedByOrderNumber } from "@nexum/db";
 import type { Prisma } from "@nexum/db";
 import { ZERO, allocate, multiply, sum, toMinor } from "@nexum/money";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { ServerEnv } from "@nexum/config";
@@ -65,6 +66,8 @@ import {
 // The SAME allocator the cart's own live re-pricing uses — see its own doc
 // comment for why one function has to serve both call sites.
 import { allocatePackComponents } from "../cart/pack-pricing";
+import { buyOneGetOneFreeUnits } from "../cart/buy-one-get-one";
+import { PromotionService } from "../pricing/promotion.service";
 import { carriesGoods } from "./shipment-status";
 import {
   ADMIN_SUMMARY_INCLUDE,
@@ -231,6 +234,7 @@ export class OrdersService {
     private readonly discounts: DiscountsService,
     // Customer mail carries a link back to the order, which is a dashboard URL.
     @Inject(SERVER_CONFIG) private readonly config: ServerEnv,
+    @Inject(PromotionService) private readonly promotions: Pick<PromotionService, "current">,
   ) {}
 
   /**
@@ -378,6 +382,22 @@ export class OrdersService {
       // sum EXACTLY to the order discount and no cent is lost on the invoice.
       const drafts: { line: PricedLine; grossAmount: Minor }[] = [];
 
+      // THE 2x1, decided once for the whole order. Its free units become
+      // ZERO-PRICED LINES of the same variant, right after the line that earned
+      // them: they are on the invoice, the packing list and the parcel, and
+      // they change no total. `buyOneGetOneFreeUnits` is the cart's own rule.
+      const promotion = this.promotions.current();
+      const freeUnits = (variant: (typeof cart.items)[number]["variant"], quantity: number): number =>
+        buyOneGetOneFreeUnits(
+          promotion,
+          {
+            priceGross: variant.priceGross,
+            isListed: variant.product.listed,
+            isPackVariant: variant.product.kind === "PACK",
+          },
+          quantity,
+        );
+
       const draftLine = async (
         variant: (typeof cart.items)[number]["variant"],
         quantity: number,
@@ -440,6 +460,10 @@ export class OrdersService {
           item.quantity,
         );
         await draftLine(item.variant, item.quantity, unitPriceGross, null, null);
+        const free = freeUnits(item.variant, item.quantity);
+        if (free > 0) {
+          await draftLine(item.variant, free, ZERO, null, null);
+        }
       }
 
       // PACK LINES — regrouped by (packInstanceId, variantId) first, since a
@@ -517,6 +541,21 @@ export class OrdersService {
             packProductId,
             packInstanceId,
           );
+        }
+
+        // The free copy of a pack is a pack of its own — a second instance of
+        // the same pack product at zero — so every surface that groups lines by
+        // instance shows "the pack" and "the free pack", not one merged pack.
+        const freePackInstanceId = randomUUID();
+        for (const share of allocated) {
+          const variant = referenceVariantByVariantId.get(share.lineId);
+          if (variant === undefined) {
+            continue;
+          }
+          const free = freeUnits(variant, share.quantity * packQuantity);
+          if (free > 0) {
+            await draftLine(variant, free, ZERO, packProductId, freePackInstanceId);
+          }
         }
       }
 

@@ -63,6 +63,7 @@ function cart(discountCode: string | null = null, discountTotal = 0): Cart {
     discountCode,
     discountCodes: discountCode === null ? [] : [discountCode],
     problems: [],
+    promotion: null,
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
   };

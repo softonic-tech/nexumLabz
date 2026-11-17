@@ -7,12 +7,14 @@ import {
   resolveUnitPrice,
   STACK_DISCOUNT_BEST_PRICE_QUANTITY,
   type Locale,
+  type Promotion,
   type PublicProduct,
   type PublicProductVariant,
 } from "@nexum/contracts";
 import { formatMoney, multiply } from "@nexum/money";
 import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { defaultSelectedQuantity, PriceTierPicker } from "@/components/price-tier-picker";
+import { PromoProductNotice } from "@/components/promo";
 import {
   addOnQuantity,
   defaultAddOnSelection,
@@ -61,6 +63,8 @@ interface ProductPurchasePanelProps {
    * add-on section at all.
    */
   addOns?: readonly PublicProduct[];
+  /** The promotion running now; its notice sits under the price. */
+  promotion?: Promotion | null;
 }
 
 type Status = "idle" | "adding" | "added" | "error";
@@ -72,6 +76,7 @@ export function ProductPurchasePanel({
   locale,
   product,
   addOns = [],
+  promotion = null,
 }: ProductPurchasePanelProps) {
   const t = useTranslations("product");
   const { variants, selected, select, hasChosen } = useSelectedVariant();
@@ -206,6 +211,7 @@ export function ProductPurchasePanel({
             {formatMoney(selected.price.compareAtGross, currency, locale)}
           </p>
         )}
+      {promotion !== null && <PromoProductNotice />}
 
       {showPicker && (
         <fieldset ref={pickerRef} className="mt-6">

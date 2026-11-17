@@ -6,6 +6,7 @@ import {
   publicCertificateSchema,
   publicProductSchema,
   type ProductKind,
+  type Promotion,
   type PublicCertificate,
   type PublicPackComponent,
   type PublicProduct,
@@ -32,8 +33,11 @@ const {
   fetchProductPackComponents,
   fetchProducts,
   fetchCertificates,
+  fetchCurrentPromotion,
 } = vi.hoisted(() => ({
   fetchCertificates: vi.fn(async (): Promise<PublicCertificate[]> => []),
+  // No promotion unless a test runs one.
+  fetchCurrentPromotion: vi.fn(async (): Promise<Promotion | null> => null),
   fetchProductBySlug: vi.fn(),
   fetchAllProducts: vi.fn(),
   fetchProductAddOns: vi.fn(async () => []),
@@ -70,6 +74,7 @@ vi.mock("@/lib/api", () => ({
   fetchFreeShippingThreshold: vi.fn(async () => null),
   // The link to the product's own analysis pages. Empty register = no link.
   fetchCertificates,
+  fetchCurrentPromotion,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -330,17 +335,43 @@ describe("ProductPage", () => {
     expect(screen.getByText(/34\.50/)).toBeInTheDocument();
   });
 
-  it("asks the shopper's six questions after the description (client request, 2026-11-03)", async () => {
+  it("asks the shopper's eight questions after the description (client requests, 2026-11-03 and 2026-11-17)", async () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     renderPage(await ProductPage(params("es")), "es");
 
     const faq = screen.getByTestId("product-faq");
-    // The store's six, after the two this product answers from its own data
+    // The store's eight, after the two this product answers from its own data
     // (its price, its analyses — one variant, so no dosage question).
-    expect(faq.querySelectorAll("details")).toHaveLength(8);
+    expect(faq.querySelectorAll("details")).toHaveLength(10);
     expect(faq).toHaveTextContent("¿El precio es por vial?");
+    expect(faq).toHaveTextContent("¿Hacéis envíos a toda Europa?");
+    expect(faq).toHaveTextContent("¿Vuestros péptidos son de alta calidad?");
     expect(faq).toHaveTextContent("¿Es para uso humano?");
+    // Pickup points only: home delivery is no longer promised here.
+    expect(faq).toHaveTextContent("InPost, Mondial Relay o UPS");
+    expect(faq).not.toHaveTextContent("domicilio");
+  });
+
+  it("shows the 2x1 notice under the price while the promotion runs", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+    fetchCurrentPromotion.mockResolvedValueOnce({
+      kind: "BUY_ONE_GET_ONE",
+      startsAt: "2026-11-17T00:00:00.000Z",
+      endsAt: "2026-12-17T22:59:59.000Z",
+    });
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.getByTestId("promo-product-notice")).toHaveTextContent("compra 1 y llévate 2");
+  });
+
+  it("shows no 2x1 notice when no promotion runs", async () => {
+    fetchProductBySlug.mockResolvedValue(makeProduct({}));
+
+    renderPage(await ProductPage(params("es")), "es");
+
+    expect(screen.queryByTestId("promo-product-notice")).not.toBeInTheDocument();
   });
 
   it("hands the cart a VARIANT id, preferring one that is actually in stock", async () => {

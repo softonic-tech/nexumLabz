@@ -154,7 +154,7 @@ describe("ProductCard", () => {
     );
 
     const box = screen.getByTestId("card-volume-offers");
-    expect(box).toHaveTextContent("Compra más, ahorra más");
+    expect(box).toHaveTextContent("Descuento extra");
     const rows = Array.from(box.querySelectorAll("li")).map((row) =>
       (row.textContent ?? "").replace(/\s+/g, " "),
     );

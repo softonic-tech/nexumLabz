@@ -620,10 +620,10 @@ describe("buildPayload — volume tiers", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // 49.99 EUR at -10/-15%.
+    // 49.99 EUR at -5/-10%.
     expect(result.value.variants[0]?.priceTiers).toEqual([
-      { minQuantity: 2, unitPriceGross: 4499 },
-      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 2, unitPriceGross: 4749 },
+      { minQuantity: 3, unitPriceGross: 4499 },
     ]);
   });
 
@@ -801,8 +801,8 @@ describe("<ProductForm /> — stack discount", () => {
 
     expect(value.stackDiscountEnabled).toBe(true);
     expect(value.variants[0]?.priceTiers).toEqual([
-      { minQuantity: 2, unitPriceGross: 4499 },
-      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 2, unitPriceGross: 4749 },
+      { minQuantity: 3, unitPriceGross: 4499 },
     ]);
   });
 });
@@ -1264,12 +1264,12 @@ describe("classifyVariantChanges", () => {
       variants: values.variants.map((variant) => ({ ...variant, priceGross: "59.99" })),
     }));
 
-    // 59.99 EUR at -10/-15%.
+    // 59.99 EUR at -5/-10%.
     expect(result.updatedVariants[0]?.patch).toMatchObject({
       priceGross: 5999,
       priceTiers: [
-        { minQuantity: 2, unitPriceGross: 5399 },
-        { minQuantity: 3, unitPriceGross: 5099 },
+        { minQuantity: 2, unitPriceGross: 5699 },
+        { minQuantity: 3, unitPriceGross: 5399 },
       ],
     });
   });

@@ -27,6 +27,7 @@ export * from "./lib/identity";
 export * from "./lib/catalog";
 export * from "./lib/certificates";
 export * from "./lib/commerce";
+export * from "./lib/promotion";
 export * from "./lib/traffic";
 export * from "./lib/shipping";
 export * from "./lib/fulfilment";

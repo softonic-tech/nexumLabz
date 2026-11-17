@@ -500,10 +500,10 @@ describe("ProductsService.create", () => {
         create: { minQuantity: number; unitPriceGross: number }[];
       };
 
-      // 49.99 EUR at -10/-15%.
+      // 49.99 EUR at -5/-10%.
       expect(tiers.create).toEqual([
-        { minQuantity: 2, unitPriceGross: 4499 },
-        { minQuantity: 3, unitPriceGross: 4249 },
+        { minQuantity: 2, unitPriceGross: 4749 },
+        { minQuantity: 3, unitPriceGross: 4499 },
       ]);
     });
 
@@ -991,10 +991,10 @@ describe("ProductsService.updateVariant", () => {
       );
 
       expect(harness.recorded.priceTierDeleteWheres).toEqual([{ variantId: VARIANT_ID }]);
-      // 59.99 EUR at -10/-15%.
+      // 59.99 EUR at -5/-10%.
       expect(harness.recorded.priceTierCreateManyData).toEqual([
-        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 5399 },
-        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 5099 },
+        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 5699 },
+        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 5399 },
       ]);
     });
 
@@ -1017,8 +1017,8 @@ describe("ProductsService.updateVariant", () => {
       // Price untouched (4999), proving the recompute runs on every call once
       // the flag is on, not only when price itself changed in this call.
       expect(harness.recorded.priceTierCreateManyData).toEqual([
-        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
-        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
+        { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 4749 },
+        { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 4499 },
       ]);
     });
 
@@ -1173,8 +1173,8 @@ describe("ProductsService.addVariant", () => {
     };
 
     expect(tiers.create).toEqual([
-      { minQuantity: 2, unitPriceGross: 4499 },
-      { minQuantity: 3, unitPriceGross: 4249 },
+      { minQuantity: 2, unitPriceGross: 4749 },
+      { minQuantity: 3, unitPriceGross: 4499 },
     ]);
   });
 
@@ -1221,12 +1221,12 @@ describe("ProductsService.update — stack discount", () => {
       { variantId: VARIANT_ID },
       { variantId: OTHER_VARIANT_ID },
     ]);
-    // 9.99 EUR and 49.99 EUR at -10/-15%.
+    // 9.99 EUR and 49.99 EUR at -5/-10%.
     expect(harness.recorded.priceTierCreateManyData).toEqual([
-      { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 899 },
-      { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 849 },
-      { variantId: OTHER_VARIANT_ID, minQuantity: 2, unitPriceGross: 4499 },
-      { variantId: OTHER_VARIANT_ID, minQuantity: 3, unitPriceGross: 4249 },
+      { variantId: VARIANT_ID, minQuantity: 2, unitPriceGross: 949 },
+      { variantId: VARIANT_ID, minQuantity: 3, unitPriceGross: 899 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 2, unitPriceGross: 4749 },
+      { variantId: OTHER_VARIANT_ID, minQuantity: 3, unitPriceGross: 4499 },
     ]);
   });
 

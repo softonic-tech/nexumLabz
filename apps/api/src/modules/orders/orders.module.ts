@@ -6,6 +6,7 @@ import { TaxModule } from "../tax/tax.module";
 import { AdminOrdersController } from "./admin-orders.controller";
 import { OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
+import { PricingModule } from "../pricing/pricing.module";
 
 /**
  * OrdersModule.
@@ -34,7 +35,7 @@ import { OrdersService } from "./orders.service";
 // cart's discount code (DiscountsModule), and commits the stock reserved at
 // checkout when the order is paid (CatalogModule's ProductInventoryService).
 @Module({
-  imports: [CatalogModule, TaxModule, DiscountsModule],
+  imports: [CatalogModule, TaxModule, DiscountsModule, PricingModule],
   controllers: [OrdersController, AdminOrdersController],
   providers: [OrdersService],
   exports: [OrdersService],

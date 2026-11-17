@@ -82,8 +82,9 @@ describe("PriceTierPicker", () => {
     const texts = tileTexts();
     // 4949/5499 -> 10 % off; 3299/5499 -> 40 % off. Measured against 54,99 both
     // times, because that is the only baseline on screen to check against.
-    expect(texts.some((t) => t.includes("2 unidades") && t.includes("10%"))).toBe(true);
-    expect(texts.some((t) => t.includes("10 unidades") && t.includes("40%"))).toBe(true);
+    // Labelled as an EXTRA discount since 2026-11-17 (the client's wording).
+    expect(texts.some((t) => t.includes("2 unidades") && t.includes("10 % de descuento extra"))).toBe(true);
+    expect(texts.some((t) => t.includes("10 unidades") && t.includes("40 % de descuento extra"))).toBe(true);
   });
 
   it("sorts tiers itself rather than trusting the array order", () => {

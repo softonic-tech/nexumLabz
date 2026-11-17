@@ -65,6 +65,7 @@ function cartItem(variantId: string, quantity: number): Cart["items"][number] {
     packProductId: null,
     packInstanceId: null,
     category: null,
+    freeQuantity: 0,
   };
 }
 
@@ -201,13 +202,15 @@ class FakeInventory implements CheckoutInventoryPort {
   readonly reserved: ReserveStock[] = [];
   readonly released: string[] = [];
   failOnVariant: string | null = null;
+  /** Fail the Nth reserve call (0-based), whatever its variant. */
+  failOnCall: number | null = null;
   private seq = 0;
 
   async reserve(
     input: ReserveStock,
   ): Promise<{ reservationId: string; expiresAt: Date }> {
     this.reserved.push(input);
-    if (this.failOnVariant === input.variantId) {
+    if (this.failOnVariant === input.variantId || this.failOnCall === this.reserved.length - 1) {
       throw CatalogError.outOfStock(`Insufficient stock for ${input.variantId}`);
     }
     this.seq += 1;
@@ -498,6 +501,33 @@ describe("CheckoutService.startCheckout", () => {
     expect(harness.inventory.released).toEqual(["res_1"]);
     expect(harness.orders.calls).toEqual([]);
     expect(harness.payments.calls).toEqual([]);
+  });
+
+  it("reserves the 2x1's free units after the bought ones, best-effort, and weighs them", async () => {
+    harness = buildHarness(
+      buildCart({
+        items: [
+          { ...cartItem(VARIANT_A, 1), freeQuantity: 1 },
+          { ...cartItem(VARIANT_B, 2), freeQuantity: 2 },
+        ],
+      }),
+    );
+    // Calls: A bought, B bought, A free, B free — B's free units are out of stock.
+    harness.inventory.failOnCall = 3;
+
+    await harness.service.startCheckout(ACTOR, request());
+
+    expect(harness.inventory.reserved.map((entry) => [entry.variantId, entry.quantity])).toEqual([
+      [VARIANT_A, 1],
+      [VARIANT_B, 2],
+      [VARIANT_A, 1],
+      [VARIANT_B, 2],
+    ]);
+    // The sale goes ahead without the missing gift (the client's call).
+    expect(harness.inventory.released).toEqual([]);
+    expect(harness.orders.calls).toHaveLength(1);
+    // (1 + 1) × 100 g + (2 + 2) × 250 g.
+    expect(harness.orders.calls[0]?.fulfilment?.parcelWeightGrams).toBe(1200);
   });
 
   it("releases all reservations when order creation is refused", async () => {

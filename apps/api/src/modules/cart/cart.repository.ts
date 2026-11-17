@@ -116,11 +116,19 @@ export interface VariantSnapshot {
    * `addPack` is the only way a pack reaches a cart.
    */
   readonly isPackVariant: boolean;
+  /** `product.listed`: a catalogue product, not an add-on. Earns the 2x1. */
+  readonly isListed: boolean;
   /**
    * The product's primary category, named for analytics
    * (`analyticsCategoryName`); null when it has none.
    */
   readonly category: string | null;
+  /**
+   * The products this variant's product offers as add-ons (`ProductAddOn`
+   * edges, host side). What earns a FREE add-on unit in the cart: see
+   * `free-add-on-limit.ts`.
+   */
+  readonly addOnProductIds: readonly string[];
 }
 
 export interface CreateCartInput {

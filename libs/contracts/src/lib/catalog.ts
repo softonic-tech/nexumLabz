@@ -292,8 +292,8 @@ export const STACK_DISCOUNT_SCHEDULE: readonly {
   readonly minQuantity: number;
   readonly percentOff: number;
 }[] = [
-  { minQuantity: 2, percentOff: 10 },
-  { minQuantity: 3, percentOff: 15 },
+  { minQuantity: 2, percentOff: 5 },
+  { minQuantity: 3, percentOff: 10 },
 ];
 
 /**
@@ -321,7 +321,11 @@ export const STACK_DISCOUNT_BEST_PRICE_QUANTITY = 3;
 export function computeStackDiscountTiers(basePriceGross: Minor): PriceTier[] {
   return STACK_DISCOUNT_SCHEDULE.map(({ minQuantity, percentOff }) => ({
     minQuantity,
-    unitPriceGross: toMinor(Math.round(basePriceGross * (1 - percentOff / 100))),
+    // INTEGER ARITHMETIC, rounded half up: `base * (100 - pct)` is exact, so
+    // this matches SQL's `ROUND(base * (100 - pct) / 100.0)` to the cent — the
+    // form the 2026-11-17 re-pricing migration used. `base * 0.95` in floating
+    // point would round some prices a cent the other way.
+    unitPriceGross: toMinor(Math.round((basePriceGross * (100 - percentOff)) / 100)),
   }));
 }
 
