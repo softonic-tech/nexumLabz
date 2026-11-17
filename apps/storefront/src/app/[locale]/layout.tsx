@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono, Montserrat, Poppins } from "next/font/google";
+import { Bebas_Neue, Schibsted_Grotesk, Instrument_Serif, JetBrains_Mono, Montserrat, Poppins } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -44,6 +44,16 @@ const poppins = Poppins({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-poppins",
+});
+/**
+ * The Black Month promotion banner's display face (client's chosen design,
+ * 2026-11-17). One weight exists; `swap` so the banner never waits on it.
+ */
+const bebas = Bebas_Neue({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-bebas",
+  display: "swap",
 });
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
@@ -105,7 +115,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   return (
     <html
       lang={locale}
-      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable} ${poppins.variable}`}
+      className={`${schibsted.variable} ${instrument.variable} ${jetbrains.variable} ${montserrat.variable} ${poppins.variable} ${bebas.variable}`}
     >
       {gtmId !== null && (
         <head>

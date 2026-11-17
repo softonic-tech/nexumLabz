@@ -23,10 +23,3 @@ export function remainingUntil(endsAt: string, now: number): Remaining | null {
     seconds: left % 60,
   };
 }
-
-/** `hh:mm:ss`, zero-padded. */
-export function clock(remaining: Remaining): string {
-  return [remaining.hours, remaining.minutes, remaining.seconds]
-    .map((part) => String(part).padStart(2, "0"))
-    .join(":");
-}

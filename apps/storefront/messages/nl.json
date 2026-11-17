@@ -2560,16 +2560,23 @@
     }
   },
   "promo": {
-    "eyebrow": "Black Month",
-    "title": "2×1 op alle producten",
-    "subtitle": "Koop er één, krijg er één gratis",
     "footnote": "*Exclusief bacteriostatisch water.",
     "endsIn": "Eindigt over",
-    "days": "{count, plural, one {# dag} other {# dagen}}",
     "productNotice": "Black Month 2×1: koop 1, krijg er 2. De gratis eenheid wordt automatisch aan je winkelmand toegevoegd.",
     "cartStrip": "Black Month 2×1: 1 gratis bij elk product dat je koopt",
     "free": "Gratis",
     "freeLine": "Black Month 2×1 · ×{count}",
-    "freePack": "Gratis pakket"
+    "freePack": "Gratis pakket",
+    "titleTop": "Black",
+    "titleBottom": "Month",
+    "special": "Speciale aanbieding",
+    "tagline": "Koop er één, krijg er één gratis",
+    "allProducts": "Op alle producten",
+    "unitDays": "Dagen",
+    "unitHours": "Uur",
+    "unitMinutes": "Min",
+    "unitSeconds": "Sec",
+    "cta": "Bekijk producten",
+    "until": "Tot {date}"
   }
 }

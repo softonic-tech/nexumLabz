@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { CartItem, Promotion } from "@nexum/contracts";
 
-import { clock, remainingUntil, type Remaining } from "@/lib/promo/countdown";
+import { Link } from "@/i18n/navigation";
+import { remainingUntil, type Remaining } from "@/lib/promo/countdown";
 
 /**
  * The 2x1 ("Black Month") on screen: the home-page banner, the product-page
@@ -43,36 +44,106 @@ export interface PromoBannerProps {
   readonly promotion: Promotion;
 }
 
-/** The home page's opening box. Hides itself the moment the promotion ends. */
+/** Two digits for the countdown, or a placeholder until the clock is known. */
+function pad(value: number | undefined): string {
+  return value === undefined ? "--" : String(value).padStart(2, "0");
+}
+
+/**
+ * The home page's opening banner — the client's chosen "Black Month" design
+ * (2026-11-17): a royal-blue panel with the tilted BLACK / MONTH, a navy
+ * diagonal panel with the framed 2×1, the live countdown and the way in.
+ * Styles live in `globals.css` (`.bm*`), on the site's own colour variables.
+ * Hides itself the moment the promotion ends.
+ */
 export function PromoBanner({ promotion }: PromoBannerProps) {
   const t = useTranslations("promo");
+  const format = useFormatter();
   const { mounted, remaining } = useRemaining(promotion.endsAt);
   if (mounted && remaining === null) return null;
 
+  const units = [
+    { key: "days", value: pad(remaining?.days), label: t("unitDays") },
+    { key: "hours", value: pad(remaining?.hours), label: t("unitHours") },
+    { key: "minutes", value: pad(remaining?.minutes), label: t("unitMinutes") },
+    { key: "seconds", value: pad(remaining?.seconds), label: t("unitSeconds") },
+  ];
+  // Pinned to the shop's own time zone, so the server render and the browser
+  // agree and every visitor reads the same deadline.
+  const until = format.dateTime(new Date(promotion.endsAt), {
+    day: "numeric",
+    month: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Madrid",
+  });
+
   return (
-    <section data-testid="promo-banner" aria-labelledby="promo-banner-title" className="wrap pt-4">
-      <div className="rounded-2xl bg-gradient-to-r from-accent to-accent-bright px-5 py-5 text-center text-white shadow-lg sm:px-8">
-        <p className="flex items-center justify-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-white/85">
-          <GiftIcon className="tracking-normal" />
-          {t("eyebrow")}
-        </p>
-        <h2 id="promo-banner-title" className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
-          {t("title")}
-        </h2>
-        <p className="mt-1 text-sm font-medium uppercase tracking-widest text-white/90">{t("subtitle")}</p>
-        {remaining !== null && (
-          <p
-            data-testid="promo-countdown"
-            className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm"
-          >
-            <span className="text-white/85">{t("endsIn")}</span>
-            <span className="font-figure font-semibold tabular-nums">
-              {remaining.days > 0 && `${t("days", { count: remaining.days })} · `}
-              {clock(remaining)}
-            </span>
+    <section data-testid="promo-banner" aria-labelledby="promo-banner-title" className="bm wrap">
+      <div className="bm__card">
+        <div className="bm__left">
+          <svg aria-hidden="true" className="bm__d bm__d-zig" width="44" height="12" viewBox="0 0 44 12">
+            <path className="bm__deco-sky" d="M2 10 l8 -8 l8 8 l8 -8 l8 8 l8 -8" />
+          </svg>
+          <svg aria-hidden="true" className="bm__d bm__d-tri" width="16" height="14" viewBox="0 0 16 14">
+            <path className="bm__deco-navy" d="M1 2 l13 3 l-9 8 z" />
+          </svg>
+          <svg aria-hidden="true" className="bm__d bm__d-dots" width="26" height="16" viewBox="0 0 26 16">
+            <g className="bm__deco-sky-fill">
+              <circle cx="3" cy="3" r="2" /><circle cx="13" cy="3" r="2" /><circle cx="23" cy="3" r="2" />
+              <circle cx="3" cy="13" r="2" /><circle cx="13" cy="13" r="2" /><circle cx="23" cy="13" r="2" />
+            </g>
+          </svg>
+
+          <h2 id="promo-banner-title" className="bm__title">
+            <span className="bm__black">{t("titleTop")}</span>
+            <span className="bm__month">{t("titleBottom")}</span>
+          </h2>
+          <p className="bm__pitch">
+            <span className="bm__special">{t("special")}</span>
+            <span className="bm__tagline">{t("tagline")}</span>
           </p>
-        )}
-        <p className="mt-2 text-[11px] italic text-white/75">{t("footnote")}</p>
+        </div>
+
+        <div className="bm__right">
+          <svg aria-hidden="true" className="bm__d bm__d-rings" width="96" height="96" viewBox="0 0 96 96">
+            <circle className="bm__deco-ring" cx="48" cy="48" r="14" />
+            <circle className="bm__deco-ring" cx="48" cy="48" r="26" />
+            <circle className="bm__deco-ring" cx="48" cy="48" r="38" />
+          </svg>
+          <svg aria-hidden="true" className="bm__d bm__d-tri2" width="14" height="14" viewBox="0 0 14 14">
+            <path className="bm__deco-mid" d="M2 4 l10 -3 l-1 11 z" />
+          </svg>
+
+          <p className="bm__frame">
+            <span className="bm__tab">{t("allProducts")}</span>
+            <span className="bm__deal">2×1</span>
+          </p>
+
+          <div className="bm__side">
+            <div className="bm__count" data-testid="promo-countdown">
+              <span className="bm__ends">{t("endsIn")}</span>
+              <span className="bm__units">
+                {units.map((unit) => (
+                  <span key={unit.key} className="bm__unit">
+                    <span className="bm__num">{unit.value}</span>
+                    <span className="bm__lbl">{unit.label}</span>
+                  </span>
+                ))}
+              </span>
+            </div>
+            <Link href="/products" className="bm__cta">
+              {t("cta")}
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12h14" />
+                <path d="m13 6 6 6-6 6" />
+              </svg>
+            </Link>
+            <p className="bm__note">
+              {t("until", { date: until })} · {t("footnote")}
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   );

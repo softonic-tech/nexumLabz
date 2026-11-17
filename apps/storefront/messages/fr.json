@@ -2560,16 +2560,23 @@
     }
   },
   "promo": {
-    "eyebrow": "Black Month",
-    "title": "2×1 sur tous les produits",
-    "subtitle": "Un acheté, un offert",
     "footnote": "*Hors eau bactériostatique.",
     "endsIn": "Se termine dans",
-    "days": "{count, plural, one {# jour} other {# jours}}",
     "productNotice": "Black Month 2×1 : achetez-en 1, recevez-en 2. L’unité offerte est ajoutée automatiquement à votre panier.",
     "cartStrip": "Black Month 2×1 : 1 offert pour chaque produit acheté",
     "free": "Offert",
     "freeLine": "Black Month 2×1 · ×{count}",
-    "freePack": "Pack offert"
+    "freePack": "Pack offert",
+    "titleTop": "Black",
+    "titleBottom": "Month",
+    "special": "Offre spéciale",
+    "tagline": "Un acheté, un offert",
+    "allProducts": "Sur tous les produits",
+    "unitDays": "Jours",
+    "unitHours": "Heures",
+    "unitMinutes": "Min",
+    "unitSeconds": "Sec",
+    "cta": "Voir les produits",
+    "until": "Jusqu’au {date}"
   }
 }

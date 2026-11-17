@@ -2560,16 +2560,23 @@
     }
   },
   "promo": {
-    "eyebrow": "Black Month",
-    "title": "2×1 on all products",
-    "subtitle": "Buy one, get one free",
     "footnote": "*Excludes bacteriostatic water.",
     "endsIn": "Ends in",
-    "days": "{count, plural, one {# day} other {# days}}",
     "productNotice": "Black Month 2×1 — buy 1, get 2. The free unit is added to your basket automatically.",
     "cartStrip": "Black Month 2×1 — 1 free of every product you buy",
     "free": "Free",
     "freeLine": "Black Month 2×1 · ×{count}",
-    "freePack": "Free pack"
+    "freePack": "Free pack",
+    "titleTop": "Black",
+    "titleBottom": "Month",
+    "special": "Special offer",
+    "tagline": "Buy one, get one free",
+    "allProducts": "On all products",
+    "unitDays": "Days",
+    "unitHours": "Hours",
+    "unitMinutes": "Min",
+    "unitSeconds": "Sec",
+    "cta": "Shop now",
+    "until": "Until {date}"
   }
 }
