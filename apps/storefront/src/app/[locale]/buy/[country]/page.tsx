@@ -7,15 +7,16 @@ import { formatMoney } from "@nexum/money";
 
 import { ProductGrid } from "@/components/product-grid";
 import { Link } from "@/i18n/navigation";
-import { fetchProducts } from "@/lib/api";
+import { fetchAllProducts, fetchProducts } from "@/lib/api";
 import { catalogKindQuery } from "@/lib/catalog/listing";
-import { languageTag } from "@/lib/catalog/view";
+import { languageTag, pickTranslation } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import {
   FREE_SHIPPING_FROM,
   SERVED_COUNTRIES,
   SHIPPING_RATES,
   findServedCountry,
+  productCountries,
   type ServedCountry,
 } from "@/lib/shipping/served-countries";
 import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
@@ -87,6 +88,14 @@ export default async function CountryPage({ params }: CountryPageProps) {
   })
     .then((page) => page.items)
     .catch(() => []);
+
+  // The country's own product pages, only in the languages it has them in.
+  const productLinks = productCountries(activeLocale).some((entry) => entry.slug === country.slug)
+    ? (await fetchAllProducts({ locale: activeLocale }).catch(() => [])).map((product) => ({
+        slug: product.slug,
+        name: pickTranslation(product, activeLocale)?.name ?? product.slug,
+      }))
+    : [];
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
@@ -160,6 +169,24 @@ export default async function CountryPage({ params }: CountryPageProps) {
               {t("allProducts")}
             </Link>
           </p>
+        </section>
+      )}
+
+      {productLinks.length > 0 && (
+        <section className="mt-16 border-t border-line pt-10">
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("product.productsHeading", { in: where })}
+          </h2>
+          {/* Plain links, so a crawler reaches every product's page for this country. */}
+          <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {productLinks.map((entry) => (
+              <li key={entry.slug}>
+                <Link href={`/buy/${country.slug}/${entry.slug}`} className="text-accent hover:underline">
+                  {entry.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

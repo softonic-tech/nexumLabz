@@ -6,9 +6,11 @@ import { fetchAddOns } from "@/lib/catalog/add-ons";
 import { findMoleculePage } from "@/lib/catalog/certificate-pages";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
 import { fetchPackComponents } from "@/lib/catalog/pack-components";
+import { productQuestions } from "@/lib/catalog/product-questions";
 import { productRating, productReviews } from "@/lib/catalog/ratings";
 import { categoryName, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
+import { productCountries } from "@/lib/shipping/served-countries";
 import { absoluteUrl } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
@@ -43,13 +45,15 @@ interface ProductDetailOptions {
 export async function renderProductDetail({ product, locale, dosageSlug }: ProductDetailOptions) {
   const t = await getTranslations({ locale, namespace: "product" });
   const tNav = await getTranslations({ locale, namespace: "products" });
+  const tBuy = await getTranslations({ locale, namespace: "buy" });
+  // The countries this locale has a "<product> delivered to <country>" page for.
+  const deliveredTo = productCountries(locale);
 
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
   const dosages = dosagePages(product);
   const currentDosage = dosages.find((page) => page.slug === dosageSlug);
-  const productFaq = asArray(faqEntrySchema, t.raw("faqItems"));
   // Null until the product has real reviews — the stars and the block then
   // render nothing (see `@/lib/catalog/ratings`).
   const rating = productRating(product.slug);
@@ -91,6 +95,12 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
   const analyses = await fetchCertificates()
     .then((certificates) => findMoleculePage(certificates, product.slug))
     .catch(() => undefined);
+
+  // This product's own questions first, then the store's standing ones.
+  const productFaq = [
+    ...productQuestions({ product, name, locale, analyses, t: (key, values) => t(`ownFaq.${key}`, values) }),
+    ...asArray(faqEntrySchema, t.raw("faqItems")),
+  ];
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
@@ -253,6 +263,20 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
       {/* After the description, as the client asked (2026-11-03): the
           questions a shopper has at this point — box contents, lot, price per
           vial, shipping, stock, use. The same six on every product page. */}
+      {deliveredTo.length > 0 && (
+        <nav aria-label={tBuy("product.otherCountries", { name })} className="mt-10 text-sm text-muted">
+          <span className="text-muted2">{tBuy("product.otherCountries", { name })} </span>
+          {deliveredTo.map((country, index) => (
+            <span key={country.slug}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <Link href={`/buy/${country.slug}/${product.slug}`} className="text-accent hover:underline">
+                {tBuy(`in.${country.slug}`)}
+              </Link>
+            </span>
+          ))}
+        </nav>
+      )}
+
       {productFaq.length > 0 && (
         <div className="mt-16 border-t border-line pt-10" data-testid="product-faq">
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">{t("faqHeading")}</h2>

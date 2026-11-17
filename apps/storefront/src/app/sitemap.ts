@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import type { Locale } from "@nexum/contracts";
 import { STOREFRONT_LOCALES } from "@nexum/i18n";
 import { fetchAllBlogPosts, fetchAllProducts, fetchCategories, fetchCertificates } from "@/lib/api";
 import { moleculePages } from "@/lib/catalog/certificate-pages";
@@ -6,7 +7,7 @@ import { dosagePages } from "@/lib/catalog/dosage";
 import { blogLocales } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES, localizedPageAlternates, type LocalizedPage } from "@/lib/localized-pages";
 import { selectHomeCategories } from "@/lib/home";
-import { SERVED_COUNTRIES } from "@/lib/shipping/served-countries";
+import { COUNTRY_PRODUCT_LOCALES, SERVED_COUNTRIES, isProductCountry } from "@/lib/shipping/served-countries";
 import { absoluteUrl, localeAlternates } from "@/lib/site";
 
 /**
@@ -111,6 +112,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     everyLocale(`/categories/${category.slug}`, 0.7, "weekly"),
   );
 
+  // "<product> delivered to <country>", in the country's own languages only
+  // (`COUNTRY_PRODUCT_LOCALES`): elsewhere the address redirects to the product.
+  const productCountryEntries = products.flatMap((product) =>
+    SERVED_COUNTRIES.flatMap((country) => {
+      if (!isProductCountry(country.slug)) return [];
+      const locales: readonly Locale[] = COUNTRY_PRODUCT_LOCALES[country.slug];
+      const path = `/buy/${country.slug}/${product.slug}`;
+      return locales.map((locale) => ({
+        url: absoluteUrl(locale, path),
+        lastModified: new Date(),
+        changeFrequency: "weekly" as const,
+        priority: 0.6,
+        alternates: { languages: localeAlternates(path, locales) },
+      }));
+    }),
+  );
+
   const analysisEntries = moleculePages(certificates).flatMap((page) => [
     ...everyLocale(`/coa/${page.productSlug}`, 0.6, "weekly"),
     ...page.lots.flatMap((lot) => everyLocale(`/coa/${page.productSlug}/${lot.lotSlug}`, 0.5, "monthly")),
@@ -136,6 +154,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...localizedEntries,
     ...categoryEntries,
     ...productEntries,
+    ...productCountryEntries,
     ...analysisEntries,
     ...blogEntries,
   ];

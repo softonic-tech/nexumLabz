@@ -300,6 +300,22 @@
     "addSelected": "Add to cart",
     "lineTotal": "Total",
     "faqHeading": "Questions",
+    "ownFaq": {
+      "dosages": {
+        "question": "Which dosages of {name} are available?",
+        "answer": "{name} is available in {dosages}. Each dosage has its own page, with its price and stock."
+      },
+      "price": {
+        "question": "How much does {name} cost?",
+        "answer": "{name} costs {price}, VAT included.",
+        "answerFrom": "{name} starts at {price}, VAT included; the price depends on the dosage chosen."
+      },
+      "analysis": {
+        "question": "Is {name} tested by an independent laboratory?",
+        "answerPublished": "Yes. {count, plural, one {# lot of {name} has} other {# lots of {name} have}} a certificate of analysis published on its analysis page, and each report can be verified on the laboratory’s own site.",
+        "answerUnpublished": "Every batch is tested by HPLC and LC-MS by an independent laboratory before it ships. The report for {name} is not published on the Certificates page yet."
+      }
+    },
     "faqItems": [
       {
         "question": "What comes in the box?",
@@ -2366,6 +2382,26 @@
     "productsHeading": "Popular research peptides",
     "allProducts": "See all products",
     "otherCountries": "We also deliver to:",
+    "product": {
+      "metaTitle": "Buy {name} {in}",
+      "metaDescription": "{name} delivered {in} from within the EU: from {price}, pickup point {pickup}. Batches tested by an independent laboratory, tracked shipping.",
+      "heading": "{name} delivered {in}",
+      "lede": "Dosages, prices, published analyses and delivery options for an order of {name} shipped {in}.",
+      "viewProduct": "See {name}",
+      "pricesHeading": "{name}: dosages and prices",
+      "price": "Price, VAT included",
+      "availability": "Availability",
+      "analysesHeading": "Published laboratory analyses of {name}",
+      "otherCountries": "{name} is also delivered:",
+      "productsHeading": "Every product, delivered {in}",
+      "countries": {
+        "belgium": "Orders for Belgium leave our logistics centre inside the European Union, so the parcel never crosses a customs border. Prices are shown in euros, VAT included. The store is also available in French and in Dutch.",
+        "luxembourg": "Orders for Luxembourg leave our logistics centre inside the European Union, so the parcel never crosses a customs border. Prices are shown in euros, VAT included. The store is also available in French.",
+        "germany": "Orders for Germany leave our logistics centre inside the European Union, so the parcel never crosses a customs border. Prices are shown in euros, VAT included. There is no German version of the store yet: it is available in English, French, Spanish and Dutch.",
+        "italy": "Orders for Italy leave our logistics centre inside the European Union, so the parcel never crosses a customs border. Prices are shown in euros, VAT included. There is no Italian version of the store yet: it is available in English, French, Spanish and Dutch.",
+        "portugal": "Orders for Portugal leave our logistics centre inside the European Union, so the parcel never crosses a customs border. Prices are shown in euros, VAT included. There is no Portuguese version of the store yet: it is available in English, Spanish, French and Dutch."
+      }
+    },
     "in": {
       "belgium": "in Belgium",
       "france": "in France",

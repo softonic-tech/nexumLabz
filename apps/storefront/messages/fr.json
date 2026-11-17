@@ -300,6 +300,22 @@
     "addSelected": "Ajouter au panier",
     "lineTotal": "Total",
     "faqHeading": "Questions",
+    "ownFaq": {
+      "dosages": {
+        "question": "Quels dosages de {name} sont disponibles ?",
+        "answer": "{name} est proposé en {dosages}. Chaque dosage a sa propre page, avec son prix et son stock."
+      },
+      "price": {
+        "question": "Quel est le prix de {name} ?",
+        "answer": "{name} coûte {price}, TVA incluse.",
+        "answerFrom": "{name} est proposé à partir de {price}, TVA incluse ; le prix dépend du dosage choisi."
+      },
+      "analysis": {
+        "question": "{name} est-il analysé par un laboratoire indépendant ?",
+        "answerPublished": "Oui. {count, plural, one {# lot de {name} a} other {# lots de {name} ont}} un certificat d’analyse publié sur sa page d’analyses, et chaque rapport se vérifie sur le site du laboratoire lui-même.",
+        "answerUnpublished": "Chaque lot est analysé par HPLC et LC-MS par un laboratoire indépendant avant expédition. Le rapport de {name} n’est pas encore publié sur la page Certificats."
+      }
+    },
     "faqItems": [
       {
         "question": "Que contient le colis ?",
@@ -2366,6 +2382,26 @@
     "productsHeading": "Peptides de recherche populaires",
     "allProducts": "Voir tous les produits",
     "otherCountries": "Nous livrons aussi :",
+    "product": {
+      "metaTitle": "Acheter {name} {in}",
+      "metaDescription": "{name} livré {in} depuis l’UE : à partir de {price}, point relais {pickup}. Lots analysés par un laboratoire indépendant, expédition suivie.",
+      "heading": "{name} livré {in}",
+      "lede": "Dosages, prix, analyses publiées et options de livraison pour une commande de {name} expédiée {in}.",
+      "viewProduct": "Voir {name}",
+      "pricesHeading": "{name} : dosages et prix",
+      "price": "Prix, TVA incluse",
+      "availability": "Disponibilité",
+      "analysesHeading": "Analyses de laboratoire publiées de {name}",
+      "otherCountries": "{name} est aussi livré :",
+      "productsHeading": "Tous les produits, livrés {in}",
+      "countries": {
+        "belgium": "Les commandes pour la Belgique partent de notre centre logistique situé dans l’Union européenne : le colis ne franchit aucune douane. Les prix sont affichés en euros, TVA incluse. La boutique est disponible en français et en néerlandais.",
+        "luxembourg": "Les commandes pour le Luxembourg partent de notre centre logistique situé dans l’Union européenne : le colis ne franchit aucune douane. Les prix sont affichés en euros, TVA incluse. La boutique est disponible en français.",
+        "germany": "Les commandes pour l’Allemagne partent de notre centre logistique situé dans l’Union européenne : le colis ne franchit aucune douane. Les prix sont affichés en euros, TVA incluse. La boutique n’a pas encore de version allemande : elle est disponible en français, en anglais, en espagnol et en néerlandais.",
+        "italy": "Les commandes pour l’Italie partent de notre centre logistique situé dans l’Union européenne : le colis ne franchit aucune douane. Les prix sont affichés en euros, TVA incluse. La boutique n’a pas encore de version italienne : elle est disponible en français, en anglais, en espagnol et en néerlandais.",
+        "portugal": "Les commandes pour le Portugal partent de notre centre logistique situé dans l’Union européenne : le colis ne franchit aucune douane. Les prix sont affichés en euros, TVA incluse. La boutique n’a pas encore de version portugaise : elle est disponible en français, en espagnol, en anglais et en néerlandais."
+      }
+    },
     "in": {
       "belgium": "en Belgique",
       "france": "en France",

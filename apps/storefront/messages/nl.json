@@ -300,6 +300,22 @@
     "addSelected": "In winkelwagen",
     "lineTotal": "Totaal",
     "faqHeading": "Vragen",
+    "ownFaq": {
+      "dosages": {
+        "question": "In welke doseringen is {name} verkrijgbaar?",
+        "answer": "{name} is verkrijgbaar in {dosages}. Elke dosering heeft een eigen pagina, met prijs en voorraad."
+      },
+      "price": {
+        "question": "Wat kost {name}?",
+        "answer": "{name} kost {price}, inclusief btw.",
+        "answerFrom": "{name} is verkrijgbaar vanaf {price}, inclusief btw; de prijs hangt af van de gekozen dosering."
+      },
+      "analysis": {
+        "question": "Wordt {name} getest door een onafhankelijk laboratorium?",
+        "answerPublished": "Ja. {count, plural, one {# batch van {name} heeft} other {# batches van {name} hebben}} een analysecertificaat op de eigen analysepagina, en elk rapport is te verifiëren op de site van het laboratorium zelf.",
+        "answerUnpublished": "Elke batch wordt vóór verzending met HPLC en LC-MS getest door een onafhankelijk laboratorium. Het rapport van {name} is nog niet gepubliceerd op de pagina Certificaten."
+      }
+    },
     "faqItems": [
       {
         "question": "Wat zit er in het pakket?",
@@ -2366,6 +2382,26 @@
     "productsHeading": "Populaire onderzoekspeptiden",
     "allProducts": "Alle producten bekijken",
     "otherCountries": "We leveren ook in:",
+    "product": {
+      "metaTitle": "{name} kopen {in}",
+      "metaDescription": "{name} geleverd {in} vanuit de EU: vanaf {price}, afhaalpunt {pickup}. Batches getest door een onafhankelijk laboratorium, verzending met track & trace.",
+      "heading": "{name} geleverd {in}",
+      "lede": "Doseringen, prijzen, gepubliceerde analyses en bezorgopties voor een bestelling van {name} met levering {in}.",
+      "viewProduct": "Bekijk {name}",
+      "pricesHeading": "{name}: doseringen en prijzen",
+      "price": "Prijs, inclusief btw",
+      "availability": "Beschikbaarheid",
+      "analysesHeading": "Gepubliceerde laboratoriumanalyses van {name}",
+      "otherCountries": "{name} wordt ook geleverd:",
+      "productsHeading": "Alle producten, geleverd {in}",
+      "countries": {
+        "belgium": "Bestellingen voor België vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. De winkel is beschikbaar in het Nederlands en in het Frans.",
+        "luxembourg": "Bestellingen voor Luxemburg vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. De winkel is ook beschikbaar in het Frans.",
+        "germany": "Bestellingen voor Duitsland vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Duitse versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Frans en Spaans.",
+        "italy": "Bestellingen voor Italië vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Italiaanse versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Frans en Spaans.",
+        "portugal": "Bestellingen voor Portugal vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Portugese versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Spaans en Frans."
+      }
+    },
     "in": {
       "belgium": "in België",
       "france": "in Frankrijk",

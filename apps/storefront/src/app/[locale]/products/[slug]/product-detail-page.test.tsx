@@ -336,7 +336,9 @@ describe("ProductPage", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     const faq = screen.getByTestId("product-faq");
-    expect(faq.querySelectorAll("details")).toHaveLength(6);
+    // The store's six, after the two this product answers from its own data
+    // (its price, its analyses — one variant, so no dosage question).
+    expect(faq.querySelectorAll("details")).toHaveLength(8);
     expect(faq).toHaveTextContent("¿El precio es por vial?");
     expect(faq).toHaveTextContent("¿Es para uso humano?");
   });
