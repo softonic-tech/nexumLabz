@@ -6,7 +6,7 @@ import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchAllBlogPosts, fetchBlogPostBySlug } from "@/lib/api";
 import { blogLocales, blogTranslation, formatPostDate } from "@/lib/catalog/view";
 import { shareCard } from "@/lib/page-metadata";
-import { absoluteUrl, localeAlternates } from "@/lib/site";
+import { absoluteUrl, blogFeedUrl, localeAlternates } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { BlogPostJsonLd } from "@/components/blog/blog-post-json-ld";
 import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
@@ -71,6 +71,7 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
     alternates: {
       canonical: absoluteUrl(activeLocale, path),
       languages: localeAlternates(path, blogLocales(post)),
+      types: { "application/rss+xml": blogFeedUrl(activeLocale) },
     },
     openGraph: {
       ...shareCard({ locale: activeLocale, url: absoluteUrl(activeLocale, path), title, description }),

@@ -231,7 +231,7 @@ export default async function HomePage({ params }: HomePageProps) {
           <ul className="cat-tiles">
             {categories.map((category, i) => (
               <li key={category.slug}>
-                <Link href={`/products?category=${category.slug}`} className="cat-tile">
+                <Link href={`/categories/${category.slug}`} className="cat-tile">
                   <span className="cat-tile__index" aria-hidden="true">
                     {String(i + 1).padStart(2, "0")}
                   </span>

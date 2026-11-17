@@ -3,11 +3,14 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { CertificateCard } from "@/components/certificate-card";
+import { CertificateTable } from "@/components/certificate-table";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
 import { Link } from "@/i18n/navigation";
 import { certificatePageParams, resolveMoleculePage } from "@/lib/catalog/certificate-page-data";
 import { certificateView } from "@/lib/catalog/certificates";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { pageMetadata } from "@/lib/page-metadata";
+import { absoluteUrl } from "@/lib/site";
 
 export const revalidate = 60;
 
@@ -48,9 +51,34 @@ export default async function MoleculePage({ params }: MoleculePageProps) {
 
   const { page, productName } = resolved;
   const t = await getTranslations({ locale: resolved.locale, namespace: "coa" });
+  const url = absoluteUrl(resolved.locale, `/coa/${page.productSlug}`);
 
   return (
     <>
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(resolved.locale, "/") },
+          { name: t("title"), url: absoluteUrl(resolved.locale, "/coa") },
+          { name: productName, url },
+        ])}
+      />
+      {/* What the page is about, tied to the product page by URL: the offer
+          itself stays there. */}
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          "@id": `${url}#webpage`,
+          url,
+          name: t("molecule.heading", { product: productName }),
+          inLanguage: resolved.locale,
+          about: {
+            "@type": "Product",
+            name: productName,
+            url: absoluteUrl(resolved.locale, `/products/${page.productSlug}`),
+          },
+        }}
+      />
       <section className="wrap coa-hero">
         <div className="sec-head reveal">
           <div className="sec-head__txt">
@@ -74,6 +102,15 @@ export default async function MoleculePage({ params }: MoleculePageProps) {
             {t("howWeTest")}
           </Link>
         </p>
+      </section>
+
+      <section className="wrap reveal">
+        <CertificateTable
+          pages={[page]}
+          locale={resolved.locale}
+          showCompound={false}
+          t={(key) => t(`table.${key}`)}
+        />
       </section>
 
       <section className="wrap coa-register">

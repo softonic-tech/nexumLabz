@@ -10,12 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * catalog, it covers BOTH locales, and it never fails a build.
  */
 
-const { fetchAllProducts, fetchAllBlogPosts, fetchCertificates } = vi.hoisted(() => ({
+const { fetchAllProducts, fetchAllBlogPosts, fetchCertificates, fetchCategories } = vi.hoisted(() => ({
   fetchAllProducts: vi.fn(),
   fetchAllBlogPosts: vi.fn(),
   fetchCertificates: vi.fn(),
+  fetchCategories: vi.fn(),
 }));
-vi.mock("@/lib/api", () => ({ fetchAllProducts, fetchAllBlogPosts, fetchCertificates }));
+vi.mock("@/lib/api", () => ({ fetchAllProducts, fetchAllBlogPosts, fetchCertificates, fetchCategories }));
 
 import sitemap from "./sitemap";
 import robots from "./robots";
@@ -25,6 +26,7 @@ beforeEach(() => {
   fetchAllProducts.mockReset().mockResolvedValue([]);
   fetchAllBlogPosts.mockReset().mockResolvedValue([]);
   fetchCertificates.mockReset().mockResolvedValue([]);
+  fetchCategories.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -32,6 +34,23 @@ afterEach(() => {
 });
 
 describe("sitemap", () => {
+  it("lists a category page only when a shopper would find products in it", async () => {
+    const category = (slug: string, productCount: number) => ({
+      id: slug,
+      slug,
+      name: { es: slug },
+      sortOrder: 0,
+      productCount,
+    });
+    fetchCategories.mockResolvedValue([category("metabolico", 3), category("vacia", 0)]);
+
+    const urls = (await sitemap()).map((entry) => entry.url);
+
+    expect(urls).toContain("https://shop.test/categories/metabolico");
+    expect(urls).toContain("https://shop.test/fr/categories/metabolico");
+    expect(urls).not.toContain("https://shop.test/categories/vacia");
+  });
+
   it("lists every static route in BOTH locales", async () => {
     const entries = await sitemap();
     const urls = entries.map((entry) => entry.url);
@@ -47,7 +66,7 @@ describe("sitemap", () => {
   it("pages the API to exhaustion rather than taking the first 100", async () => {
     // `fetchAllProducts` follows `nextCursor`; a sitemap that silently stops at
     // product 100 is worse than none, because it looks complete.
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }, { slug: "omega-3", variants: [] }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [], media: [] }, { slug: "omega-3", variants: [], media: [] }]);
 
     const urls = (await sitemap()).map((entry) => entry.url);
 
@@ -57,7 +76,7 @@ describe("sitemap", () => {
   });
 
   it("declares hreflang alternates in all storefront locales", async () => {
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [], media: [] }]);
     const entry = (await sitemap()).find(
       (row) => row.url === "https://shop.test/products/creatine",
     );
@@ -83,7 +102,7 @@ describe("sitemap", () => {
   });
 
   it("ranks product pages above marketing pages", async () => {
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [], media: [] }]);
     const entries = await sitemap();
 
     const product = entries.find((row) => row.url.endsWith("/products/creatine"));
@@ -113,6 +132,7 @@ describe("sitemap — SEO landing pages", () => {
     fetchAllProducts.mockResolvedValue([
       {
         slug: "reta",
+        media: [],
         variants: [
           { id: "a", sku: "R-10", isActive: true, price: { gross: 100 }, name: { es: "10 mg" } },
           { id: "b", sku: "R-20", isActive: true, price: { gross: 200 }, name: { es: "20 mg" } },
@@ -183,7 +203,7 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
 
   it("still emits everything else when the blog read fails", async () => {
     fetchAllBlogPosts.mockRejectedValue(new Error("ECONNREFUSED"));
-    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [] }]);
+    fetchAllProducts.mockResolvedValue([{ slug: "creatine", variants: [], media: [] }]);
 
     const urls = (await sitemap()).map((entry) => entry.url);
 

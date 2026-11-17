@@ -3,12 +3,15 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { CertificateCard } from "@/components/certificate-card";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
 import { Link } from "@/i18n/navigation";
 import { certificatePageParams, resolveMoleculePage } from "@/lib/catalog/certificate-page-data";
+import { certificateReportSchema } from "@/lib/catalog/certificate-pages";
 import { certificateView } from "@/lib/catalog/certificates";
 import { formatPurity } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { pageMetadata } from "@/lib/page-metadata";
+import { absoluteUrl } from "@/lib/site";
 
 export const revalidate = 60;
 
@@ -29,6 +32,7 @@ async function resolveLot(params: LotPageProps["params"]) {
     locale,
     resolved,
     lotSlug: match.lotSlug,
+    certificate: match.certificate,
     view: certificateView(match.certificate, resolved.locale),
   };
 }
@@ -64,9 +68,31 @@ export default async function LotPage({ params }: LotPageProps) {
   const { resolved, view } = found;
   const t = await getTranslations({ locale: resolved.locale, namespace: "coa" });
   const lot = view.lotCode ?? view.sample;
+  const moleculeUrl = absoluteUrl(resolved.locale, `/coa/${resolved.page.productSlug}`);
+  const url = `${moleculeUrl}/${found.lotSlug}`;
 
   return (
     <>
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(resolved.locale, "/") },
+          { name: t("title"), url: absoluteUrl(resolved.locale, "/coa") },
+          { name: resolved.productName, url: moleculeUrl },
+          { name: lot, url },
+        ])}
+      />
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          ...certificateReportSchema({
+            url,
+            name: t("lot.heading", { product: resolved.productName, lot }),
+            productName: resolved.productName,
+            productUrl: absoluteUrl(resolved.locale, `/products/${resolved.page.productSlug}`),
+            certificate: found.certificate,
+          }),
+        }}
+      />
       <section className="wrap coa-hero">
         <div className="sec-head reveal">
           <div className="sec-head__txt">

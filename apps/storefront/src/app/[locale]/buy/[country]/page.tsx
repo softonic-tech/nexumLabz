@@ -18,7 +18,9 @@ import {
   findServedCountry,
   type ServedCountry,
 } from "@/lib/shipping/served-countries";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
 import { pageMetadata } from "@/lib/page-metadata";
+import { absoluteUrl } from "@/lib/site";
 
 export const revalidate = 60;
 
@@ -88,6 +90,23 @@ export default async function CountryPage({ params }: CountryPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(activeLocale, "/") },
+          { name: t("heading", { in: where }), url: absoluteUrl(activeLocale, `/buy/${country.slug}`) },
+        ])}
+      />
+      {/* What the page is about, in a form a crawler reads: delivery to one country. */}
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          url: absoluteUrl(activeLocale, `/buy/${country.slug}`),
+          name: t("heading", { in: where }),
+          inLanguage: activeLocale,
+          about: { "@type": "Country", identifier: country.code },
+        }}
+      />
       <header className="max-w-3xl">
         <h1 className="text-3xl font-semibold text-ink">{t("heading", { in: where })}</h1>
         <p className="mt-3 text-muted">{t("intro", { in: where })}</p>

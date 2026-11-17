@@ -327,6 +327,7 @@
       }
     ],
     "stickyChooseVariant": "Choose concentration",
+    "metaDescription": "{name}: research-grade compound, batch-tested by an independent laboratory (HPLC and LC-MS), certificate of analysis published per lot. Tracked EU shipping.",
     "buyTitle": "Buy {name}",
     "dosagesLabel": "Dosages:",
     "labAnalysesLink": "Lab analyses of {product} ({count, plural, one {# lot} other {# lots}})"
@@ -516,6 +517,13 @@
     "intro": "Compound sets built around specific research goals, at bundle pricing. Each bundle ships with batch-matched documentation.",
     "empty": "Bundles are being restocked — check back soon."
   },
+  "categories": {
+    "metaTitle": "{name} — research peptides",
+    "metaDescription": "{count, plural, one {# research compound} other {# research compounds}} in the {name} range at Nexum Labs. Every batch independently tested by HPLC and LC-MS, one certificate of analysis per lot, tracked shipping within the EU.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# research compound} other {# research compounds}} in this range. Each batch is tested by an independent laboratory before it goes on sale, and its certificate of analysis is published.",
+    "others": "Other categories"
+  },
   "coa": {
     "eyebrow": "Quality control and analysis",
     "title": "Batch certificates of analysis",
@@ -538,6 +546,18 @@
     "viewAll": "See all certificates",
     "byCompound": "By compound:",
     "howWeTest": "How a batch is tested: HPLC and LC-MS explained",
+    "table": {
+      "heading": "Published lots at a glance",
+      "compound": "Compound",
+      "lot": "Lot",
+      "purity": "Measured purity",
+      "laboratory": "Laboratory",
+      "key": "Verification key"
+    },
+    "unreported": {
+      "heading": "References without a published report",
+      "intro": "These references have no certificate of analysis published on this page yet. They are listed so the register shows what it does not cover as plainly as what it does."
+    },
     "molecule": {
       "metaTitle": "{product} COA — lab analyses per lot",
       "metaDescription": "{count, plural, one {# published certificate} other {# published certificates}} of analysis for {product}, lot by lot, each one verifiable on the laboratory’s own site.",

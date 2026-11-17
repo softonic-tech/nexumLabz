@@ -327,6 +327,7 @@
       }
     ],
     "stickyChooseVariant": "Choisir la concentration",
+    "metaDescription": "{name} : composé de qualité recherche, lot analysé par un laboratoire indépendant (HPLC et LC-MS), certificat d’analyse par lot. Expédition suivie dans l’UE.",
     "buyTitle": "Acheter {name} en France",
     "dosagesLabel": "Dosages :",
     "labAnalysesLink": "Analyses de laboratoire de {product} ({count, plural, one {# lot} other {# lots}})"
@@ -516,6 +517,13 @@
     "intro": "Des ensembles de composés conçus pour des objectifs de recherche précis, avec documentation par lot.",
     "empty": "De nouveaux lots seront bientôt disponibles. Revenez bientôt."
   },
+  "categories": {
+    "metaTitle": "{name} — peptides de recherche",
+    "metaDescription": "{count, plural, one {# composé de recherche} other {# composés de recherche}} dans la gamme {name} de Nexum Labs. Chaque lot analysé de façon indépendante par HPLC et LC-MS, un certificat d’analyse par lot, expédition suivie dans l’UE.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# composé de recherche} other {# composés de recherche}} dans cette gamme. Chaque lot est analysé par un laboratoire indépendant avant sa mise en vente, et son certificat d’analyse est publié.",
+    "others": "Autres catégories"
+  },
   "coa": {
     "eyebrow": "Contrôle et analyse qualité",
     "title": "Certificats d’analyse des lots",
@@ -538,6 +546,18 @@
     "viewAll": "Voir tous les certificats",
     "byCompound": "Par molécule :",
     "howWeTest": "Comment un lot est analysé : HPLC et LC-MS expliqués",
+    "table": {
+      "heading": "Les lots publiés, en un coup d’œil",
+      "compound": "Molécule",
+      "lot": "Lot",
+      "purity": "Pureté mesurée",
+      "laboratory": "Laboratoire",
+      "key": "Clé de vérification"
+    },
+    "unreported": {
+      "heading": "Références sans rapport publié",
+      "intro": "Ces références n’ont pas encore de certificat d’analyse publié sur cette page. Elles sont listées pour que le registre montre aussi clairement ce qu’il ne couvre pas que ce qu’il couvre."
+    },
     "molecule": {
       "metaTitle": "COA {product} — analyses de laboratoire par lot",
       "metaDescription": "{count, plural, one {# certificat d’analyse publié} other {# certificats d’analyse publiés}} pour {product}, lot par lot, chacun vérifiable sur le site du laboratoire.",

@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { STOREFRONT_LOCALES } from "@nexum/i18n";
-import { fetchAllBlogPosts, fetchAllProducts, fetchCertificates } from "@/lib/api";
+import { fetchAllBlogPosts, fetchAllProducts, fetchCategories, fetchCertificates } from "@/lib/api";
 import { moleculePages } from "@/lib/catalog/certificate-pages";
 import { dosagePages } from "@/lib/catalog/dosage";
 import { blogLocales } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES, localizedPageAlternates, type LocalizedPage } from "@/lib/localized-pages";
+import { selectHomeCategories } from "@/lib/home";
 import { SERVED_COUNTRIES } from "@/lib/shipping/served-countries";
 import { absoluteUrl, localeAlternates } from "@/lib/site";
 
@@ -69,10 +70,11 @@ function everyLocale(path: string, priority: number, changeFrequency: Entry["cha
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, certificates, posts] = await Promise.all([
+  const [products, certificates, posts, categories] = await Promise.all([
     safeProducts(),
     safeCertificates(),
     safeBlogPosts(),
+    safeCategories(),
   ]);
 
   // The home page outranks everything; it is also what changes most often.
@@ -93,12 +95,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Products get the higher priority: they are what the store sells and what a
   // search result should land on. Dosage pages exist only for products with
   // more than one dosage (`dosagePages`).
+  // The product's photos ride along with its page, so image search can find them.
   const productEntries = products.flatMap((product) => [
-    ...everyLocale(`/products/${product.slug}`, 0.8, "weekly"),
+    ...everyLocale(`/products/${product.slug}`, 0.8, "weekly").map((entry) => ({
+      ...entry,
+      ...(product.media.length === 0 ? {} : { images: product.media.map((asset) => asset.url) }),
+    })),
     ...dosagePages(product).flatMap((page) =>
       everyLocale(`/products/${product.slug}/${page.slug}`, 0.7, "weekly"),
     ),
   ]);
+
+  // Only the categories a shopper can browse: an empty one is a 404.
+  const categoryEntries = categories.flatMap((category) =>
+    everyLocale(`/categories/${category.slug}`, 0.7, "weekly"),
+  );
 
   const analysisEntries = moleculePages(certificates).flatMap((page) => [
     ...everyLocale(`/coa/${page.productSlug}`, 0.6, "weekly"),
@@ -120,7 +131,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
   });
 
-  return [...staticEntries, ...localizedEntries, ...productEntries, ...analysisEntries, ...blogEntries];
+  return [
+    ...staticEntries,
+    ...localizedEntries,
+    ...categoryEntries,
+    ...productEntries,
+    ...analysisEntries,
+    ...blogEntries,
+  ];
 }
 
 /** Every product, or none — never a thrown build failure. See the module note. */
@@ -145,6 +163,15 @@ async function safeCertificates(): Promise<Awaited<ReturnType<typeof fetchCertif
 async function safeBlogPosts(): Promise<Awaited<ReturnType<typeof fetchAllBlogPosts>>> {
   try {
     return await fetchAllBlogPosts();
+  } catch {
+    return [];
+  }
+}
+
+/** Every browsable category, or none — never a thrown build failure. */
+async function safeCategories(): Promise<ReturnType<typeof selectHomeCategories>> {
+  try {
+    return selectHomeCategories(await fetchCategories());
   } catch {
     return [];
   }

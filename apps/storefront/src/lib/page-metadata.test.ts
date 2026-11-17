@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pageMetadata } from "@/lib/page-metadata";
+import { fitDescription, pageMetadata } from "@/lib/page-metadata";
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://shop.test";
@@ -51,5 +51,19 @@ describe("pageMetadata", () => {
     expect(pageMetadata({ locale: "de", path: "/faq", title: "FAQ" }).alternates?.canonical).toBe(
       "https://shop.test/faq",
     );
+  });
+});
+
+describe("fitDescription", () => {
+  it("leaves a description that fits a search result untouched", () => {
+    expect(fitDescription("Short and complete.")).toBe("Short and complete.");
+  });
+
+  it("cuts a long one at a whole word rather than leaving the cut to the search engine", () => {
+    const long = `${"word ".repeat(40)}end`;
+    const fitted = fitDescription(long);
+
+    expect(fitted.length).toBeLessThanOrEqual(160);
+    expect(fitted.endsWith("word…")).toBe(true);
   });
 });

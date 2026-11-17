@@ -327,6 +327,7 @@
       }
     ],
     "stickyChooseVariant": "Elegir concentración",
+    "metaDescription": "{name}: compuesto de grado investigación, lote analizado por un laboratorio independiente (HPLC y LC-MS), certificado de análisis por lote. Envío con seguimiento en la UE.",
     "buyTitle": "Comprar {name} en España",
     "dosagesLabel": "Dosis:",
     "labAnalysesLink": "Análisis de laboratorio de {product} ({count, plural, one {# lote} other {# lotes}})"
@@ -516,6 +517,13 @@
     "intro": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack. Cada pack se envía con su documentación por lote.",
     "empty": "Estamos reponiendo packs — vuelve pronto."
   },
+  "categories": {
+    "metaTitle": "{name} — péptidos de investigación",
+    "metaDescription": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en la gama {name} de Nexum Labs. Cada lote analizado de forma independiente por HPLC y LC-MS, un certificado de análisis por lote y envío con seguimiento en la UE.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en esta gama. Cada lote se analiza en un laboratorio independiente antes de ponerse a la venta y su certificado de análisis se publica.",
+    "others": "Otras categorías"
+  },
   "coa": {
     "eyebrow": "Control y análisis de calidad",
     "title": "Certificados de análisis de lotes",
@@ -538,6 +546,18 @@
     "viewAll": "Ver todos los certificados",
     "byCompound": "Por compuesto:",
     "howWeTest": "Cómo se analiza un lote: HPLC y LC-MS explicados",
+    "table": {
+      "heading": "Los lotes publicados, de un vistazo",
+      "compound": "Compuesto",
+      "lot": "Lote",
+      "purity": "Pureza medida",
+      "laboratory": "Laboratorio",
+      "key": "Clave de verificación"
+    },
+    "unreported": {
+      "heading": "Referencias sin informe publicado",
+      "intro": "Estas referencias todavía no tienen un certificado de análisis publicado en esta página. Se enumeran para que el registro muestre con la misma claridad lo que cubre y lo que no."
+    },
     "molecule": {
       "metaTitle": "COA de {product} — análisis de laboratorio por lote",
       "metaDescription": "{count, plural, one {# certificado de análisis publicado} other {# certificados de análisis publicados}} de {product}, lote a lote, cada uno verificable en la web del propio laboratorio.",

@@ -82,7 +82,7 @@ describe("Footer", () => {
 
     expect(screen.getByRole("link", { name: "Metabólico" })).toHaveAttribute(
       "href",
-      "/es/products?category=metabolico",
+      "/es/categories/metabolico",
     );
     // "bundles" already has its own dedicated link in the shop column — it must
     // not also appear as a browsable category, or a shopper sees it twice.

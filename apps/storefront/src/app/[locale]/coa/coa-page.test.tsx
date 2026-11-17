@@ -1,10 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { publicCertificateSchema } from "@nexum/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fetchCertificates } = vi.hoisted(() => ({ fetchCertificates: vi.fn() }));
+const { fetchCertificates, fetchAllProducts } = vi.hoisted(() => ({
+  fetchCertificates: vi.fn(),
+  fetchAllProducts: vi.fn(),
+}));
 
-vi.mock("@/lib/api", () => ({ fetchCertificates }));
+vi.mock("@/lib/api", () => ({ fetchCertificates, fetchAllProducts }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),
@@ -45,6 +48,7 @@ function params(locale: string) {
 
 beforeEach(() => {
   fetchCertificates.mockReset();
+  fetchAllProducts.mockReset().mockResolvedValue([]);
 });
 
 describe("CoaPage", () => {
@@ -83,7 +87,10 @@ describe("CoaPage", () => {
 
     render(await CoaPage(params("fr")));
 
-    const compound = screen.getAllByRole("link", { name: "BPC-157 fr" });
+    // Inside the "by compound" navigation: the table of lots below names the
+    // compound once per lot, which is a different list.
+    const nav = screen.getByRole("navigation", { name: "byCompound" });
+    const compound = within(nav).getAllByRole("link", { name: "BPC-157 fr" });
     expect(compound.map((link) => link.getAttribute("href"))).toEqual(["/coa/bpc-157"]);
   });
 
@@ -94,5 +101,39 @@ describe("CoaPage", () => {
 
     expect(screen.queryAllByTestId("certificate-card")).toHaveLength(0);
     expect(screen.getByText("empty")).toBeInTheDocument();
+  });
+});
+
+describe("CoaPage — what the register does not cover", () => {
+  it("names the references with no published report, and only those", async () => {
+    const reported = certificate("11111111-1111-4111-8111-111111111111");
+    fetchCertificates.mockResolvedValue([reported]);
+    const product = (slug: string, hasCoa: boolean) => ({
+      slug,
+      hasCoa,
+      translations: [{ locale: "fr", name: `${slug} fr`, shortDescription: "", description: "" }],
+    });
+    fetchAllProducts.mockResolvedValue([
+      product(reported.product?.slug ?? "", false),
+      product("semax", false),
+      product("with-own-coa", true),
+    ]);
+
+    render(await CoaPage(params("fr")));
+
+    const heading = screen.getByRole("heading", { level: 2, name: "unreported.heading" });
+    const section = heading.closest("section");
+    expect(section).toHaveTextContent("semax fr");
+    expect(section).not.toHaveTextContent("with-own-coa");
+    expect(section).not.toHaveTextContent(`${reported.product?.slug ?? ""} fr`);
+  });
+
+  it("lists every published lot as text, each linking to its own page", async () => {
+    fetchCertificates.mockResolvedValue([certificate("11111111-1111-4111-8111-111111111111")]);
+
+    render(await CoaPage(params("fr")));
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "table.purity" })).toBeInTheDocument();
   });
 });

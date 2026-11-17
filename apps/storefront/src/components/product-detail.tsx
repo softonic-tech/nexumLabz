@@ -12,7 +12,7 @@ import { asArray } from "@/lib/messages";
 import { absoluteUrl } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
-import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
+import { JsonLd, breadcrumbSchema, faqPageSchema } from "@/components/json-ld";
 import { PackContents } from "@/components/pack-contents";
 import { PackPurchasePanel } from "@/components/pack-purchase-panel";
 import { ProductDescription } from "@/components/product-description";
@@ -98,7 +98,8 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
           after hydration is read inconsistently by crawlers. It describes the
           product, not the shopper's current selection, so it has no reason to
           cross the boundary. */}
-      <ProductJsonLd product={product} locale={locale} />
+      <ProductJsonLd product={product} locale={locale} analyses={analyses} />
+      {productFaq.length > 0 && <JsonLd data={faqPageSchema(productFaq)} />}
       {/* The same trail as the visible one above the title, plus the dosage on
           a dosage page: what a search result shows in place of the raw URL. */}
       <JsonLd
@@ -110,7 +111,7 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
             : [
                 {
                   name: categoryName(category, locale),
-                  url: `${absoluteUrl(locale, "/products")}?category=${category.slug}`,
+                  url: absoluteUrl(locale, `/categories/${category.slug}`),
                 },
               ]),
           { name, url: absoluteUrl(locale, `/products/${product.slug}`) },
@@ -146,7 +147,7 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
                 <>
                   <span aria-hidden="true"> / </span>
                   <Link
-                    href={`/products?category=${category.slug}`}
+                    href={`/categories/${category.slug}`}
                     className="font-medium text-accent hover:underline"
                   >
                     {categoryName(category, locale)}

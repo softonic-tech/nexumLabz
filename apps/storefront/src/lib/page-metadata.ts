@@ -64,10 +64,23 @@ interface PageMetadataOptions {
 export function pageMetadata({ locale, path, title, description, absoluteTitle }: PageMetadataOptions): Metadata {
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const canonical = absoluteUrl(activeLocale, path);
+  const summary = description === undefined ? {} : { description: fitDescription(description) };
   return {
     title: absoluteTitle === true ? { absolute: title } : title,
-    ...(description === undefined ? {} : { description }),
+    ...summary,
     alternates: { canonical, languages: localeAlternates(path) },
-    openGraph: shareCard({ locale: activeLocale, url: canonical, title, ...(description === undefined ? {} : { description }) }),
+    openGraph: shareCard({ locale: activeLocale, url: canonical, title, ...summary }),
   };
+}
+
+/** Past this, a search engine cuts the description itself, mid-word. */
+const DESCRIPTION_MAX = 160;
+
+/** `text`, cut at the last whole word that fits when it is too long for a result. */
+export function fitDescription(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= DESCRIPTION_MAX) return trimmed;
+  const cut = trimmed.slice(0, DESCRIPTION_MAX - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:.–—-]+$/, "")}…`;
 }

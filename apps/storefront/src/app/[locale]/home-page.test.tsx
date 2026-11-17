@@ -261,8 +261,8 @@ describe("HomePage — categories", () => {
     const section = screen.getByTestId("home-categories");
     const links = within(section).getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/products?category=metabolico",
-      "/products?category=piel",
+      "/categories/metabolico",
+      "/categories/piel",
     ]);
     expect(links[0]).toHaveTextContent("Metabólico");
   });

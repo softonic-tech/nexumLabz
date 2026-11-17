@@ -63,3 +63,8 @@ export function localeAlternates(
   }
   return alternates;
 }
+
+/** The blog's RSS feed in one language (`app/rss/[file]/route.ts`). */
+export function blogFeedUrl(locale: Locale): string {
+  return `${siteOrigin()}/rss/${locale}.xml`;
+}

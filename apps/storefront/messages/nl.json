@@ -327,6 +327,7 @@
       }
     ],
     "stickyChooseVariant": "Kies concentratie",
+    "metaDescription": "{name}: verbinding van onderzoekskwaliteit, per batch getest door een onafhankelijk laboratorium (HPLC en LC-MS), analysecertificaat per batch. Verzending met track & trace in de EU.",
     "buyTitle": "Koop {name} in Nederland",
     "dosagesLabel": "Doseringen:",
     "labAnalysesLink": "Labanalyses van {product} ({count, plural, one {# batch} other {# batches}})"
@@ -516,6 +517,13 @@
     "intro": "Sets van verbindingen rond specifieke onderzoeksdoelen, tegen bundelprijs. Elke bundel wordt geleverd met documentatie die bij de batch hoort.",
     "empty": "De bundels worden aangevuld — kom binnenkort terug."
   },
+  "categories": {
+    "metaTitle": "{name} — onderzoekspeptiden",
+    "metaDescription": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in de reeks {name} van Nexum Labs. Elke batch onafhankelijk getest met HPLC en LC-MS, één analysecertificaat per batch, verzending met track & trace binnen de EU.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in deze reeks. Elke batch wordt door een onafhankelijk laboratorium getest voordat hij in de verkoop gaat, en het analysecertificaat wordt gepubliceerd.",
+    "others": "Andere categorieën"
+  },
   "coa": {
     "eyebrow": "Kwaliteitscontrole en analyse",
     "title": "Analysecertificaten per batch",
@@ -538,6 +546,18 @@
     "viewAll": "Alle certificaten bekijken",
     "byCompound": "Per verbinding:",
     "howWeTest": "Hoe een batch wordt getest: HPLC en LC-MS uitgelegd",
+    "table": {
+      "heading": "De gepubliceerde batches in één oogopslag",
+      "compound": "Verbinding",
+      "lot": "Batch",
+      "purity": "Gemeten zuiverheid",
+      "laboratory": "Laboratorium",
+      "key": "Verificatiesleutel"
+    },
+    "unreported": {
+      "heading": "Referenties zonder gepubliceerd rapport",
+      "intro": "Voor deze referenties is op deze pagina nog geen analysecertificaat gepubliceerd. Ze staan hier zodat het register even duidelijk toont wat het niet dekt als wat het wel dekt."
+    },
     "molecule": {
       "metaTitle": "{product} COA — labanalyses per batch",
       "metaDescription": "{count, plural, one {# gepubliceerd analysecertificaat} other {# gepubliceerde analysecertificaten}} voor {product}, batch per batch, elk controleerbaar op de website van het laboratorium.",
