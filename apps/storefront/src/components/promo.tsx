@@ -140,7 +140,7 @@ export function PromoBanner({ promotion }: PromoBannerProps) {
               </svg>
             </Link>
             <p className="bm__note">
-              {t("until", { date: until })} · {t("footnote")}
+              {t("until", { date: until })}
             </p>
           </div>
         </div>

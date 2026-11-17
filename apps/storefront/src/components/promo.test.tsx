@@ -62,7 +62,7 @@ describe("PromoBanner — the Black Month design", () => {
     expect(screen.getByRole("link", { name: /Ver productos/ })).toHaveAttribute("href", "/products");
     // 22:59:59Z on 17 December is 23:59 in Madrid.
     expect(screen.getByTestId("promo-banner")).toHaveTextContent(/Hasta el 17\/12,? 23:59/);
-    expect(screen.getByTestId("promo-banner")).toHaveTextContent("No incluye el agua bacteriostática");
+    expect(screen.getByTestId("promo-banner")).not.toHaveTextContent(/bacteriost/i);
   });
 
   it("is gone once the promotion has ended", () => {
