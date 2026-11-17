@@ -11,7 +11,6 @@ import { AgeGate } from "@/components/age-gate";
 import { Analytics } from "@/components/analytics";
 import { gtmHeadScript } from "@/lib/analytics/google-consent";
 import { gtmContainerId } from "@/lib/analytics/trackers";
-import { EmailOfferPopup } from "@/components/email-offer-popup";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
@@ -127,7 +126,10 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
               it sits. Everything else stays mounted underneath it; the gate
               makes the rest of the page `inert` itself while it is open. */}
           <AgeGate />
-          <EmailOfferPopup />
+          {/* The welcome-offer popup (`components/email-offer-popup.tsx`) is
+              OFF while the Black Month 2x1 runs, at the client's request
+              (November 2026). It is unmounted, not deleted: to bring it back,
+              render <EmailOfferPopup /> here again. */}
           <Analytics />
           <CartProvider>
             <Header categories={categories} />

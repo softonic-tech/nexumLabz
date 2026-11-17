@@ -40,6 +40,7 @@ import {
   type VariantSnapshot,
 } from "./cart.repository";
 import { demandByVariant } from "./cart-demand";
+import { freeAddOnAllowance } from "./free-add-on-limit";
 import { qualifyingSubtotal } from "../shipping/free-shipping";
 import { allocatePackComponents, maxPacksPerLine, recoverPackQuantity } from "./pack-pricing";
 
@@ -247,6 +248,7 @@ export class CartService {
       currency: variant.currency,
     });
 
+    await this.clampFreeAddOns(record.id);
     await this.touch(record.id);
     return {
       cart: await this.presentById(record.id, locale),
@@ -291,6 +293,7 @@ export class CartService {
       });
     }
 
+    await this.clampFreeAddOns(record.id);
     await this.touch(record.id);
     return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
@@ -305,6 +308,7 @@ export class CartService {
     this.assertNotPackLine(line);
 
     await this.repository.removeItem(record.id, line.id);
+    await this.clampFreeAddOns(record.id);
     await this.touch(record.id);
 
     return { cart: await this.presentById(record.id, locale), issuedToken: null };
@@ -442,6 +446,7 @@ export class CartService {
     }
 
     await this.repository.removePackInstance(record.id, packInstanceId);
+    await this.clampFreeAddOns(record.id);
     await this.touch(record.id);
     return { cart: await this.presentById(record.id, locale), issuedToken: null };
   }
@@ -704,6 +709,7 @@ export class CartService {
       standaloneLines,
       packInstances,
     });
+    await this.clampFreeAddOns(target.id);
     await this.touch(target.id);
 
     return { cart: await this.presentById(target.id), issuedToken: null };
@@ -826,6 +832,41 @@ export class CartService {
    * gets 404 rather than 403, so the response cannot be used to confirm that an
    * id exists.
    */
+  /**
+   * Trim every free line to the units the cart earns (`freeAddOnAllowance`):
+   * one free add-on per unit of a product that offers it. Runs after every
+   * mutation that can add a free unit or take away an earning one, so removing
+   * a peptide takes its free water with it. A cart holding no line snapshotted
+   * at zero is skipped without a query; `present()` still reports any excess
+   * this misses, which blocks checkout.
+   */
+  private async clampFreeAddOns(cartId: string): Promise<void> {
+    const record = await this.repository.findById(cartId);
+    if (
+      record === null ||
+      !record.items.some((item) => item.packInstanceId === null && item.unitPriceGross === 0)
+    ) {
+      return;
+    }
+    const variants = await this.repository.loadVariants(record.items.map((item) => item.variantId));
+    const allowance = freeAddOnAllowance(record.items, variants);
+    for (const line of record.items) {
+      const allowed = allowance.get(line.id);
+      if (allowed === undefined || allowed >= line.quantity) continue;
+      if (allowed === 0) {
+        await this.repository.removeItem(record.id, line.id);
+      } else {
+        await this.repository.setItemQuantity({
+          cartId: record.id,
+          variantId: line.variantId,
+          quantity: allowed,
+          unitPriceGross: toMinor(line.unitPriceGross),
+          currency: line.currency,
+        });
+      }
+    }
+  }
+
   private requireLine(cart: CartRecord, itemId: string): CartItemRecord {
     const line = cart.items.find((item) => item.id === itemId);
     if (line === undefined) {
@@ -1171,8 +1212,24 @@ export class CartService {
       }
     };
 
+    // More free units than the cart earns — only reachable when the catalogue
+    // changed under a cart (an add-on edge removed, a price set to zero), since
+    // every mutation clamps. Blocks checkout like any over-limit line.
+    const freeAllowance = freeAddOnAllowance(record.items, variants);
+
     for (const line of standaloneLines) {
-      emit(line, variants.get(line.variantId));
+      const allowed = freeAllowance.get(line.id);
+      emit(
+        line,
+        variants.get(line.variantId),
+        undefined,
+        allowed !== undefined && allowed < line.quantity
+          ? {
+              code: "QUANTITY_EXCEEDS_MAX",
+              message: `At most ${allowed} of this free add-on: one per unit of a product that includes it`,
+            }
+          : undefined,
+      );
     }
 
     for (const [packInstanceId, lines] of packGroups) {

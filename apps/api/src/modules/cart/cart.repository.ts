@@ -121,6 +121,12 @@ export interface VariantSnapshot {
    * (`analyticsCategoryName`); null when it has none.
    */
   readonly category: string | null;
+  /**
+   * The products this variant's product offers as add-ons (`ProductAddOn`
+   * edges, host side). What earns a FREE add-on unit in the cart: see
+   * `free-add-on-limit.ts`.
+   */
+  readonly addOnProductIds: readonly string[];
 }
 
 export interface CreateCartInput {

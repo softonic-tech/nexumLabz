@@ -330,15 +330,20 @@ describe("ProductPage", () => {
     expect(screen.getByText(/34\.50/)).toBeInTheDocument();
   });
 
-  it("asks the shopper's six questions after the description (client request, 2026-11-03)", async () => {
+  it("asks the shopper's eight questions after the description (client requests, 2026-11-03 and 2026-11-17)", async () => {
     fetchProductBySlug.mockResolvedValue(makeProduct({}));
 
     renderPage(await ProductPage(params("es")), "es");
 
     const faq = screen.getByTestId("product-faq");
-    expect(faq.querySelectorAll("details")).toHaveLength(6);
+    expect(faq.querySelectorAll("details")).toHaveLength(8);
     expect(faq).toHaveTextContent("¿El precio es por vial?");
+    expect(faq).toHaveTextContent("¿Hacéis envíos a toda Europa?");
+    expect(faq).toHaveTextContent("¿Vuestros péptidos son de alta calidad?");
     expect(faq).toHaveTextContent("¿Es para uso humano?");
+    // Pickup points only: home delivery is no longer promised here.
+    expect(faq).toHaveTextContent("InPost, Mondial Relay o UPS");
+    expect(faq).not.toHaveTextContent("domicilio");
   });
 
   it("hands the cart a VARIANT id, preferring one that is actually in stock", async () => {

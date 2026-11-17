@@ -333,6 +333,7 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     restrictedCountries: [],
     isPackVariant: false,
     category: "Recovery",
+    addOnProductIds: [],
     ...overrides,
   };
 }
@@ -1602,6 +1603,86 @@ describe("CartService", () => {
           ),
         ).toBe(true);
       });
+    });
+  });
+
+  describe("free add-ons — one per unit of a product that offers them", () => {
+    const WATER_PRODUCT = randomUUID();
+
+    function freeWater(): VariantSnapshot {
+      return registerVariant({ productId: WATER_PRODUCT, name: "Bacteriostatic Water", priceGross: 0 });
+    }
+
+    function peptide(): VariantSnapshot {
+      return registerVariant({ addOnProductIds: [WATER_PRODUCT] });
+    }
+
+    function quantityOf(cart: { items: readonly { variantId: string; quantity: number }[] }, variantId: string): number {
+      return cart.items.find((item) => item.variantId === variantId)?.quantity ?? 0;
+    }
+
+    it("clamps free units to the units of products that offer them", async () => {
+      const water = freeWater();
+      const reta = peptide();
+      const created = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 2 });
+      const token = anonymous(created.issuedToken);
+
+      const added = await service.addItem(token, { variantId: water.variantId, quantity: 5 });
+      expect(quantityOf(added.cart, water.variantId)).toBe(2);
+
+      const again = await service.addItem(token, { variantId: water.variantId, quantity: 1 });
+      expect(quantityOf(again.cart, water.variantId)).toBe(2);
+      expect(again.cart.problems).toEqual([]);
+    });
+
+    it("gives none alone, and none for a product that does not offer it", async () => {
+      const water = freeWater();
+      const unrelated = registerVariant();
+      const created = await service.addItem(anonymous(), { variantId: unrelated.variantId, quantity: 3 });
+
+      const added = await service.addItem(anonymous(created.issuedToken), {
+        variantId: water.variantId,
+        quantity: 1,
+      });
+      expect(quantityOf(added.cart, water.variantId)).toBe(0);
+    });
+
+    it("leaves a paid size of the same add-on alone", async () => {
+      const paidWater = registerVariant({ productId: WATER_PRODUCT, priceGross: 845 });
+      const added = await service.addItem(anonymous(), { variantId: paidWater.variantId, quantity: 4 });
+      expect(quantityOf(added.cart, paidWater.variantId)).toBe(4);
+    });
+
+    it("takes the free units away with the product that earned them", async () => {
+      const water = freeWater();
+      const reta = peptide();
+      const created = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 3 });
+      const token = anonymous(created.issuedToken);
+      const filled = await service.addItem(token, { variantId: water.variantId, quantity: 3 });
+      const retaLine = filled.cart.items.find((item) => item.variantId === reta.variantId);
+      if (retaLine === undefined) throw new Error("peptide line missing");
+
+      const reduced = await service.updateItemQuantity(token, retaLine.id, { quantity: 1 });
+      expect(quantityOf(reduced.cart, water.variantId)).toBe(1);
+
+      const removed = await service.removeItem(token, retaLine.id);
+      expect(removed.cart.items).toEqual([]);
+    });
+
+    it("blocks checkout when the catalogue changed under the cart", async () => {
+      const water = freeWater();
+      const reta = peptide();
+      const created = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 2 });
+      const token = anonymous(created.issuedToken);
+      await service.addItem(token, { variantId: water.variantId, quantity: 2 });
+
+      repository.variants.set(reta.variantId, { ...reta, addOnProductIds: [] });
+      const refetched = await service.getOrCreateCart(token);
+
+      const waterLine = refetched.cart.items.find((item) => item.variantId === water.variantId);
+      expect(refetched.cart.problems).toEqual([
+        expect.objectContaining({ itemId: waterLine?.id, code: "QUANTITY_EXCEEDS_MAX" }),
+      ]);
     });
   });
 

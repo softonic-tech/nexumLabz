@@ -358,6 +358,7 @@ export class PrismaCartRepository implements CartRepository {
               take: 1,
               include: { category: { select: { slug: true, name: true } } },
             },
+            addOns: { select: { addOnId: true } },
           },
         },
       },
@@ -413,6 +414,7 @@ export class PrismaCartRepository implements CartRepository {
         restrictedCountries: product.restrictedCountries,
         isPackVariant: product.kind === "PACK",
         category: product.categories[0] === undefined ? null : analyticsCategoryName(product.categories[0].category),
+        addOnProductIds: product.addOns.map((edge) => edge.addOnId),
       });
     }
 

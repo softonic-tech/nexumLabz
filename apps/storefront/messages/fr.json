@@ -315,7 +315,15 @@
       },
       {
         "question": "Comment est-il expédié ?",
-        "answer": "Avec suivi, dans un emballage discret, vers un point relais ou à votre domicile : vous choisissez lors du paiement. La livraison prend généralement 2 à 5 jours ouvrés."
+        "answer": "Avec suivi, dans un emballage discret, vers un point relais (InPost, Mondial Relay ou UPS) partout en Europe. La livraison prend généralement 2 à 5 jours ouvrés."
+      },
+      {
+        "question": "Livrez-vous dans toute l’Europe ?",
+        "answer": "Oui ! Nous livrons dans toute l’Europe."
+      },
+      {
+        "question": "Vos peptides sont-ils de haute qualité ?",
+        "answer": "Nous aspirons à être le fournisseur de peptides n° 1 en Europe. Chaque lot est testé individuellement pour garantir sa qualité et sa constance. La qualité est notre priorité absolue, et nous nous engageons à maintenir les normes les plus élevées pour tous nos produits."
       },
       {
         "question": "Et si le flacon que je veux est en rupture de stock ?",
