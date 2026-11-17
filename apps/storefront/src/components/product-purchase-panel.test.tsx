@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { PublicProduct, PublicProductVariant } from "@nexum/contracts";
+import type { Promotion, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { ProductPurchasePanel } from "@/components/product-purchase-panel";
 import { SelectedVariantProvider } from "@/components/selected-variant";
 import { buildMedia, buildProduct, buildVariant, fixtureId } from "@/test/catalog-fixtures";
@@ -68,6 +68,7 @@ function renderPanel(
   list: readonly PublicProductVariant[],
   productOverrides: Parameters<typeof buildProduct>[0] = {},
   addOns: readonly PublicProduct[] = [],
+  promotion: Promotion | null = null,
 ) {
   // The product carries the SAME variants when there are any, so the option
   // thumbnails resolve. When there are none it keeps the fixture's default one:
@@ -80,7 +81,7 @@ function renderPanel(
   return render(
     <NextIntlClientProvider locale="es" messages={esMessages}>
       <SelectedVariantProvider variants={list}>
-        <ProductPurchasePanel locale="es" product={product} addOns={addOns} />
+        <ProductPurchasePanel locale="es" product={product} addOns={addOns} promotion={promotion} />
       </SelectedVariantProvider>
     </NextIntlClientProvider>,
   );
@@ -390,6 +391,28 @@ describe("ProductPurchasePanel — a pre-selected add-on", () => {
       [list[0]?.id, 3],
       [WATER_FREE, 3],
     ]);
+  });
+
+  it("during the 2x1, adds one free water per vial RECEIVED — 1 bought + 1 free = 2", async () => {
+    const list = variants({ name: null });
+    renderPanel(
+      list,
+      {
+        addOns: [
+          { id: WATER_ID, slug: "agua-bacteriostatica", sortOrder: 0, defaultVariantId: WATER_FREE },
+        ],
+      },
+      [water()],
+      { kind: "BUY_ONE_GET_ONE", startsAt: "2026-11-17T15:04:00.000Z", endsAt: "2026-12-17T22:59:59.000Z" },
+    );
+
+    await addToCart();
+
+    expect(addMock.mock.calls).toEqual([
+      [list[0]?.id, 1],
+      [WATER_FREE, 2],
+    ]);
+    expect(screen.getByTestId("promo-product-notice")).toBeInTheDocument();
   });
 
   it("does NOT tick a default whose variant is sold out", () => {

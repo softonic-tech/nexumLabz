@@ -169,8 +169,13 @@ export function ProductPurchasePanel({
       // failure part-way leaves the basket holding the thing the shopper came
       // for rather than only its accessories.
       await add(selected.id, quantity);
+      // The 2x1 doubles the vials the shopper RECEIVES, and the free water
+      // comes one per vial received (client, 2026-11-17: 1 bought + 1 free =
+      // 2 waters). The cart API caps it to exactly that, so this asks for no
+      // more than the server would allow.
+      const vialsReceived = promotion === null ? quantity : quantity * 2;
       for (const entry of addOnSelection) {
-        await add(entry.variantId, addOnQuantity(addOns, entry, quantity));
+        await add(entry.variantId, addOnQuantity(addOns, entry, vialsReceived));
       }
       setStatus("added");
       setTimeout(() => setStatus("idle"), 2000);
