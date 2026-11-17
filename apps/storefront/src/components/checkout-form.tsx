@@ -108,6 +108,7 @@ export function CheckoutForm() {
   // Reused rather than duplicated into `checkout.form`: the cart panel and this
   // summary must say the SAME thing about a zero-deduction code.
   const tDiscount = useTranslations("cart.discount");
+  const tPromo = useTranslations("promo");
   const activeLocale = useLocale();
   const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
   const { cart } = useCart();
@@ -623,11 +624,22 @@ export function CheckoutForm() {
         </h2>
         <ul className="mt-4 space-y-2 text-sm">
           {cart.items.map((item) => (
-            <li key={item.id} className="flex justify-between gap-3">
-              <span className="min-w-0 truncate text-muted">
-                {item.name} × {item.quantity}
+            <li key={item.id}>
+              <span className="flex justify-between gap-3">
+                <span className="min-w-0 truncate text-muted">
+                  {item.name} × {item.quantity}
+                </span>
+                <span className="font-figure text-ink">{money(item.lineTotalGross)}</span>
               </span>
-              <span className="font-figure text-ink">{money(item.lineTotalGross)}</span>
+              {/* The 2x1's free units, on the summary the customer pays from. */}
+              {item.freeQuantity > 0 && (
+                <span data-testid="summary-free-line" className="flex justify-between gap-3 text-accent">
+                  <span className="min-w-0 truncate">
+                    {item.name} × {item.freeQuantity}
+                  </span>
+                  <span className="text-xs font-semibold uppercase">{tPromo("free")}</span>
+                </span>
+              )}
             </li>
           ))}
         </ul>

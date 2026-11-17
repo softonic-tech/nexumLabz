@@ -479,6 +479,14 @@ export const serverEnvShape = z
     TIKTOK_EVENTS_ACCESS_TOKEN: z.string().trim().optional(),
     /** Events Manager "Test events" code — set only while validating; such events are not counted. */
     TIKTOK_TEST_EVENT_CODE: z.string().trim().max(64).optional(),
+    /**
+     * The 2x1 promotion's window (`BUY_ONE_GET_ONE`, `@nexum/contracts`
+     * promotion.ts): every catalogue unit bought comes with a second free while
+     * `STARTS_AT <= now < ENDS_AT`. Both or neither; unset = no promotion.
+     * ISO 8601 with an offset, e.g. `2026-12-17T23:59:59+01:00`.
+     */
+    PROMO_2X1_STARTS_AT: z.string().datetime({ offset: true }).optional(),
+    PROMO_2X1_ENDS_AT: z.string().datetime({ offset: true }).optional(),
   });
 
 export const serverEnvSchema = serverEnvShape
@@ -491,6 +499,26 @@ export const serverEnvSchema = serverEnvShape
     // an empty value is the ordinary "not issued yet" state and has to read as
     // ABSENT on both sides of the two rules below.
     const resendCredential = env.RESEND_API_KEY?.trim() ?? "";
+
+    // The 2x1 window: half a window is a promotion that never starts or never
+    // ends, and an inverted one is a typo that would silently run nothing.
+    if ((env.PROMO_2X1_STARTS_AT === undefined) !== (env.PROMO_2X1_ENDS_AT === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["PROMO_2X1_ENDS_AT"],
+        message: "PROMO_2X1_STARTS_AT and PROMO_2X1_ENDS_AT are set together, or not at all",
+      });
+    } else if (
+      env.PROMO_2X1_STARTS_AT !== undefined &&
+      env.PROMO_2X1_ENDS_AT !== undefined &&
+      Date.parse(env.PROMO_2X1_ENDS_AT) <= Date.parse(env.PROMO_2X1_STARTS_AT)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["PROMO_2X1_ENDS_AT"],
+        message: "PROMO_2X1_ENDS_AT must be after PROMO_2X1_STARTS_AT",
+      });
+    }
 
     if (env.EMAIL_TRANSPORT === "resend" && resendCredential.length === 0) {
       ctx.addIssue({

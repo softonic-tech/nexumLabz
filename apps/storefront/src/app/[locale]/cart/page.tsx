@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { formatMoney, type Minor } from "@nexum/money";
@@ -9,6 +10,7 @@ import { MAX_LINE_QUANTITY, useCart } from "@/components/cart-provider";
 import { CartDiscountForm } from "@/components/cart-discount-form";
 import { CartProblems, isCheckoutBlocked } from "@/components/cart-problems";
 import { FreeShippingHint } from "@/components/free-shipping-hint";
+import { CartPromoStrip, FreeCartLine } from "@/components/promo";
 import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold";
 import { useTrackCartOnce } from "@/lib/analytics/use-track-cart";
 
@@ -43,7 +45,9 @@ import { useTrackCartOnce } from "@/lib/analytics/use-track-cart";
 export default function CartPage() {
   const t = useTranslations("cart");
   const activeLocale = useLocale();
-  const locale = isStorefrontLocale(activeLocale) ? activeLocale : DEFAULT_STOREFRONT_LOCALE;
+  const locale = isStorefrontLocale(activeLocale)
+    ? activeLocale
+    : DEFAULT_STOREFRONT_LOCALE;
   const { cart, update, remove } = useCart();
   useTrackCartOnce("view_cart", true, cart);
   const freeShippingThreshold = useFreeShippingThreshold();
@@ -74,47 +78,71 @@ export default function CartPage() {
             <CartProblems cart={cart} problems={problems} blocked={blocked} />
           )}
 
+          {cart?.promotion != null && <CartPromoStrip />}
+
           <ul className="mt-8 divide-y divide-line rounded-lg border border-line bg-surface">
             {items.map((item) => (
-              <li key={item.id} className="flex items-center gap-4 p-4">
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded bg-surface">
-                  {item.imageUrl && (
-                    <Image src={item.imageUrl} alt={item.name} fill className="object-cover" sizes="64px" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-ink">{item.name}</p>
-                  {item.variantName && (
-                    <p className="truncate text-sm text-muted2">{item.variantName}</p>
-                  )}
-                  <div className="mt-1 flex items-center gap-2 text-sm">
-                    <button
-                      aria-label={t("decrease")}
-                      onClick={() => update(item.id, Math.max(1, item.quantity - 1))}
-                      className="rounded border border-line px-2 text-ink hover:border-accent"
-                    >
-                      −
-                    </button>
-                    <span className="w-8 text-center text-ink">{item.quantity}</span>
-                    <button
-                      aria-label={t("increase")}
-                      // Clamped to the API's per-line ceiling: sending 100 is a
-                      // 400 the shopper would experience as a dead button.
-                      onClick={() => update(item.id, Math.min(MAX_LINE_QUANTITY, item.quantity + 1))}
-                      className="rounded border border-line px-2 text-ink hover:border-accent"
-                    >
-                      +
-                    </button>
-                    <button
-                      onClick={() => remove(item.id)}
-                      className="ml-3 text-muted2 hover:text-red-600"
-                    >
-                      {t("remove")}
-                    </button>
+              <Fragment key={item.id}>
+                <li className="flex items-center gap-4 p-4">
+                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded bg-surface">
+                    {item.imageUrl && (
+                      <Image
+                        src={item.imageUrl}
+                        alt={item.name}
+                        fill
+                        className="object-cover"
+                        sizes="64px"
+                      />
+                    )}
                   </div>
-                </div>
-                <span className="font-figure text-ink">{money(item.lineTotalGross)}</span>
-              </li>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-ink">{item.name}</p>
+                    {item.variantName && (
+                      <p className="truncate text-sm text-muted2">
+                        {item.variantName}
+                      </p>
+                    )}
+                    <div className="mt-1 flex items-center gap-2 text-sm">
+                      <button
+                        aria-label={t("decrease")}
+                        onClick={() =>
+                          update(item.id, Math.max(1, item.quantity - 1))
+                        }
+                        className="rounded border border-line px-2 text-ink hover:border-accent"
+                      >
+                        −
+                      </button>
+                      <span className="w-8 text-center text-ink">
+                        {item.quantity}
+                      </span>
+                      <button
+                        aria-label={t("increase")}
+                        // Clamped to the API's per-line ceiling: sending 100 is a
+                        // 400 the shopper would experience as a dead button.
+                        onClick={() =>
+                          update(
+                            item.id,
+                            Math.min(MAX_LINE_QUANTITY, item.quantity + 1),
+                          )
+                        }
+                        className="rounded border border-line px-2 text-ink hover:border-accent"
+                      >
+                        +
+                      </button>
+                      <button
+                        onClick={() => remove(item.id)}
+                        className="ml-3 text-muted2 hover:text-red-600"
+                      >
+                        {t("remove")}
+                      </button>
+                    </div>
+                  </div>
+                  <span className="font-figure text-ink">
+                    {money(item.lineTotalGross)}
+                  </span>
+                </li>
+                {item.freeQuantity > 0 && <FreeCartLine item={item} />}
+              </Fragment>
             ))}
           </ul>
 
@@ -141,7 +169,9 @@ export default function CartPage() {
             <div className="mt-6 flex items-center justify-between border-t border-line pt-6">
               <div>
                 <p className="text-sm text-muted">{t("total")}</p>
-                <p className="font-figure text-2xl text-ink">{cart && money(cart.totals.grandTotal)}</p>
+                <p className="font-figure text-2xl text-ink">
+                  {cart && money(cart.totals.grandTotal)}
+                </p>
               </div>
               {blocked ? (
                 // A DISABLED SPAN, not a disabled <Link>. next-intl's Link renders

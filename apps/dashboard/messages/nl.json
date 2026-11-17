@@ -1045,7 +1045,7 @@
       "stackDiscountTitle": "Automatic volume discount",
       "stackDiscountHint": "A fixed discount by quantity, calculated from each variant's own price. Nothing to type — both the price and the percentage are computed.",
       "stackDiscountEnabled": "Enable volume discount",
-      "stackDiscountScheduleNote": "2 units −10% · 3 units −15% (Best price). Quantity discounts stop at 3 units.",
+      "stackDiscountScheduleNote": "2 units −5% · 3 units −10% (Best price). Quantity discounts stop at 3 units.",
       "bestPriceBadge": "Best price"
     },
     "customers": {

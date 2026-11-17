@@ -164,7 +164,7 @@
     "faqItems": [
       {
         "question": "Quel est le délai de livraison ?",
-        "answer": "Le délai de livraison estimé est de 2 à 5 jours ouvrés. Votre commande est expédiée vers un point relais proche de chez vous ou à votre domicile, selon l’option choisie lors du paiement."
+        "answer": "Le délai de livraison estimé est de 2 à 5 jours ouvrés. Votre commande est expédiée au point relais que vous choisissez lors du paiement (InPost, Mondial Relay ou UPS)."
       },
       {
         "question": "Livrez-vous dans toute l’Europe ?",
@@ -226,12 +226,12 @@
     },
     "breadcrumbHome": "Accueil",
     "tiers": {
-      "stockUpHeading": "Achetez plus, économisez plus",
+      "stockUpHeading": "Remise supplémentaire",
       "stockUpHint": "Touchez pour choisir",
       "perUnit": "unité",
       "bestValue": "Meilleur rapport qualité-prix",
       "bestPrice": "Meilleur prix",
-      "savingBadge": "Économisez {percent} %",
+      "savingBadge": "{percent} % de remise en plus",
       "units": "{count, plural, one {# unité} other {# unités}}",
       "buy": "Achetez-en {count}",
       "each": "{price} l’unité"
@@ -2558,5 +2558,18 @@
         "after": "."
       }
     }
+  },
+  "promo": {
+    "eyebrow": "Black Month",
+    "title": "2×1 sur tous les produits",
+    "subtitle": "Un acheté, un offert",
+    "footnote": "*Hors eau bactériostatique.",
+    "endsIn": "Se termine dans",
+    "days": "{count, plural, one {# jour} other {# jours}}",
+    "productNotice": "Black Month 2×1 : achetez-en 1, recevez-en 2. L’unité offerte est ajoutée automatiquement à votre panier.",
+    "cartStrip": "Black Month 2×1 : 1 offert pour chaque produit acheté",
+    "free": "Offert",
+    "freeLine": "Black Month 2×1 · ×{count}",
+    "freePack": "Pack offert"
   }
 }

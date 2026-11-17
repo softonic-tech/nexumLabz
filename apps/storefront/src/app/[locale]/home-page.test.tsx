@@ -18,13 +18,20 @@ import { buildProduct } from "@/test/catalog-fixtures";
  * the page. How each reused component renders is its own test's job.
  */
 
-const { fetchProducts, fetchCategories, fetchCertificates } = vi.hoisted(() => ({
+const { fetchProducts, fetchCategories, fetchCertificates, fetchCurrentPromotion } = vi.hoisted(() => ({
   fetchProducts: vi.fn(),
   fetchCategories: vi.fn(),
   fetchCertificates: vi.fn(),
+  fetchCurrentPromotion: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchCertificates }));
+vi.mock("@/lib/api", () => ({ fetchProducts, fetchCategories, fetchCertificates, fetchCurrentPromotion }));
+
+// The banner is a client component with its own countdown; here only its
+// placement is pinned.
+vi.mock("@/components/promo", () => ({
+  PromoBanner: () => <div data-testid="home-promo" />,
+}));
 
 /** Arrays the page reads through `t.raw`, keyed like the real catalog. */
 const RAW: Readonly<Record<string, unknown>> = {
@@ -124,6 +131,23 @@ beforeEach(() => {
   fetchProducts.mockResolvedValue(catalog([]));
   fetchCategories.mockResolvedValue([]);
   fetchCertificates.mockResolvedValue([]);
+  fetchCurrentPromotion.mockResolvedValue(null);
+});
+
+describe("HomePage — the 2x1 banner", () => {
+  it("opens the page while a promotion runs, and is absent otherwise", async () => {
+    fetchCurrentPromotion.mockResolvedValueOnce({
+      kind: "BUY_ONE_GET_ONE",
+      startsAt: "2026-11-17T00:00:00.000Z",
+      endsAt: "2026-12-17T22:59:59.000Z",
+    });
+    const { container, unmount } = render(await HomePage(params("es")));
+    expect(container.querySelector("[data-testid^='home-']")?.getAttribute("data-testid")).toBe("home-promo");
+    unmount();
+
+    const { queryByTestId } = render(await HomePage(params("es")));
+    expect(queryByTestId("home-promo")).toBeNull();
+  });
 });
 
 describe("HomePage — the client's section order", () => {

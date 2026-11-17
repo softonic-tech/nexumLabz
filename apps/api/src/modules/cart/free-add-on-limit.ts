@@ -1,3 +1,6 @@
+import type { Promotion } from "@nexum/contracts";
+
+import { buyOneGetOneFreeUnits } from "./buy-one-get-one";
 import type { CartItemRecord, VariantSnapshot } from "./cart.repository";
 
 /**
@@ -20,6 +23,8 @@ import type { CartItemRecord, VariantSnapshot } from "./cart.repository";
  * - EARNING units are lines of any priced variant (standalone or inside a pack)
  *   whose product has an add-on edge to the free variant's product — the same
  *   edge that puts the water on the peptide's page.
+ * - A unit the 2x1 gives free earns too: one vial bought is two vials, and
+ *   two free waters (the client's own example).
  * - The allowance is per add-on PRODUCT, so two free sizes of one add-on share
  *   it; it is handed out to free lines in cart order.
  *
@@ -29,13 +34,15 @@ import type { CartItemRecord, VariantSnapshot } from "./cart.repository";
 export function freeAddOnAllowance(
   items: readonly CartItemRecord[],
   variants: ReadonlyMap<string, VariantSnapshot>,
+  promotion: Promotion | null,
 ): ReadonlyMap<string, number> {
   const earned = new Map<string, number>();
   for (const item of items) {
     const variant = variants.get(item.variantId);
     if (variant === undefined || variant.priceGross === 0) continue;
+    const units = item.quantity + buyOneGetOneFreeUnits(promotion, variant, item.quantity);
     for (const addOnProductId of new Set(variant.addOnProductIds)) {
-      earned.set(addOnProductId, (earned.get(addOnProductId) ?? 0) + item.quantity);
+      earned.set(addOnProductId, (earned.get(addOnProductId) ?? 0) + units);
     }
   }
 

@@ -14,6 +14,7 @@ import type { z } from "zod";
 
 import type { CartActor } from "../cart/cart-actor";
 import { CartService } from "../cart/cart.service";
+import { CatalogError } from "../catalog/catalog.errors";
 import { ProductInventoryService } from "../catalog/product-inventory.service";
 import { OrdersService, type OrderFulfilmentSnapshot } from "../orders/orders.service";
 import { PaymentsService } from "../payments/payments.service";
@@ -145,8 +146,9 @@ export class CheckoutService {
     const weights = await this.catalog.loadVariantWeights(
       cart.items.map((item) => item.variantId),
     );
+    // The 2x1's free units travel in the same parcel.
     const totalWeightGrams = cart.items.reduce(
-      (total, item) => total + (weights.get(item.variantId) ?? 0) * item.quantity,
+      (total, item) => total + (weights.get(item.variantId) ?? 0) * (item.quantity + item.freeQuantity),
       0,
     );
 
@@ -248,10 +250,19 @@ export class CheckoutService {
    * Reserve every line, or none. A failure part-way releases what was already
    * taken and rethrows the original stock error unchanged (a `CatalogError`,
    * which already carries the right HTTP status and message).
+   *
+   * THE 2x1's FREE UNITS ARE BEST-EFFORT, after every bought unit is held: the
+   * client's call is that a sale goes ahead even when the free unit is not in
+   * stock. When it is, it is reserved like any other unit so the stock count
+   * stays true; when it is not, the order still ships what was paid for.
    */
   private async reserveAll(
     cartId: string,
-    items: readonly { readonly variantId: string; readonly quantity: number }[],
+    items: readonly {
+      readonly variantId: string;
+      readonly quantity: number;
+      readonly freeQuantity: number;
+    }[],
   ): Promise<string[]> {
     const reservationIds: string[] = [];
     try {
@@ -263,6 +274,20 @@ export class CheckoutService {
           ttlSeconds: RESERVATION_TTL_SECONDS,
         });
         reservationIds.push(reservation.reservationId);
+      }
+      for (const item of items) {
+        if (item.freeQuantity === 0) continue;
+        try {
+          const reservation = await this.inventory.reserve({
+            variantId: item.variantId,
+            quantity: item.freeQuantity,
+            cartId,
+            ttlSeconds: RESERVATION_TTL_SECONDS,
+          });
+          reservationIds.push(reservation.reservationId);
+        } catch (error) {
+          if (!(error instanceof CatalogError && error.code === "OUT_OF_STOCK")) throw error;
+        }
       }
     } catch (error) {
       await this.releaseAll(reservationIds);

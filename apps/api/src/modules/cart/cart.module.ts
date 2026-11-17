@@ -9,6 +9,7 @@ import { CartController } from "./cart.controller";
 import { CART_REPOSITORY } from "./cart.repository";
 import { CartService } from "./cart.service";
 import { PrismaCartRepository } from "./prisma-cart.repository";
+import { PricingModule } from "../pricing/pricing.module";
 
 /**
  * CartModule — server-owned carts.
@@ -38,7 +39,7 @@ import { PrismaCartRepository } from "./prisma-cart.repository";
   // write verbs carry @UseGuards(ThrottleGuard), and a guard whose provider is
   // only present when some other module happened to pull it into the graph is a
   // rate limit that silently disappears under a different composition.
-  imports: [PrismaModule, DiscountsModule, ThrottlerModule],
+  imports: [PrismaModule, DiscountsModule, ThrottlerModule, PricingModule],
   controllers: [CartController],
   providers: [
     CartService,

@@ -164,7 +164,7 @@
     "faqItems": [
       {
         "question": "Hoe lang duurt de levering?",
-        "answer": "De verwachte levertijd is 2–5 werkdagen. Je bestelling wordt verzonden naar een afhaalpunt bij jou in de buurt of naar je huisadres, afhankelijk van wat je bij het afrekenen kiest."
+        "answer": "De geschatte levertijd is 2–5 werkdagen. Je bestelling wordt verzonden naar het afhaalpunt dat je bij het afrekenen kiest (InPost, Mondial Relay of UPS)."
       },
       {
         "question": "Verzenden jullie door heel Europa?",
@@ -226,12 +226,12 @@
     },
     "breadcrumbHome": "Home",
     "tiers": {
-      "stockUpHeading": "Meer kopen, meer besparen",
+      "stockUpHeading": "Extra korting",
       "stockUpHint": "Tik om te kiezen",
       "perUnit": "stuk",
       "bestValue": "Beste prijs-kwaliteitverhouding",
       "bestPrice": "Laagste prijs",
-      "savingBadge": "Bespaar {percent}%",
+      "savingBadge": "{percent}% extra korting",
       "units": "{count, plural, one {# stuk} other {# stuks}}",
       "buy": "Koop er {count}",
       "each": "{price} per stuk"
@@ -2558,5 +2558,18 @@
         "after": "."
       }
     }
+  },
+  "promo": {
+    "eyebrow": "Black Month",
+    "title": "2×1 op alle producten",
+    "subtitle": "Koop er één, krijg er één gratis",
+    "footnote": "*Exclusief bacteriostatisch water.",
+    "endsIn": "Eindigt over",
+    "days": "{count, plural, one {# dag} other {# dagen}}",
+    "productNotice": "Black Month 2×1: koop 1, krijg er 2. De gratis eenheid wordt automatisch aan je winkelmand toegevoegd.",
+    "cartStrip": "Black Month 2×1: 1 gratis bij elk product dat je koopt",
+    "free": "Gratis",
+    "freeLine": "Black Month 2×1 · ×{count}",
+    "freePack": "Gratis pakket"
   }
 }

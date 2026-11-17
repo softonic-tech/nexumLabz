@@ -78,6 +78,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
         packProductId: null,
         packInstanceId: null,
         category: null,
+        freeQuantity: 0,
       },
     ],
     itemCount: 2,
@@ -92,6 +93,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
     discountCode: null,
   discountCodes: [],
     problems: [...problems],
+    promotion: null,
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
   };

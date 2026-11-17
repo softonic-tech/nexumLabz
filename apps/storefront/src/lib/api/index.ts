@@ -94,6 +94,7 @@ export {
 } from "./checkout";
 
 export { fetchFreeShippingThreshold, fetchServicePoints } from "./shipping";
+export { fetchCurrentPromotion } from "./promotions";
 
 export {
   OrderNotFoundError,

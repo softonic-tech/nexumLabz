@@ -3,11 +3,13 @@ import { ConflictException, ForbiddenException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { RecordNotFoundError } from "@nexum/db";
 import { toMinor } from "@nexum/money";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerEnv } from "@nexum/config";
+import type { Promotion } from "@nexum/contracts";
 
 import { SERVER_CONFIG } from "../config/config.module";
+import { PromotionService } from "../pricing/promotion.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductInventoryService } from "../catalog/product-inventory.service";
 import { DiscountsService } from "../discounts/discounts.service";
@@ -230,6 +232,9 @@ function createInventoryFake(): { commitReservationsForOrder: Mock } {
   return { commitReservationsForOrder: vi.fn(async () => 0) };
 }
 
+/** The promotion `createFromCart` sees; none unless a test sets one. */
+let currentPromotion: Promotion | null = null;
+
 async function buildService(
   prisma: Record<string, unknown>,
   inventory: { commitReservationsForOrder: Mock } = createInventoryFake(),
@@ -252,6 +257,7 @@ async function buildService(
       // No cart in these suites carries a discount code, so validate is never hit;
       // the provider only has to exist for DI to construct the service.
       { provide: DiscountsService, useValue: { validate: vi.fn() } },
+      { provide: PromotionService, useValue: { current: () => currentPromotion } },
     ],
   }).compile();
 
@@ -1593,5 +1599,68 @@ describe("OrdersService.createFromCart — packs", () => {
 
     await expect(service.createFromCart(baseInput())).rejects.toBeInstanceOf(ConflictException);
     expect(harness.order.create).not.toHaveBeenCalled();
+  });
+
+  describe("the 2x1 promotion", () => {
+    const BLACK_MONTH: Promotion = {
+      kind: "BUY_ONE_GET_ONE",
+      startsAt: "2026-11-17T00:00:00.000Z",
+      endsAt: "2026-12-17T23:00:00.000Z",
+    };
+
+    beforeEach(() => {
+      currentPromotion = BLACK_MONTH;
+    });
+    afterEach(() => {
+      currentPromotion = null;
+    });
+
+    function listed<T extends { variant: { product: Record<string, unknown> } }>(item: T): T {
+      return { ...item, variant: { ...item.variant, product: { ...item.variant.product, listed: true, kind: "SIMPLE" } } };
+    }
+
+    it("writes the free units as a zero-priced line right after the paid one", async () => {
+      const { harness, service } = await buildOrdersHarness();
+      const reta = listed(standaloneItem("item-1", VARIANT_A, 6590));
+      harness.cart.findUnique.mockResolvedValueOnce(cartRow([{ ...reta, quantity: 2 }]));
+
+      const order = await service.createFromCart(baseInput());
+
+      expect(order.items.map((item) => [item.variantId, item.quantity, item.unitPriceGross])).toEqual([
+        [VARIANT_A, 2, 6590],
+        [VARIANT_A, 2, 0],
+      ]);
+      expect(order.items.reduce((sum, item) => sum + item.lineTotalGross, 0)).toBe(13_180);
+    });
+
+    it("gives an add-on nothing", async () => {
+      const { harness, service } = await buildOrdersHarness();
+      harness.cart.findUnique.mockResolvedValueOnce(cartRow([standaloneItem("item-1", VARIANT_A, 499)]));
+
+      const order = await service.createFromCart(baseInput());
+      expect(order.items).toHaveLength(1);
+    });
+
+    it("gives a free pack as a second instance of the same pack, at zero", async () => {
+      const { harness, service } = await buildOrdersHarness();
+      harness.cart.findUnique.mockResolvedValueOnce(
+        cartRow([
+          listed(componentItem("item-a", VARIANT_A, 1000)),
+          listed(componentItem("item-b", VARIANT_B, 2000)),
+          listed(componentItem("item-c", VARIANT_C, 3000)),
+        ]),
+      );
+      harness.product.findMany.mockResolvedValueOnce([packRow(5499)]);
+
+      const order = await service.createFromCart(baseInput());
+
+      const free = order.items.filter((item) => item.unitPriceGross === 0);
+      expect(free.map((item) => item.variantId)).toEqual([VARIANT_A, VARIANT_B, VARIANT_C]);
+      expect(new Set(free.map((item) => item.packProductId))).toEqual(new Set([PACK_PRODUCT_ID]));
+      const freeInstances = new Set(free.map((item) => item.packInstanceId));
+      expect(freeInstances.size).toBe(1);
+      expect(freeInstances.has(PACK_INSTANCE_ID)).toBe(false);
+      expect(order.items.reduce((sum, item) => sum + item.lineTotalGross, 0)).toBe(5499);
+    });
   });
 });

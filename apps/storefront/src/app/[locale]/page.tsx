@@ -3,10 +3,11 @@ import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
-import { fetchCategories, fetchCertificates, fetchProducts } from "@/lib/api";
+import { fetchCategories, fetchCertificates, fetchCurrentPromotion, fetchProducts } from "@/lib/api";
 import { categoryName } from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
 import { ProductGrid } from "@/components/product-grid";
+import { PromoBanner } from "@/components/promo";
 import { CertificateCard } from "@/components/certificate-card";
 import { IconTelegram } from "@/components/icon-telegram";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
@@ -99,13 +100,15 @@ export default async function HomePage({ params }: HomePageProps) {
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
 
   // Allsettled: a section whose read fails disappears; the page still renders.
-  const [catalogResult, categoriesResult, certificatesResult] = await Promise.allSettled([
+  const [catalogResult, categoriesResult, certificatesResult, promotionResult] = await Promise.allSettled([
     // "manual" is the order set in the admin (Products → Reorder); SIMPLE
     // keeps bundles out, as the client's sketch asks.
     fetchProducts({ sort: "manual", kind: "SIMPLE", limit: FEATURED_PRODUCTS_COUNT, locale: activeLocale }),
     fetchCategories({ locale: activeLocale }),
     fetchCertificates(),
+    fetchCurrentPromotion(),
   ]);
+  const promotion = promotionResult.status === "fulfilled" ? promotionResult.value : null;
 
   const featured = selectFeaturedProducts(
     catalogResult.status === "fulfilled" ? catalogResult.value.items : [],
@@ -135,6 +138,10 @@ export default async function HomePage({ params }: HomePageProps) {
 
   return (
     <>
+      {/* ── 0. PROMOTION — first thing on the page while one runs (the client's
+          "que lo vean nada más entrar"). Absent otherwise. */}
+      {promotion !== null && <PromoBanner promotion={promotion} />}
+
       {/* ── 1. BANNER ─────────────────────────────────────────────────────────── */}
       <section className="hero-banner" aria-labelledby="home-banner-title" data-testid="home-banner">
         <picture className="hero-banner__media">

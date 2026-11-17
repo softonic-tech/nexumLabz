@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
-import { fetchCertificates, fetchProducts } from "@/lib/api";
+import { fetchCertificates, fetchCurrentPromotion, fetchProducts } from "@/lib/api";
 import { fetchAddOns } from "@/lib/catalog/add-ons";
 import { findMoleculePage } from "@/lib/catalog/certificate-pages";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
@@ -61,6 +61,9 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
   // It cannot throw: `fetchAddOns` degrades every failure to an empty list, so
   // an upsell can never take down the page that sells.
   const addOns = await fetchAddOns({ product });
+  // The 2x1 notice under the price — catalogue products only: an add-on (the
+  // water, syringes, wipes) is unlisted and gets no free unit. Never throws.
+  const promotion = product.listed ? await fetchCurrentPromotion() : null;
 
   // A PACK's own components, resolved for the read-only "this pack includes…"
   // panel below. `fetchPackComponents` costs nothing for every non-PACK
@@ -153,6 +156,7 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
                   product={product}
                   addOns={addOns}
                   components={packComponents}
+                  promotion={promotion}
                 />
                 <PackContents
                   components={packComponents}
@@ -165,7 +169,7 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
               // the volume table, the add-ons and the add button all follow
               // from that choice — which is why they are ONE component and
               // ONE button.
-              <ProductPurchasePanel locale={locale} product={product} addOns={addOns} />
+              <ProductPurchasePanel locale={locale} product={product} addOns={addOns} promotion={promotion} />
             )}
 
             {/* THE SPEC BLOCK — PUREZA · FORMA · DESPACHO, the checklist, the

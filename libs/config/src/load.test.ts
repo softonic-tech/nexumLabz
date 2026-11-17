@@ -577,3 +577,27 @@ describe("redactedConfig", () => {
     }
   });
 });
+
+describe("PROMO_2X1 window", () => {
+  const START = "2026-11-17T00:00:00+01:00";
+  const END = "2026-12-17T23:59:59+01:00";
+
+  it("is optional, and accepted as a pair", () => {
+    expect(parseServerEnv(validEnv()).PROMO_2X1_STARTS_AT).toBeUndefined();
+    const config = parseServerEnv(validEnv({ PROMO_2X1_STARTS_AT: START, PROMO_2X1_ENDS_AT: END }));
+    expect(config.PROMO_2X1_ENDS_AT).toBe(END);
+  });
+
+  it("refuses half a window", () => {
+    expect(() => parseServerEnv(validEnv({ PROMO_2X1_STARTS_AT: START }))).toThrow(/PROMO_2X1/);
+  });
+
+  it("refuses an end before the start, and a date without an offset", () => {
+    expect(() =>
+      parseServerEnv(validEnv({ PROMO_2X1_STARTS_AT: END, PROMO_2X1_ENDS_AT: START })),
+    ).toThrow(/PROMO_2X1_ENDS_AT/);
+    expect(() =>
+      parseServerEnv(validEnv({ PROMO_2X1_STARTS_AT: "2026-11-17", PROMO_2X1_ENDS_AT: END })),
+    ).toThrow(/PROMO_2X1_STARTS_AT/);
+  });
+});

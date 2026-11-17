@@ -116,6 +116,8 @@ export interface VariantSnapshot {
    * `addPack` is the only way a pack reaches a cart.
    */
   readonly isPackVariant: boolean;
+  /** `product.listed`: a catalogue product, not an add-on. Earns the 2x1. */
+  readonly isListed: boolean;
   /**
    * The product's primary category, named for analytics
    * (`analyticsCategoryName`); null when it has none.

@@ -478,12 +478,18 @@ describe("resolveUnitPrice", () => {
 
 describe("computeStackDiscountTiers", () => {
   it("computes the exact fixed schedule off the variant's own price", () => {
-    // 10/15% off €54.99 (5499 minor units). The schedule stops at three units
-    // (NX-18: "descuento por cantidad solo hasta tres productos").
+    // 5/10% off €54.99 (5499 minor units) since 2026-11-17, "EXTRA DISCOUNT".
+    // The schedule stops at three units (NX-18: "descuento por cantidad solo
+    // hasta tres productos").
     expect(computeStackDiscountTiers(toMinor(5499))).toEqual([
-      { minQuantity: 2, unitPriceGross: 4949 },
-      { minQuantity: 3, unitPriceGross: 4674 },
+      { minQuantity: 2, unitPriceGross: 5224 },
+      { minQuantity: 3, unitPriceGross: 4949 },
     ]);
+  });
+
+  it("rounds an exact half cent UP, as the re-pricing migration's SQL ROUND does", () => {
+    // 6590 × 95 / 100 = 6260.5 exactly; floating `6590 * 0.95` is 6260.499….
+    expect(computeStackDiscountTiers(toMinor(6590))[0]?.unitPriceGross).toBe(6261);
   });
 
   it("never starts a tier above the cap the admin input is held to", () => {
@@ -523,11 +529,11 @@ describe("computeStackDiscountTiers", () => {
     const tiers = computeStackDiscountTiers(base);
 
     expect(resolveUnitPrice(base, tiers, 1)).toBe(5499);
-    expect(resolveUnitPrice(base, tiers, 2)).toBe(4949);
+    expect(resolveUnitPrice(base, tiers, 2)).toBe(5224);
     // Past the last tier the discount stays where it stopped: a fourth or tenth
     // unit costs the three-unit price, never less.
-    expect(resolveUnitPrice(base, tiers, 3)).toBe(4674);
-    expect(resolveUnitPrice(base, tiers, 10)).toBe(4674);
+    expect(resolveUnitPrice(base, tiers, 3)).toBe(4949);
+    expect(resolveUnitPrice(base, tiers, 10)).toBe(4949);
   });
 });
 

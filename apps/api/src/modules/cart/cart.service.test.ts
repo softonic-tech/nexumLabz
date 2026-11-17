@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { ConflictException, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cartSchema } from "@nexum/contracts";
+import { cartSchema, type Promotion } from "@nexum/contracts";
 import { ZERO, toMinor } from "@nexum/money";
 
 import type { CartActor } from "./cart-actor";
@@ -332,6 +332,7 @@ function variant(overrides: Partial<VariantSnapshot> = {}): VariantSnapshot {
     allowBackorder: false,
     restrictedCountries: [],
     isPackVariant: false,
+    isListed: true,
     category: "Recovery",
     addOnProductIds: [],
     ...overrides,
@@ -362,8 +363,12 @@ describe("CartService", () => {
   let clock: MutableClock;
   let service: CartService;
   let discountAmount: number;
+  /** The promotion running for the suite; none unless a test sets one. */
+  let promotion: Promotion | null;
+  const promotions = { current: (): Promotion | null => promotion };
 
   beforeEach(() => {
+    promotion = null;
     repository = new InMemoryCartRepository();
     clock = new MutableClock(new Date("2026-07-20T10:00:00.000Z"));
     discountAmount = 0;
@@ -378,7 +383,7 @@ describe("CartService", () => {
       }),
     };
 
-    service = new CartService(repository, discounts, clock, new CartTokenService());
+    service = new CartService(repository, discounts, clock, new CartTokenService(), promotions);
   });
 
   /** Convenience: register a variant and return it. */
@@ -705,6 +710,7 @@ describe("CartService", () => {
         },
         clock,
         new CartTokenService(),
+        promotions,
       );
 
       const created = await plain.addItem(anonymous(), {
@@ -1686,6 +1692,86 @@ describe("CartService", () => {
     });
   });
 
+  describe("the 2x1 promotion", () => {
+    const BLACK_MONTH: Promotion = {
+      kind: "BUY_ONE_GET_ONE",
+      startsAt: "2026-07-01T00:00:00.000Z",
+      endsAt: "2026-08-01T00:00:00.000Z",
+    };
+    const WATER_PRODUCT = randomUUID();
+
+    beforeEach(() => {
+      promotion = BLACK_MONTH;
+    });
+
+    it("gives one free unit per unit bought, outside the totals", async () => {
+      const reta = registerVariant({ priceGross: 6590 });
+      const { cart } = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 2 });
+
+      expect(cart.promotion).toEqual(BLACK_MONTH);
+      expect(cart.items[0]?.quantity).toBe(2);
+      expect(cart.items[0]?.freeQuantity).toBe(2);
+      expect(cart.totals.subtotal).toBe(13_180);
+      expect(cartSchema.safeParse(cart).success).toBe(true);
+    });
+
+    it("gives nothing for an add-on, and nothing once it has ended", async () => {
+      const syringes = registerVariant({ priceGross: 499, isListed: false });
+      const reta = registerVariant({ priceGross: 6590 });
+      const created = await service.addItem(anonymous(), { variantId: syringes.variantId, quantity: 1 });
+      const { cart } = await service.addItem(anonymous(created.issuedToken), { variantId: reta.variantId, quantity: 1 });
+
+      expect(cart.items.map((item) => item.freeQuantity)).toEqual([0, 1]);
+
+      promotion = null;
+      const after = await service.getOrCreateCart(anonymous(created.issuedToken));
+      expect(after.cart.promotion).toBeNull();
+      expect(after.cart.items.map((item) => item.freeQuantity)).toEqual([0, 0]);
+    });
+
+    it("lets a free vial earn its own free water", async () => {
+      const water = registerVariant({ productId: WATER_PRODUCT, priceGross: 0, isListed: false });
+      const reta = registerVariant({ priceGross: 6590, addOnProductIds: [WATER_PRODUCT] });
+      const created = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 1 });
+      const { cart } = await service.addItem(anonymous(created.issuedToken), {
+        variantId: water.variantId,
+        quantity: 5,
+      });
+
+      // 1 bought + 1 free vial = 2 waters, the client's own example.
+      expect(cart.items.find((item) => item.variantId === water.variantId)?.quantity).toBe(2);
+      expect(cart.items.find((item) => item.variantId === water.variantId)?.freeQuantity).toBe(0);
+    });
+
+    it("weighs the free units into the shipping basis", async () => {
+      const reta = registerVariant({ priceGross: 6590, weightGrams: 20 });
+      const created = await service.addItem(anonymous(), { variantId: reta.variantId, quantity: 3 });
+
+      const basis = await service.getShippingBasis(anonymous(created.issuedToken));
+      expect(basis.weightGrams).toBe(120);
+      expect(basis.subtotalGross).toBe(19_770);
+    });
+
+    it("gives a pack's components free too", async () => {
+      const packId = randomUUID();
+      const components = [registerVariant({ priceGross: 1000 }), registerVariant({ priceGross: 2000 })];
+      repository.packComponents.set(
+        packId,
+        components.map((component) => ({ variantId: component.variantId, quantity: 1 })),
+      );
+      repository.packPrices.set(packId, {
+        packProductId: packId,
+        priceGross: toMinor(2500),
+        currency: "EUR",
+        isPurchasable: true,
+      });
+
+      const { cart } = await service.addPack(anonymous(), { packProductId: packId, quantity: 1 });
+      expect(cart.items.map((item) => item.freeQuantity)).toEqual([1, 1]);
+      expect(cart.totals.subtotal).toBe(2500);
+    });
+  });
+
   describe("updateItemQuantity", () => {
     it("sets an absolute quantity", async () => {
       const item = registerVariant();
@@ -2142,6 +2228,7 @@ describe("CartService", () => {
         },
         clock,
         new CartTokenService(),
+        promotions,
       );
     }
 

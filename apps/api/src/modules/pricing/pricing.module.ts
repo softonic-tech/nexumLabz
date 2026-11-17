@@ -1,13 +1,20 @@
 import { Module } from "@nestjs/common";
 
+import { ThrottlerModule } from "../throttler/throttler.module";
+import { PromotionService } from "./promotion.service";
+import { PromotionsController } from "./promotions.controller";
+
 /**
- * PricingModule — PLACEHOLDER.
+ * PricingModule — store-wide promotions.
  *
- * OWNS: Net/tax/gross derivation and price history. Delegates all arithmetic to @nexum/money.
- *
- * Empty but importable, so AppModule's composition is complete and reviewable
- * from day one and later agents add controllers/providers here rather than
- * inventing a parallel structure. Filled in one module per commit (spec R6).
+ * Today: the 2x1 (`PromotionService`), whose window lives in config and whose
+ * free units the cart and the order compute from it. Net/tax/gross derivation
+ * and price history still live with the catalog and `@nexum/money`.
  */
-@Module({})
+@Module({
+  imports: [ThrottlerModule],
+  controllers: [PromotionsController],
+  providers: [PromotionService],
+  exports: [PromotionService],
+})
 export class PricingModule {}

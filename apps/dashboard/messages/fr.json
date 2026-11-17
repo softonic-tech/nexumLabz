@@ -1045,7 +1045,7 @@
       "stackDiscountTitle": "Remise sur quantité automatique",
       "stackDiscountHint": "Une remise fixe selon la quantité, calculée à partir du prix de chaque variante. Ni le prix ni le pourcentage ne se saisissent : ils sont calculés automatiquement.",
       "stackDiscountEnabled": "Activer la remise sur quantité",
-      "stackDiscountScheduleNote": "2 unités −10 % · 3 unités −15 % (Meilleur prix). La remise par quantité s’arrête à 3 unités.",
+      "stackDiscountScheduleNote": "2 unités −5 % · 3 unités −10 % (Meilleur prix). La remise par quantité s’arrête à 3 unités.",
       "bestPriceBadge": "Meilleur prix"
     },
     "customers": {

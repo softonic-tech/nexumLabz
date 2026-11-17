@@ -413,6 +413,7 @@ export class PrismaCartRepository implements CartRepository {
         allowBackorder: inventory?.allowBackorder ?? false,
         restrictedCountries: product.restrictedCountries,
         isPackVariant: product.kind === "PACK",
+        isListed: product.listed,
         category: product.categories[0] === undefined ? null : analyticsCategoryName(product.categories[0].category),
         addOnProductIds: product.addOns.map((edge) => edge.addOnId),
       });

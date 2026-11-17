@@ -87,6 +87,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
         packProductId: null,
         packInstanceId: null,
         category: null,
+        freeQuantity: 0,
       },
     ],
     itemCount: 2,
@@ -101,6 +102,7 @@ function cart(problems: readonly CartProblem[] = []): Cart {
     discountCode: null,
   discountCodes: [],
     problems: [...problems],
+    promotion: null,
     expiresAt: "2026-08-19T10:00:00.000Z",
     updatedAt: "2026-07-20T10:00:00.000Z",
   };
@@ -130,6 +132,7 @@ function cartWithPack(): Cart {
         packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
         packInstanceId: PACK_INSTANCE_ID,
         category: null,
+        freeQuantity: 0,
       },
       {
         id: "20b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
@@ -147,6 +150,7 @@ function cartWithPack(): Cart {
         packProductId: "10b1c2d3-e4f5-4a6b-8c9d-0e1f2a3b4c5d",
         packInstanceId: PACK_INSTANCE_ID,
         category: null,
+        freeQuantity: 0,
       },
     ],
     itemCount: 2,
@@ -368,6 +372,39 @@ describe("CartDrawer", () => {
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
     expect(remove).toHaveBeenCalledWith(ITEM_ID);
+  });
+
+  it("shows the 2x1: the strip, and each line's free units as a FREE line with no controls", async () => {
+    const base = cart();
+    cartState.current = {
+      ...base,
+      promotion: {
+        kind: "BUY_ONE_GET_ONE",
+        startsAt: "2026-11-17T00:00:00.000Z",
+        endsAt: "2026-12-17T22:59:59.000Z",
+      },
+      items: base.items.map((item) => ({ ...item, freeQuantity: 2 })),
+    };
+    renderDrawer();
+    const { dialog } = await openDrawer();
+
+    expect(within(dialog).getByTestId("cart-promo-strip")).toHaveTextContent("1 gratis de cada producto");
+    const free = within(dialog).getByTestId("free-cart-line");
+    expect(free).toHaveTextContent("Creatina");
+    expect(free).toHaveTextContent("×2");
+    expect(free).toHaveTextContent("Gratis");
+    expect(within(free).queryByRole("button")).toBeNull();
+    // The bought line's money is untouched.
+    expect(within(dialog).getAllByRole("button", { name: "Eliminar" })).toHaveLength(1);
+  });
+
+  it("shows a pack's free copy as a FREE pack under it", async () => {
+    const base = cartWithPack();
+    cartState.current = { ...base, items: base.items.map((item) => ({ ...item, freeQuantity: item.quantity })) };
+    renderDrawer();
+    const { dialog } = await openDrawer();
+
+    expect(within(dialog).getByTestId("free-cart-pack")).toHaveTextContent("Pack gratis");
   });
 
   it("shows the grand total only — tax is inside it, never added to it", async () => {
