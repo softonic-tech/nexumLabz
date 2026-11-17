@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
-import { localeAlternates } from "@/lib/site";
+import { shareCard } from "@/lib/page-metadata";
+import { absoluteUrl, localeAlternates } from "@/lib/site";
 
 import { mediaAlt, pickTranslation, primaryMedia } from "./view";
 
@@ -38,21 +39,14 @@ export async function productMetadata({
   const description =
     translation && translation.shortDescription.length > 0 ? translation.shortDescription : undefined;
 
-  const alternates = localeAlternates(path);
-  const canonical = alternates[locale];
+  const canonical = absoluteUrl(locale, path);
 
   return {
     title,
     ...(description === undefined ? {} : { description }),
-    alternates: {
-      ...(canonical === undefined ? {} : { canonical }),
-      languages: alternates,
-    },
+    alternates: { canonical, languages: localeAlternates(path) },
     openGraph: {
-      title,
-      type: "website",
-      ...(canonical === undefined ? {} : { url: canonical }),
-      ...(description === undefined ? {} : { description }),
+      ...shareCard({ locale, url: canonical, title, ...(description === undefined ? {} : { description }) }),
       // Product imagery IS the OG image — nothing else synthesises one, and a
       // share card with no image is a share card nobody clicks.
       ...(image === undefined

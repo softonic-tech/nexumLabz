@@ -227,6 +227,6 @@ describe("BundlesPage", () => {
   it("titles the page from the translated bundles namespace", async () => {
     await expect(
       generateMetadata({ params: Promise.resolve({ locale: "es" }) }),
-    ).resolves.toEqual({ title: "title" });
+    ).resolves.toMatchObject({ title: "title" });
   });
 });

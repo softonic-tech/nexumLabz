@@ -9,8 +9,10 @@ import { fetchPackComponents } from "@/lib/catalog/pack-components";
 import { productRating, productReviews } from "@/lib/catalog/ratings";
 import { categoryName, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
+import { absoluteUrl } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
 import { PackContents } from "@/components/pack-contents";
 import { PackPurchasePanel } from "@/components/pack-purchase-panel";
 import { ProductDescription } from "@/components/product-description";
@@ -97,6 +99,31 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
           product, not the shopper's current selection, so it has no reason to
           cross the boundary. */}
       <ProductJsonLd product={product} locale={locale} />
+      {/* The same trail as the visible one above the title, plus the dosage on
+          a dosage page: what a search result shows in place of the raw URL. */}
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(locale, "/") },
+          { name: tNav("title"), url: absoluteUrl(locale, "/products") },
+          ...(category === undefined
+            ? []
+            : [
+                {
+                  name: categoryName(category, locale),
+                  url: `${absoluteUrl(locale, "/products")}?category=${category.slug}`,
+                },
+              ]),
+          { name, url: absoluteUrl(locale, `/products/${product.slug}`) },
+          ...(currentDosage === undefined
+            ? []
+            : [
+                {
+                  name: dosageLabel(currentDosage.variant, locale) ?? currentDosage.slug,
+                  url: absoluteUrl(locale, `/products/${product.slug}/${currentDosage.slug}`),
+                },
+              ]),
+        ])}
+      />
       {/* The chosen variant drives BOTH columns — the hero image on the left and
           the price, stock line and buy button on the right — so the selection
           is held once here rather than twice inside them. The page itself stays

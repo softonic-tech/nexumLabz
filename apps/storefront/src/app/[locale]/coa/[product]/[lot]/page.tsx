@@ -8,7 +8,7 @@ import { certificatePageParams, resolveMoleculePage } from "@/lib/catalog/certif
 import { certificateView } from "@/lib/catalog/certificates";
 import { formatPurity } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const revalidate = 60;
 
@@ -44,12 +44,12 @@ export async function generateMetadata({ params }: LotPageProps): Promise<Metada
     purity: view.purityPercent === null ? "" : formatPurity(view.purityPercent, resolved.locale),
     lab: view.laboratory ?? "",
   };
-  const alternates = localeAlternates(`/coa/${resolved.page.productSlug}/${lotSlug}`);
-  return {
+  return pageMetadata({
+    locale: resolved.locale,
+    path: `/coa/${resolved.page.productSlug}/${lotSlug}`,
     title: t(view.purityPercent === null ? "metaTitle" : "metaTitleWithPurity", values),
     description: t(view.laboratory === null ? "metaDescription" : "metaDescriptionWithLab", values),
-    alternates: { canonical: alternates[resolved.locale], languages: alternates },
-  };
+  });
 }
 
 /**

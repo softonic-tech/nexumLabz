@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { asArray } from "@/lib/messages";
+import { pageMetadata } from "@/lib/page-metadata";
 
 const contentBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("paragraph"), text: z.string() }),
@@ -19,7 +20,7 @@ interface PrivacyPageProps {
 export async function generateMetadata({ params }: PrivacyPageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "legal" });
-  return { title: t("privacy.title") };
+  return pageMetadata({ locale, path: "/privacy", title: t("privacy.title") });
 }
 
 export default async function PrivacyPage({ params }: PrivacyPageProps) {

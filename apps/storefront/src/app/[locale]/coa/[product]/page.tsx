@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { certificatePageParams, resolveMoleculePage } from "@/lib/catalog/certificate-page-data";
 import { certificateView } from "@/lib/catalog/certificates";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const revalidate = 60;
 
@@ -24,15 +24,15 @@ export async function generateMetadata({ params }: MoleculePageProps): Promise<M
   const resolved = await resolveMoleculePage(locale, product);
   if (resolved === undefined) return {};
   const t = await getTranslations({ locale: resolved.locale, namespace: "coa.molecule" });
-  const alternates = localeAlternates(`/coa/${product}`);
-  return {
+  return pageMetadata({
+    locale: resolved.locale,
+    path: `/coa/${product}`,
     title: t("metaTitle", { product: resolved.productName }),
     description: t("metaDescription", {
       product: resolved.productName,
       count: resolved.page.lots.length,
     }),
-    alternates: { canonical: alternates[resolved.locale], languages: alternates },
-  };
+  });
 }
 
 /**

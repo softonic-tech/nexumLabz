@@ -8,7 +8,7 @@ import { fetchCertificates } from "@/lib/api";
 import { moleculePages } from "@/lib/catalog/certificate-pages";
 import { certificateView } from "@/lib/catalog/certificates";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const revalidate = 60;
 
@@ -19,16 +19,7 @@ interface CoaPageProps {
 export async function generateMetadata({ params }: CoaPageProps): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "coa" });
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-  const alternates = localeAlternates("/coa");
-  return {
-    title: t("title"),
-    description: t("lede"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
+  return pageMetadata({ locale, path: "/coa", title: t("title"), description: t("lede") });
 }
 
 /**

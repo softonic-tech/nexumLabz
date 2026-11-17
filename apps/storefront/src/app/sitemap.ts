@@ -75,7 +75,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     safeBlogPosts(),
   ]);
 
-  const staticEntries = STATIC_PATHS.flatMap((path) => everyLocale(path, 0.5, "monthly"));
+  // The home page outranks everything; it is also what changes most often.
+  const staticEntries = STATIC_PATHS.flatMap((path) =>
+    path === "/" ? everyLocale(path, 1, "weekly") : everyLocale(path, 0.5, "monthly"),
+  );
 
   const localizedEntries = (Object.keys(LOCALIZED_PAGES) as LocalizedPage[]).flatMap((page) =>
     STOREFRONT_LOCALES.map((locale) => ({

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchAllBlogPosts } from "@/lib/api";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 import { BlogCard } from "@/components/blog/blog-card";
 import { blogCategoryLabels } from "@/components/blog/category-labels";
 
@@ -27,15 +27,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
   const t = await getTranslations({ locale: activeLocale, namespace: "blog" });
-  const alternates = localeAlternates("/blog");
-  return {
-    title: t("indexTitle"),
-    description: t("indexLede"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
+  return pageMetadata({ locale: activeLocale, path: "/blog", title: t("indexTitle"), description: t("indexLede") });
 }
 
 export default async function BlogIndexPage({

@@ -16,6 +16,7 @@ import { Footer } from "@/components/footer";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
 import { OrganizationJsonLd } from "@/components/organization-json-ld";
+import { siteOrigin } from "@/lib/site";
 import { UnverifiedBanner } from "@/components/unverified-banner";
 import "../globals.css";
 
@@ -60,8 +61,17 @@ export async function generateMetadata({
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "meta" });
   return {
+    // Resolves the relative share image (`lib/page-metadata.ts`) to an absolute URL.
+    metadataBase: new URL(siteOrigin()),
     title: { default: t("title"), template: "%s | Nexum Labs" },
     description: t("description"),
+    // Lets a result show the full product photo and an uncut snippet; a page's
+    // own `robots` (sign-in, checkout) still replaces this.
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+    },
   };
 }
 

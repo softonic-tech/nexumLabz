@@ -23,9 +23,16 @@ export function siteOrigin(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3100").replace(/\/+$/, "");
 }
 
-/** An absolute, locale-correct storefront URL. The default locale (`en`) is unprefixed (`as-needed`). */
+/**
+ * An absolute, locale-correct storefront URL. The default locale (`en`) is unprefixed (`as-needed`).
+ *
+ * A prefixed locale's home is `/es`, not `/es/`: the server answers the slashed
+ * form with a 308, and a canonical or a sitemap entry must name the address
+ * that is served, not one that redirects to it.
+ */
 export function absoluteUrl(locale: Locale, pathname: string): string {
-  return storefrontUrl(siteOrigin(), locale, pathname);
+  const url = storefrontUrl(siteOrigin(), locale, pathname);
+  return url === `${siteOrigin()}/` ? url : url.replace(/\/$/, "");
 }
 
 /**

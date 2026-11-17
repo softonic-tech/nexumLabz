@@ -12,7 +12,7 @@
     ]
   },
   "meta": {
-    "title": "NexumLabs — Peptides de qualité recherche",
+    "title": "Acheter des peptides de recherche en Europe | Nexum Labs",
     "description": "Fournisseur européen de peptides pour la recherche. Analyses HPLC et LC-MS indépendantes, certificats par lot et expédition suivie."
   },
   "common": {
@@ -575,6 +575,7 @@
   },
   "faq": {
     "title": "Questions fréquentes",
+    "description": "Réponses sur les peptides de recherche Nexum Labs : fabrication dans l’UE, contrôle de pureté par lot, certificats d’analyse, délais d’expédition et livraison dans l’UE.",
     "items": [
       {
         "question": "Vos produits sont-ils réellement fabriqués dans l’UE ?",

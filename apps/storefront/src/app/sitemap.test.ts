@@ -38,7 +38,8 @@ describe("sitemap", () => {
 
     // `as-needed` prefixing: English at the root, Spanish under /es.
     expect(urls).toContain("https://shop.test/");
-    expect(urls).toContain("https://shop.test/es/");
+    // A prefixed home has no trailing slash: `/es/` only redirects to `/es`.
+    expect(urls).toContain("https://shop.test/es");
     expect(urls).toContain("https://shop.test/products");
     expect(urls).toContain("https://shop.test/es/products");
   });

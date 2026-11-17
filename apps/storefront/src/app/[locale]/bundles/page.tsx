@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchProducts } from "@/lib/api";
 import { ProductCatalog } from "@/components/product-catalog";
+import { pageMetadata } from "@/lib/page-metadata";
 
 /**
  * Curated bundles — every real PACK product, full stop.
@@ -43,7 +44,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "bundles" });
-  return { title: t("title") };
+  return pageMetadata({ locale, path: "/bundles", title: t("title"), description: t("intro") });
 }
 
 export default async function BundlesPage({

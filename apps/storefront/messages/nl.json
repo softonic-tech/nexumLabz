@@ -12,7 +12,7 @@
     ]
   },
   "meta": {
-    "title": "NexumLabs — Peptiden van onderzoekskwaliteit",
+    "title": "Onderzoekspeptiden kopen in Europa | Nexum Labs",
     "description": "Leverancier van onderzoekspeptiden in de EU. Onafhankelijke HPLC- en LC-MS-tests, COA's per batch, verzending met track & trace."
   },
   "common": {
@@ -575,6 +575,7 @@
   },
   "faq": {
     "title": "Veelgestelde vragen",
+    "description": "Antwoorden over de onderzoekspeptiden van Nexum Labs: productie in de EU, zuiverheidscontrole per batch, analysecertificaten, verzendtijden en levering binnen de EU.",
     "items": [
       {
         "question": "Zitten jullie echt in de EU?",

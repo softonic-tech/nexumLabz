@@ -18,7 +18,7 @@ import {
   findServedCountry,
   type ServedCountry,
 } from "@/lib/shipping/served-countries";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const revalidate = 60;
 
@@ -49,8 +49,9 @@ export async function generateMetadata({ params }: CountryPageProps): Promise<Me
   const t = await getTranslations({ locale: activeLocale, namespace: "buy" });
   const where = t(`in.${country.slug}`);
   const [pickup, ups] = SHIPPING_RATES;
-  const alternates = localeAlternates(`/buy/${country.slug}`);
-  return {
+  return pageMetadata({
+    locale: activeLocale,
+    path: `/buy/${country.slug}`,
     title: t("meta.title", { in: where }),
     description: t("meta.description", {
       in: where,
@@ -58,8 +59,7 @@ export async function generateMetadata({ params }: CountryPageProps): Promise<Me
       ups: ups === undefined ? "" : money(activeLocale, ups.gross),
       free: money(activeLocale, FREE_SHIPPING_FROM),
     }),
-    alternates: { canonical: alternates[activeLocale], languages: alternates },
-  };
+  });
 }
 
 /**
