@@ -201,10 +201,13 @@ describe("order state machine table", () => {
     }
   });
 
-  it("keeps CANCELLED, REFUNDED and FAILED terminal", () => {
+  it("keeps CANCELLED and REFUNDED terminal", () => {
     expect(ORDER_STATUS_TRANSITIONS.CANCELLED).toHaveLength(0);
     expect(ORDER_STATUS_TRANSITIONS.REFUNDED).toHaveLength(0);
-    expect(ORDER_STATUS_TRANSITIONS.FAILED).toHaveLength(0);
+  });
+
+  it("lets FAILED be settled only by a retried payment (Whop contract §6.4)", () => {
+    expect(ORDER_STATUS_TRANSITIONS.FAILED).toEqual(["PAID", "PAYMENT_MISMATCH"]);
   });
 
   it("does not allow a cancelled order to become paid", () => {

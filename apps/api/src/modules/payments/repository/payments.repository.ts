@@ -8,6 +8,13 @@ import type {
   RefundStatus,
 } from "@nexum/contracts";
 
+/** Units a recovered order needed and the shelf could not supply. */
+export interface StockShortfall {
+  readonly variantId: string;
+  readonly needed: number;
+  readonly taken: number;
+}
+
 /**
  * The persistence port for everything this module reads and writes.
  *
@@ -340,6 +347,20 @@ export interface PaymentsWriter {
    * available. Idempotent via the same `releasedAt` guard.
    */
   releaseReservationsForOrder(orderId: string): Promise<void>;
+
+  /**
+   * Sell an order's lines from stock that is NO LONGER held for it — the order
+   * FAILED (its reservations went back to the shelf) and a retried payment then
+   * succeeded (contract §6.4). Inside the same transaction that marks it PAID.
+   *
+   * MONEY HAS ALREADY MOVED, so this never refuses: per variant it takes what is
+   * free (`onHand - reserved`, so other shoppers' holds and the CHECK
+   * constraints stay intact) up to what the order needs, writes a SALE ledger
+   * row for what it took, and REPORTS any shortfall for an operator — a paid
+   * order with too little stock is a restock or a refund, never a dropped
+   * payment.
+   */
+  sellStockForRecoveredOrder(orderId: string): Promise<readonly StockShortfall[]>;
 
   recordRefund(input: RecordRefundInput): Promise<void>;
   recordDispute(input: RecordDisputeInput): Promise<void>;

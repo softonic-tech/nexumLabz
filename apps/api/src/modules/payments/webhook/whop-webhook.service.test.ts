@@ -640,6 +640,69 @@ describe("failure", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// A payment that succeeds AFTER a declined one (contract §6.4, 2026-11-18).
+// Whop's checkout stays open after a decline; the shopper's retry succeeds on
+// an order the decline already FAILED. NX-2026-000099 and NX-2026-000111 were
+// charged and left FAILED before this path existed.
+// ---------------------------------------------------------------------------
+
+describe("a payment that succeeds after a declined one", () => {
+  async function declineThenRetry(dataOverrides: Readonly<Record<string, unknown>> = {}) {
+    await service.handleEvent(
+      envelope(paymentSucceededEvent({ id: "evt_declined", type: "payment.failed" }, { id: "pay_declined" })),
+      nextDeliveryId(),
+    );
+    expect(repository.order().status).toBe("FAILED");
+    return service.handleEvent(
+      envelope(paymentSucceededEvent({ id: "evt_retry" }, { id: "pay_retry", ...dataOverrides })),
+      nextDeliveryId(),
+    );
+  }
+
+  it("settles the FAILED order: PAID, stock taken again, every paid-order message sent", async () => {
+    const outcome = await declineThenRetry();
+
+    expect(outcome.status).toBe("applied");
+    expect(repository.order().status).toBe("PAID");
+    expect(repository.recoveredStockOrders).toEqual([TEST_ORDER_ID]);
+    expect(repository.emailTemplates()).toEqual([
+      "payment-failed",
+      "order-confirmation",
+      "payment-receipt",
+      "admin-new-order",
+    ]);
+    expect(repository.outboxFor("ads.conversion")).toHaveLength(1);
+    const recovered = repository.orderEvents.find((entry) => entry.type === "payment.recovered");
+    expect(recovered?.isInternal).toBe(true);
+  });
+
+  it("still checks the amount: a wrong one parks the order in PAYMENT_MISMATCH", async () => {
+    await declineThenRetry({ total: 0.01 });
+
+    expect(repository.order().status).toBe("PAYMENT_MISMATCH");
+    expect(repository.recoveredStockOrders).toHaveLength(0);
+  });
+
+  it("takes the payment even when the stock is short, and says so on the timeline", async () => {
+    repository.recoveredShortfalls = [{ variantId: "v-1", needed: 2, taken: 1 }];
+
+    await declineThenRetry();
+
+    expect(repository.order().status).toBe("PAID");
+    const recovered = repository.orderEvents.find((entry) => entry.type === "payment.recovered");
+    expect(recovered?.message).toContain("NOT ENOUGH STOCK");
+    expect(recovered?.message).toContain("v-1: 1/2");
+  });
+
+  it("does not take stock again on an ordinary settlement", async () => {
+    await service.handleEvent(envelope(paymentSucceededEvent()), nextDeliveryId());
+
+    expect(repository.order().status).toBe("PAID");
+    expect(repository.recoveredStockOrders).toHaveLength(0);
+  });
+});
+
 describe("refund reconciliation", () => {
   beforeEach(async () => {
     await service.handleEvent(envelope(paymentSucceededEvent()), nextDeliveryId());

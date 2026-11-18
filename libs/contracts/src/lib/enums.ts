@@ -119,7 +119,13 @@ export const ORDER_STATUS_TRANSITIONS: Readonly<
   CANCELLED: [],
   REFUNDED: [],
   PARTIALLY_REFUNDED: ["REFUNDED"],
-  FAILED: [],
+  // FAILED IS NOT FINAL WITH WHOP (amended 2026-11-18). A declined card fails
+  // the order, but Whop's hosted checkout stays open and the shopper retries
+  // with another card; that retry's `payment.succeeded` lands on a FAILED
+  // order. Two real orders were charged and left FAILED before this edge
+  // existed. Taken ONLY by the webhook (PAID is not operator-assignable), and
+  // only through `verifySettlement` — a wrong amount goes to PAYMENT_MISMATCH.
+  FAILED: ["PAID", "PAYMENT_MISMATCH"],
 };
 
 export const paymentStatusSchema = z.enum([

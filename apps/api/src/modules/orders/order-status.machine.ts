@@ -74,9 +74,13 @@ export function assertTransition(from: OrderStatus, to: OrderStatus): void {
   }
 }
 
-/** Statuses nothing can leave. */
+/** Statuses nothing can leave — and FAILED, the end of a shopper's wait (below). */
 export function isTerminal(status: OrderStatus): boolean {
-  return ORDER_STATUS_TRANSITIONS[status].length === 0;
+  // FAILED has two exits since 2026-11-18 (a retried Whop payment can still
+  // succeed, contract §6.4), but for the shopper waiting on the processing page
+  // it is the answer: the card was declined. A later success is applied by the
+  // webhook and announced by the confirmation email, not by this poll.
+  return status === "FAILED" || ORDER_STATUS_TRANSITIONS[status].length === 0;
 }
 
 /** Every status the order list may legally move to from here. */

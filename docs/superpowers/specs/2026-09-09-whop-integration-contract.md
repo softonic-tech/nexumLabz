@@ -410,6 +410,41 @@ keep their current behaviour, comments and tests. In particular:
 and keeps its converge-on-the-difference logic, which is what makes it idempotent and
 commutative under out-of-order delivery (W16).
 
+### 6.4 AMENDMENT, 2026-11-18 — a payment that succeeds after a declined one
+
+**FAILED is not final with Whop.** A declined card produces `payment.failed`, and
+`applyFailed` moves the order to `FAILED` and releases its stock (§6.2, unchanged). But
+Whop's hosted checkout stays open after a decline, so the shopper retries with another
+card — and that retry's `payment.succeeded` arrives for an order that is already
+`FAILED`. Until this amendment `isRedundantTransition` listed `FAILED` beside
+`CANCELLED` and `REFUNDED`, so the success was logged ("Paid event ignored; order already
+settled…"), its dedupe row committed, and the payment was dropped. Evidence: production
+orders NX-2026-000099 (17 Nov, declined 19:19, paid 19:20:35) and NX-2026-000111
+(18 Nov, declined 08:08 and 08:09, paid 08:11:56), both charged and left `FAILED`.
+
+What changes:
+
+- **`ORDER_STATUS_TRANSITIONS.FAILED` = `["PAID", "PAYMENT_MISMATCH"]`.** Neither is
+  operator-assignable, so only the webhook takes these edges.
+- **`isRedundantTransition` no longer treats `FAILED` as terminal for `PAID`**, and lets
+  `FAILED` enter `PAYMENT_MISMATCH`. `CANCELLED`, `REFUNDED` and `PARTIALLY_REFUNDED` stay
+  terminal: a late success must never walk them back.
+- **`verifySettlement` still decides** (§6.1). A retried payment with the right total
+  goes to `PAID` through the ordinary `applyPaid` → `settleOrderPaid` (invoice number,
+  confirmation, receipt, admin mail, ad conversion). A wrong or absent total goes to
+  `PAYMENT_MISMATCH` and the operator hold, exactly as from `AWAITING_PAYMENT`.
+- **Stock is taken again.** The decline released the order's reservations, so
+  `commitReservationsForOrder` finds nothing to sell. `applyPaid` then calls
+  `PaymentsWriter.sellStockForRecoveredOrder`, in the same transaction: per variant it
+  takes what is free (`onHand − reserved`, never another shopper's hold, never below the
+  CHECK constraints) up to the order's quantity, writes `SALE` ledger rows, and returns
+  any shortfall. **It never refuses** — the money has moved — so a shortfall is written
+  on the order's internal timeline (`payment.recovered`) and logged at error for an
+  operator to restock or refund.
+- **The storefront's processing poll still treats `FAILED` as the end of the wait**
+  (`isTerminal` in `order-status.machine.ts`): for the shopper the card was declined. A
+  later success is announced by the confirmation email.
+
 ---
 
 ## 7. Refunds

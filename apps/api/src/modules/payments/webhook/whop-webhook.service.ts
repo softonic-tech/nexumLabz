@@ -462,6 +462,11 @@ export class WhopWebhookService {
 
     this.orderState.assertTransition(order.status, "PAID");
 
+    // A RETRIED payment that succeeded after a declined one (contract §6.4). The
+    // decline already failed the order and put its stock back on the shelf, so
+    // `settleOrderPaid`'s commit finds no reservation left to sell.
+    const recovered = order.status === "FAILED";
+
     await this.recordSettlementPayment(tx, order, event, "SUCCEEDED", amount, currency);
 
     // The six steps every paid order gets, wherever the settlement came from.
@@ -471,6 +476,41 @@ export class WhopWebhookService {
       occurredAt: this.eventTime(event),
       timelineMessage: `Payment confirmed for ${amount} ${currency}`,
     });
+
+    if (recovered) {
+      await this.recoverFailedOrderStock(tx, order);
+    }
+  }
+
+  /**
+   * Take a recovered order's units from the shelf again, and say so.
+   *
+   * The money is in, so a shortfall never refuses the payment: it is written on
+   * the order's internal timeline and logged as an error for an operator to
+   * restock or refund. Everything else a paid order gets came from
+   * `settleOrderPaid` above.
+   */
+  private async recoverFailedOrderStock(tx: PaymentsWriter, order: OrderSnapshot): Promise<void> {
+    const shortfalls = await tx.sellStockForRecoveredOrder(order.id);
+    const short = shortfalls.map((entry) => `${entry.variantId}: ${entry.taken}/${entry.needed}`).join(", ");
+
+    await tx.appendOrderEvent({
+      orderId: order.id,
+      type: "payment.recovered",
+      message:
+        "Payment succeeded after an earlier declined attempt; the order's stock was taken again" +
+        (shortfalls.length === 0 ? "." : `. NOT ENOUGH STOCK (taken/needed): ${short}`),
+      isInternal: true,
+    });
+
+    if (shortfalls.length === 0) {
+      this.logger.warn({ orderNumber: order.orderNumber }, "Recovered a FAILED order: a retried payment succeeded");
+    } else {
+      this.logger.error(
+        { orderNumber: order.orderNumber, shortfalls },
+        "Recovered a FAILED order, but its stock is short; restock or refund",
+      );
+    }
   }
 
   /**

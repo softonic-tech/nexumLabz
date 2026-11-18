@@ -57,12 +57,18 @@ describe("order state machine", () => {
   });
 
   it("never allows escape from a terminal state", () => {
-    for (const terminal of ["CANCELLED", "REFUNDED", "FAILED"] satisfies OrderStatus[]) {
+    for (const terminal of ["CANCELLED", "REFUNDED"] satisfies OrderStatus[]) {
       expect(isTerminal(terminal)).toBe(true);
       for (const to of ALL_STATUSES) {
         expect(canTransition(terminal, to)).toBe(false);
       }
     }
+  });
+
+  it("lets a FAILED order be settled by a retried payment, and nothing else (contract §6.4)", () => {
+    expect(ALL_STATUSES.filter((to) => canTransition("FAILED", to))).toEqual(["PAID", "PAYMENT_MISMATCH"]);
+    // Still the end of the shopper's wait on the processing page.
+    expect(isTerminal("FAILED")).toBe(true);
   });
 
   it("lets a partially refunded order still become fully refunded", () => {

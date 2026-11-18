@@ -14,6 +14,7 @@ import type {
   RecordRefundInput,
   UpdatePaymentInput,
   UpsertSettlementPaymentInput,
+  StockShortfall,
 } from "../repository/payments.repository";
 
 /**
@@ -411,6 +412,16 @@ export class FakePaymentsRepository implements PaymentsRepository {
 
   async releaseReservationsForOrder(orderId: string): Promise<void> {
     this.releasedReservationOrders.push(orderId);
+  }
+
+  /** Orders whose lines were sold from free stock after a recovered payment. */
+  readonly recoveredStockOrders: string[] = [];
+  /** What the next `sellStockForRecoveredOrder` reports as short. */
+  recoveredShortfalls: readonly StockShortfall[] = [];
+
+  async sellStockForRecoveredOrder(orderId: string): Promise<readonly StockShortfall[]> {
+    this.recoveredStockOrders.push(orderId);
+    return this.recoveredShortfalls;
   }
 
   async recordRefund(input: RecordRefundInput): Promise<void> {

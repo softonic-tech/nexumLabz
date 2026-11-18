@@ -4,6 +4,7 @@ import { Prisma } from "@nexum/db";
 
 import { PrismaService } from "../../prisma/prisma.service";
 import type {
+  StockShortfall,
   JsonObject,
   OrderLineSnapshot,
   OrderSnapshot,
@@ -484,6 +485,57 @@ class PrismaPaymentsWriter implements PaymentsWriter {
         },
       });
     }
+  }
+
+  async sellStockForRecoveredOrder(orderId: string): Promise<readonly StockShortfall[]> {
+    const lines = await this.db.orderItem.findMany({
+      where: { orderId },
+      select: { variantId: true, quantity: true },
+    });
+    const neededByVariant = new Map<string, number>();
+    for (const line of lines) {
+      if (line.variantId === null) continue;
+      neededByVariant.set(line.variantId, (neededByVariant.get(line.variantId) ?? 0) + line.quantity);
+    }
+
+    const shortfalls: StockShortfall[] = [];
+    for (const [variantId, needed] of neededByVariant) {
+      // Take only what is FREE: `onHand - reserved`. Taking more would break
+      // `reserved <= onHand` (and with it another shopper's hold). One
+      // statement, so the read and the write cannot race.
+      const rows = await this.db.$queryRaw<{ taken: number; onHand: number }[]>`
+        WITH free AS (
+          SELECT "variantId", LEAST(${needed}::int, GREATEST(0, "onHand" - "reserved")) AS "take"
+          FROM "inventory_item"
+          WHERE "variantId" = ${variantId}::uuid
+          FOR UPDATE
+        )
+        UPDATE "inventory_item" AS i
+        SET "onHand"  = i."onHand" - free."take",
+            "version" = i."version" + 1
+        FROM free
+        WHERE i."variantId" = free."variantId"
+        RETURNING free."take"::int AS "taken", i."onHand"::int AS "onHand"
+      `;
+      const row = rows[0];
+      const taken = row?.taken ?? 0;
+
+      if (taken > 0 && row !== undefined) {
+        await this.db.inventoryLedgerEntry.create({
+          data: {
+            variantId,
+            movement: "SALE",
+            quantityDelta: -taken,
+            resultingOnHand: row.onHand,
+            orderId,
+          },
+        });
+      }
+      if (taken < needed) {
+        shortfalls.push({ variantId, needed, taken });
+      }
+    }
+    return shortfalls;
   }
 
   async releaseReservationsForOrder(orderId: string): Promise<void> {

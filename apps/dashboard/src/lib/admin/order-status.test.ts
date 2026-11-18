@@ -86,7 +86,10 @@ describe("isTerminalStatus", () => {
   it("identifies the states nothing leaves", () => {
     expect(isTerminalStatus("CANCELLED")).toBe(true);
     expect(isTerminalStatus("REFUNDED")).toBe(true);
-    expect(isTerminalStatus("FAILED")).toBe(true);
+  });
+
+  it("does not mark FAILED final — a retried Whop payment can still settle it (contract §6.4)", () => {
+    expect(isTerminalStatus("FAILED")).toBe(false);
   });
 
   it("does not mark PARTIALLY_REFUNDED terminal — it can still reach REFUNDED", () => {

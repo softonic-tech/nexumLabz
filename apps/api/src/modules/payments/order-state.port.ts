@@ -70,11 +70,15 @@ export function isRedundantTransition(
 
   // Once money has been refunded or the order cancelled, a late "succeeded"
   // event must never walk the order back to PAID.
+  //
+  // FAILED IS DELIBERATELY ABSENT (contract §6.4, 2026-11-18). A declined card
+  // fails the order while Whop's checkout stays open; the shopper's retry then
+  // SUCCEEDS on that FAILED order. Treating FAILED as terminal here dropped
+  // real, captured payments on the floor (NX-2026-000099, NX-2026-000111).
   const TERMINAL: readonly OrderStatus[] = [
     "CANCELLED",
     "REFUNDED",
     "PARTIALLY_REFUNDED",
-    "FAILED",
   ];
 
   if (target === "PAID" && TERMINAL.includes(current)) {
@@ -95,10 +99,14 @@ export function isRedundantTransition(
   // PAYMENT_MISMATCH), the webhook 500s, and because the transaction rolls the
   // `provider_event` row back with it, the provider replays the identical 500 forever.
   // Only PENDING and AWAITING_PAYMENT may enter PAYMENT_MISMATCH.
+  // FAILED is a pre-settlement state too, for the same reason it may become
+  // PAID: a retried payment can succeed after a declined one — and if that
+  // payment reports the WRONG amount, an operator must see it.
   if (
     target === "PAYMENT_MISMATCH" &&
     current !== "PENDING" &&
-    current !== "AWAITING_PAYMENT"
+    current !== "AWAITING_PAYMENT" &&
+    current !== "FAILED"
   ) {
     return true;
   }

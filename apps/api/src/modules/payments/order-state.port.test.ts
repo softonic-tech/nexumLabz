@@ -29,7 +29,7 @@ describe("TransitionTableOrderState", () => {
   });
 
   it("treats terminal states as terminal", () => {
-    for (const terminal of ["CANCELLED", "REFUNDED", "FAILED"] as const) {
+    for (const terminal of ["CANCELLED", "REFUNDED"] as const) {
       expect(ORDER_STATUS_TRANSITIONS[terminal]).toEqual([]);
       expect(() => state.assertTransition(terminal, "PAID")).toThrow(
         IllegalOrderTransitionError,
@@ -87,7 +87,6 @@ describe("isRedundantTransition", () => {
       "REFUNDED",
       "PARTIALLY_REFUNDED",
       "CANCELLED",
-      "FAILED",
     ] as const) {
       expect(isRedundantTransition(status, "PAYMENT_MISMATCH")).toBe(true);
     }
@@ -96,6 +95,16 @@ describe("isRedundantTransition", () => {
   it("still lets a genuine PAYMENT_MISMATCH enter from the pre-settlement states", () => {
     expect(isRedundantTransition("PENDING", "PAYMENT_MISMATCH")).toBe(false);
     expect(isRedundantTransition("AWAITING_PAYMENT", "PAYMENT_MISMATCH")).toBe(false);
+    // A retried payment after a decline (contract §6.4).
+    expect(isRedundantTransition("FAILED", "PAYMENT_MISMATCH")).toBe(false);
+  });
+
+  it("lets a retried payment settle a FAILED order, but never a cancelled or refunded one", () => {
+    expect(isRedundantTransition("FAILED", "PAID")).toBe(false);
+    expect(() => state.assertTransition("FAILED", "PAID")).not.toThrow();
+    for (const closed of ["CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"] as const) {
+      expect(isRedundantTransition(closed, "PAID")).toBe(true);
+    }
   });
 
   it("does NOT mask a genuine transition", () => {
