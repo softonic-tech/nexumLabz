@@ -50,3 +50,40 @@ export function findMoleculePage(
 ): MoleculePage | undefined {
   return moleculePages(certificates).find((page) => page.productSlug === productSlug);
 }
+
+/**
+ * schema.org `Report` for one lot's certificate: what was tested, by whom, and
+ * where the laboratory itself confirms it.
+ *
+ * `about` points at the product page's own `Product` node by URL only — the
+ * price and stock stay on the product page, so no half-described product is
+ * published here.
+ */
+export function certificateReportSchema({
+  url,
+  name,
+  productName,
+  productUrl,
+  certificate,
+}: {
+  /** The lot page's absolute URL. */
+  readonly url: string;
+  readonly name: string;
+  readonly productName: string;
+  /** The product page's absolute URL. */
+  readonly productUrl: string;
+  readonly certificate: PublicCertificate;
+}): Record<string, unknown> {
+  return {
+    "@type": "Report",
+    "@id": `${url}#report`,
+    url,
+    name,
+    ...(certificate.lotCode === null ? {} : { identifier: certificate.lotCode }),
+    ...(certificate.laboratory === null
+      ? {}
+      : { creator: { "@type": "Organization", name: certificate.laboratory } }),
+    ...(certificate.verificationUrl === null ? {} : { sameAs: certificate.verificationUrl }),
+    about: { "@type": "Product", name: productName, url: productUrl },
+  };
+}

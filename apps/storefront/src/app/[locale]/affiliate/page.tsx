@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AffiliateApplicationForm } from "@/components/affiliate-application-form";
 import { asArray } from "@/lib/messages";
+import { pageMetadata } from "@/lib/page-metadata";
 
 const tierSchema = z.object({ title: z.string(), body: z.string() });
 
@@ -12,7 +13,7 @@ interface AffiliatePageProps {
 export async function generateMetadata({ params }: AffiliatePageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "affiliate" });
-  return { title: t("title") };
+  return pageMetadata({ locale, path: "/affiliate", title: t("title"), description: t("intro") });
 }
 
 export default async function AffiliatePage({ params }: AffiliatePageProps) {

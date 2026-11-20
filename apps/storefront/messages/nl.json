@@ -12,7 +12,7 @@
     ]
   },
   "meta": {
-    "title": "NexumLabs — Peptiden van onderzoekskwaliteit",
+    "title": "Onderzoekspeptiden kopen in Europa | Nexum Labs",
     "description": "Leverancier van onderzoekspeptiden in de EU. Onafhankelijke HPLC- en LC-MS-tests, COA's per batch, verzending met track & trace."
   },
   "common": {
@@ -300,6 +300,22 @@
     "addSelected": "In winkelwagen",
     "lineTotal": "Totaal",
     "faqHeading": "Vragen",
+    "ownFaq": {
+      "dosages": {
+        "question": "In welke doseringen is {name} verkrijgbaar?",
+        "answer": "{name} is verkrijgbaar in {dosages}. Elke dosering heeft een eigen pagina, met prijs en voorraad."
+      },
+      "price": {
+        "question": "Wat kost {name}?",
+        "answer": "{name} kost {price}, inclusief btw.",
+        "answerFrom": "{name} is verkrijgbaar vanaf {price}, inclusief btw; de prijs hangt af van de gekozen dosering."
+      },
+      "analysis": {
+        "question": "Wordt {name} getest door een onafhankelijk laboratorium?",
+        "answerPublished": "Ja. {count, plural, one {# batch van {name} heeft} other {# batches van {name} hebben}} een analysecertificaat op de eigen analysepagina, en elk rapport is te verifiëren op de site van het laboratorium zelf.",
+        "answerUnpublished": "Elke batch wordt vóór verzending met HPLC en LC-MS getest door een onafhankelijk laboratorium. Het rapport van {name} is nog niet gepubliceerd op de pagina Certificaten."
+      }
+    },
     "faqItems": [
       {
         "question": "Wat zit er in het pakket?",
@@ -335,6 +351,7 @@
       }
     ],
     "stickyChooseVariant": "Kies concentratie",
+    "metaDescription": "{name}: verbinding van onderzoekskwaliteit, per batch getest door een onafhankelijk laboratorium (HPLC en LC-MS), analysecertificaat per batch. Verzending met track & trace in de EU.",
     "buyTitle": "Koop {name} in Nederland",
     "dosagesLabel": "Doseringen:",
     "labAnalysesLink": "Labanalyses van {product} ({count, plural, one {# batch} other {# batches}})"
@@ -524,6 +541,13 @@
     "intro": "Sets van verbindingen rond specifieke onderzoeksdoelen, tegen bundelprijs. Elke bundel wordt geleverd met documentatie die bij de batch hoort.",
     "empty": "De bundels worden aangevuld — kom binnenkort terug."
   },
+  "categories": {
+    "metaTitle": "{name} — onderzoekspeptiden",
+    "metaDescription": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in de reeks {name} van Nexum Labs. Elke batch onafhankelijk getest met HPLC en LC-MS, één analysecertificaat per batch, verzending met track & trace binnen de EU.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in deze reeks. Elke batch wordt door een onafhankelijk laboratorium getest voordat hij in de verkoop gaat, en het analysecertificaat wordt gepubliceerd.",
+    "others": "Andere categorieën"
+  },
   "coa": {
     "eyebrow": "Kwaliteitscontrole en analyse",
     "title": "Analysecertificaten per batch",
@@ -546,6 +570,18 @@
     "viewAll": "Alle certificaten bekijken",
     "byCompound": "Per verbinding:",
     "howWeTest": "Hoe een batch wordt getest: HPLC en LC-MS uitgelegd",
+    "table": {
+      "heading": "De gepubliceerde batches in één oogopslag",
+      "compound": "Verbinding",
+      "lot": "Batch",
+      "purity": "Gemeten zuiverheid",
+      "laboratory": "Laboratorium",
+      "key": "Verificatiesleutel"
+    },
+    "unreported": {
+      "heading": "Referenties zonder gepubliceerd rapport",
+      "intro": "Voor deze referenties is op deze pagina nog geen analysecertificaat gepubliceerd. Ze staan hier zodat het register even duidelijk toont wat het niet dekt als wat het wel dekt."
+    },
     "molecule": {
       "metaTitle": "{product} COA — labanalyses per batch",
       "metaDescription": "{count, plural, one {# gepubliceerd analysecertificaat} other {# gepubliceerde analysecertificaten}} voor {product}, batch per batch, elk controleerbaar op de website van het laboratorium.",
@@ -583,6 +619,7 @@
   },
   "faq": {
     "title": "Veelgestelde vragen",
+    "description": "Antwoorden over de onderzoekspeptiden van Nexum Labs: productie in de EU, zuiverheidscontrole per batch, analysecertificaten, verzendtijden en levering binnen de EU.",
     "items": [
       {
         "question": "Zitten jullie echt in de EU?",
@@ -2353,6 +2390,26 @@
     "productsHeading": "Populaire onderzoekspeptiden",
     "allProducts": "Alle producten bekijken",
     "otherCountries": "We leveren ook in:",
+    "product": {
+      "metaTitle": "{name} kopen {in}",
+      "metaDescription": "{name} geleverd {in} vanuit de EU: vanaf {price}, afhaalpunt {pickup}. Batches getest door een onafhankelijk laboratorium, verzending met track & trace.",
+      "heading": "{name} geleverd {in}",
+      "lede": "Doseringen, prijzen, gepubliceerde analyses en bezorgopties voor een bestelling van {name} met levering {in}.",
+      "viewProduct": "Bekijk {name}",
+      "pricesHeading": "{name}: doseringen en prijzen",
+      "price": "Prijs, inclusief btw",
+      "availability": "Beschikbaarheid",
+      "analysesHeading": "Gepubliceerde laboratoriumanalyses van {name}",
+      "otherCountries": "{name} wordt ook geleverd:",
+      "productsHeading": "Alle producten, geleverd {in}",
+      "countries": {
+        "belgium": "Bestellingen voor België vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. De winkel is beschikbaar in het Nederlands en in het Frans.",
+        "luxembourg": "Bestellingen voor Luxemburg vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. De winkel is ook beschikbaar in het Frans.",
+        "germany": "Bestellingen voor Duitsland vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Duitse versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Frans en Spaans.",
+        "italy": "Bestellingen voor Italië vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Italiaanse versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Frans en Spaans.",
+        "portugal": "Bestellingen voor Portugal vertrekken vanuit ons logistiek centrum binnen de Europese Unie: het pakket passeert geen douane. De prijzen staan in euro, inclusief btw. Er is nog geen Portugese versie van de winkel: hij is beschikbaar in het Nederlands, Engels, Spaans en Frans."
+      }
+    },
     "in": {
       "belgium": "in België",
       "france": "in Frankrijk",

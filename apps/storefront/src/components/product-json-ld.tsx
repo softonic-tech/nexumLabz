@@ -3,7 +3,8 @@ import { toDecimalString, type Minor } from "@nexum/money";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
 import { mediaAlt, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { HANDLING_DAYS, SERVED_COUNTRIES, SHIPPING_RATES } from "@/lib/shipping/served-countries";
-import { absoluteUrl } from "@/lib/site";
+import type { MoleculePage } from "@/lib/catalog/certificate-pages";
+import { absoluteUrl, siteOrigin } from "@/lib/site";
 
 /**
  * schema.org `Product` + `AggregateOffer` for the detail page.
@@ -32,9 +33,11 @@ import { absoluteUrl } from "@/lib/site";
 interface ProductJsonLdProps {
   product: PublicProduct;
   locale: Locale;
+  /** The product's published lot analyses, when it has any (`moleculePages`). */
+  analyses?: MoleculePage | undefined;
 }
 
-export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
+export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps) {
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
   const url = absoluteUrl(locale, `/products/${product.slug}`);
@@ -101,6 +104,24 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
       ? { category: product.categories.map((category) => category.slug).join(" > ") }
       : {}),
     brand: { "@type": "Brand", name: "Nexum Labs" },
+    // The lot certificates, each at its own page: the evidence behind the
+    // purity the page states, as something a crawler can follow.
+    ...(analyses === undefined || analyses.lots.length === 0
+      ? {}
+      : {
+          subjectOf: analyses.lots.map(({ lotSlug, certificate }) => {
+            const reportUrl = absoluteUrl(locale, `/coa/${analyses.productSlug}/${lotSlug}`);
+            return {
+              "@type": "Report",
+              "@id": `${reportUrl}#report`,
+              url: reportUrl,
+              ...(certificate.lotCode === null ? {} : { identifier: certificate.lotCode }),
+              ...(certificate.laboratory === null
+                ? {}
+                : { creator: { "@type": "Organization", name: certificate.laboratory } }),
+            };
+          }),
+        }),
   };
 
   const offerFor = (variant: PublicProductVariant, offerUrl: string) => ({
@@ -110,6 +131,9 @@ export function ProductJsonLd({ product, locale }: ProductJsonLdProps) {
     priceCurrency: variant.price.currency,
     price: toDecimalString(variant.price.gross, variant.price.currency),
     availability: availabilityOf(variant),
+    itemCondition: "https://schema.org/NewCondition",
+    // The same node `OrganizationJsonLd` declares on every page.
+    seller: { "@id": `${siteOrigin()}#organization` },
     // VAT-inclusive is the EU display rule and the crawler has no way to
     // infer it; saying so prevents a comparison site adding tax twice.
     priceSpecification: {

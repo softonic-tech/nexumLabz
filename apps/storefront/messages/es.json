@@ -12,7 +12,7 @@
     ]
   },
   "meta": {
-    "title": "NexumLabs — Péptidos de Grado Investigación",
+    "title": "Comprar péptidos de investigación en Europa | Nexum Labs",
     "description": "Proveedor de péptidos de investigación en la UE. Análisis de terceros HPLC y LC-MS, COA por lote y envío con seguimiento."
   },
   "common": {
@@ -300,6 +300,22 @@
     "addSelected": "Añadir al carrito",
     "lineTotal": "Total",
     "faqHeading": "Preguntas",
+    "ownFaq": {
+      "dosages": {
+        "question": "¿En qué dosis está disponible {name}?",
+        "answer": "{name} está disponible en {dosages}. Cada dosis tiene su propia página, con su precio y su stock."
+      },
+      "price": {
+        "question": "¿Cuánto cuesta {name}?",
+        "answer": "{name} cuesta {price}, IVA incluido.",
+        "answerFrom": "{name} está disponible desde {price}, IVA incluido; el precio depende de la dosis elegida."
+      },
+      "analysis": {
+        "question": "¿{name} está analizado por un laboratorio independiente?",
+        "answerPublished": "Sí. {count, plural, one {# lote de {name} tiene} other {# lotes de {name} tienen}} un certificado de análisis publicado en su página de análisis, y cada informe se puede verificar en el sitio del propio laboratorio.",
+        "answerUnpublished": "Cada lote se analiza por HPLC y LC-MS en un laboratorio independiente antes del envío. El informe de {name} todavía no está publicado en la página de Certificados."
+      }
+    },
     "faqItems": [
       {
         "question": "¿Qué incluye el paquete?",
@@ -335,6 +351,7 @@
       }
     ],
     "stickyChooseVariant": "Elegir concentración",
+    "metaDescription": "{name}: compuesto de grado investigación, lote analizado por un laboratorio independiente (HPLC y LC-MS), certificado de análisis por lote. Envío con seguimiento en la UE.",
     "buyTitle": "Comprar {name} en España",
     "dosagesLabel": "Dosis:",
     "labAnalysesLink": "Análisis de laboratorio de {product} ({count, plural, one {# lote} other {# lotes}})"
@@ -524,6 +541,13 @@
     "intro": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack. Cada pack se envía con su documentación por lote.",
     "empty": "Estamos reponiendo packs — vuelve pronto."
   },
+  "categories": {
+    "metaTitle": "{name} — péptidos de investigación",
+    "metaDescription": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en la gama {name} de Nexum Labs. Cada lote analizado de forma independiente por HPLC y LC-MS, un certificado de análisis por lote y envío con seguimiento en la UE.",
+    "heading": "{name}",
+    "intro": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en esta gama. Cada lote se analiza en un laboratorio independiente antes de ponerse a la venta y su certificado de análisis se publica.",
+    "others": "Otras categorías"
+  },
   "coa": {
     "eyebrow": "Control y análisis de calidad",
     "title": "Certificados de análisis de lotes",
@@ -546,6 +570,18 @@
     "viewAll": "Ver todos los certificados",
     "byCompound": "Por compuesto:",
     "howWeTest": "Cómo se analiza un lote: HPLC y LC-MS explicados",
+    "table": {
+      "heading": "Los lotes publicados, de un vistazo",
+      "compound": "Compuesto",
+      "lot": "Lote",
+      "purity": "Pureza medida",
+      "laboratory": "Laboratorio",
+      "key": "Clave de verificación"
+    },
+    "unreported": {
+      "heading": "Referencias sin informe publicado",
+      "intro": "Estas referencias todavía no tienen un certificado de análisis publicado en esta página. Se enumeran para que el registro muestre con la misma claridad lo que cubre y lo que no."
+    },
     "molecule": {
       "metaTitle": "COA de {product} — análisis de laboratorio por lote",
       "metaDescription": "{count, plural, one {# certificado de análisis publicado} other {# certificados de análisis publicados}} de {product}, lote a lote, cada uno verificable en la web del propio laboratorio.",
@@ -583,6 +619,7 @@
   },
   "faq": {
     "title": "Preguntas frecuentes",
+    "description": "Respuestas sobre los péptidos de investigación de Nexum Labs: fabricación en la UE, control de pureza por lote, certificados de análisis, plazos de envío y entrega en la UE.",
     "items": [
       {
         "question": "¿Sois realmente de la UE?",
@@ -2353,6 +2390,26 @@
     "productsHeading": "Péptidos de investigación populares",
     "allProducts": "Ver todos los productos",
     "otherCountries": "También enviamos a:",
+    "product": {
+      "metaTitle": "Comprar {name} con envío {in}",
+      "metaDescription": "{name} con envío {in} desde la UE: desde {price}, punto de recogida {pickup}. Lotes analizados por un laboratorio independiente, envío con seguimiento.",
+      "heading": "{name} con envío {in}",
+      "lede": "Dosis, precios, análisis publicados y opciones de entrega para un pedido de {name} con envío {in}.",
+      "viewProduct": "Ver {name}",
+      "pricesHeading": "{name}: dosis y precios",
+      "price": "Precio, IVA incluido",
+      "availability": "Disponibilidad",
+      "analysesHeading": "Análisis de laboratorio publicados de {name}",
+      "otherCountries": "{name} también se envía:",
+      "productsHeading": "Todos los productos, con envío {in}",
+      "countries": {
+        "belgium": "Los pedidos con destino a Bélgica salen de nuestro centro logístico dentro de la Unión Europea, por lo que el paquete no cruza ninguna aduana. Los precios se muestran en euros, IVA incluido. La tienda también está disponible en francés y en neerlandés.",
+        "luxembourg": "Los pedidos con destino a Luxemburgo salen de nuestro centro logístico dentro de la Unión Europea, por lo que el paquete no cruza ninguna aduana. Los precios se muestran en euros, IVA incluido. La tienda también está disponible en francés.",
+        "germany": "Los pedidos con destino a Alemania salen de nuestro centro logístico dentro de la Unión Europea, por lo que el paquete no cruza ninguna aduana. Los precios se muestran en euros, IVA incluido. La tienda todavía no tiene versión en alemán: está disponible en inglés, francés, español y neerlandés.",
+        "italy": "Los pedidos con destino a Italia salen de nuestro centro logístico dentro de la Unión Europea, por lo que el paquete no cruza ninguna aduana. Los precios se muestran en euros, IVA incluido. La tienda todavía no tiene versión en italiano: está disponible en inglés, francés, español y neerlandés.",
+        "portugal": "Los pedidos con destino a Portugal salen de nuestro centro logístico dentro de la Unión Europea, por lo que el paquete no cruza ninguna aduana. Los precios se muestran en euros, IVA incluido. La tienda todavía no tiene versión en portugués: está disponible en español, inglés, francés y neerlandés."
+      }
+    },
     "in": {
       "belgium": "a Bélgica",
       "france": "a Francia",

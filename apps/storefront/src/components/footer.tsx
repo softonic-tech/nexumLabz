@@ -198,7 +198,7 @@ export function Footer({ categories = [] }: FooterProps) {
               <ul>
                 {browsableCategories.map((category) => (
                   <li key={category.slug}>
-                    <Link href={`/products?category=${category.slug}`}>
+                    <Link href={`/categories/${category.slug}`}>
                       {categoryName(category, activeLocale)}
                     </Link>
                   </li>

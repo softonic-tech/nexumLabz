@@ -1,3 +1,4 @@
+import type { Locale } from "@nexum/contracts";
 import { toMinor, type Minor } from "@nexum/money";
 
 /**
@@ -39,4 +40,39 @@ export const HANDLING_DAYS: readonly [number, number] = [0, 2];
 
 export function findServedCountry(slug: string): ServedCountry | undefined {
   return SERVED_COUNTRIES.find((country) => country.slug === slug);
+}
+
+/**
+ * The languages in which "<product> delivered to <country>" has a page of its
+ * own (`/buy/<country>/<product>`).
+ *
+ * ONLY WHERE THE PRODUCT PAGE DOES NOT ALREADY ANSWER THAT SEARCH. The French
+ * product page is titled "Acheter X en France", the Spanish one "…en España",
+ * the Dutch one "…in Nederland": a France page in French would be a second
+ * page for the same search, competing with the first. So a country gets these
+ * pages in the languages its buyers search in that no product page claims —
+ * Belgium in French and Dutch, Luxembourg in French — and, where the store has
+ * no version in the country's language, in English.
+ */
+export const COUNTRY_PRODUCT_LOCALES = {
+  belgium: ["fr", "nl"],
+  luxembourg: ["fr"],
+  germany: ["en"],
+  italy: ["en"],
+  portugal: ["en"],
+} as const satisfies Partial<Record<ServedCountrySlug, readonly Locale[]>>;
+
+export type ProductCountrySlug = keyof typeof COUNTRY_PRODUCT_LOCALES;
+
+export function isProductCountry(slug: string): slug is ProductCountrySlug {
+  return Object.hasOwn(COUNTRY_PRODUCT_LOCALES, slug);
+}
+
+/** The countries with a `/buy/<country>/<product>` page in `locale`. */
+export function productCountries(locale: Locale): readonly ServedCountry[] {
+  return SERVED_COUNTRIES.filter((country) => {
+    if (!isProductCountry(country.slug)) return false;
+    const locales: readonly Locale[] = COUNTRY_PRODUCT_LOCALES[country.slug];
+    return locales.includes(locale);
+  });
 }

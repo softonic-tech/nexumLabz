@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getImageProps } from "next/image";
 import { z } from "zod";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -11,6 +12,8 @@ import { PromoBanner } from "@/components/promo";
 import { CertificateCard } from "@/components/certificate-card";
 import { IconTelegram } from "@/components/icon-telegram";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { JsonLd, faqPageSchema } from "@/components/json-ld";
+import { pageMetadata } from "@/lib/page-metadata";
 import { certificateView } from "@/lib/catalog/certificates";
 import { TELEGRAM_URL } from "@/lib/social";
 import { FEATURED_PRODUCTS_COUNT, selectFeaturedProducts, selectHomeCategories } from "@/lib/home";
@@ -39,6 +42,20 @@ const FEATURED_CERTIFICATES_COUNT = 8;
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
+}
+
+export async function generateMetadata({ params }: HomePageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "meta" });
+  // The layout's own default title and description, restated so the home page
+  // also declares its canonical, its translations and a share card.
+  return pageMetadata({
+    locale,
+    path: "/",
+    title: t("title"),
+    description: t("description"),
+    absoluteTitle: true,
+  });
 }
 
 /** The banner's two art-directed crops: the full scene on wide screens, the vials alone on phones. */
@@ -221,7 +238,7 @@ export default async function HomePage({ params }: HomePageProps) {
           <ul className="cat-tiles">
             {categories.map((category, i) => (
               <li key={category.slug}>
-                <Link href={`/products?category=${category.slug}`} className="cat-tile">
+                <Link href={`/categories/${category.slug}`} className="cat-tile">
                   <span className="cat-tile__index" aria-hidden="true">
                     {String(i + 1).padStart(2, "0")}
                   </span>
@@ -300,6 +317,7 @@ export default async function HomePage({ params }: HomePageProps) {
           asked. */}
       {faqItems.length > 0 && (
         <section className="section wrap" data-testid="home-faq" aria-labelledby="home-faq-title">
+          <JsonLd data={faqPageSchema(faqItems)} />
           <div className="home-faq">
             <h2 id="home-faq-title" className="h2 home-faq__title">
               {t("faqTitle")}

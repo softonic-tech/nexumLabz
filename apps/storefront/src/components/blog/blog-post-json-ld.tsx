@@ -1,6 +1,6 @@
 import type { Locale, PublicBlogPost } from "@nexum/contracts";
 import { blogTranslation } from "@/lib/catalog/view";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, siteOrigin } from "@/lib/site";
 
 /**
  * schema.org `BlogPosting` for a post page — the pattern of
@@ -37,8 +37,11 @@ export function BlogPostJsonLd({ post, locale }: BlogPostJsonLdProps) {
     inLanguage: locale,
     datePublished: post.publishedAt,
     ...(post.coverUrl === null ? {} : { image: [post.coverUrl] }),
-    author: { "@type": "Organization", name: "Nexum Labs" },
-    publisher: { "@type": "Organization", name: "Nexum Labs" },
+    // The store's own `Organization` node (`OrganizationJsonLd`), by reference:
+    // one publisher entity across the site, with its logo and profiles.
+    author: { "@type": "Organization", "@id": `${siteOrigin()}#organization`, name: "Nexum Labs" },
+    publisher: { "@type": "Organization", "@id": `${siteOrigin()}#organization`, name: "Nexum Labs" },
+    isPartOf: { "@id": `${siteOrigin()}#website` },
   };
 
   return (

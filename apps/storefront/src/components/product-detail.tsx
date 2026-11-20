@@ -6,11 +6,15 @@ import { fetchAddOns } from "@/lib/catalog/add-ons";
 import { findMoleculePage } from "@/lib/catalog/certificate-pages";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
 import { fetchPackComponents } from "@/lib/catalog/pack-components";
+import { productQuestions } from "@/lib/catalog/product-questions";
 import { productRating, productReviews } from "@/lib/catalog/ratings";
 import { categoryName, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { asArray } from "@/lib/messages";
+import { productCountries } from "@/lib/shipping/served-countries";
+import { absoluteUrl } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { FaqAccordion, faqEntrySchema } from "@/components/faq-accordion";
+import { JsonLd, breadcrumbSchema, faqPageSchema } from "@/components/json-ld";
 import { PackContents } from "@/components/pack-contents";
 import { PackPurchasePanel } from "@/components/pack-purchase-panel";
 import { ProductDescription } from "@/components/product-description";
@@ -41,13 +45,15 @@ interface ProductDetailOptions {
 export async function renderProductDetail({ product, locale, dosageSlug }: ProductDetailOptions) {
   const t = await getTranslations({ locale, namespace: "product" });
   const tNav = await getTranslations({ locale, namespace: "products" });
+  const tBuy = await getTranslations({ locale, namespace: "buy" });
+  // The countries this locale has a "<product> delivered to <country>" page for.
+  const deliveredTo = productCountries(locale);
 
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
   const variants = purchasableVariants(product);
   const dosages = dosagePages(product);
   const currentDosage = dosages.find((page) => page.slug === dosageSlug);
-  const productFaq = asArray(faqEntrySchema, t.raw("faqItems"));
   // Null until the product has real reviews — the stars and the block then
   // render nothing (see `@/lib/catalog/ratings`).
   const rating = productRating(product.slug);
@@ -93,13 +99,45 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
     .then((certificates) => findMoleculePage(certificates, product.slug))
     .catch(() => undefined);
 
+  // This product's own questions first, then the store's standing ones.
+  const productFaq = [
+    ...productQuestions({ product, name, locale, analyses, t: (key, values) => t(`ownFaq.${key}`, values) }),
+    ...asArray(faqEntrySchema, t.raw("faqItems")),
+  ];
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
       {/* OUTSIDE the provider, and a SERVER component: structured data injected
           after hydration is read inconsistently by crawlers. It describes the
           product, not the shopper's current selection, so it has no reason to
           cross the boundary. */}
-      <ProductJsonLd product={product} locale={locale} />
+      <ProductJsonLd product={product} locale={locale} analyses={analyses} />
+      {productFaq.length > 0 && <JsonLd data={faqPageSchema(productFaq)} />}
+      {/* The same trail as the visible one above the title, plus the dosage on
+          a dosage page: what a search result shows in place of the raw URL. */}
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(locale, "/") },
+          { name: tNav("title"), url: absoluteUrl(locale, "/products") },
+          ...(category === undefined
+            ? []
+            : [
+                {
+                  name: categoryName(category, locale),
+                  url: absoluteUrl(locale, `/categories/${category.slug}`),
+                },
+              ]),
+          { name, url: absoluteUrl(locale, `/products/${product.slug}`) },
+          ...(currentDosage === undefined
+            ? []
+            : [
+                {
+                  name: dosageLabel(currentDosage.variant, locale) ?? currentDosage.slug,
+                  url: absoluteUrl(locale, `/products/${product.slug}/${currentDosage.slug}`),
+                },
+              ]),
+        ])}
+      />
       {/* The chosen variant drives BOTH columns — the hero image on the left and
           the price, stock line and buy button on the right — so the selection
           is held once here rather than twice inside them. The page itself stays
@@ -122,7 +160,7 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
                 <>
                   <span aria-hidden="true"> / </span>
                   <Link
-                    href={`/products?category=${category.slug}`}
+                    href={`/categories/${category.slug}`}
                     className="font-medium text-accent hover:underline"
                   >
                     {categoryName(category, locale)}
@@ -229,6 +267,20 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
       {/* After the description, as the client asked (2026-11-03): the
           questions a shopper has at this point — box contents, lot, price per
           vial, shipping, stock, use. The same six on every product page. */}
+      {deliveredTo.length > 0 && (
+        <nav aria-label={tBuy("product.otherCountries", { name })} className="mt-10 text-sm text-muted">
+          <span className="text-muted2">{tBuy("product.otherCountries", { name })} </span>
+          {deliveredTo.map((country, index) => (
+            <span key={country.slug}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <Link href={`/buy/${country.slug}/${product.slug}`} className="text-accent hover:underline">
+                {tBuy(`in.${country.slug}`)}
+              </Link>
+            </span>
+          ))}
+        </nav>
+      )}
+
       {productFaq.length > 0 && (
         <div className="mt-16 border-t border-line pt-10" data-testid="product-faq">
           <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">{t("faqHeading")}</h2>

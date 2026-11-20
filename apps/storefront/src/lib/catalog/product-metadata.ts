@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { Locale, PublicProduct } from "@nexum/contracts";
 
-import { localeAlternates } from "@/lib/site";
+import { fitDescription, shareCard } from "@/lib/page-metadata";
+import { absoluteUrl, localeAlternates } from "@/lib/site";
 
 import { mediaAlt, pickTranslation, primaryMedia } from "./view";
 
@@ -35,24 +36,23 @@ export async function productMetadata({
 
   const t = await getTranslations({ locale, namespace: "product" });
   const title = t("buyTitle", { name: dosage === undefined ? name : `${name} ${dosage}` });
-  const description =
-    translation && translation.shortDescription.length > 0 ? translation.shortDescription : undefined;
+  // The product's own summary when it has one, else the store's standard
+  // line — never the layout's description, which is the same on every page. A
+  // dosage page leads with its dose, so two doses do not share one description.
+  const summary =
+    translation && translation.shortDescription.length > 0
+      ? translation.shortDescription
+      : t("metaDescription", { name });
+  const description = fitDescription(dosage === undefined ? summary : `${name} ${dosage}. ${summary}`);
 
-  const alternates = localeAlternates(path);
-  const canonical = alternates[locale];
+  const canonical = absoluteUrl(locale, path);
 
   return {
     title,
-    ...(description === undefined ? {} : { description }),
-    alternates: {
-      ...(canonical === undefined ? {} : { canonical }),
-      languages: alternates,
-    },
+    description,
+    alternates: { canonical, languages: localeAlternates(path) },
     openGraph: {
-      title,
-      type: "website",
-      ...(canonical === undefined ? {} : { url: canonical }),
-      ...(description === undefined ? {} : { description }),
+      ...shareCard({ locale, url: canonical, title, description }),
       // Product imagery IS the OG image — nothing else synthesises one, and a
       // share card with no image is a share card nobody clicks.
       ...(image === undefined

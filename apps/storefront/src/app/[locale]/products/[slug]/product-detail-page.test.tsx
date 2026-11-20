@@ -341,7 +341,9 @@ describe("ProductPage", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     const faq = screen.getByTestId("product-faq");
-    expect(faq.querySelectorAll("details")).toHaveLength(8);
+    // The store's eight, after the two this product answers from its own data
+    // (its price, its analyses — one variant, so no dosage question).
+    expect(faq.querySelectorAll("details")).toHaveLength(10);
     expect(faq).toHaveTextContent("¿El precio es por vial?");
     expect(faq).toHaveTextContent("¿Hacéis envíos a toda Europa?");
     expect(faq).toHaveTextContent("¿Vuestros péptidos son de alta calidad?");

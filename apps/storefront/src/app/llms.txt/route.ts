@@ -1,14 +1,29 @@
+import { fetchAllProducts, fetchCategories } from "@/lib/api";
+import { categoryName, pickTranslation } from "@/lib/catalog/view";
+import { selectHomeCategories } from "@/lib/home";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
-import { absoluteUrl, siteOrigin } from "@/lib/site";
+import { absoluteUrl, blogFeedUrl, siteOrigin } from "@/lib/site";
 
 /**
  * `/llms.txt` — the llmstxt.org convention: a short, plain-text map of the pages
  * an AI assistant should read to describe the store, so an answer about Nexum
  * Labs cites the trust and testing pages rather than whatever it crawled first.
  */
+/** Rebuilt hourly: the catalog it lists changes, the rest does not. */
+export const revalidate = 3600;
+
 export async function GET() {
   const origin = siteOrigin();
   const en = (path: string) => absoluteUrl("en", path);
+
+  // The catalog by name, so an assistant can cite a product's own page rather
+  // than the catalog's. A catalog that cannot be read leaves the two lists out.
+  const [products, categories] = await Promise.all([
+    fetchAllProducts({ locale: "en" }).catch(() => []),
+    fetchCategories({ locale: "en" })
+      .then(selectHomeCategories)
+      .catch(() => []),
+  ]);
 
   const body = [
     "# Nexum Labs",
@@ -32,6 +47,19 @@ export async function GET() {
     "",
     `- [All products](${en("/products")}): the complete catalog.`,
     `- [Bundles](${en("/bundles")}): curated product combinations.`,
+    ...categories.map(
+      (category) => `- [${categoryName(category, "en")}](${en(`/categories/${category.slug}`)}): category.`,
+    ),
+    ...(products.length === 0 ? [] : ["", "## Products", ""]),
+    ...products.map((product) => {
+      const copy = pickTranslation(product, "en");
+      const summary = copy === undefined || copy.shortDescription === "" ? "" : `: ${copy.shortDescription}`;
+      return `- [${copy?.name ?? product.slug}](${en(`/products/${product.slug}`)})${summary}`;
+    }),
+    "",
+    "## Blog",
+    "",
+    `- [Blog](${en("/blog")}): research guides. RSS: ${blogFeedUrl("es")} (Spanish), ${blogFeedUrl("en")}, ${blogFeedUrl("fr")}, ${blogFeedUrl("nl")}.`,
     "",
     "## Policy",
     "",

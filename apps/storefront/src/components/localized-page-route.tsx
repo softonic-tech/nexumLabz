@@ -7,6 +7,8 @@ import { isStorefrontLocale } from "@nexum/i18n";
 
 import { permanentRedirect } from "@/i18n/navigation";
 import { LOCALIZED_PAGES, localizedPageAlternates, type LocalizedPage } from "@/lib/localized-pages";
+import { shareCard } from "@/lib/page-metadata";
+import { absoluteUrl } from "@/lib/site";
 
 interface RouteProps {
   params: Promise<{ locale: string }>;
@@ -34,10 +36,13 @@ export function localizedPageRoute(options: LocalizedPageRouteOptions) {
     const t = await getTranslations({ locale: options.locale, namespace: options.namespace });
     const alternates = localizedPageAlternates(options.page);
     const title = t("meta.title");
+    const description = t("meta.description");
+    const canonical = absoluteUrl(options.locale, LOCALIZED_PAGES[options.page][options.locale]);
     return {
       title: options.absoluteTitle ? { absolute: title } : title,
-      description: t("meta.description"),
-      alternates: { canonical: alternates[options.locale], languages: alternates },
+      description,
+      alternates: { canonical, languages: alternates },
+      openGraph: shareCard({ locale: options.locale, url: canonical, title, description }),
     };
   }
 

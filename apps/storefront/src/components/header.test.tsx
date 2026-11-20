@@ -329,7 +329,7 @@ describe("Header", () => {
 
     expect(screen.getByRole("link", { name: "Metabólico" })).toHaveAttribute(
       "href",
-      "/products?category=metabolico",
+      "/categories/metabolico",
     );
     expect(screen.queryByRole("link", { name: "Vacía" })).not.toBeInTheDocument();
     // "Packs" appears once — the nav entry — not again as a category.

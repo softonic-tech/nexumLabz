@@ -5,9 +5,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchAllBlogPosts, fetchBlogPostBySlug } from "@/lib/api";
 import { blogLocales, blogTranslation, formatPostDate } from "@/lib/catalog/view";
-import { absoluteUrl, localeAlternates } from "@/lib/site";
+import { shareCard } from "@/lib/page-metadata";
+import { absoluteUrl, blogFeedUrl, localeAlternates } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
 import { BlogPostJsonLd } from "@/components/blog/blog-post-json-ld";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
 import { blogCategoryLabels } from "@/components/blog/category-labels";
 import { RichText } from "@/components/rich-text";
 
@@ -69,13 +71,12 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
     alternates: {
       canonical: absoluteUrl(activeLocale, path),
       languages: localeAlternates(path, blogLocales(post)),
+      types: { "application/rss+xml": blogFeedUrl(activeLocale) },
     },
     openGraph: {
-      title,
-      description,
+      ...shareCard({ locale: activeLocale, url: absoluteUrl(activeLocale, path), title, description }),
       type: "article",
       publishedTime: post.publishedAt,
-      url: absoluteUrl(activeLocale, path),
       ...(post.coverUrl === null
         ? {}
         : { images: [{ url: post.coverUrl, alt: copy.coverAlt.length > 0 ? copy.coverAlt : title }] }),
@@ -99,6 +100,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   return (
     <article className="section wrap">
       <BlogPostJsonLd post={post} locale={activeLocale} />
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(activeLocale, "/") },
+          { name: t("indexTitle"), url: absoluteUrl(activeLocale, "/blog") },
+          { name: copy.title, url: absoluteUrl(activeLocale, `/blog/${post.slug}`) },
+        ])}
+      />
       <div className="blog-article">
         <Link href="/blog" className="link-arrow">
           ← {t("backToBlog")}

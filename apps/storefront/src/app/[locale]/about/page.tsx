@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 interface AboutPageProps {
   params: Promise<{ locale: string }>;
@@ -12,17 +12,14 @@ interface AboutPageProps {
 export async function generateMetadata({ params }: AboutPageProps): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "about" });
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-  const alternates = localeAlternates("/about");
-  return {
-    // `absolute`: the title already names the brand (see `legit/page.tsx`).
-    title: { absolute: t("meta.title") },
+  return pageMetadata({
+    locale,
+    path: "/about",
+    title: t("meta.title"),
     description: t("meta.description"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
+    // The title already names the brand (see `legit/page.tsx`).
+    absoluteTitle: true,
+  });
 }
 
 /** "About Nexum Labs" — what the company does, where, and what it is not. */

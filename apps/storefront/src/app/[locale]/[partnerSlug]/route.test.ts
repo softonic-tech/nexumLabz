@@ -70,9 +70,8 @@ describe("GET /[locale]/[partnerSlug]", () => {
 
     const res = await GET(request("/es/ana-recovers"), params("es", "ana-recovers"));
 
-    // `/es/`, trailing slash included — `localePathname`'s own tested shape
-    // for the root path under a non-default locale.
-    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/es/");
+    // `/es`, the address that is served: `/es/` would cost a second redirect.
+    expect(res.headers.get("location")).toBe("https://nexumlabs.eu/es");
   });
 
   it("NEVER builds the redirect from the request's own URL — the exact live bug this pins", async () => {

@@ -7,18 +7,21 @@ import { formatMoney } from "@nexum/money";
 
 import { ProductGrid } from "@/components/product-grid";
 import { Link } from "@/i18n/navigation";
-import { fetchProducts } from "@/lib/api";
+import { fetchAllProducts, fetchProducts } from "@/lib/api";
 import { catalogKindQuery } from "@/lib/catalog/listing";
-import { languageTag } from "@/lib/catalog/view";
+import { languageTag, pickTranslation } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import {
   FREE_SHIPPING_FROM,
   SERVED_COUNTRIES,
   SHIPPING_RATES,
   findServedCountry,
+  productCountries,
   type ServedCountry,
 } from "@/lib/shipping/served-countries";
-import { localeAlternates } from "@/lib/site";
+import { JsonLd, breadcrumbSchema } from "@/components/json-ld";
+import { pageMetadata } from "@/lib/page-metadata";
+import { absoluteUrl } from "@/lib/site";
 
 export const revalidate = 60;
 
@@ -49,8 +52,9 @@ export async function generateMetadata({ params }: CountryPageProps): Promise<Me
   const t = await getTranslations({ locale: activeLocale, namespace: "buy" });
   const where = t(`in.${country.slug}`);
   const [pickup, ups] = SHIPPING_RATES;
-  const alternates = localeAlternates(`/buy/${country.slug}`);
-  return {
+  return pageMetadata({
+    locale: activeLocale,
+    path: `/buy/${country.slug}`,
     title: t("meta.title", { in: where }),
     description: t("meta.description", {
       in: where,
@@ -58,8 +62,7 @@ export async function generateMetadata({ params }: CountryPageProps): Promise<Me
       ups: ups === undefined ? "" : money(activeLocale, ups.gross),
       free: money(activeLocale, FREE_SHIPPING_FROM),
     }),
-    alternates: { canonical: alternates[activeLocale], languages: alternates },
-  };
+  });
 }
 
 /**
@@ -86,8 +89,33 @@ export default async function CountryPage({ params }: CountryPageProps) {
     .then((page) => page.items)
     .catch(() => []);
 
+  // The country's own product pages, only in the languages it has them in.
+  const productLinks = productCountries(activeLocale).some((entry) => entry.slug === country.slug)
+    ? (await fetchAllProducts({ locale: activeLocale }).catch(() => [])).map((product) => ({
+        slug: product.slug,
+        name: pickTranslation(product, activeLocale)?.name ?? product.slug,
+      }))
+    : [];
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
+      <JsonLd
+        data={breadcrumbSchema([
+          { name: "Nexum Labs", url: absoluteUrl(activeLocale, "/") },
+          { name: t("heading", { in: where }), url: absoluteUrl(activeLocale, `/buy/${country.slug}`) },
+        ])}
+      />
+      {/* What the page is about, in a form a crawler reads: delivery to one country. */}
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          url: absoluteUrl(activeLocale, `/buy/${country.slug}`),
+          name: t("heading", { in: where }),
+          inLanguage: activeLocale,
+          about: { "@type": "Country", identifier: country.code },
+        }}
+      />
       <header className="max-w-3xl">
         <h1 className="text-3xl font-semibold text-ink">{t("heading", { in: where })}</h1>
         <p className="mt-3 text-muted">{t("intro", { in: where })}</p>
@@ -141,6 +169,24 @@ export default async function CountryPage({ params }: CountryPageProps) {
               {t("allProducts")}
             </Link>
           </p>
+        </section>
+      )}
+
+      {productLinks.length > 0 && (
+        <section className="mt-16 border-t border-line pt-10">
+          <h2 className="text-sm font-medium uppercase tracking-widest text-muted2">
+            {t("product.productsHeading", { in: where })}
+          </h2>
+          {/* Plain links, so a crawler reaches every product's page for this country. */}
+          <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {productLinks.map((entry) => (
+              <li key={entry.slug}>
+                <Link href={`/buy/${country.slug}/${entry.slug}`} className="text-accent hover:underline">
+                  {entry.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

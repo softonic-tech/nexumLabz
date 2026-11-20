@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { asArray } from "@/lib/messages";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 interface TrustPageProps {
   params: Promise<{ locale: string }>;
@@ -14,17 +14,14 @@ interface TrustPageProps {
 export async function generateMetadata({ params }: TrustPageProps): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "trust" });
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-  const alternates = localeAlternates("/trust");
-  return {
-    // `absolute`: the title already names the brand (see `legit/page.tsx`).
-    title: { absolute: t("meta.title") },
+  return pageMetadata({
+    locale,
+    path: "/trust",
+    title: t("meta.title"),
     description: t("meta.description"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined ? {} : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
+    // The title already names the brand (see `legit/page.tsx`).
+    absoluteTitle: true,
+  });
 }
 
 const pillarSchema = z.object({ strong: z.string(), rest: z.string() });

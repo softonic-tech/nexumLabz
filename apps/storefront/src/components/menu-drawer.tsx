@@ -144,7 +144,7 @@ export function MenuDrawer({
             <ul className="menu-drawer__links menu-drawer__links--small">
               {listedCategories.map((category) => (
                 <li key={category.slug}>
-                  <Link href={`/products?category=${category.slug}`} onClick={onClose}>
+                  <Link href={`/categories/${category.slug}`} onClick={onClose}>
                     {categoryName(category, locale)}
                   </Link>
                 </li>

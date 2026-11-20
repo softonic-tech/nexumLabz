@@ -7,7 +7,7 @@ import { ProductCatalog } from "@/components/product-catalog";
 import { Link } from "@/i18n/navigation";
 import { catalogKindQuery } from "@/lib/catalog/listing";
 import { languageTag, pickTranslation } from "@/lib/catalog/view";
-import { localeAlternates } from "@/lib/site";
+import { pageMetadata } from "@/lib/page-metadata";
 
 /**
  * The catalog index.
@@ -105,18 +105,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "products" });
-  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
-  const alternates = localeAlternates("/products");
-  return {
-    title: t("title"),
-    description: t("intro"),
-    alternates: {
-      ...(alternates[activeLocale] === undefined
-        ? {}
-        : { canonical: alternates[activeLocale] }),
-      languages: alternates,
-    },
-  };
+  return pageMetadata({ locale, path: "/products", title: t("title"), description: t("intro") });
 }
 
 export default async function ProductsPage({ params, searchParams }: ProductsPageProps) {
