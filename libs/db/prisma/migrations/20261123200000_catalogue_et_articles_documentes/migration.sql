@@ -109,4 +109,20 @@ WITH edits(product, locale, previous, revised) AS (VALUES
 )
 UPDATE product SET "updatedAt" = CURRENT_TIMESTAMP WHERE id IN (SELECT "productId" FROM changed);
 
+-- La description vaut uniquement pour la photo observée et respecte les légendes déjà saisies.
+WITH photos(object_key, label) AS (VALUES
+  ('blog/010a52d7-b92d-401a-aad3-152fb39db33b/2026-09-25T21-20-56-843Z-46863db10a716f53.png', 'BPC-157 10 mg'),
+  ('blog/960add7f-88e3-489e-9898-954b3dda2bb8/2026-09-25T21-09-27-417Z-0b05f15f1676a71d.png', 'MOTS-C 10 mg'),
+  ('blog/96ffdafb-b10a-4080-9952-3502cb8fa313/2026-09-25T21-01-13-521Z-9a9f75673550d9d2.png', 'GHK-CU 50 mg'),
+  ('blog/57b70214-0f8d-490e-b897-fd7d153c7f66/2026-09-25T20-44-51-662Z-134772b6f7d4fd29.png', 'RETA 30 mg')
+), captions(locale, template) AS (VALUES
+  ('fr', 'Flacon Nexum Labs étiqueté « %s » sur une paillasse.'),
+  ('en', 'Nexum Labs vial labelled “%s” on a laboratory bench.'),
+  ('es', 'Vial de Nexum Labs con la etiqueta «%s» sobre una mesa de laboratorio.'),
+  ('nl', 'Nexum Labs-flacon met het etiket ‘%s’ op een laboratoriumtafel.')
+)
+UPDATE blog_post_translation t SET "coverAlt" = format(c.template, f.label)
+FROM blog_post p JOIN photos f ON p."coverObjectKey" = f.object_key CROSS JOIN captions c
+WHERE t."postId" = p.id AND t.locale = c.locale::"Locale" AND t."coverAlt" = '' AND p.status = 'PUBLISHED';
+
 COMMIT;
