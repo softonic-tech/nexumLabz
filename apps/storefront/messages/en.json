@@ -2,9 +2,9 @@
   "marquee": {
     "items": [
       "3+ years in operation",
-      "99.5% average purity",
+      "Published lot results",
       "Independent COAs by Janoshik Analytical",
-      "Third-party testing · Certificates published per batch",
+      "Reports by batch number",
       "Discreet packaging",
       "Tracked shipping",
       "Secure payment",
@@ -59,7 +59,7 @@
     }
   },
   "footer": {
-    "blurb": "Nexum Labs supplies peptides intended solely for scientific research: every batch is independently tested and held to strict standards of purity, quality and traceability.",
+    "blurb": "Nexum Labs supplies compounds exclusively for laboratory research. The public register identifies the samples for which a report is available.",
     "commerceHeading": "Shop",
     "categoriesHeading": "Categories",
     "helpHeading": "Help & community",
@@ -112,16 +112,16 @@
     "trustLabel": "Why researchers choose Nexum Labs",
     "trust": [
       {
-        "title": "Purity greater than 99%",
-        "body": "Tested by a third party"
+        "title": "Laboratory reports",
+        "body": "See the measured values"
       },
       {
         "title": "Fast shipping",
         "body": "Same-day dispatch"
       },
       {
-        "title": "A certificate for every batch",
-        "body": "Published, and checkable on the lab’s own site."
+        "title": "Batch traceability",
+        "body": "Compare the lot number with the report"
       },
       {
         "title": "Discreet Shipping & Order Tracking",
@@ -135,7 +135,7 @@
     "categoriesTitle": "Shop by category",
     "categoryCount": "{count, plural, one {# product} other {# products}}",
     "certificatesTitle": "Certificates of the analysed batches",
-    "certificatesLede": "Every batch is tested by an independent laboratory before it is sold. Each certificate shows three things:",
+    "certificatesLede": "Read each published report alongside its sample name, lot number and laboratory method.",
     "certificatesExplainer": [
       {
         "title": "Identity",
@@ -143,11 +143,11 @@
       },
       {
         "title": "Purity",
-        "body": "HPLC measures how much of the vial is the active compound."
+        "body": "The chromatogram records the signals detected by the method used."
       },
       {
         "title": "Concentration",
-        "body": "The measured amount per vial matches the dose stated."
+        "body": "Check whether the report gives an amount per vial or a concentration per unit of volume."
       }
     ],
     "certificatesRailLabel": "Published certificates",
@@ -172,7 +172,7 @@
       },
       {
         "question": "Are your peptides high quality?",
-        "answer": "We strive to be the #1 peptide supplier in Europe. Every batch is individually tested to ensure quality and consistency. Quality is our top priority, and we are committed to maintaining the highest standards across all our products."
+        "answer": "Compare the lot code on the label with the public register. The report identifies the sample, laboratory and measurements for that lot."
       },
       {
         "question": "Are your products intended for human use?",
@@ -183,7 +183,7 @@
   "products": {
     "title": "Products",
     "heading": "Research peptides",
-    "intro": "Every batch third-party tested by HPLC and LC-MS for identity and purity, with a batch-matched certificate of analysis.",
+    "intro": "Browse the catalogue by compound and compare the available formats, prices and batch documents.",
     "loadMore": "Load more products",
     "loading": "Loading…",
     "loadError": "Could not load more products.",
@@ -195,7 +195,7 @@
   },
   "product": {
     "addToCart": "Add to cart",
-    "verified": "Verified",
+    "verified": "Certificate available",
     "adding": "Adding…",
     "added": "Added ✓",
     "quantity": "Quantity",
@@ -311,9 +311,9 @@
         "answerFrom": "{name} starts at {price}, VAT included; the price depends on the dosage chosen."
       },
       "analysis": {
-        "question": "Is {name} tested by an independent laboratory?",
+        "question": "Is there a published batch report for {name}?",
         "answerPublished": "Yes. {count, plural, one {# lot of {name} has} other {# lots of {name} have}} a certificate of analysis published on its analysis page, and each report can be verified on the laboratory’s own site.",
-        "answerUnpublished": "Every batch is tested by HPLC and LC-MS by an independent laboratory before it ships. The report for {name} is not published on the Certificates page yet."
+        "answerUnpublished": "There is no lot report for {name} in the public register."
       }
     },
     "faqItems": [
@@ -323,11 +323,11 @@
       },
       {
         "question": "Which lot will I receive?",
-        "answer": "The batch currently in stock. Its number is shown on this page, and its certificate of analysis is published on our Certificates page."
+        "answer": "Compare the lot code on the label with the public register. The report identifies the sample, laboratory and measurements for that lot."
       },
       {
         "question": "Is the price per vial?",
-        "answer": "Yes. The price shown is per vial. When a product offers a multi-vial discount, it is applied automatically to the quantity you choose."
+        "answer": "The price applies to the selected presentation. Pack listings give the quantities included."
       },
       {
         "question": "How is it shipped?",
@@ -339,7 +339,7 @@
       },
       {
         "question": "Are your peptides high quality?",
-        "answer": "We strive to be the #1 peptide supplier in Europe. Every batch is individually tested to ensure quality and consistency. Quality is our top priority, and we are committed to maintaining the highest standards across all our products."
+        "answer": "Compare the lot code on the label with the public register. The report identifies the sample, laboratory and measurements for that lot."
       },
       {
         "question": "What if the vial I want is out of stock?",
@@ -351,10 +351,41 @@
       }
     ],
     "stickyChooseVariant": "Choose concentration",
-    "metaDescription": "{name}: research-grade compound, batch-tested by an independent laboratory (HPLC and LC-MS), certificate of analysis published per lot. Tracked EU shipping.",
+    "metaDescription": "{name} at Nexum Labs. Check the presentation, price and available product documentation.",
     "buyTitle": "Buy {name}",
     "dosagesLabel": "Dosages:",
-    "labAnalysesLink": "Lab analyses of {product} ({count, plural, one {# lot} other {# lots}})"
+    "labAnalysesLink": "Lab analyses of {product} ({count, plural, one {# lot} other {# lots}})",
+    "document": "Batch report",
+    "unpublished": "No public document",
+    "documentation": "Research and documentation",
+    "readReport": "How to read a batch report",
+    "researchScope": "These publications describe the named molecules and study models. For blends and packs, each paper concerns a component. The sample and lot tested by a laboratory are identified on its report.",
+    "studies": {
+      "39019866": "Retatrutide and the structures of three receptors",
+      "35985340": "Discovery of LY3437943",
+      "21030672": "BPC-157 in tendon cell models",
+      "34288673": "Molecular design of cagrilintide",
+      "33727283": "AM833 and calcitonin-family receptors",
+      "6231028": "GRF(1–29) analogues",
+      "9849822": "Characterisation of ipamorelin",
+      "22962027": "Identification of a thymosin β4 fragment in a TB-500 sample",
+      "8227353": "GHK–copper in a rat tissue model",
+      "18061177": "KPV transport by PepT1",
+      "568769": "Sequence analysis of the DSIP nonapeptide",
+      "962076": "Measuring reduced and oxidised glutathione separately",
+      "2555512": "Cyclic lactam analogues of α-MSH",
+      "6777774": "Structure of NDP–α-MSH",
+      "17603859": "Copper peptide and fibroblasts under LED light",
+      "25310602": "Semax and copper(II) binding",
+      "24291245": "Time course of gene expression in a Selank model",
+      "29983246": "Nuclear localisation of MOTS-c under metabolic stress",
+      "25738459": "Identification of the mitochondrial peptide MOTS-c",
+      "17214611": "Preclinical characterisation of TH9507",
+      "30473097": "LY3298176 and the GIP and GLP-1 receptors",
+      "28695502": "Measuring NAD pools in different cell compartments"
+    },
+    "reportFor": "Lab report for {sample}",
+    "formatDescription": "{name}, {dosage} · {price} incl. VAT. {summary}"
   },
   "cart": {
     "heading": "Cart",
@@ -538,14 +569,14 @@
   "bundles": {
     "title": "Bundles",
     "heading": "Curated bundles",
-    "intro": "Compound sets built around specific research goals, at bundle pricing. Each bundle ships with batch-matched documentation.",
+    "intro": "Compare the contents, quantities and price of each research pack.",
     "empty": "Bundles are being restocked — check back soon."
   },
   "categories": {
     "metaTitle": "{name} — research peptides",
-    "metaDescription": "{count, plural, one {# research compound} other {# research compounds}} in the {name} range at Nexum Labs. Every batch independently tested by HPLC and LC-MS, one certificate of analysis per lot, tracked shipping within the EU.",
+    "metaDescription": "{count, plural, one {# research compound} other {# research compounds}} in the {name} range at Nexum Labs. Compare the listed formats and their documentation.",
     "heading": "{name}",
-    "intro": "{count, plural, one {# research compound} other {# research compounds}} in this range. Each batch is tested by an independent laboratory before it goes on sale, and its certificate of analysis is published.",
+    "intro": "{count, plural, one {# research compound} other {# research compounds}} in this range. Compare the listed formats and their documentation.",
     "others": "Other categories"
   },
   "coa": {
@@ -627,11 +658,11 @@
       },
       {
         "question": "How is purity verified?",
-        "answer": "Every batch is verified with independent HPLC and LC-MS analysis before it ships."
+        "answer": "Compare the lot code on the label with the public register. The report identifies the sample, laboratory and measurements for that lot."
       },
       {
         "question": "What documentation comes with my order?",
-        "answer": "Each order includes the batch ID and access to the matching certificate of analysis."
+        "answer": "Compare the lot code on the label with the public register. The report identifies the sample, laboratory and measurements for that lot."
       },
       {
         "question": "How fast do orders ship?",
@@ -639,7 +670,7 @@
       },
       {
         "question": "What compounds do you carry?",
-        "answer": "38+ research peptides, secretagogues, neuropeptides, and metabolic cofactors. Browse the full catalog."
+        "answer": "Browse the current catalogue for individual compounds, blends and packs."
       },
       {
         "question": "Are these products for human use?",
@@ -647,15 +678,15 @@
       },
       {
         "question": "Is Nexum Labs legit?",
-        "answer": "Yes. Nexum Labs has been operating for more than 3 years, publishes an independent certificate of analysis for every batch (Janoshik Analytical, HPLC and LC-MS), and ships from within the European Union with tracked delivery. See our certificates page for the full register."
+        "answer": "Check the Nexum Labs company details, the laboratory named on the published reports and how to verify a lot number."
       },
       {
         "question": "What is the average purity of your peptides?",
-        "answer": "Our running average across all tested batches is 99.5%. Each batch’s exact figure is on its certificate of analysis, published before the batch ever ships."
+        "answer": "Find the matching sample and lot code to read its measured purity in the register."
       },
       {
         "question": "Are your peptides third-party tested?",
-        "answer": "Every batch is analysed by Janoshik Analytical, an independent EU laboratory. Their report is published on the certificates page, with a verification link back to the lab’s own portal so anyone can check the result at source."
+        "answer": "The register gives the sample, lot and laboratory for each published report. Where a verification link is available, the original result can be checked with the laboratory."
       },
       {
         "question": "Who is Janoshik Analytical?",
@@ -2134,7 +2165,10 @@
       "PEPTIDES": "Peptides",
       "RESEARCH_GUIDES": "Research guides",
       "NEWS": "News"
-    }
+    },
+    "relatedProducts": "Product discussed",
+    "sources": "Papers on the compounds discussed",
+    "contents": "In this article"
   },
   "emailOffer": {
     "eyebrow": "WELCOME OFFER",
@@ -2163,12 +2197,12 @@
   },
   "legit": {
     "meta": {
-      "title": "Is Nexum Labs legit? — 3+ years, 99.5% purity, Janoshik COAs",
-      "description": "Nexum Labs has run since 2023, publishes a Janoshik COA for every batch, averages 99.5% purity and ships tracked across the EU. The whole proof is on one page."
+      "title": "Is Nexum Labs legit? Company details and batch reports",
+      "description": "Check the Nexum Labs company details, the laboratory named on the published reports and how to verify a lot number."
     },
     "eyebrow": "Brand trust",
     "heading": "Is Nexum Labs legit?",
-    "intro": "Short answer: yes. Nexum Labs has been operating for more than 3 years, publishes an independent certificate of analysis for every batch, and ships from within the European Union. Here is the whole proof in one place.",
+    "intro": "Check the Nexum Labs company details, the laboratory named on the published reports and how to verify a lot number.",
     "provenSection": "Five verifiable facts",
     "proven": [
       {
@@ -2176,8 +2210,8 @@
         "rest": "Nexum Labs has been running continuously since 2023."
       },
       {
-        "strong": "99.5% average purity.",
-        "rest": "Running average across all tested batches, each batch’s exact figure on its certificate."
+        "strong": "Published lot results",
+        "rest": "Find the matching sample and lot code to read its measured purity in the register."
       },
       {
         "strong": "Janoshik Analytical COAs.",
@@ -2239,15 +2273,15 @@
     "faq": [
       {
         "question": "Is Nexum Labs legit?",
-        "answer": "Yes. Nexum Labs has been operating for more than 3 years, publishes an independent certificate of analysis for every batch (Janoshik Analytical, HPLC and LC-MS), and ships from within the European Union with tracked delivery. See our certificates page for the full register."
+        "answer": "Check the Nexum Labs company details, the laboratory named on the published reports and how to verify a lot number."
       },
       {
         "question": "What is the average purity of your peptides?",
-        "answer": "Our running average across all tested batches is 99.5%. Each batch’s exact figure is on its certificate of analysis, published before the batch ever ships."
+        "answer": "Find the matching sample and lot code to read its measured purity in the register."
       },
       {
         "question": "Are your peptides third-party tested?",
-        "answer": "Every batch is analysed by Janoshik Analytical, an independent EU laboratory. Their report is published on the certificates page, with a verification link back to the lab’s own portal so anyone can check the result at source."
+        "answer": "The register gives the sample, lot and laboratory for each published report. Where a verification link is available, the original result can be checked with the laboratory."
       },
       {
         "question": "Who is Janoshik Analytical?",
@@ -2267,20 +2301,20 @@
   "labAnalysis": {
     "meta": {
       "title": "Peptide lab analysis — HPLC + LC-MS COAs by Janoshik",
-      "description": "How Nexum Labs analyses every batch of research peptides: HPLC and LC-MS at Janoshik Analytical, with a verifiable report published before shipping."
+      "description": "The register gives the sample, lot and laboratory for each published report. Where a verification link is available, the original result can be checked with the laboratory."
     },
     "eyebrow": "Lab testing",
     "heading": "Peptide lab analysis",
-    "intro": "Every batch of Nexum Labs peptides is analysed by an independent EU laboratory before it is released for sale. The report is published on the certificates page, with a verification link back to the lab’s own portal.",
+    "intro": "The register gives the sample, lot and laboratory for each published report. Where a verification link is available, the original result can be checked with the laboratory.",
     "methodsSection": "The two methods, in plain terms",
     "methods": [
       {
         "strong": "HPLC (High-Performance Liquid Chromatography)",
-        "rest": "measures the purity of the peptide: how much of the sample is actually the target compound. The answer is a percentage, and that percentage is what we average to 99.5%."
+        "rest": "separates the detected compounds. Read the result with the chromatogram and the method used."
       },
       {
         "strong": "LC-MS (Liquid Chromatography — Mass Spectrometry)",
-        "rest": "measures the identity: whether the molecule in the sample has the exact mass of the target peptide. It is how we rule out a close-but-wrong structure."
+        "rest": "compares measured mass signals with those expected for the compound. The scope of identification depends on the method."
       }
     ],
     "labSection": "The laboratory",
@@ -2305,7 +2339,7 @@
   "trust": {
     "meta": {
       "title": "Why trust Nexum Labs — testing, lab, EU shipping",
-      "description": "Five pillars behind every Nexum Labs peptide: 3+ years in operation, 99.5% average purity, Janoshik COAs, EU-domestic shipping, GDPR-compliant."
+      "description": "Check the Nexum Labs company details, the laboratory named on the published reports and how to verify a lot number."
     },
     "eyebrow": "Trust & transparency",
     "heading": "Why trust Nexum Labs",
@@ -2317,8 +2351,8 @@
         "rest": "Continuous activity since 2023, by Nexum Labs LLC, the company named in the legal notice."
       },
       {
-        "strong": "99.5% average purity.",
-        "rest": "Running mean across all tested batches, verifiable per batch on the certificates page."
+        "strong": "Published lot results",
+        "rest": "Find the matching sample and lot code to read its measured purity in the register."
       },
       {
         "strong": "Janoshik Analytical COAs.",
@@ -2349,13 +2383,13 @@
   "about": {
     "meta": {
       "title": "About Nexum Labs — research peptides shipped from the EU",
-      "description": "Nexum Labs supplies research-grade peptides from a logistics centre in the EU. 3+ years in operation, every batch Janoshik-tested, tracked delivery to 8 EU countries."
+      "description": "Nexum Labs supplies research compounds from its EU logistics centre. Its public register lists the laboratory reports available for identified batches."
     },
     "eyebrow": "About us",
     "heading": "About Nexum Labs",
-    "intro": "Nexum Labs supplies research-grade peptides across Europe. We have been running since 2023. Every batch we release is independently tested by Janoshik Analytical and shipped from our logistics centre in the European Union.",
+    "intro": "Nexum Labs supplies research compounds from its EU logistics centre. Its public register lists the laboratory reports available for identified batches.",
     "missionHeading": "What we do",
-    "mission": "We supply research-grade peptides to European research laboratories, universities and qualified researchers. Each batch is characterised by HPLC and LC-MS before release, and the certificate of analysis is published before the batch ever ships.",
+    "mission": "Nexum Labs supplies compounds for laboratory research. The public register identifies the samples for which a report is available.",
     "whereHeading": "Where we are",
     "where": "The company behind the store is Nexum Labs LLC, formed in the State of New Mexico, United States. Orders ship from our logistics centre in the European Union to Belgium, France, Germany, Italy, Luxembourg, the Netherlands, Portugal and Spain, each with an individual tracking number.",
     "notHeading": "What we are not",
@@ -2375,7 +2409,7 @@
       "description": "Nexum Labs ships research peptides {in} from its EU logistics centre: pickup point {pickup}, UPS {ups}, free over {free}. Janoshik-tested batches."
     },
     "heading": "Research peptides delivered {in}",
-    "intro": "Nexum Labs delivers {in} from its logistics centre in the European Union. Every order is tracked, and every batch has an independent certificate of analysis you can check at the laboratory.",
+    "intro": "Nexum Labs ships {in} from the European Union. Compare the delivery options and check the published documents for the reference you are looking for.",
     "ratesHeading": "Delivery options {in}",
     "rates": {
       "pickup": "Pickup point · Mondial Relay / InPost",
@@ -2392,7 +2426,7 @@
     "otherCountries": "We also deliver to:",
     "product": {
       "metaTitle": "Buy {name} {in}",
-      "metaDescription": "{name} delivered {in} from within the EU: from {price}, pickup point {pickup}. Batches tested by an independent laboratory, tracked shipping.",
+      "metaDescription": "{name} delivered {in}. Compare formats from {price}, pickup-point delivery from {pickup} and the available documentation.",
       "heading": "{name} delivered {in}",
       "lede": "Dosages, prices, published analyses and delivery options for an order of {name} shipped {in}.",
       "viewProduct": "See {name}",

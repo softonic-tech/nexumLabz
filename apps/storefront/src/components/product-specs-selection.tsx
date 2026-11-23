@@ -10,10 +10,6 @@ import { useFreeShippingThreshold } from "@/lib/cart/use-free-shipping-threshold
  * The one client LEAF of `ProductSpecs`: the free-shipping line, whose
  * threshold is fetched in the browser so it cannot turn the ISR page dynamic.
  *
- * The per-variant leaves that used to live here (purity, lot and certificate
- * link for the SELECTED variant) are gone: the purity claim is now fixed
- * sitewide and the certificate belongs to the product, so nothing in the
- * spec block depends on which variant is on screen.
  */
 
 interface FreeShippingSpecLineProps {

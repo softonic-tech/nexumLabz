@@ -153,6 +153,14 @@ describe("ProductJsonLd", () => {
       ],
     });
     expect(payload).not.toHaveProperty("offers");
+    const format = parseLd(render(<ProductJsonLd product={product} locale="en" dosageSlug="20-mg" />).container);
+    expect(format).toMatchObject({
+      hasVariant: [
+        { url: "https://shop.test/products/reta/10-mg" },
+        { sku: "RT20", offers: { price: "90.00", availability: "https://schema.org/OutOfStock" } },
+      ],
+    });
+    expect(JSON.stringify(format)).not.toContain("RT10");
   });
 
   it("carries images and categories when the product has them", () => {

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { fetchAllProducts, fetchProductBySlug } from "@/lib/api";
-import { dosageLabel, dosagePages, findDosagePage } from "@/lib/catalog/dosage";
+import { dosagePages, findDosagePage } from "@/lib/catalog/dosage";
 import { productMetadata } from "@/lib/catalog/product-metadata";
 import { renderProductDetail } from "@/components/product-detail";
 
@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: DosagePageProps): Promise<Met
     product,
     locale: activeLocale,
     path: `/products/${product.slug}/${page.slug}`,
-    dosage: dosageLabel(page.variant, activeLocale) ?? page.slug,
+    variant: page.variant,
   });
 }
 

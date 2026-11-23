@@ -14,6 +14,16 @@ import { RichText } from "@/components/rich-text";
  */
 
 describe("RichText", () => {
+  it("relie chaque entrée du sommaire au bon titre, y compris si deux titres se ressemblent", () => {
+    render(<RichText contentsLabel="Sommaire" description="<h2>Un</h2><h2>Deux</h2><h2>Un</h2>" />);
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(3);
+    for (const [i, link] of links.entries()) {
+      expect(link).toHaveAttribute("href", `#article-section-${i + 1}`);
+      expect(document.getElementById(`article-section-${i + 1}`)).toHaveTextContent(link.textContent ?? "");
+    }
+  });
+
   it("renders authored markup as real elements", () => {
     render(
       <RichText description="<h3>Dosificación</h3><p>Disuelve <strong>5 g</strong> en agua.</p><ul><li>Mañana</li><li>Entreno</li></ul>" />,

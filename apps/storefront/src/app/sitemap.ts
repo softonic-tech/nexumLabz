@@ -63,7 +63,6 @@ type Entry = MetadataRoute.Sitemap[number];
 function everyLocale(path: string, priority: number, changeFrequency: Entry["changeFrequency"]): Entry[] {
   return STOREFRONT_LOCALES.map((locale) => ({
     url: absoluteUrl(locale, path),
-    lastModified: new Date(),
     changeFrequency,
     priority,
     alternates: { languages: localeAlternates(path) },
@@ -86,7 +85,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const localizedEntries = (Object.keys(LOCALIZED_PAGES) as LocalizedPage[]).flatMap((page) =>
     STOREFRONT_LOCALES.map((locale) => ({
       url: absoluteUrl(locale, LOCALIZED_PAGES[page][locale]),
-      lastModified: new Date(),
       changeFrequency: "monthly" as const,
       priority: 0.6,
       alternates: { languages: localizedPageAlternates(page) },
@@ -100,6 +98,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const productEntries = products.flatMap((product) => [
     ...everyLocale(`/products/${product.slug}`, 0.8, "weekly").map((entry) => ({
       ...entry,
+      lastModified: new Date(product.updatedAt),
       ...(product.media.length === 0 ? {} : { images: product.media.map((asset) => asset.url) }),
     })),
     ...dosagePages(product).flatMap((page) =>
@@ -121,7 +120,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const path = `/buy/${country.slug}/${product.slug}`;
       return locales.map((locale) => ({
         url: absoluteUrl(locale, path),
-        lastModified: new Date(),
         changeFrequency: "weekly" as const,
         priority: 0.6,
         alternates: { languages: localeAlternates(path, locales) },
@@ -142,7 +140,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const locales = blogLocales(post);
     return locales.map((locale) => ({
       url: absoluteUrl(locale, path),
-      lastModified: new Date(post.publishedAt),
+      ...(post.coverUrl ? { images: [post.coverUrl] } : {}),
       changeFrequency: "monthly" as const,
       priority: 0.6,
       alternates: { languages: localeAlternates(path, locales) },

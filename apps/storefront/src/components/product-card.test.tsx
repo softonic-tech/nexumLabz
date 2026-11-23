@@ -118,22 +118,12 @@ describe("ProductCard", () => {
     expect(screen.queryByAltText("Vial de 10 mg")).not.toBeInTheDocument();
   });
 
-  it("shows a verified badge on every card, in the active locale", () => {
-    renderCard(product, "es");
-    expect(screen.getByText("Verificado")).toBeInTheDocument();
-  });
-
-  it("shows the verified badge unconditionally — not gated on a COA", () => {
-    // Matches the homepage best-sellers carousel's own shipped behaviour: the
-    // client asked for it on every product, not only the ones with an
-    // uploaded certificate of analysis.
-    const noCoa = buildProduct({
-      slug: "sin-coa",
-      translations: [{ locale: "es", name: "Sin COA" }],
-      variants: [buildVariant({ sku: "NX-NOCOA" })],
-    });
-    renderCard(noCoa, "es");
-    expect(screen.getByText("Verificado")).toBeInTheDocument();
+  it("indique la présence du certificat uniquement pour la référence documentée", () => {
+    const { unmount } = renderCard({ ...product, hasCoa: true }, "es");
+    expect(screen.getByText("Certificado disponible")).toBeInTheDocument();
+    unmount();
+    renderCard({ ...product, hasCoa: false }, "es");
+    expect(screen.queryByText("Certificado disponible")).not.toBeInTheDocument();
   });
 
   it("shows the 2- and 3-unit offers with their price each and saving (NX-18)", () => {

@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
+import { formatMoney } from "@nexum/money";
 import { getTranslations } from "next-intl/server";
-import type { Locale, PublicProduct } from "@nexum/contracts";
+import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 
 import { fitDescription, shareCard } from "@/lib/page-metadata";
 import { absoluteUrl, localeAlternates } from "@/lib/site";
 
-import { mediaAlt, pickTranslation, primaryMedia } from "./view";
+import { dosageLabel } from "./dosage";
+import { mediaAlt, pickTranslation, variantMedia } from "./view";
 
 interface ProductMetadataOptions {
   readonly product: PublicProduct;
   readonly locale: Locale;
   /** The page's own path, the same in every locale: `/products/x` or `/products/x/10-mg`. */
   readonly path: string;
-  /** A dosage page's label ("10 mg"), appended to the name in the title. */
-  readonly dosage?: string;
+  /** Le format détermine le titre et la photo de partage de sa page. */
+  readonly variant?: PublicProductVariant;
 }
 
 /**
@@ -28,14 +30,15 @@ export async function productMetadata({
   product,
   locale,
   path,
-  dosage,
+  variant,
 }: ProductMetadataOptions): Promise<Metadata> {
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
-  const image = primaryMedia(product);
+  const image = variantMedia(product, variant);
+  const dosage = variant && dosageLabel(variant, locale);
 
   const t = await getTranslations({ locale, namespace: "product" });
-  const title = t("buyTitle", { name: dosage === undefined ? name : `${name} ${dosage}` });
+  const title = t("buyTitle", { name: !dosage ? name : `${name} ${dosage}` });
   // The product's own summary when it has one, else the store's standard
   // line — never the layout's description, which is the same on every page. A
   // dosage page leads with its dose, so two doses do not share one description.
@@ -43,7 +46,9 @@ export async function productMetadata({
     translation && translation.shortDescription.length > 0
       ? translation.shortDescription
       : t("metaDescription", { name });
-  const description = fitDescription(dosage === undefined ? summary : `${name} ${dosage}. ${summary}`);
+  const description = fitDescription(variant && dosage
+    ? t("formatDescription", { name, dosage, price: formatMoney(variant.price.gross, variant.price.currency, locale), summary })
+    : summary);
 
   const canonical = absoluteUrl(locale, path);
 

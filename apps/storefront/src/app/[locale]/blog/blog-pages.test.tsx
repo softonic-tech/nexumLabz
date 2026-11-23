@@ -18,7 +18,7 @@ const { fetchAllBlogPosts, fetchBlogPostBySlug } = vi.hoisted(() => ({
   fetchBlogPostBySlug: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({ fetchAllBlogPosts, fetchBlogPostBySlug }));
+vi.mock("@/lib/api", () => ({ fetchAllBlogPosts, fetchBlogPostBySlug, fetchAllProducts: vi.fn(async () => []) }));
 
 vi.mock("next-intl/server", () => ({
   setRequestLocale: vi.fn(),

@@ -187,7 +187,7 @@ describe("sitemap — blog (spec 2026-09-24 §8)", () => {
       en: "https://shop.test/blog/bilingue",
       "x-default": "https://shop.test/blog/bilingue",
     });
-    expect(spanish?.lastModified).toEqual(new Date("2026-09-20T10:00:00.000Z"));
+    expect(spanish?.lastModified).toBeUndefined();
   });
 
   it("lists a Spanish-only post ONLY in Spanish, with no English alternate (D8c)", async () => {

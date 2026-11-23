@@ -1,7 +1,7 @@
 import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
 import { toDecimalString, type Minor } from "@nexum/money";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
-import { mediaAlt, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
+import { pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { HANDLING_DAYS, SERVED_COUNTRIES, SHIPPING_RATES } from "@/lib/shipping/served-countries";
 import type { MoleculePage } from "@/lib/catalog/certificate-pages";
 import { absoluteUrl, siteOrigin } from "@/lib/site";
@@ -35,9 +35,10 @@ interface ProductJsonLdProps {
   locale: Locale;
   /** The product's published lot analyses, when it has any (`moleculePages`). */
   analyses?: MoleculePage | undefined;
+  dosageSlug?: string | undefined;
 }
 
-export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps) {
+export function ProductJsonLd({ product, locale, analyses, dosageSlug }: ProductJsonLdProps) {
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
   const url = absoluteUrl(locale, `/products/${product.slug}`);
@@ -97,9 +98,6 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
       ? { description: translation.shortDescription }
       : {}),
     ...(images.length > 0 ? { image: images } : {}),
-    ...(product.media.length > 0
-      ? { alternateName: mediaAlt(product.media.at(0), locale, name) }
-      : {}),
     ...(product.categories.length > 0
       ? { category: product.categories.map((category) => category.slug).join(" > ") }
       : {}),
@@ -167,11 +165,13 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
       : {
           ...common,
           "@type": "ProductGroup",
+          "@id": `${url}#group`,
           productGroupID: product.slug,
           variesBy: ["https://schema.org/size"],
           hasVariant: dosages.map((page) => {
             const size = dosageLabel(page.variant, locale) ?? page.slug;
             const variantUrl = absoluteUrl(locale, `/products/${product.slug}/${page.slug}`);
+            if (dosageSlug && dosageSlug !== page.slug) return { "@type": "Product", url: variantUrl };
             const image = page.variant.image?.url ?? images.at(0);
             return {
               "@type": "Product",

@@ -11,35 +11,6 @@ interface ProductSpecsProps {
   readonly locale: Locale;
 }
 
-/**
- * The product spec block: a three-cell table (PUREZA · FORMA · DESPACHO), a
- * checklist and the optional certificate button. Used by BOTH the standard
- * and the pack page, below the purchase column.
- *
- * A SYNCHRONOUS SERVER COMPONENT (next-intl's `useTranslations` works in one,
- * as in `Footer`), not an async one: it is rendered as a child of the page's
- * JSX, and an async component nested there cannot be rendered by the page's
- * own test suite, which awaits only the page. The client leaves are the
- * free-shipping line, whose threshold is fetched in the browser, and the
- * certificate viewer (`CoaViewer`): a real link to the 302 below that, with
- * JavaScript, opens the PDF in an in-page PDF.js dialog instead.
- *
- * EVERY CLAIM IS ONE THE CLIENT DECIDED (spec 2026-09-24 §9):
- *  - PUREZA is FIXED sitewide at "≥99% HPLC" (`product.specs.purityValue`),
- *    the same on every product and every variant. It no longer reads a lot
- *    record, so there is no per-variant state here and no lot line.
- *  - FORMA is the product's closed `form` enum, always a translated label.
- *  - DESPACHO is SAME DAY (decision D9), from `product.specs.dispatch`; the
- *    checklist states it as its own sentence (`checklist.sameDayDispatch`).
- *  - "Probado por terceros" is unconditional. "Certificado de análisis
- *    archivado" and the button appear only when `product.hasCoa` — the admin
- *    uploaded the product's certificate AND switched it on.
- *  - Free shipping is read from the API, never hard-coded.
- *
- * THE CERTIFICATE LINK NEVER EMBEDS A SIGNED URL. It points at the API's
- * stable `GET /v1/products/:slug/coa` redirect (see `productCoaHref`),
- * because this page is ISR-cached and a signed URL expires.
- */
 export function ProductSpecs({ product, locale }: ProductSpecsProps) {
   const t = useTranslations("product");
 
@@ -54,9 +25,9 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
     <section aria-label={t("specs.heading")} className="mt-8" data-testid="product-specs">
       <dl className="grid grid-cols-3 divide-x divide-line border border-line bg-base">
         <div className={cellClass}>
-          <dt className={labelClass}>{t("specs.purity")}</dt>
-          <dd data-testid="spec-purity" className={valueClass}>
-            {t("specs.purityValue")}
+          <dt className={labelClass}>{t("document")}</dt>
+          <dd data-testid="spec-document" className={valueClass}>
+            {t(product.hasCoa ? "verified" : "unpublished")}
           </dd>
         </div>
         <div className={cellClass}>
@@ -74,7 +45,6 @@ export function ProductSpecs({ product, locale }: ProductSpecsProps) {
       </dl>
 
       <ul data-testid="spec-checklist" className="mt-4 space-y-1.5 text-xs text-muted">
-        <CheckLine>{t("specs.checklist.thirdPartyTested")}</CheckLine>
         {product.hasCoa && <CheckLine>{t("specs.checklist.coaOnFile")}</CheckLine>}
         <CheckLine>{t("specs.checklist.sameDayDispatch")}</CheckLine>
         <FreeShippingSpecLine locale={locale} />

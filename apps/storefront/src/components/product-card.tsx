@@ -69,12 +69,7 @@ export function ProductCard({ product, locale }: ProductCardProps) {
     // it opens is still `absolute inset-0` against THIS div (see
     // `quick-add-button.tsx`), so moving the trigger does not move what it opens.
     <div className="group relative flex flex-col overflow-hidden rounded-[14px] border border-line bg-paper transition hover:border-ink">
-      {/* `pcard__badge` is the SAME class the homepage's best-sellers carousel
-          already uses for this exact claim — one class, one "verified" look,
-          rather than a second copy that could drift from it. Unconditional,
-          matching that shipped precedent: the client asked for it on every
-          product, not only the ones with an uploaded certificate. */}
-      <span className="pcard__badge">{t("verified")}</span>
+      {product.hasCoa && <span className="pcard__badge">{t("verified")}</span>}
       <Link href={`/products/${product.slug}`} className="block">
         <div className="relative aspect-square overflow-hidden bg-base">
           {image ? (

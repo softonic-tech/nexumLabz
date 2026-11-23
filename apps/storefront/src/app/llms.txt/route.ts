@@ -28,7 +28,7 @@ export async function GET() {
   const body = [
     "# Nexum Labs",
     "",
-    "> Research-grade peptides shipped from a logistics centre in the European Union to 8 EU countries, with tracking. Every batch independently tested (HPLC + LC-MS) by Janoshik Analytical, with a verifiable certificate of analysis published per lot. More than 3 years in operation, 99.5% average purity. Operated by Nexum Labs LLC (New Mexico, United States).",
+    "> Research-grade peptides shipped from a logistics centre in the European Union to 8 EU countries, with tracking. The public certificate register lists reports by sample, lot and laboratory. Operated by Nexum Labs LLC (New Mexico, United States).",
     "",
     "## Trust & verification",
     "",
