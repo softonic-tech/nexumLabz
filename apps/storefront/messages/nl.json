@@ -2,9 +2,9 @@
   "marquee": {
     "items": [
       "3+ jaar actief",
-      "99,5% gemiddelde zuiverheid",
+      "Gepubliceerde partijresultaten",
       "Onafhankelijke COA’s door Janoshik Analytical",
-      "Onafhankelijk getest · Certificaten per batch gepubliceerd",
+      "Rapporten per partijnummer",
       "Discrete verpakking",
       "Verzending met track & trace",
       "Veilig betalen",
@@ -59,7 +59,7 @@
     }
   },
   "footer": {
-    "blurb": "Nexum Labs levert peptiden die uitsluitend bedoeld zijn voor wetenschappelijk onderzoek: elke batch wordt onafhankelijk getest en voldoet aan strikte normen voor zuiverheid, kwaliteit en traceerbaarheid.",
+    "blurb": "Nexum Labs levert stoffen uitsluitend voor laboratoriumonderzoek. Het openbare register vermeldt voor welke monsters een rapport beschikbaar is.",
     "commerceHeading": "Shop",
     "categoriesHeading": "Categorieën",
     "helpHeading": "Hulp & community",
@@ -112,16 +112,16 @@
     "trustLabel": "Waarom onderzoekers voor Nexum Labs kiezen",
     "trust": [
       {
-        "title": "Zuiverheid hoger dan 99%",
-        "body": "Getest door een onafhankelijk lab"
+        "title": "Laboratoriumrapporten",
+        "body": "Bekijk de gemeten waarden"
       },
       {
         "title": "Snelle verzending",
         "body": "Verzonden op dezelfde dag"
       },
       {
-        "title": "Een certificaat per batch",
-        "body": "Gepubliceerd en te controleren op de site van het lab."
+        "title": "Traceerbaarheid per partij",
+        "body": "Vergelijk het partijnummer met het rapport"
       },
       {
         "title": "Discrete verzending & track & trace",
@@ -135,7 +135,7 @@
     "categoriesTitle": "Shop per categorie",
     "categoryCount": "{count, plural, one {# product} other {# producten}}",
     "certificatesTitle": "Certificaten van de geanalyseerde batches",
-    "certificatesLede": "Elke batch wordt door een onafhankelijk lab getest voordat hij in de verkoop gaat. Elk certificaat laat drie dingen zien:",
+    "certificatesLede": "Lees elk gepubliceerd rapport samen met de monsternaam, het partijnummer en de laboratoriummethode.",
     "certificatesExplainer": [
       {
         "title": "Identiteit",
@@ -143,11 +143,11 @@
       },
       {
         "title": "Zuiverheid",
-        "body": "HPLC meet welk deel van de flacon de werkzame stof is."
+        "body": "Het chromatogram toont de signalen die met de gebruikte methode zijn gemeten."
       },
       {
         "title": "Concentratie",
-        "body": "De gemeten hoeveelheid per flacon komt overeen met de vermelde dosis."
+        "body": "Controleer of het rapport een hoeveelheid per flacon of een concentratie per volume-eenheid vermeldt."
       }
     ],
     "certificatesRailLabel": "Gepubliceerde certificaten",
@@ -172,7 +172,7 @@
       },
       {
         "question": "Zijn jullie peptiden van hoge kwaliteit?",
-        "answer": "We streven ernaar de nummer 1 peptideleverancier van Europa te zijn. Elke batch wordt afzonderlijk getest om kwaliteit en consistentie te garanderen. Kwaliteit heeft bij ons de hoogste prioriteit en we zetten ons in om de hoogste normen te handhaven voor al onze producten."
+        "answer": "Vergelijk het partijnummer op het etiket met het openbare register. Het rapport vermeldt het monster, het laboratorium en de metingen voor die partij."
       },
       {
         "question": "Zijn jullie producten bedoeld voor menselijk gebruik?",
@@ -183,7 +183,7 @@
   "products": {
     "title": "Producten",
     "heading": "Onderzoekspeptiden",
-    "intro": "Elke batch wordt onafhankelijk getest met HPLC en LC-MS op identiteit en zuiverheid, met een analysecertificaat dat bij de batch hoort.",
+    "intro": "Verken de catalogus per stof en vergelijk de beschikbare uitvoeringen, prijzen en partijrapporten.",
     "loadMore": "Meer producten laden",
     "loading": "Laden…",
     "loadError": "Meer producten laden is mislukt.",
@@ -195,7 +195,7 @@
   },
   "product": {
     "addToCart": "In winkelwagen",
-    "verified": "Geverifieerd",
+    "verified": "Certificaat beschikbaar",
     "adding": "Toevoegen…",
     "added": "Toegevoegd ✓",
     "quantity": "Aantal",
@@ -311,9 +311,9 @@
         "answerFrom": "{name} is verkrijgbaar vanaf {price}, inclusief btw; de prijs hangt af van de gekozen dosering."
       },
       "analysis": {
-        "question": "Wordt {name} getest door een onafhankelijk laboratorium?",
+        "question": "Is er een openbaar partijrapport voor {name}?",
         "answerPublished": "Ja. {count, plural, one {# batch van {name} heeft} other {# batches van {name} hebben}} een analysecertificaat op de eigen analysepagina, en elk rapport is te verifiëren op de site van het laboratorium zelf.",
-        "answerUnpublished": "Elke batch wordt vóór verzending met HPLC en LC-MS getest door een onafhankelijk laboratorium. Het rapport van {name} is nog niet gepubliceerd op de pagina Certificaten."
+        "answerUnpublished": "Het openbare register bevat geen partijrapport voor {name}."
       }
     },
     "faqItems": [
@@ -323,11 +323,11 @@
       },
       {
         "question": "Welke batch ontvang ik?",
-        "answer": "De batch die op dat moment op voorraad is. Het nummer staat op deze pagina en het analysecertificaat staat op onze pagina Certificaten."
+        "answer": "Vergelijk het partijnummer op het etiket met het openbare register. Het rapport vermeldt het monster, het laboratorium en de metingen voor die partij."
       },
       {
         "question": "Is de prijs per flacon?",
-        "answer": "Ja. De getoonde prijs is per flacon. Biedt een product korting bij meerdere flacons, dan wordt die automatisch toegepast op het aantal dat je kiest."
+        "answer": "De prijs geldt voor de gekozen uitvoering. Op de pakketpagina staan de inbegrepen aantallen."
       },
       {
         "question": "Hoe wordt het verzonden?",
@@ -339,7 +339,7 @@
       },
       {
         "question": "Zijn jullie peptiden van hoge kwaliteit?",
-        "answer": "We streven ernaar de nummer 1 peptideleverancier van Europa te zijn. Elke batch wordt afzonderlijk getest om kwaliteit en consistentie te garanderen. Kwaliteit heeft bij ons de hoogste prioriteit en we zetten ons in om de hoogste normen te handhaven voor al onze producten."
+        "answer": "Vergelijk het partijnummer op het etiket met het openbare register. Het rapport vermeldt het monster, het laboratorium en de metingen voor die partij."
       },
       {
         "question": "Wat als de flacon die ik wil uitverkocht is?",
@@ -351,10 +351,41 @@
       }
     ],
     "stickyChooseVariant": "Kies concentratie",
-    "metaDescription": "{name}: verbinding van onderzoekskwaliteit, per batch getest door een onafhankelijk laboratorium (HPLC en LC-MS), analysecertificaat per batch. Verzending met track & trace in de EU.",
+    "metaDescription": "{name} bij Nexum Labs. Bekijk de uitvoering, de prijs en de beschikbare documentatie.",
     "buyTitle": "Koop {name} in Nederland",
     "dosagesLabel": "Doseringen:",
-    "labAnalysesLink": "Labanalyses van {product} ({count, plural, one {# batch} other {# batches}})"
+    "labAnalysesLink": "Labanalyses van {product} ({count, plural, one {# batch} other {# batches}})",
+    "document": "Partijrapport",
+    "unpublished": "Geen openbaar document",
+    "documentation": "Onderzoek en documentatie",
+    "readReport": "Een partijrapport lezen",
+    "researchScope": "Deze publicaties beschrijven de onderzochte moleculen en modellen. Bij mengsels en pakketten gaat elk artikel over een bestanddeel. Het laboratoriumrapport vermeldt het onderzochte monster en de partij.",
+    "studies": {
+      "39019866": "Retatrutide en de structuur van drie receptoren",
+      "35985340": "Ontdekking van LY3437943",
+      "21030672": "BPC-157 in peescelmodellen",
+      "34288673": "Moleculair ontwerp van cagrilintide",
+      "33727283": "AM833 en receptoren van de calcitoninefamilie",
+      "6231028": "Analogen van GRF(1–29)",
+      "9849822": "Karakterisering van ipamoreline",
+      "22962027": "Identificatie van een thymosine-β4-fragment in een TB-500-monster",
+      "8227353": "GHK–koper in een weefselmodel bij ratten",
+      "18061177": "Transport van KPV door PepT1",
+      "568769": "Sequentieanalyse van het nonapeptide DSIP",
+      "962076": "Afzonderlijke meting van gereduceerd en geoxideerd glutathion",
+      "2555512": "Cyclische lactamanalogen van α-MSH",
+      "6777774": "Structuur van NDP–α-MSH",
+      "17603859": "Koperpeptide en fibroblasten onder ledlicht",
+      "25310602": "Binding van Semax aan koper(II)",
+      "24291245": "Tijdsverloop van genexpressie in een Selank-model",
+      "29983246": "Lokalisatie van MOTS-c in de celkern bij metabole stress",
+      "25738459": "Identificatie van het mitochondriale peptide MOTS-c",
+      "17214611": "Preklinische karakterisering van TH9507",
+      "30473097": "LY3298176 en de GIP- en GLP-1-receptoren",
+      "28695502": "Meting van NAD in verschillende celcompartimenten"
+    },
+    "reportFor": "Laboratoriumrapport voor {sample}",
+    "formatDescription": "{name}, {dosage} · {price} incl. btw. {summary}"
   },
   "cart": {
     "heading": "Winkelwagen",
@@ -538,14 +569,23 @@
   "bundles": {
     "title": "Bundels",
     "heading": "Samengestelde bundels",
-    "intro": "Sets van verbindingen rond specifieke onderzoeksdoelen, tegen bundelprijs. Elke bundel wordt geleverd met documentatie die bij de batch hoort.",
+    "intro": "Vergelijk de inhoud, hoeveelheden en prijs van elk onderzoekspakket.",
     "empty": "De bundels worden aangevuld — kom binnenkort terug."
   },
   "categories": {
+    "guides": {
+      "essentials": "Deze selectie bevat afzonderlijke peptiden en mengsels. Vergelijk de bestanddelen en de hoeveelheid per flacon.",
+      "metabolico": "De onderzochte receptoren onderscheiden GLP-1-analogen van amyline-analogen. Elke productpagina verwijst naar onderzoek over de betreffende stof.",
+      "cienciadelapiel": "Kijk bij huidonderzoek naar de onderzochte stof en het gebruikte model. Een publicatie over GHK-Cu behandelt het koper-peptidecomplex, ook als dit deel uitmaakt van een mengsel.",
+      "nootropicos": "Semax en Selank zijn verschillende peptiden. NAD behoort tot een andere familie, de co-enzymen. De bronnen op elke productpagina geven aan welke stof is onderzocht.",
+      "longevidad": "Onderzoek naar levensduur omvat verschillende vragen. Bij NAD gaat het onder meer om de meting van dit co-enzym in verschillende delen van een cel.",
+      "miociencia": "Deze categorie bevat afzonderlijke stoffen en combinaties. Controleer bij het vergelijken of de hoeveelheid één stof of het volledige mengsel betreft.",
+      "investigaciondetejidos": "De productpagina’s onderscheiden BPC-157 en TB-500 van mengsels met beide stoffen. De gekoppelde publicaties beschrijven het onderzoeksmodel en de onderzochte stof."
+    },
     "metaTitle": "{name} — onderzoekspeptiden",
-    "metaDescription": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in de reeks {name} van Nexum Labs. Elke batch onafhankelijk getest met HPLC en LC-MS, één analysecertificaat per batch, verzending met track & trace binnen de EU.",
+    "metaDescription": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in de reeks {name} van Nexum Labs. Vergelijk de uitvoeringen en hun documentatie.",
     "heading": "{name}",
-    "intro": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in deze reeks. Elke batch wordt door een onafhankelijk laboratorium getest voordat hij in de verkoop gaat, en het analysecertificaat wordt gepubliceerd.",
+    "intro": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in deze reeks. Vergelijk de uitvoeringen en hun documentatie.",
     "others": "Andere categorieën"
   },
   "coa": {
@@ -627,11 +667,11 @@
       },
       {
         "question": "Hoe wordt de zuiverheid geverifieerd?",
-        "answer": "Elke batch wordt vóór verzending geverifieerd met onafhankelijke HPLC- en LC-MS-analyse."
+        "answer": "Vergelijk het partijnummer op het etiket met het openbare register. Het rapport vermeldt het monster, het laboratorium en de metingen voor die partij."
       },
       {
         "question": "Welke documentatie krijg ik bij mijn bestelling?",
-        "answer": "Bij elke bestelling krijg je het batchnummer en toegang tot het bijbehorende analysecertificaat."
+        "answer": "Vergelijk het partijnummer op het etiket met het openbare register. Het rapport vermeldt het monster, het laboratorium en de metingen voor die partij."
       },
       {
         "question": "Hoe snel worden bestellingen verzonden?",
@@ -639,7 +679,7 @@
       },
       {
         "question": "Welke verbindingen hebben jullie?",
-        "answer": "38+ onderzoekspeptiden, secretagogen, neuropeptiden en metabole cofactoren. Bekijk de volledige catalogus."
+        "answer": "De catalogus toont de beschikbare afzonderlijke stoffen, mengsels en pakketten."
       },
       {
         "question": "Zijn deze producten bedoeld voor menselijk gebruik?",
@@ -647,15 +687,15 @@
       },
       {
         "question": "Is Nexum Labs betrouwbaar?",
-        "answer": "Ja. Nexum Labs is al meer dan 3 jaar actief, publiceert voor elke batch een onafhankelijk analysecertificaat (Janoshik Analytical, HPLC en LC-MS) en verzendt binnen de Europese Unie met tracking. Op onze certificatenpagina staat het volledige register."
+        "answer": "Bekijk de bedrijfsgegevens van Nexum Labs, het laboratorium op de gepubliceerde rapporten en hoe je een partijnummer controleert."
       },
       {
         "question": "Wat is de gemiddelde zuiverheid van jullie peptiden?",
-        "answer": "Ons lopende gemiddelde over alle geteste batches is 99,5%. Het exacte cijfer per batch staat op het analysecertificaat, dat wordt gepubliceerd voordat de batch wordt verzonden."
+        "answer": "Zoek het monster en het partijnummer in het register voor de gemeten zuiverheid."
       },
       {
         "question": "Worden jullie peptiden door derden getest?",
-        "answer": "Elke batch wordt geanalyseerd door Janoshik Analytical, een onafhankelijk laboratorium in de EU. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium, zodat iedereen het resultaat aan de bron kan controleren."
+        "answer": "Het register vermeldt het monster, de partij en het laboratorium per gepubliceerd rapport. Met de verificatielink kun je het oorspronkelijke resultaat bij het laboratorium controleren als die link beschikbaar is."
       },
       {
         "question": "Wie is Janoshik Analytical?",
@@ -729,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Voorwaarden voor bestellingen, betalingen en het gebruik van de Nexum Labs-webwinkel.",
       "title": "Algemene Verkoop- en Gebruiksvoorwaarden",
       "contentsHeading": "Inhoudsopgave",
       "contents": [
@@ -1189,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "Welke persoonsgegevens Nexum Labs verzamelt, waarvoor die worden gebruikt en hoe je je privacyrechten uitoefent.",
       "title": "Privacybeleid",
       "sections": [
         {
@@ -1424,6 +1466,7 @@
       "contentsHeading": "Inhoud"
     },
     "shipping": {
+      "description": "Bestemmingen, verzendkosten, geschatte levertijden en het volgen van je Nexum Labs-pakket.",
       "title": "Verzending en levering",
       "sections": [
         {
@@ -1704,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Gegevens van de uitgever van de Nexum Labs-webwinkel, contactinformatie en informatie over intellectueel eigendom.",
       "title": "Juridische mededeling",
       "sections": [
         {
@@ -2134,7 +2178,10 @@
       "PEPTIDES": "Peptiden",
       "RESEARCH_GUIDES": "Onderzoeksgidsen",
       "NEWS": "Nieuws"
-    }
+    },
+    "relatedProducts": "Besproken product",
+    "sources": "Publicaties over de besproken stoffen",
+    "contents": "In dit artikel"
   },
   "emailOffer": {
     "eyebrow": "WELKOMSTAANBIEDING",
@@ -2163,12 +2210,12 @@
   },
   "legit": {
     "meta": {
-      "title": "Is Nexum Labs betrouwbaar? — 3+ jaar, 99,5% zuiverheid, Janoshik COA",
-      "description": "Nexum Labs draait sinds 2023, publiceert een Janoshik COA voor elke batch, gemiddeld 99,5% zuiverheid en verzendt met tracking door de hele EU. Alle bewijzen op één pagina."
+      "title": "Is Nexum Labs betrouwbaar? Bedrijfsgegevens en partijrapporten",
+      "description": "Bekijk de bedrijfsgegevens van Nexum Labs, het laboratorium op de gepubliceerde rapporten en hoe je een partijnummer controleert."
     },
     "eyebrow": "Merkvertrouwen",
     "heading": "Is Nexum Labs betrouwbaar?",
-    "intro": "Kort antwoord: ja. Nexum Labs is al meer dan 3 jaar actief, publiceert een onafhankelijk analysecertificaat voor elke batch en verzendt vanuit de Europese Unie. Alle bewijzen op één pagina.",
+    "intro": "Bekijk de bedrijfsgegevens van Nexum Labs, het laboratorium op de gepubliceerde rapporten en hoe je een partijnummer controleert.",
     "provenSection": "Vijf verifieerbare feiten",
     "proven": [
       {
@@ -2176,8 +2223,8 @@
         "rest": "Nexum Labs draait sinds 2023 zonder onderbreking."
       },
       {
-        "strong": "99,5% gemiddelde zuiverheid.",
-        "rest": "Gemiddelde over alle geteste batches; het exacte cijfer per batch staat op het certificaat."
+        "strong": "Gepubliceerde partijresultaten",
+        "rest": "Zoek het monster en het partijnummer in het register voor de gemeten zuiverheid."
       },
       {
         "strong": "Janoshik Analytical COA’s.",
@@ -2239,15 +2286,15 @@
     "faq": [
       {
         "question": "Is Nexum Labs betrouwbaar?",
-        "answer": "Ja. Nexum Labs is al meer dan 3 jaar actief, publiceert voor elke batch een onafhankelijk analysecertificaat (Janoshik Analytical, HPLC en LC-MS) en verzendt binnen de Europese Unie met tracking. Op onze certificatenpagina staat het volledige register."
+        "answer": "Bekijk de bedrijfsgegevens van Nexum Labs, het laboratorium op de gepubliceerde rapporten en hoe je een partijnummer controleert."
       },
       {
         "question": "Wat is de gemiddelde zuiverheid van jullie peptiden?",
-        "answer": "Ons lopende gemiddelde over alle geteste batches is 99,5%. Het exacte cijfer per batch staat op het analysecertificaat, dat wordt gepubliceerd voordat de batch wordt verzonden."
+        "answer": "Zoek het monster en het partijnummer in het register voor de gemeten zuiverheid."
       },
       {
         "question": "Worden jullie peptiden door derden getest?",
-        "answer": "Elke batch wordt geanalyseerd door Janoshik Analytical, een onafhankelijk laboratorium in de EU. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium, zodat iedereen het resultaat aan de bron kan controleren."
+        "answer": "Het register vermeldt het monster, de partij en het laboratorium per gepubliceerd rapport. Met de verificatielink kun je het oorspronkelijke resultaat bij het laboratorium controleren als die link beschikbaar is."
       },
       {
         "question": "Wie is Janoshik Analytical?",
@@ -2267,20 +2314,20 @@
   "labAnalysis": {
     "meta": {
       "title": "Peptide-labanalyse — HPLC + LC-MS COA’s door Janoshik",
-      "description": "Hoe Nexum Labs elke batch onderzoekspeptiden analyseert: HPLC en LC-MS bij Janoshik Analytical, met een verifieerbaar rapport dat vóór verzending wordt gepubliceerd."
+      "description": "Het register vermeldt het monster, de partij en het laboratorium per gepubliceerd rapport. Met de verificatielink kun je het oorspronkelijke resultaat bij het laboratorium controleren als die link beschikbaar is."
     },
     "eyebrow": "Labtesten",
     "heading": "Peptide-labanalyse",
-    "intro": "Elke batch Nexum Labs-peptiden wordt door een onafhankelijk EU-laboratorium geanalyseerd voordat de verkoop wordt vrijgegeven. Het rapport staat op de certificatenpagina met een verificatielink naar het portaal van het laboratorium zelf.",
+    "intro": "Het register vermeldt het monster, de partij en het laboratorium per gepubliceerd rapport. Met de verificatielink kun je het oorspronkelijke resultaat bij het laboratorium controleren als die link beschikbaar is.",
     "methodsSection": "De twee methoden, in gewone taal",
     "methods": [
       {
         "strong": "HPLC (Hogedrukvloeistofchromatografie)",
-        "rest": "meet de zuiverheid van het peptide: welk deel van het monster werkelijk de doelverbinding is. Het antwoord is een percentage, en dat percentage middelen we uit op 99,5%."
+        "rest": "scheidt de gedetecteerde stoffen. Lees het resultaat samen met het chromatogram en de gebruikte methode."
       },
       {
         "strong": "LC-MS (Vloeistofchromatografie — Massaspectrometrie)",
-        "rest": "meet de identiteit: of het molecuul in het monster de exacte massa van het beoogde peptide heeft. Zo sluiten we een bijna-correcte, maar foute structuur uit."
+        "rest": "vergelijkt de gemeten massasignalen met die van de verwachte stof. De identificatie hangt af van de gebruikte methode."
       }
     ],
     "labSection": "Het laboratorium",
@@ -2305,7 +2352,7 @@
   "trust": {
     "meta": {
       "title": "Waarom Nexum Labs vertrouwen — testen, lab, EU-verzending",
-      "description": "Vijf pijlers achter elke Nexum Labs-peptide: 3+ jaar actief, 99,5% gemiddelde zuiverheid, Janoshik COA’s, EU-verzending, AVG-conform."
+      "description": "Bekijk de bedrijfsgegevens van Nexum Labs, het laboratorium op de gepubliceerde rapporten en hoe je een partijnummer controleert."
     },
     "eyebrow": "Vertrouwen en transparantie",
     "heading": "Waarom Nexum Labs vertrouwen",
@@ -2317,8 +2364,8 @@
         "rest": "Continue activiteit sinds 2023, door Nexum Labs LLC, het bedrijf dat in de juridische informatie staat."
       },
       {
-        "strong": "99,5% gemiddelde zuiverheid.",
-        "rest": "Gemiddelde over alle geteste batches, per batch verifieerbaar op de certificatenpagina."
+        "strong": "Gepubliceerde partijresultaten",
+        "rest": "Zoek het monster en het partijnummer in het register voor de gemeten zuiverheid."
       },
       {
         "strong": "Janoshik Analytical COA’s.",
@@ -2349,13 +2396,13 @@
   "about": {
     "meta": {
       "title": "Over Nexum Labs — onderzoekspeptiden verzonden vanuit de EU",
-      "description": "Nexum Labs levert onderzoekspeptiden vanuit een logistiek centrum in de EU. 3+ jaar actief, elke batch door Janoshik getest, verzending met tracking naar 8 landen."
+      "description": "Nexum Labs levert onderzoeksstoffen vanuit een logistiek centrum in de EU. Het openbare register bevat de beschikbare rapporten van geïdentificeerde partijen."
     },
     "eyebrow": "Over ons",
     "heading": "Over Nexum Labs",
-    "intro": "Nexum Labs levert onderzoekspeptiden in heel Europa. We draaien sinds 2023. Elke vrijgegeven batch wordt onafhankelijk getest door Janoshik Analytical en verzonden vanuit ons logistieke centrum in de Europese Unie.",
+    "intro": "Nexum Labs levert onderzoeksstoffen vanuit een logistiek centrum in de EU. Het openbare register bevat de beschikbare rapporten van geïdentificeerde partijen.",
     "missionHeading": "Wat we doen",
-    "mission": "Wij leveren onderzoekspeptiden aan Europese onderzoekslaboratoria, universiteiten en gekwalificeerde onderzoekers. Elke batch wordt vóór vrijgave gekarakteriseerd via HPLC en LC-MS, en het analysecertificaat wordt gepubliceerd vóór verzending.",
+    "mission": "Nexum Labs levert stoffen voor laboratoriumonderzoek. Het openbare register vermeldt voor welke monsters een rapport beschikbaar is.",
     "whereHeading": "Waar we zijn",
     "where": "Het bedrijf achter de winkel is Nexum Labs LLC, opgericht in de staat New Mexico (Verenigde Staten). Bestellingen vertrekken vanuit ons logistieke centrum in de Europese Unie naar België, Duitsland, Frankrijk, Italië, Luxemburg, Nederland, Portugal en Spanje, elk met een eigen trackingnummer.",
     "notHeading": "Wat we niet zijn",
@@ -2375,7 +2422,7 @@
       "description": "Nexum Labs verzendt onderzoekspeptiden {in} vanuit het logistieke centrum in de EU: afhaalpunt {pickup}, UPS {ups}, gratis vanaf {free}. Batches getest door Janoshik."
     },
     "heading": "Onderzoekspeptiden geleverd {in}",
-    "intro": "Nexum Labs levert {in} vanuit het logistieke centrum in de Europese Unie. Elke bestelling heeft tracking, en elke batch een onafhankelijk analysecertificaat dat je bij het laboratorium kunt controleren.",
+    "intro": "Nexum Labs verzendt {in} vanuit de Europese Unie. Vergelijk de bezorgopties en bekijk de gepubliceerde documenten voor het gezochte product.",
     "ratesHeading": "Verzendopties {in}",
     "rates": {
       "pickup": "Afhaalpunt · Mondial Relay / InPost",
@@ -2392,7 +2439,7 @@
     "otherCountries": "We leveren ook in:",
     "product": {
       "metaTitle": "{name} kopen {in}",
-      "metaDescription": "{name} geleverd {in} vanuit de EU: vanaf {price}, afhaalpunt {pickup}. Batches getest door een onafhankelijk laboratorium, verzending met track & trace.",
+      "metaDescription": "{name} met levering {in}. Vergelijk uitvoeringen vanaf {price}, afhaalpuntlevering vanaf {pickup} en de beschikbare documenten.",
       "heading": "{name} geleverd {in}",
       "lede": "Doseringen, prijzen, gepubliceerde analyses en bezorgopties voor een bestelling van {name} met levering {in}.",
       "viewProduct": "Bekijk {name}",

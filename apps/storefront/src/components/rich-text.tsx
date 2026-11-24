@@ -1,4 +1,4 @@
-import { sanitizeRichText } from "@nexum/rich-text";
+import { descriptionPlainText, sanitizeRichText } from "@nexum/rich-text";
 
 // SANITISED, INLINE rich text — the BLOG's body. (Product descriptions are
 // full HTML in a sandboxed frame instead; see <ProductDescription>.)
@@ -29,6 +29,7 @@ import { sanitizeRichText } from "@nexum/rich-text";
 interface RichTextProps {
   /** Raw `translations[].description` for the active locale. Untrusted. */
   readonly description: string;
+  readonly contentsLabel?: string;
 }
 
 /**
@@ -42,7 +43,7 @@ interface RichTextProps {
  */
 const CONTAINS_MARKUP = /<[a-z!/][^>]*>/i;
 
-export function RichText({ description }: RichTextProps) {
+export function RichText({ description, contentsLabel }: RichTextProps) {
   if (!CONTAINS_MARKUP.test(description)) {
     return <div className="mt-4 whitespace-pre-line text-muted">{description}</div>;
   }
@@ -54,11 +55,26 @@ export function RichText({ description }: RichTextProps) {
   // heading standing over blank space; rendering nothing is honest.
   if (html.trim().length === 0) return null;
 
+  const headings: { id: string; label: string }[] = [];
+  // Le lien et sa cible proviennent du même titre, après nettoyage du HTML du panel.
+  const body = !contentsLabel ? html : html.replace(/<h2>([\s\S]*?)<\/h2>/g, (heading, inner: string) => {
+    const label = descriptionPlainText(inner).trim();
+    if (!label) return heading;
+    const id = `article-section-${headings.length + 1}`;
+    headings.push({ id, label });
+    return `<h2 id="${id}">${inner}</h2>`;
+  });
   return (
-    // `.rich-text` is the scoped typographic treatment in globals.css. It is a
-    // class rather than utility classes because the elements it styles are
-    // produced by the sanitiser, not by JSX, so there is nowhere to hang a
-    // `className` on them.
-    <div className="rich-text mt-4" dangerouslySetInnerHTML={{ __html: html }} />
+    <>
+      {contentsLabel && headings.length >= 3 && (
+        <nav aria-label={contentsLabel} className="my-6 border-l border-line pl-4">
+          <h2 className="font-semibold">{contentsLabel}</h2>
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            {headings.map(({ id, label }) => <li key={id}><a href={`#${id}`} className="text-accent hover:underline">{label}</a></li>)}
+          </ol>
+        </nav>
+      )}
+      <div className="rich-text mt-4" dangerouslySetInnerHTML={{ __html: body }} />
+    </>
   );
 }

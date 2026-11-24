@@ -3,8 +3,10 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
-import { fetchAllBlogPosts, fetchBlogPostBySlug } from "@/lib/api";
+import { fetchAllBlogPosts, fetchAllProducts, fetchBlogPostBySlug } from "@/lib/api";
 import { blogLocales, blogTranslation, formatPostDate } from "@/lib/catalog/view";
+import { articleMentionsProduct, literatureFor } from "@/lib/catalog/research";
+import { productName } from "@/lib/catalog/view";
 import { shareCard } from "@/lib/page-metadata";
 import { absoluteUrl, blogFeedUrl, localeAlternates } from "@/lib/site";
 import { Link } from "@/i18n/navigation";
@@ -95,6 +97,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const copy = blogTranslation(post, activeLocale);
   if (copy === undefined) notFound();
 
+  const products = await fetchAllProducts({ locale: activeLocale })
+    .then((items) => items.filter((product) => articleMentionsProduct(copy.title, product, activeLocale)))
+    .catch(() => []);
+  const tProduct = await getTranslations({ locale: activeLocale, namespace: "product" });
+  const studies = new Map(products.flatMap((product) => literatureFor(product).map((study) => [study.pmid, study] as const)));
   const categoryLabel = blogCategoryLabels(t)[post.category];
 
   return (
@@ -131,7 +138,31 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           </div>
         )}
         <p className="lede">{copy.excerpt}</p>
-        <RichText description={copy.bodyHtml} />
+        <RichText description={copy.bodyHtml} contentsLabel={t("contents")} />
+        {studies.size > 0 && (
+          <section className="mt-8">
+            <h2 className="font-semibold">{t("sources")}</h2>
+            <ul className="mt-2 list-disc space-y-2 pl-5">
+              {Array.from(studies.values(), (study) => (
+                <li key={study.pmid}>
+                  <a href={`https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/`} className="text-accent hover:underline">
+                    {tProduct(`studies.${study.pmid}`)} · {study.citation}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {products.length > 0 && (
+          <nav aria-label={t("relatedProducts")} className="mt-8 border-t border-line pt-5">
+            <h2 className="font-semibold">{t("relatedProducts")}</h2>
+            {products.map((product) => (
+              <Link key={product.id} href={`/products/${product.slug}`} className="mt-2 block text-accent hover:underline">
+                {productName(product, activeLocale)}
+              </Link>
+            ))}
+          </nav>
+        )}
       </div>
     </article>
   );

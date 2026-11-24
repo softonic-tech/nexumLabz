@@ -16,5 +16,7 @@ import {
 export const routing = defineRouting({
   locales: STOREFRONT_LOCALES,
   defaultLocale: DEFAULT_STOREFRONT_LOCALE,
+  // Le HTML et le sitemap connaissent les traductions publiées et leurs véritables adresses.
+  alternateLinks: false,
   localePrefix: STOREFRONT_LOCALE_PREFIX,
 });

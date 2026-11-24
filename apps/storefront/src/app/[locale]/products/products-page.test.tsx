@@ -457,8 +457,20 @@ describe("ProductsPage", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("désigne la catégorie publiée comme adresse de référence du filtre", async () => {
+    fetchCategories.mockResolvedValue([makeCategory("peptides", "Péptidos", 4)]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: "es" }), searchParams: Promise.resolve({ category: "peptides" }) });
+    expect(String(metadata.alternates?.canonical)).toMatch(/\/es\/categories\/peptides$/);
+  });
+
+  it("réserve la recherche interne au visiteur et garde les liens explorables", async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({ q: "reta" }) });
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.alternates).toBeNull();
+  });
+
   it("titles the page from the translated catalog namespace", async () => {
-    const metadata = await generateMetadata({ params: Promise.resolve({ locale: "es" }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: "es" }), searchParams: Promise.resolve({}) });
     expect(metadata.title).toBe("title");
     // WordPress used to emit hreflang; nothing did after the cutover, and a
     // bilingual store without it gets its two languages treated as duplicates.

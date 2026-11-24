@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useLocale } from "next-intl";
 import type { Locale } from "@nexum/contracts";
+import { localeDestination } from "@/lib/locale-destination";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { LanguageFlag } from "@/components/language-flag";
@@ -242,7 +243,7 @@ export function AgeGate() {
     if (selectedLocale !== locale) {
       // next-intl's router also writes the NEXT_LOCALE cookie, which is what
       // makes this choice stick on the visitor's next visit to `/`.
-      router.replace(pathname, { locale: selectedLocale });
+      router.replace(localeDestination(pathname, initialLocale, selectedLocale), { locale: selectedLocale });
     }
   }
 

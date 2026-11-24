@@ -6,21 +6,7 @@ import type { Money } from "@nexum/contracts";
 
 import esMessages from "../../messages/es.json";
 import enMessages from "../../messages/en.json";
-import { buildProduct, buildVariant } from "@/test/catalog-fixtures";
-
-/**
- * The product spec block: PUREZA · FORMA · DESPACHO, the checklist, and the
- * optional certificate button.
- *
- * WHAT IS AT STAKE. Every line here is a claim to a consumer, and each one is
- * now a decision the client made explicitly (spec 2026-09-24 §9):
- *  - PUREZA is FIXED at "≥99% HPLC" on every product — never a per-lot figure,
- *    so a lot record on the variant must not change it;
- *  - DESPACHO is SAME DAY (decision D9), in the cell and the checklist;
- *  - the certificate is the PRODUCT's, shown only when the admin uploaded one
- *    AND switched it on (`hasCoa`), and its link never embeds an expiring
- *    signed URL.
- */
+import { buildProduct } from "@/test/catalog-fixtures";
 
 const { thresholdRef } = vi.hoisted(() => ({
   thresholdRef: { current: null as Money | null },
@@ -61,27 +47,9 @@ beforeEach(() => {
 });
 
 describe.each(LOCALES)("ProductSpecs — the three cells ($locale)", ({ locale, messages }) => {
-  it("states the FIXED purity claim, ≥99% HPLC", () => {
-    renderSpecs(buildProduct({}), locale);
-
-    expect(screen.getByText(messages.product.specs.purity)).toBeInTheDocument();
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
-  });
-
-  it("keeps the fixed claim even when a variant carries a lot with another figure", () => {
-    const product = buildProduct({
-      variants: [
-        buildVariant({ batch: { lotCode: "LOT-7", purityPercent: 98.5, testMethod: "LC-MS" } }),
-      ],
-    });
-
-    renderSpecs(product, locale);
-
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
-    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("98");
-    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("LC-MS");
-    // No lot line any more: it substantiated a per-lot claim that is gone.
-    expect(screen.getByTestId("product-specs")).not.toHaveTextContent("LOT-7");
+  it("affiche le statut du document de la référence", () => {
+    renderSpecs(buildProduct({ hasCoa: false }), locale);
+    expect(screen.getByTestId("spec-document")).toHaveTextContent(messages.product.unpublished);
   });
 
   it("states same-day dispatch in the cell AND the checklist", () => {
@@ -130,11 +98,11 @@ describe("ProductSpecs — the copy the client asked for", () => {
 });
 
 describe.each(LOCALES)("ProductSpecs — the checklist ($locale)", ({ locale, messages }) => {
-  it("always claims third-party testing, and a certificate on file only with hasCoa", () => {
+  it("ne revendique aucune analyse en l’absence de rapport", () => {
     renderSpecs(buildProduct({}), locale);
 
     const list = screen.getByTestId("spec-checklist");
-    expect(list).toHaveTextContent(messages.product.specs.checklist.thirdPartyTested);
+    expect(list).not.toHaveTextContent(messages.product.specs.checklist.thirdPartyTested);
     expect(list).not.toHaveTextContent(messages.product.specs.checklist.coaOnFile);
   });
 

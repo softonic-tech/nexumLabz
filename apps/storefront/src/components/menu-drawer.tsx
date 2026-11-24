@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import type { CategoryListItem, Locale } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
+import { localeDestination } from "@/lib/locale-destination";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { AccountControl, type StoreViewer } from "@/components/account-control";
 import { LanguageFlag } from "@/components/language-flag";
@@ -70,7 +71,7 @@ export function MenuDrawer({
 
   function switchLocale(next: Locale): void {
     onClose();
-    router.replace(pathname, { locale: next });
+    router.replace(localeDestination(pathname, locale, next), { locale: next });
   }
 
   return createPortal(

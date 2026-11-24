@@ -39,25 +39,25 @@ import type { ActionResult } from "@/lib/admin/actions";
 export interface CategoryRow {
   readonly id: string;
   readonly slug: string;
-  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string };
+  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string; readonly nl?: string };
   readonly productCount: number;
 }
 
 interface CreatedCategory {
   readonly id: string;
   readonly slug: string;
-  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string };
+  readonly name: { readonly es?: string; readonly en?: string; readonly fr?: string; readonly nl?: string };
 }
 
 interface CategoryManagerProps {
   readonly initial: readonly CategoryRow[];
   readonly onCreate: (input: {
     slug: string;
-    name: { es: string; en?: string; fr?: string };
+    name: { es: string; en?: string; fr?: string; nl?: string };
   }) => Promise<ActionResult<CreatedCategory>>;
   readonly onRename: (
     id: string,
-    input: { name: { es: string; en?: string; fr?: string } },
+    input: { name: { es: string; en?: string; fr?: string; nl?: string } },
   ) => Promise<ActionResult<CreatedCategory>>;
   readonly onReorder: (
     categoryIds: readonly string[],
@@ -79,6 +79,7 @@ export function CategoryManager({
   const [nameEs, setNameEs] = useState("");
   const [nameEn, setNameEn] = useState("");
   const [nameFr, setNameFr] = useState("");
+  const [nameNl, setNameNl] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
 
@@ -86,6 +87,7 @@ export function CategoryManager({
   const [draftEs, setDraftEs] = useState("");
   const [draftEn, setDraftEn] = useState("");
   const [draftFr, setDraftFr] = useState("");
+  const [draftNl, setDraftNl] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | undefined>(undefined);
 
@@ -104,6 +106,7 @@ export function CategoryManager({
           es: nameEs.trim(),
           ...(nameEn.trim() ? { en: nameEn.trim() } : {}),
           ...(nameFr.trim() ? { fr: nameFr.trim() } : {}),
+          ...(nameNl.trim() ? { nl: nameNl.trim() } : {}),
         },
       });
       if (!result.ok) {
@@ -118,6 +121,7 @@ export function CategoryManager({
       setNameEs("");
       setNameEn("");
       setNameFr("");
+      setNameNl("");
     } finally {
       setCreating(false);
     }
@@ -128,6 +132,7 @@ export function CategoryManager({
     setDraftEs(row.name.es ?? "");
     setDraftEn(row.name.en ?? "");
     setDraftFr(row.name.fr ?? "");
+    setDraftNl(row.name.nl ?? "");
     setRenameError(undefined);
   }
 
@@ -140,6 +145,7 @@ export function CategoryManager({
           es: draftEs.trim(),
           ...(draftEn.trim() ? { en: draftEn.trim() } : {}),
           ...(draftFr.trim() ? { fr: draftFr.trim() } : {}),
+          ...(draftNl.trim() ? { nl: draftNl.trim() } : {}),
         },
       });
       if (!result.ok) {
@@ -233,6 +239,14 @@ export function CategoryManager({
             onChange={setNameFr}
             disabled={creating}
           />
+          <TextField
+            label={t("nameNlLabel")}
+            name="nameNl"
+            id="category-name-nl"
+            value={nameNl}
+            onChange={setNameNl}
+            disabled={creating}
+          />
         </div>
         <p className="m-0 text-[13px] leading-5 text-[var(--label-secondary)]">
           {t("autoTranslateHint")}
@@ -287,6 +301,14 @@ export function CategoryManager({
                           id={`rename-fr-${row.id}`}
                           value={draftFr}
                           onChange={setDraftFr}
+                          disabled={renaming}
+                        />
+                        <TextField
+                          label={t("nameNlLabel")}
+                          name={`rename-nl-${row.id}`}
+                          id={`rename-nl-${row.id}`}
+                          value={draftNl}
+                          onChange={setDraftNl}
                           disabled={renaming}
                         />
                       </div>

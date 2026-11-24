@@ -1,13 +1,13 @@
 import type { Locale, PublicProduct, PublicProductVariant } from "@nexum/contracts";
-import { toDecimalString, type Minor } from "@nexum/money";
+import { toDecimalString } from "@nexum/money";
 import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
-import { mediaAlt, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
+import { categoryName, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { HANDLING_DAYS, SERVED_COUNTRIES, SHIPPING_RATES } from "@/lib/shipping/served-countries";
 import type { MoleculePage } from "@/lib/catalog/certificate-pages";
 import { absoluteUrl, siteOrigin } from "@/lib/site";
 
 /**
- * schema.org `Product` + `AggregateOffer` for the detail page.
+ * schema.org `Product` + `Offer` for the detail page.
  *
  * WHY IT EXISTS. WordPress emitted structured data for every product; after the
  * cutover nothing did, so the catalog became invisible to rich results, Google
@@ -35,9 +35,10 @@ interface ProductJsonLdProps {
   locale: Locale;
   /** The product's published lot analyses, when it has any (`moleculePages`). */
   analyses?: MoleculePage | undefined;
+  dosageSlug?: string | undefined;
 }
 
-export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps) {
+export function ProductJsonLd({ product, locale, analyses, dosageSlug }: ProductJsonLdProps) {
   const translation = pickTranslation(product, locale);
   const name = translation?.name ?? product.slug;
   const url = absoluteUrl(locale, `/products/${product.slug}`);
@@ -48,18 +49,6 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
   // rich results advertising a price that does not exist.
   if (variants.length === 0) return null;
 
-  // `reduce`, not `Math.min(...)`: `Minor` is a BRANDED integer and `Math.min`
-  // widens it to `number`, which would let a plain unbranded value flow into
-  // `toDecimalString` from anywhere. The reduce preserves the brand.
-  const prices: readonly Minor[] = variants.map((variant) => variant.price.gross);
-  const lowPrice = prices.reduce((low, price) => (price < low ? price : low));
-  const highPrice = prices.reduce((high, price) => (price > high ? price : high));
-  const currency = variants[0]?.price.currency ?? "EUR";
-
-  // Google's merchant listings ask where an offer ships, at what price and how
-  // fast; without it they flag every product. The same figures as the shipping
-  // page (`SHIPPING_RATES`). No return policy is published here: the store's
-  // policy sets no fixed number of days to declare.
   const shippingDetails = SHIPPING_RATES.map((rate) => ({
     "@type": "OfferShippingDetails",
     shippingRate: {
@@ -89,6 +78,11 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
   }));
 
   const images = [...product.media].sort((a, b) => a.sortOrder - b.sortOrder).map((asset) => asset.url);
+  const single = variants.length === 1 ? variants[0] : undefined;
+  if (single?.image) {
+    const photo = single.image.url;
+    if (!images.includes(photo)) images.unshift(photo);
+  }
   const common = {
     "@context": "https://schema.org",
     name,
@@ -97,11 +91,8 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
       ? { description: translation.shortDescription }
       : {}),
     ...(images.length > 0 ? { image: images } : {}),
-    ...(product.media.length > 0
-      ? { alternateName: mediaAlt(product.media.at(0), locale, name) }
-      : {}),
     ...(product.categories.length > 0
-      ? { category: product.categories.map((category) => category.slug).join(" > ") }
+      ? { category: product.categories.map((category) => categoryName(category, locale)) }
       : {}),
     brand: { "@type": "Brand", name: "Nexum Labs" },
     // The lot certificates, each at its own page: the evidence behind the
@@ -155,27 +146,24 @@ export function ProductJsonLd({ product, locale, analyses }: ProductJsonLdProps)
       ? {
           ...common,
           "@type": "Product",
-          offers: {
-            "@type": "AggregateOffer",
-            priceCurrency: currency,
-            lowPrice: toDecimalString(lowPrice, currency),
-            highPrice: toDecimalString(highPrice, currency),
-            offerCount: variants.length,
-            offers: variants.map((variant) => offerFor(variant, url)),
-          },
+          ...(single ? { sku: single.sku } : {}),
+          offers: single ? offerFor(single, url) : variants.map((variant) => offerFor(variant, url)),
         }
       : {
           ...common,
           "@type": "ProductGroup",
+          "@id": `${url}#group`,
           productGroupID: product.slug,
           variesBy: ["https://schema.org/size"],
           hasVariant: dosages.map((page) => {
             const size = dosageLabel(page.variant, locale) ?? page.slug;
             const variantUrl = absoluteUrl(locale, `/products/${product.slug}/${page.slug}`);
+            if (dosageSlug && dosageSlug !== page.slug) return { "@type": "Product", url: variantUrl };
             const image = page.variant.image?.url ?? images.at(0);
             return {
               "@type": "Product",
               name: `${name} ${size}`,
+              ...(common.description ? { description: `${name} · ${size}. ${common.description}` } : {}),
               sku: page.variant.sku,
               size,
               url: variantUrl,

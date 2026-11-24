@@ -98,6 +98,9 @@ const nextConfig: NextConfig = {
     "*.trycloudflare.com",
     "*.loca.lt",
   ],
+  async redirects() {
+    return [{ source: "/lab-tests", destination: "/coa", permanent: true }];
+  },
   images: {
     remotePatterns: mediaRemotePatterns(),
   },

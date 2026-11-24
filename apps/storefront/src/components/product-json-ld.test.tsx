@@ -34,11 +34,11 @@ describe("ProductJsonLd", () => {
 
     expect(parseLd(container)).toMatchObject({
       "@type": "Product",
-      offers: { lowPrice: "34.50", highPrice: "34.50", priceCurrency: "EUR" },
+      offers: { "@type": "Offer", price: "34.50", priceCurrency: "EUR" },
     });
   });
 
-  it("spans the price range across variants", () => {
+  it("publishes each active offer when variants have no dedicated page", () => {
     const product = buildProduct({
       variants: [
         buildVariant({ id: "11111111-1111-4111-8111-111111111111", sku: "A", priceGross: 3450 }),
@@ -48,7 +48,7 @@ describe("ProductJsonLd", () => {
     const { container } = render(<ProductJsonLd product={product} locale="es" />);
 
     expect(parseLd(container)).toMatchObject({
-      offers: { lowPrice: "34.50", highPrice: "59.00", offerCount: 2 },
+      offers: [{ sku: "A", price: "34.50" }, { sku: "B", price: "59.00" }],
     });
   });
 
@@ -58,16 +58,14 @@ describe("ProductJsonLd", () => {
     const payload = parseLd(container);
 
     expect(payload).toMatchObject({
-      offers: {
-        offers: [{ priceSpecification: { valueAddedTaxIncluded: true } }],
-      },
+      offers: { priceSpecification: { valueAddedTaxIncluded: true } },
     });
   });
 
   it("maps availability honestly, including backorder", () => {
     const soldOut = buildProduct({ variants: [buildVariant({ available: 0 })] });
     expect(parseLd(render(<ProductJsonLd product={soldOut} locale="es" />).container)).toMatchObject({
-      offers: { offers: [{ availability: "https://schema.org/OutOfStock" }] },
+      offers: { availability: "https://schema.org/OutOfStock" },
     });
 
     const backorder = buildProduct({
@@ -76,7 +74,7 @@ describe("ProductJsonLd", () => {
     expect(
       parseLd(render(<ProductJsonLd product={backorder} locale="es" />).container),
     ).toMatchObject({
-      offers: { offers: [{ availability: "https://schema.org/BackOrder" }] },
+      offers: { availability: "https://schema.org/BackOrder" },
     });
   });
 
@@ -125,6 +123,7 @@ describe("ProductJsonLd", () => {
   it("publishes a product sold in several doses as a ProductGroup, one variant per dose", () => {
     const product = buildProduct({
       slug: "reta",
+      translations: [{ locale: "en", name: "Retatrutide", shortDescription: "Laboratory reference." }],
       variants: [
         buildVariant({ id: "11111111-1111-4111-8111-111111111111", sku: "RT10", name: { es: "10 mg" }, priceGross: 5000 }),
         buildVariant({ id: "22222222-2222-4222-8222-222222222222", sku: "RT20", name: { es: "20 mg" }, priceGross: 9000, available: 0 }),
@@ -142,6 +141,7 @@ describe("ProductJsonLd", () => {
           "@type": "Product",
           sku: "RT10",
           size: "10 mg",
+          description: "Retatrutide · 10 mg. Laboratory reference.",
           url: "https://shop.test/products/reta/10-mg",
           offers: { price: "50.00", url: "https://shop.test/products/reta/10-mg", availability: "https://schema.org/InStock" },
         },
@@ -153,6 +153,14 @@ describe("ProductJsonLd", () => {
       ],
     });
     expect(payload).not.toHaveProperty("offers");
+    const format = parseLd(render(<ProductJsonLd product={product} locale="en" dosageSlug="20-mg" />).container);
+    expect(format).toMatchObject({
+      hasVariant: [
+        { url: "https://shop.test/products/reta/10-mg" },
+        { sku: "RT20", offers: { price: "90.00", availability: "https://schema.org/OutOfStock" } },
+      ],
+    });
+    expect(JSON.stringify(format)).not.toContain("RT10");
   });
 
   it("carries images and categories when the product has them", () => {
@@ -164,7 +172,7 @@ describe("ProductJsonLd", () => {
 
     expect(parseLd(container)).toMatchObject({
       image: ["https://media.test/nexum-media/a.jpg"],
-      category: "recovery",
+      category: ["Recuperación"],
     });
   });
 });

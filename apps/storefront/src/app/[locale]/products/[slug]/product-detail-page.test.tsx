@@ -64,6 +64,7 @@ const {
 // ever grows a category would take this whole suite down rather than fail one
 // assertion.
 vi.mock("@/lib/api", () => ({
+  fetchAllBlogPosts: vi.fn(async () => []),
   fetchProductBySlug,
   fetchAllProducts,
   fetchProductAddOns,
@@ -571,7 +572,7 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
     renderPage(await ProductPage(params("es")), "es");
 
     expect(screen.getByTestId("product-specs")).toBeInTheDocument();
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
+    expect(screen.getByTestId("spec-document")).toHaveTextContent(esMessages.product.unpublished);
     expect(screen.queryByRole("link", { name: esMessages.product.specs.coaLink })).not.toBeInTheDocument();
   });
 
@@ -583,7 +584,7 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
     expect(screen.getAllByTestId("product-specs")).toHaveLength(1);
   });
 
-  it("keeps the fixed purity and shows no lot line when a variant carries a batch", async () => {
+  it("ne présente aucun résultat de lot comme un certificat publié", async () => {
     fetchProductBySlug.mockResolvedValue(
       makeProduct({
         variants: [
@@ -598,7 +599,7 @@ describe("ProductPage — spec block (purity, form, dispatch, COA)", () => {
 
     renderPage(await ProductPage(params("es")), "es");
 
-    expect(screen.getByTestId("spec-purity")).toHaveTextContent("≥99% HPLC");
+    expect(screen.getByTestId("spec-document")).toHaveTextContent(esMessages.product.unpublished);
     expect(screen.queryByText("SPEC-LOT-1", { exact: false })).not.toBeInTheDocument();
   });
 
@@ -787,7 +788,7 @@ describe("ProductPage — dosage pages and analyses", () => {
     renderPage(await DosagePage(dosageParams("es", "20-mg")), "es");
 
     expect(screen.getByTestId("selected-price")).toHaveTextContent("49,50");
-    expect(screen.getByRole("link", { name: "20 mg" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /^20 mg ·/ })).toHaveAttribute("aria-current", "page");
   });
 
   it("answers 404 for a dosage the product does not have", async () => {

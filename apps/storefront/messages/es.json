@@ -2,9 +2,9 @@
   "marquee": {
     "items": [
       "Más de 3 años en activo",
-      "99,5 % de pureza media",
+      "Resultados de lotes publicados",
       "COA independientes por Janoshik Analytical",
-      "Análisis de terceros · Certificados publicados por lotes",
+      "Informes por número de lote",
       "Embalaje discreto",
       "Envío con seguimiento",
       "Pago seguro",
@@ -59,7 +59,7 @@
     }
   },
   "footer": {
-    "blurb": "Nexum Labs suministra péptidos destinados únicamente a la investigación científica: cada lote se analiza de forma independiente y cumple estrictos estándares de pureza, calidad y trazabilidad.",
+    "blurb": "Nexum Labs suministra péptidos destinados únicamente a la investigación científica. El registro público identifica las muestras con informe disponible.",
     "commerceHeading": "Comercio",
     "categoriesHeading": "Categorías",
     "helpHeading": "Ayuda y comunidad",
@@ -112,16 +112,16 @@
     "trustLabel": "Por qué los investigadores eligen Nexum Labs",
     "trust": [
       {
-        "title": "Pureza superior al 99 %",
-        "body": "Analizado por un laboratorio independiente"
+        "title": "Informes de laboratorio",
+        "body": "Consulta los valores medidos"
       },
       {
         "title": "Envío rápido",
         "body": "Despacho el mismo día"
       },
       {
-        "title": "Un certificado por cada lote",
-        "body": "Publicado y verificable en la web del laboratorio."
+        "title": "Trazabilidad por lote",
+        "body": "Compara el lote con el informe"
       },
       {
         "title": "Envío discreto y seguimiento del pedido",
@@ -135,7 +135,7 @@
     "categoriesTitle": "Compra por categoría",
     "categoryCount": "{count, plural, one {# producto} other {# productos}}",
     "certificatesTitle": "Certificados de los lotes analizados",
-    "certificatesLede": "Un laboratorio independiente analiza cada lote antes de ponerlo a la venta. Cada certificado demuestra tres cosas:",
+    "certificatesLede": "Cada informe publicado se lee junto con el nombre de la muestra, el lote y el método del laboratorio.",
     "certificatesExplainer": [
       {
         "title": "Identidad",
@@ -143,11 +143,11 @@
       },
       {
         "title": "Pureza",
-        "body": "La HPLC mide qué parte del vial es el compuesto activo."
+        "body": "El cromatograma recoge las señales detectadas con el método utilizado."
       },
       {
         "title": "Concentración",
-        "body": "La cantidad medida por vial coincide con la dosis indicada."
+        "body": "Comprueba si el informe da una cantidad por vial o una concentración por unidad de volumen."
       }
     ],
     "certificatesRailLabel": "Certificados publicados",
@@ -172,7 +172,7 @@
       },
       {
         "question": "¿Vuestros péptidos son de alta calidad?",
-        "answer": "Aspiramos a ser el proveedor de péptidos n.º 1 de Europa. Cada lote se analiza individualmente para garantizar su calidad y consistencia. La calidad es nuestra máxima prioridad y nos comprometemos a mantener los estándares más altos en todos nuestros productos."
+        "answer": "Compara el código de lote de la etiqueta con el registro público. El informe identifica la muestra, el laboratorio y las mediciones de ese lote."
       },
       {
         "question": "¿Vuestros productos son para uso humano?",
@@ -183,7 +183,7 @@
   "products": {
     "title": "Productos",
     "heading": "Péptidos de investigación",
-    "intro": "Cada lote con análisis de terceros HPLC y LC-MS de identidad y pureza, con certificado de análisis por lote.",
+    "intro": "Explora el catálogo por compuesto y compara los formatos, precios e informes disponibles.",
     "loadMore": "Ver más productos",
     "loading": "Cargando…",
     "loadError": "No se pudieron cargar más productos.",
@@ -195,7 +195,7 @@
   },
   "product": {
     "addToCart": "Añadir al carrito",
-    "verified": "Verificado",
+    "verified": "Certificado disponible",
     "adding": "Añadiendo…",
     "added": "Añadido ✓",
     "quantity": "Cantidad",
@@ -311,9 +311,9 @@
         "answerFrom": "{name} está disponible desde {price}, IVA incluido; el precio depende de la dosis elegida."
       },
       "analysis": {
-        "question": "¿{name} está analizado por un laboratorio independiente?",
+        "question": "¿Hay un informe de lote publicado para {name}?",
         "answerPublished": "Sí. {count, plural, one {# lote de {name} tiene} other {# lotes de {name} tienen}} un certificado de análisis publicado en su página de análisis, y cada informe se puede verificar en el sitio del propio laboratorio.",
-        "answerUnpublished": "Cada lote se analiza por HPLC y LC-MS en un laboratorio independiente antes del envío. El informe de {name} todavía no está publicado en la página de Certificados."
+        "answerUnpublished": "El registro público no contiene informes de lote de {name}."
       }
     },
     "faqItems": [
@@ -323,11 +323,11 @@
       },
       {
         "question": "¿Qué lote recibiré?",
-        "answer": "El lote disponible en ese momento. Su número aparece en esta página y su certificado de análisis está publicado en nuestra página de Certificados."
+        "answer": "Compara el código de lote de la etiqueta con el registro público. El informe identifica la muestra, el laboratorio y las mediciones de ese lote."
       },
       {
         "question": "¿El precio es por vial?",
-        "answer": "Sí. El precio mostrado es por vial. Si el producto tiene descuento por varios viales, se aplica automáticamente a la cantidad que elijas."
+        "answer": "El precio corresponde a la presentación elegida. La ficha del pack detalla las cantidades incluidas."
       },
       {
         "question": "¿Cómo se envía?",
@@ -339,7 +339,7 @@
       },
       {
         "question": "¿Vuestros péptidos son de alta calidad?",
-        "answer": "Aspiramos a ser el proveedor de péptidos n.º 1 de Europa. Cada lote se analiza individualmente para garantizar su calidad y consistencia. La calidad es nuestra máxima prioridad y nos comprometemos a mantener los estándares más altos en todos nuestros productos."
+        "answer": "Compara el código de lote de la etiqueta con el registro público. El informe identifica la muestra, el laboratorio y las mediciones de ese lote."
       },
       {
         "question": "¿Y si el vial que quiero está agotado?",
@@ -351,10 +351,41 @@
       }
     ],
     "stickyChooseVariant": "Elegir concentración",
-    "metaDescription": "{name}: compuesto de grado investigación, lote analizado por un laboratorio independiente (HPLC y LC-MS), certificado de análisis por lote. Envío con seguimiento en la UE.",
+    "metaDescription": "{name} en Nexum Labs. Consulta la presentación, el precio y la documentación disponible.",
     "buyTitle": "Comprar {name} en España",
     "dosagesLabel": "Dosis:",
-    "labAnalysesLink": "Análisis de laboratorio de {product} ({count, plural, one {# lote} other {# lotes}})"
+    "labAnalysesLink": "Análisis de laboratorio de {product} ({count, plural, one {# lote} other {# lotes}})",
+    "document": "Informe de lote",
+    "unpublished": "Sin documento público",
+    "documentation": "Investigación y documentación",
+    "readReport": "Cómo leer un informe de lote",
+    "researchScope": "Estas publicaciones describen las moléculas y los modelos estudiados. En mezclas y packs, cada trabajo trata un componente. El informe del laboratorio identifica la muestra y el lote analizados.",
+    "studies": {
+      "39019866": "Retatrutida y estructura de tres receptores",
+      "35985340": "Identificación de LY3437943",
+      "21030672": "BPC-157 en modelos de células tendinosas",
+      "34288673": "Diseño molecular de la cagrilintida",
+      "33727283": "AM833 y receptores de la familia de la calcitonina",
+      "6231028": "Análogos de GRF(1–29)",
+      "9849822": "Caracterización de la ipamorelina",
+      "22962027": "Identificación de un fragmento de timosina β4 en una muestra de TB-500",
+      "8227353": "Complejo GHK–cobre en un modelo tisular de rata",
+      "18061177": "Transporte de KPV por PepT1",
+      "568769": "Análisis de la secuencia del nonapéptido DSIP",
+      "962076": "Medición por separado del glutatión reducido y oxidado",
+      "2555512": "Análogos lactámicos cíclicos de α-MSH",
+      "6777774": "Estructura de NDP–α-MSH",
+      "17603859": "Péptido de cobre y fibroblastos bajo luz LED",
+      "25310602": "Unión de Semax al cobre(II)",
+      "24291245": "Evolución temporal de la expresión génica en un modelo con Selank",
+      "29983246": "Localización nuclear de MOTS-c en condiciones de estrés metabólico",
+      "25738459": "Identificación del péptido mitocondrial MOTS-c",
+      "17214611": "Caracterización preclínica de TH9507",
+      "30473097": "LY3298176 y los receptores de GIP y GLP-1",
+      "28695502": "Medición de NAD en distintos compartimentos celulares"
+    },
+    "reportFor": "Informe de laboratorio de {sample}",
+    "formatDescription": "{name}, {dosage} · {price} IVA incluido. {summary}"
   },
   "cart": {
     "heading": "Carrito",
@@ -538,14 +569,23 @@
   "bundles": {
     "title": "Packs",
     "heading": "Packs combinados",
-    "intro": "Conjuntos de compuestos para objetivos de investigación concretos, a precio de pack. Cada pack se envía con su documentación por lote.",
+    "intro": "Compara los componentes, cantidades y precio de cada pack de investigación.",
     "empty": "Estamos reponiendo packs — vuelve pronto."
   },
   "categories": {
+    "guides": {
+      "essentials": "Esta selección reúne péptidos individuales y mezclas. Compara los componentes y la cantidad indicada por vial.",
+      "metabolico": "Los receptores estudiados permiten distinguir los análogos del GLP-1 de los de la amilina. Cada ficha enlaza el compuesto con sus publicaciones.",
+      "cienciadelapiel": "Para leer un estudio sobre la piel, identifica la sustancia y el modelo estudiados. Una publicación sobre GHK-Cu trata del complejo cobre-péptido, incluso si también aparece en una mezcla.",
+      "nootropicos": "Semax y Selank son péptidos distintos. El NAD pertenece a otra familia, la de las coenzimas. Las referencias de cada ficha identifican la sustancia estudiada.",
+      "longevidad": "La investigación sobre longevidad reúne preguntas diferentes. En el caso del NAD, una de ellas es cómo medir esta coenzima en distintos compartimentos celulares.",
+      "miociencia": "Esta gama incluye compuestos individuales y combinaciones. Al comparar dos referencias, comprueba si la cantidad corresponde a un compuesto o a toda la mezcla.",
+      "investigaciondetejidos": "Las fichas distinguen el BPC-157, el TB-500 y las mezclas de ambos. Las publicaciones enlazadas permiten identificar el modelo experimental y el compuesto estudiado."
+    },
     "metaTitle": "{name} — péptidos de investigación",
-    "metaDescription": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en la gama {name} de Nexum Labs. Cada lote analizado de forma independiente por HPLC y LC-MS, un certificado de análisis por lote y envío con seguimiento en la UE.",
+    "metaDescription": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en la gama {name} de Nexum Labs. Compara los formatos del catálogo y su documentación.",
     "heading": "{name}",
-    "intro": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en esta gama. Cada lote se analiza en un laboratorio independiente antes de ponerse a la venta y su certificado de análisis se publica.",
+    "intro": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en esta gama. Compara los formatos del catálogo y su documentación.",
     "others": "Otras categorías"
   },
   "coa": {
@@ -627,11 +667,11 @@
       },
       {
         "question": "¿Cómo se verifica la pureza?",
-        "answer": "Cada lote se verifica con análisis independiente HPLC y LC-MS antes de enviarse."
+        "answer": "Compara el código de lote de la etiqueta con el registro público. El informe identifica la muestra, el laboratorio y las mediciones de ese lote."
       },
       {
         "question": "¿Qué documentación incluye mi pedido?",
-        "answer": "Cada pedido incluye el ID de lote y acceso al certificado de análisis correspondiente."
+        "answer": "Compara el código de lote de la etiqueta con el registro público. El informe identifica la muestra, el laboratorio y las mediciones de ese lote."
       },
       {
         "question": "¿Cuánto tardan los envíos?",
@@ -639,7 +679,7 @@
       },
       {
         "question": "¿Qué compuestos tenéis?",
-        "answer": "Más de 38 péptidos de investigación, secretagogos, neuropéptidos y cofactores metabólicos. Explora el catálogo completo."
+        "answer": "El catálogo actual incluye compuestos individuales, mezclas y packs."
       },
       {
         "question": "¿Son productos para uso humano?",
@@ -647,15 +687,15 @@
       },
       {
         "question": "¿Es Nexum Labs fiable?",
-        "answer": "Sí. Nexum Labs lleva más de 3 años operando, publica un certificado de análisis independiente para cada lote (Janoshik Analytical, HPLC y LC-MS) y envía desde la Unión Europea con seguimiento. Consulta la página de certificados para el registro completo."
+        "answer": "Consulta los datos de Nexum Labs, el laboratorio que figura en los informes publicados y cómo verificar un lote."
       },
       {
         "question": "¿Cuál es la pureza media de vuestros péptidos?",
-        "answer": "Nuestra media sobre todos los lotes analizados es del 99,5 %. La cifra exacta de cada lote figura en su certificado de análisis, publicado antes de cualquier envío."
+        "answer": "Busca la muestra y el código de lote para consultar su pureza medida en el registro."
       },
       {
         "question": "¿Están vuestros péptidos analizados por terceros?",
-        "answer": "Cada lote se analiza en Janoshik Analytical, laboratorio independiente situado en la UE. Su informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio para que cualquiera pueda comprobar el resultado en origen."
+        "answer": "El registro identifica la muestra, el lote y el laboratorio de cada informe publicado. El enlace de verificación, cuando está disponible, permite consultar el resultado en origen."
       },
       {
         "question": "¿Quién es Janoshik Analytical?",
@@ -729,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Condiciones aplicables a los pedidos, los pagos y el uso de la tienda Nexum Labs.",
       "title": "Condiciones Generales de Venta y Uso",
       "contentsHeading": "Índice",
       "contents": [
@@ -1189,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "Qué datos personales recoge Nexum Labs, para qué los utiliza y cómo ejercer tus derechos.",
       "title": "Política de privacidad",
       "sections": [
         {
@@ -1424,6 +1466,7 @@
       "contentsHeading": "Índice"
     },
     "shipping": {
+      "description": "Destinos de envío de Nexum Labs, gastos de entrega, plazos estimados y seguimiento del paquete.",
       "title": "Envíos y entrega",
       "sections": [
         {
@@ -1704,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Identidad del editor de la tienda Nexum Labs, datos de contacto e información sobre propiedad intelectual.",
       "title": "Aviso legal",
       "sections": [
         {
@@ -2134,7 +2178,10 @@
       "PEPTIDES": "Péptidos",
       "RESEARCH_GUIDES": "Guías de investigación",
       "NEWS": "Noticias"
-    }
+    },
+    "relatedProducts": "Producto estudiado",
+    "sources": "Publicaciones sobre los compuestos estudiados",
+    "contents": "En este artículo"
   },
   "emailOffer": {
     "eyebrow": "OFERTA DE BIENVENIDA",
@@ -2163,12 +2210,12 @@
   },
   "legit": {
     "meta": {
-      "title": "¿Es Nexum Labs fiable? — Más de 3 años, 99,5 % de pureza, COA Janoshik",
-      "description": "Nexum Labs opera desde 2023, publica un COA Janoshik por lote, promedia un 99,5 % de pureza y envía con seguimiento a toda la UE. Toda la prueba en una página."
+      "title": "¿Es fiable Nexum Labs? Empresa e informes de lote",
+      "description": "Consulta los datos de Nexum Labs, el laboratorio que figura en los informes publicados y cómo verificar un lote."
     },
     "eyebrow": "Confianza de marca",
     "heading": "¿Es Nexum Labs fiable?",
-    "intro": "Respuesta corta: sí. Nexum Labs lleva más de 3 años en activo, publica un certificado de análisis independiente por cada lote y envía desde la Unión Europea. Toda la prueba en una página.",
+    "intro": "Consulta los datos de Nexum Labs, el laboratorio que figura en los informes publicados y cómo verificar un lote.",
     "provenSection": "Cinco datos verificables",
     "proven": [
       {
@@ -2176,8 +2223,8 @@
         "rest": "Nexum Labs opera de forma continua desde 2023."
       },
       {
-        "strong": "99,5 % de pureza media.",
-        "rest": "Media sobre todos los lotes analizados; la cifra exacta de cada lote figura en su certificado."
+        "strong": "Resultados de lotes publicados",
+        "rest": "Busca la muestra y el código de lote para consultar su pureza medida en el registro."
       },
       {
         "strong": "COA Janoshik Analytical.",
@@ -2239,15 +2286,15 @@
     "faq": [
       {
         "question": "¿Es Nexum Labs fiable?",
-        "answer": "Sí. Nexum Labs lleva más de 3 años operando, publica un certificado de análisis independiente para cada lote (Janoshik Analytical, HPLC y LC-MS) y envía desde la Unión Europea con seguimiento. Consulta la página de certificados para el registro completo."
+        "answer": "Consulta los datos de Nexum Labs, el laboratorio que figura en los informes publicados y cómo verificar un lote."
       },
       {
         "question": "¿Cuál es la pureza media de vuestros péptidos?",
-        "answer": "Nuestra media sobre todos los lotes analizados es del 99,5 %. La cifra exacta de cada lote figura en su certificado de análisis, publicado antes de cualquier envío."
+        "answer": "Busca la muestra y el código de lote para consultar su pureza medida en el registro."
       },
       {
         "question": "¿Están vuestros péptidos analizados por terceros?",
-        "answer": "Cada lote se analiza en Janoshik Analytical, laboratorio independiente situado en la UE. Su informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio para que cualquiera pueda comprobar el resultado en origen."
+        "answer": "El registro identifica la muestra, el lote y el laboratorio de cada informe publicado. El enlace de verificación, cuando está disponible, permite consultar el resultado en origen."
       },
       {
         "question": "¿Quién es Janoshik Analytical?",
@@ -2267,20 +2314,20 @@
   "labAnalysis": {
     "meta": {
       "title": "Análisis de laboratorio de péptidos — COA HPLC + LC-MS por Janoshik",
-      "description": "Cómo analiza Nexum Labs cada lote de péptidos de investigación: HPLC y LC-MS en Janoshik Analytical, con informe verificable publicado antes del envío."
+      "description": "El registro identifica la muestra, el lote y el laboratorio de cada informe publicado. El enlace de verificación, cuando está disponible, permite consultar el resultado en origen."
     },
     "eyebrow": "Análisis de laboratorio",
     "heading": "Análisis de laboratorio de péptidos",
-    "intro": "Cada lote de péptidos Nexum Labs se analiza en un laboratorio independiente de la UE antes de ponerse a la venta. El informe se publica en la página de certificados con un enlace de verificación al portal del propio laboratorio.",
+    "intro": "El registro identifica la muestra, el lote y el laboratorio de cada informe publicado. El enlace de verificación, cuando está disponible, permite consultar el resultado en origen.",
     "methodsSection": "Los dos métodos, en claro",
     "methods": [
       {
         "strong": "HPLC (Cromatografía Líquida de Alta Resolución)",
-        "rest": "mide la pureza del péptido: qué proporción de la muestra es realmente el compuesto buscado. El resultado es un porcentaje, y ese porcentaje es el que promediamos al 99,5 %."
+        "rest": "separa los compuestos detectados. Lee el resultado junto con el cromatograma y el método utilizado."
       },
       {
         "strong": "LC-MS (Cromatografía Líquida — Espectrometría de Masas)",
-        "rest": "mide la identidad: si la molécula de la muestra tiene la masa exacta del péptido buscado. Nos permite descartar una estructura parecida pero errónea."
+        "rest": "compara las señales de masa con las esperadas para el compuesto. El alcance de la identificación depende del método."
       }
     ],
     "labSection": "El laboratorio",
@@ -2305,7 +2352,7 @@
   "trust": {
     "meta": {
       "title": "Por qué confiar en Nexum Labs — análisis, laboratorio, envíos UE",
-      "description": "Los cinco pilares detrás de cada péptido Nexum Labs: más de 3 años en activo, 99,5 % de pureza media, COA Janoshik, envíos desde la UE, RGPD."
+      "description": "Consulta los datos de Nexum Labs, el laboratorio que figura en los informes publicados y cómo verificar un lote."
     },
     "eyebrow": "Confianza y transparencia",
     "heading": "Por qué confiar en Nexum Labs",
@@ -2317,8 +2364,8 @@
         "rest": "Actividad continua desde 2023, a cargo de Nexum Labs LLC, la empresa que figura en el aviso legal."
       },
       {
-        "strong": "99,5 % de pureza media.",
-        "rest": "Media sobre todos los lotes analizados, verificable por lote en la página de certificados."
+        "strong": "Resultados de lotes publicados",
+        "rest": "Busca la muestra y el código de lote para consultar su pureza medida en el registro."
       },
       {
         "strong": "COA Janoshik Analytical.",
@@ -2349,13 +2396,13 @@
   "about": {
     "meta": {
       "title": "Sobre Nexum Labs — péptidos de investigación enviados desde la UE",
-      "description": "Nexum Labs suministra péptidos de investigación desde un centro logístico en la UE. Más de 3 años en activo, cada lote analizado por Janoshik, envío con seguimiento a 8 países."
+      "description": "Nexum Labs distribuye compuestos de investigación desde su centro logístico en la UE. Su registro público recoge los informes disponibles de lotes identificados."
     },
     "eyebrow": "Sobre nosotros",
     "heading": "Sobre Nexum Labs",
-    "intro": "Nexum Labs suministra péptidos de investigación en toda Europa. Operamos desde 2023. Cada lote se analiza de forma independiente en Janoshik Analytical y se envía desde nuestro centro logístico en la Unión Europea.",
+    "intro": "Nexum Labs distribuye compuestos de investigación desde su centro logístico en la UE. Su registro público recoge los informes disponibles de lotes identificados.",
     "missionHeading": "Qué hacemos",
-    "mission": "Suministramos péptidos de investigación a laboratorios europeos, universidades e investigadores cualificados. Cada lote se caracteriza por HPLC y LC-MS antes de la liberación, y el certificado de análisis se publica antes del envío.",
+    "mission": "Nexum Labs ofrece compuestos para investigación en laboratorio. El registro público identifica las muestras con informe disponible.",
     "whereHeading": "Dónde estamos",
     "where": "La empresa detrás de la tienda es Nexum Labs LLC, constituida en el Estado de Nuevo México (Estados Unidos). Los pedidos salen de nuestro centro logístico en la Unión Europea hacia Alemania, Bélgica, España, Francia, Italia, Luxemburgo, los Países Bajos y Portugal, cada uno con su número de seguimiento.",
     "notHeading": "Qué no somos",
@@ -2375,7 +2422,7 @@
       "description": "Nexum Labs envía péptidos de investigación {in} desde su centro logístico en la UE: punto de recogida {pickup}, UPS {ups}, gratis desde {free}. Lotes analizados por Janoshik."
     },
     "heading": "Péptidos de investigación con envío {in}",
-    "intro": "Nexum Labs envía {in} desde su centro logístico en la Unión Europea. Cada pedido lleva seguimiento y cada lote tiene un certificado de análisis independiente que puedes comprobar en el laboratorio.",
+    "intro": "Nexum Labs realiza envíos {in} desde la Unión Europea. Compara las opciones de entrega y consulta los documentos publicados para la referencia que buscas.",
     "ratesHeading": "Opciones de envío {in}",
     "rates": {
       "pickup": "Punto de recogida · Mondial Relay / InPost",
@@ -2392,7 +2439,7 @@
     "otherCountries": "También enviamos a:",
     "product": {
       "metaTitle": "Comprar {name} con envío {in}",
-      "metaDescription": "{name} con envío {in} desde la UE: desde {price}, punto de recogida {pickup}. Lotes analizados por un laboratorio independiente, envío con seguimiento.",
+      "metaDescription": "{name} con entrega {in}. Compara formatos desde {price}, entrega en punto de recogida desde {pickup} y documentación disponible.",
       "heading": "{name} con envío {in}",
       "lede": "Dosis, precios, análisis publicados y opciones de entrega para un pedido de {name} con envío {in}.",
       "viewProduct": "Ver {name}",

@@ -59,7 +59,9 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     locale: resolved.locale,
     path: `/categories/${resolved.category.slug}`,
     title: t("metaTitle", { name }),
-    description: t("metaDescription", { name, count: resolved.category.productCount }),
+    description: t.has(`guides.${resolved.category.slug}`)
+      ? t(`guides.${resolved.category.slug}`)
+      : t("metaDescription", { name, count: resolved.category.productCount }),
   });
 }
 
@@ -121,7 +123,11 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <span>{name}</span>
       </nav>
       <h1 className="mt-2 text-3xl font-semibold text-ink">{t("heading", { name })}</h1>
-      <p className="mt-2 max-w-2xl text-muted">{t("intro", { name, count: category.productCount })}</p>
+      <p className="mt-2 max-w-2xl text-muted">
+        {t.has(`guides.${category.slug}`)
+          ? t(`guides.${category.slug}`)
+          : t("intro", { name, count: category.productCount })}
+      </p>
       <div className="mt-8">
         {/* `category` is a FIXED scope: "load more" stays inside it and no pill
             can leave it — moving between categories is the navigation below. */}

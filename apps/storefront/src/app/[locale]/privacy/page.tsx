@@ -20,7 +20,7 @@ interface PrivacyPageProps {
 export async function generateMetadata({ params }: PrivacyPageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "legal" });
-  return pageMetadata({ locale, path: "/privacy", title: t("privacy.title") });
+  return pageMetadata({ locale, path: "/privacy", title: t("privacy.title"), description: t("privacy.description") });
 }
 
 export default async function PrivacyPage({ params }: PrivacyPageProps) {
