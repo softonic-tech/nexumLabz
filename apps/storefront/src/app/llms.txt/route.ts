@@ -1,5 +1,8 @@
-import { fetchAllProducts, fetchCategories } from "@/lib/api";
-import { categoryName, pickTranslation } from "@/lib/catalog/view";
+import { formatMoney } from "@nexum/money";
+import { fetchAllProducts, fetchCategories, fetchCertificates } from "@/lib/api";
+import { moleculePages } from "@/lib/catalog/certificate-pages";
+import { dosageLabel, dosagePages } from "@/lib/catalog/dosage";
+import { categoryName, pickTranslation, purchasableVariants } from "@/lib/catalog/view";
 import { selectHomeCategories } from "@/lib/home";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
 import { absoluteUrl, blogFeedUrl, siteOrigin } from "@/lib/site";
@@ -18,12 +21,14 @@ export async function GET() {
 
   // The catalog by name, so an assistant can cite a product's own page rather
   // than the catalog's. A catalog that cannot be read leaves the two lists out.
-  const [products, categories] = await Promise.all([
+  const [products, categories, certificates] = await Promise.all([
     fetchAllProducts({ locale: "en" }).catch(() => []),
     fetchCategories({ locale: "en" })
       .then(selectHomeCategories)
       .catch(() => []),
+    fetchCertificates().catch(() => []),
   ]);
+  const reports = new Map(moleculePages(certificates).map((page) => [page.productSlug, page.lots]));
 
   const body = [
     "# Nexum Labs",
@@ -50,11 +55,35 @@ export async function GET() {
     ...categories.map(
       (category) => `- [${categoryName(category, "en")}](${en(`/categories/${category.slug}`)}): category.`,
     ),
-    ...(products.length === 0 ? [] : ["", "## Products", ""]),
-    ...products.map((product) => {
+    ...(products.length === 0 ? [] : [
+      "",
+      "## Products",
+      "",
+      "Catalog prices and availability can change. Check the linked product page for current offers before ordering.",
+      "",
+    ]),
+    ...products.flatMap((product) => {
       const copy = pickTranslation(product, "en");
-      const summary = copy === undefined || copy.shortDescription === "" ? "" : `: ${copy.shortDescription}`;
-      return `- [${copy?.name ?? product.slug}](${en(`/products/${product.slug}`)})${summary}`;
+      const path = `/products/${product.slug}`;
+      const summary = copy?.shortDescription.replace(/\s+/g, " ").trim();
+      const formats = dosagePages(product);
+      const offers = purchasableVariants(product).map((variant) => {
+        const label = dosageLabel(variant, "en") ?? variant.sku;
+        const format = formats.find((page) => page.variant.id === variant.id);
+        const reference = format ? `[${label}](${en(`${path}/${format.slug}`)})` : label;
+        const stock = variant.inventory.available > 0
+          ? "in stock"
+          : variant.inventory.allowBackorder ? "available on backorder" : "out of stock";
+        const price = formatMoney(variant.price.gross, variant.price.currency, "en");
+        return `  - ${reference}: ${price}, ${stock}.`;
+      });
+      const lots = (reports.get(product.slug) ?? []).map(({ lotSlug, certificate }) => {
+        const label = certificate.lotCode ? `Lot ${certificate.lotCode}` : certificate.sample;
+        const reportUrl = en(`/coa/${product.slug}/${lotSlug}`);
+        const laboratory = certificate.laboratory ? ` — ${certificate.laboratory}` : "";
+        return `  - [Published analysis: ${label}](${reportUrl})${laboratory}.`;
+      });
+      return [`- [${copy?.name ?? product.slug}](${en(path)})${summary ? `: ${summary}` : ""}`, ...offers, ...lots];
     }),
     "",
     "## Blog",
