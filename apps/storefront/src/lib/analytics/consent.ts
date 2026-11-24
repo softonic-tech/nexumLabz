@@ -15,9 +15,12 @@
  * - A direct GA4 tag (`NEXT_PUBLIC_GA_MEASUREMENT_ID`, unset in production)
  *   keeps BASIC consent: it is not loaded until `analytics` is granted.
  *
- * Stored in localStorage, per browser, like the age gate's answer. Every read
- * and write tolerates a storage that throws (private mode, blocked site data):
- * an unreadable choice is "not decided yet", so the banner simply asks again.
+ * THERE IS NO BANNER ANY MORE (client request, November 2026): with nothing
+ * stored, every purpose counts as GRANTED. An answer stored before the banner
+ * was removed — including a "reject" — is still honoured.
+ *
+ * Stored in localStorage, per browser. Every read tolerates a storage that
+ * throws (private mode, blocked site data): an unreadable choice is the default.
  */
 
 export interface ConsentChoice {
@@ -36,21 +39,9 @@ export const CONSENT_STORAGE_KEY = "nexum_consent_v2";
 
 /**
  * The single accept/reject answer the banner stored before the choice was
- * split. Still honoured — "granted" was consent to both purposes — so a
- * returning visitor is not asked again; replaced on their next answer.
+ * split. Still honoured: "denied" refused both purposes.
  */
 export const LEGACY_CONSENT_STORAGE_KEY = "nexum_analytics_consent_v1";
-
-/** Fired by the footer's "cookie preferences" link to reopen the banner. */
-export const CONSENT_RESET_EVENT = "nexum:analytics-consent-reset";
-
-/**
- * Fired by the banner once the visitor answers it. The welcome-offer popup
- * waits for it: a modal opened over an unanswered banner makes the banner
- * inert, and a visitor who cannot answer it is invisible to GA4 and the
- * TikTok pixel.
- */
-export const CONSENT_DECIDED_EVENT = "nexum:analytics-consent-decided";
 
 /** Parse a stored choice. Anything but the exact shape is "not decided". */
 export function parseConsent(raw: string | null): ConsentChoice | null {
@@ -66,43 +57,21 @@ export function parseConsent(raw: string | null): ConsentChoice | null {
   }
 }
 
-export function readConsent(): ConsentChoice | null {
+export function readConsent(): ConsentChoice {
   try {
     const current = parseConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY));
     if (current !== null) return current;
     const legacy = window.localStorage.getItem(LEGACY_CONSENT_STORAGE_KEY);
-    if (legacy === "granted") return ALL_GRANTED;
     if (legacy === "denied") return ALL_DENIED;
-    return null;
+    return ALL_GRANTED;
   } catch {
-    return null;
+    return ALL_GRANTED;
   }
 }
 
-/** Has the visitor granted this purpose? False until they answer. */
+/** Has this purpose been granted? True unless an earlier stored answer refused it. */
 export function hasConsent(purpose: keyof ConsentChoice): boolean {
-  return readConsent()?.[purpose] === true;
-}
-
-export function writeConsent(consent: ConsentChoice): void {
-  try {
-    window.localStorage.setItem(
-      CONSENT_STORAGE_KEY,
-      JSON.stringify({ analytics: consent.analytics, marketing: consent.marketing }),
-    );
-    window.localStorage.removeItem(LEGACY_CONSENT_STORAGE_KEY);
-  } catch {
-    // Unpersisted: the choice holds for this page view and is asked again later.
-  }
-}
-
-export function clearConsent(): void {
-  try {
-    window.localStorage.removeItem(CONSENT_STORAGE_KEY);
-    window.localStorage.removeItem(LEGACY_CONSENT_STORAGE_KEY);
-  } catch {
-    // Nothing stored that could be cleared.
-  }
+  return readConsent()[purpose];
 }
 
 /**

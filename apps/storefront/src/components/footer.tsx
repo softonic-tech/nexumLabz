@@ -4,8 +4,6 @@ import type { CategoryListItem } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { Link } from "@/i18n/navigation";
 import { IconTelegram } from "@/components/icon-telegram";
-import { CookiePreferencesButton } from "@/components/analytics";
-import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 import { accountUrl, ordersUrl } from "@/lib/account";
 import { categoryName, languageTag } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES } from "@/lib/localized-pages";
@@ -257,13 +255,6 @@ export function Footer({ categories = [] }: FooterProps) {
               <li>
                 <Link href="/returns">{tf("returns")}</Link>
               </li>
-              {/* Only when analytics is configured — otherwise there is no
-                  cookie choice to revisit. */}
-              {consentTrackersConfigured() && (
-                <li>
-                  <CookiePreferencesButton className="footer__link-button" />
-                </li>
-              )}
             </ul>
           </div>
         </div>

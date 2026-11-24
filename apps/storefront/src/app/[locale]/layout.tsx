@@ -7,7 +7,6 @@ import { NextIntlClientProvider } from "next-intl";
 import { DEFAULT_STOREFRONT_LOCALE, isStorefrontLocale } from "@nexum/i18n";
 import { routing } from "@/i18n/routing";
 import { fetchCategories } from "@/lib/api";
-import { AgeGate } from "@/components/age-gate";
 import { Analytics } from "@/components/analytics";
 import { gtmHeadScript } from "@/lib/analytics/google-consent";
 import { gtmContainerId } from "@/lib/analytics/trackers";
@@ -140,12 +139,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       <body className="font-sans antialiased">
         <OrganizationJsonLd locale={activeLocale} />
         <NextIntlClientProvider>
-          {/* MOUNTED FIRST, and outside `CartProvider` — it needs no cart
-              context, and its own note explains why it resolves on the client
-              and portals to `document.body` regardless of where in the tree
-              it sits. Everything else stays mounted underneath it; the gate
-              makes the rest of the page `inert` itself while it is open. */}
-          <AgeGate />
+          {/* The age + language gate (`components/age-gate.tsx`) is OFF at the
+              client's request (November 2026): visitors land in the default
+              locale and switch from the header. Unmounted, not deleted: to
+              bring it back, render <AgeGate /> here again, first, outside
+              `CartProvider`. */}
           {/* The welcome-offer popup (`components/email-offer-popup.tsx`) is
               OFF while the Black Month 2x1 runs, at the client's request
               (November 2026). It is unmounted, not deleted: to bring it back,

@@ -6,7 +6,6 @@ import {
   captureClickIds,
   cartLineItem,
   collectAdAttribution,
-  consentTrackersConfigured,
   gtmContainerId,
   rememberPendingPurchase,
   reportConfirmedPurchase,
@@ -63,25 +62,6 @@ describe("tracker ids", () => {
     expect(umamiWebsiteId("not-a-uuid")).toBeNull();
     expect(umamiScriptUrl(undefined)).toBe("https://cloud.umami.is/script.js");
     expect(umamiScriptUrl("javascript:alert(1)")).toBe("https://cloud.umami.is/script.js");
-  });
-
-  it("asks for consent only when a cookie-setting tracker is configured", () => {
-    delete process.env.NEXT_PUBLIC_GTM_ID;
-    expect(consentTrackersConfigured()).toBe(false);
-    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = "G-TEST1234";
-    expect(consentTrackersConfigured()).toBe(true);
-  });
-
-  it("treats a Tag Manager container as a cookie-setting tracker, and no longer a pixel id", () => {
-    delete process.env.NEXT_PUBLIC_GTM_ID;
-    process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID = "DBP2DK3C77U4J2JR62UG";
-    try {
-      expect(consentTrackersConfigured()).toBe(false);
-      process.env.NEXT_PUBLIC_GTM_ID = "GTM-KCDK35KC";
-      expect(consentTrackersConfigured()).toBe(true);
-    } finally {
-      delete process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID;
-    }
   });
 });
 
@@ -256,7 +236,8 @@ describe("collectAdAttribution", () => {
     document.cookie = "_ttp=; max-age=0";
   });
 
-  it("sends nothing without marketing consent", () => {
+  it("sends nothing after an earlier stored reject", () => {
+    window.localStorage.setItem("nexum_analytics_consent_v1", "denied");
     document.cookie = "_fbp=fb.1.123.456";
 
     expect(collectAdAttribution()).toBeNull();

@@ -13,6 +13,7 @@ import {
 } from "@/components/product-add-ons-field";
 import { isApiError } from "@/lib/api";
 import { trackProductView } from "@/lib/analytics/trackers";
+import { useRouter } from "@/i18n/navigation";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, productName } from "@/lib/catalog/view";
 import { PromoProductNotice } from "@/components/promo";
@@ -75,6 +76,7 @@ export function PackPurchasePanel({
 }: PackPurchasePanelProps) {
   const t = useTranslations("product");
   const { addPack, add } = useCart();
+  const router = useRouter();
 
   // view_item, under the pack's own SKU — once per pack page.
   useEffect(() => {
@@ -141,8 +143,9 @@ export function PackPurchasePanel({
         return;
       }
     }
+    // Straight to checkout, like the listing cards' quick add (client request, November 2026).
     setStatus("added");
-    setTimeout(() => setStatus("idle"), 2000);
+    router.push("/checkout");
   }
 
   return (

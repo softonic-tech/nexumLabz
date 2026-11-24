@@ -9,8 +9,6 @@ import { requestEmailOffer } from "@/lib/api";
 import { useModalDialog } from "@/lib/dialog/use-modal-dialog";
 import { TurnstileWidget, readTurnstileToken } from "./turnstile-widget";
 import { AGE_ACCEPTED_EVENT, hasAcceptedAgeGate } from "@/lib/age-gate";
-import { CONSENT_DECIDED_EVENT, readConsent } from "@/lib/analytics/consent";
-import { consentTrackersConfigured } from "@/lib/analytics/trackers";
 
 const DISMISSED_KEY = "nexum_email_offer_dismissed_v1";
 const REQUESTED_KEY = "nexum_email_offer_requested_v1";
@@ -51,17 +49,13 @@ export function EmailOfferPopup() {
     setMounted(true);
   }, []);
 
-  // Waits for the age gate AND the cookie banner. The banner sits under this
-  // modal, which makes it inert: opened first, the popup leaves "accept"
-  // unclickable, and a visitor who never accepts is invisible to GA4 and the
-  // TikTok pixel. With no cookie-setting tracker there is no banner to wait for.
+  // Waits for the age gate: opened over it, this modal would leave the gate's
+  // button unclickable. (The gate is unmounted too — re-mount it with this.)
   useEffect(() => {
     let acceptedInThisMount = false;
-    let decidedInThisMount = false;
     function schedule(): void {
       if (!eligiblePath(pathname) || timerRef.current !== null) return;
       if (!acceptedInThisMount && !hasAcceptedAgeGate()) return;
-      if (consentTrackersConfigured() && !decidedInThisMount && readConsent() === null) return;
       if (storageHas("localStorage", REQUESTED_KEY) || storageHas("sessionStorage", DISMISSED_KEY)) return;
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
@@ -69,13 +63,10 @@ export function EmailOfferPopup() {
       }, OPEN_DELAY_MS);
     }
     function accepted(): void { acceptedInThisMount = true; schedule(); }
-    function decided(): void { decidedInThisMount = true; schedule(); }
     schedule();
     window.addEventListener(AGE_ACCEPTED_EVENT, accepted);
-    window.addEventListener(CONSENT_DECIDED_EVENT, decided);
     return () => {
       window.removeEventListener(AGE_ACCEPTED_EVENT, accepted);
-      window.removeEventListener(CONSENT_DECIDED_EVENT, decided);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;
     };

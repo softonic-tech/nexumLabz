@@ -210,24 +210,6 @@ export function captureTraffic(
 }
 
 /**
- * The visitor answered the cookie banner. Accepting keeps this visit's source
- * (session and 30 days); rejecting forgets every copy, memory included.
- */
-export function applyTrafficConsent(granted: boolean, now: number = Date.now()): void {
-  if (granted) {
-    if (landing !== null) keep(landing, now);
-    return;
-  }
-  landing = null;
-  try {
-    window.sessionStorage.removeItem(SESSION_KEY);
-    window.localStorage.removeItem(PERSIST_KEY);
-  } catch {
-    // Nothing stored that could be removed.
-  }
-}
-
-/**
  * The signals sent with checkout — ONLY with cookie consent, since they are
  * joined to the customer's order. This session's landing, else the source kept
  * from an earlier visit (within 30 days), else null: "unattributed".

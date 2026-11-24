@@ -6,7 +6,7 @@ import { multiply, sum, toDecimalString, type CurrencyCode, type Minor } from "@
 
 import { primaryVariant, productName, variantLabel } from "@/lib/catalog/view";
 
-import { hasConsent, measurementId } from "./consent";
+import { hasConsent } from "./consent";
 
 /**
  * The storefront's third-party measurement, in one place.
@@ -16,8 +16,8 @@ import { hasConsent, measurementId } from "./consent";
  * tag needs, and the client's Tag Manager container (`NEXT_PUBLIC_GTM_ID`)
  * routes them to GA4, Google Ads and the TikTok pixel. The site itself loads
  * NO ad pixel (November 2026: the client manages TikTok entirely in GTM); the
- * container decides what fires, under the Consent Mode signals the cookie
- * banner sets (`google-consent.ts`).
+ * container decides what fires, under the Consent Mode signals set in
+ * `google-consent.ts`.
  *
  * - A direct GA4 tag (`NEXT_PUBLIC_GA_MEASUREMENT_ID`, unset in production)
  *   still receives the same events through `window.gtag` when it exists.
@@ -55,15 +55,6 @@ export function umamiWebsiteId(raw: string | undefined = process.env.NEXT_PUBLIC
 export function umamiScriptUrl(raw: string | undefined = process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL): string {
   const value = raw?.trim() ?? "";
   return /^https:\/\/[^\s"'<>]+$/.test(value) ? value : "https://cloud.umami.is/script.js";
-}
-
-/**
- * Is any tracker that SETS COOKIES configured? Only then is there a choice to
- * ask about (the banner) or revisit (the footer's preferences control). A plain
- * module, not the client component's, so the server-rendered footer can call it.
- */
-export function consentTrackersConfigured(): boolean {
-  return measurementId() !== null || gtmContainerId() !== null;
 }
 
 // ---------------------------------------------------------------------------

@@ -130,7 +130,8 @@ export function CheckoutForm() {
   const [countryCode, setCountryCode] = useState("");
   const [phone, setPhone] = useState("");
   const [vatNumber, setVatNumber] = useState("");
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  // Pre-ticked at the client's request (November 2026); unticking still blocks submission.
+  const [acceptedTerms, setAcceptedTerms] = useState(true);
 
   const [quote, setQuote] = useState<QuoteState>({ kind: "idle" });
   const [shippingMethodId, setShippingMethodId] = useState<string | null>(null);

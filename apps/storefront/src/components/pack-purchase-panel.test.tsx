@@ -27,7 +27,14 @@ vi.mock("@/components/cart-provider", () => ({
   MAX_PACK_QUANTITY: 10,
 }));
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+}));
+
 beforeEach(() => {
+  pushMock.mockClear();
   addPackMock.mockClear();
   addPackMock.mockImplementation(async () => {});
   addMock.mockClear();
@@ -93,6 +100,12 @@ describe("PackPurchasePanel", () => {
     expect(addPackMock).not.toHaveBeenCalledWith(PACK_VARIANT_ID, expect.anything());
   });
 
+  it("goes straight to checkout once the pack is in the basket", async () => {
+    renderPanel();
+    await addToCart();
+    expect(pushMock).toHaveBeenCalledWith("/checkout");
+  });
+
   it("scales the quantity via the stepper, and sends the chosen amount", async () => {
     renderPanel();
     await userEvent.click(screen.getByRole("button", { name: "Añadir un pack" }));
@@ -144,6 +157,7 @@ describe("PackPurchasePanel", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Este producto ya no está disponible.");
     expect(alert).not.toHaveTextContent("component");
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });
 

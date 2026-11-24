@@ -23,6 +23,7 @@ import {
 } from "@/components/product-add-ons-field";
 import { useSelectedVariant } from "@/components/selected-variant";
 import { trackProductView } from "@/lib/analytics/trackers";
+import { useRouter } from "@/i18n/navigation";
 import { productName } from "@/lib/catalog/view";
 import { addToCartMessageKey } from "@/lib/cart/add-error";
 import { isPurchasable, variantLabel, variantMedia } from "@/lib/catalog/view";
@@ -87,6 +88,7 @@ export function ProductPurchasePanel({
     trackProductView(product, locale);
   }, [product, locale]);
   const { add } = useCart();
+  const router = useRouter();
 
   // DEFAULTS TO THE BEST-VALUE TIER, not to 1. A shopper who never touches the
   // quantity control still lands on the deepest discount the variant offers —
@@ -177,8 +179,9 @@ export function ProductPurchasePanel({
       for (const entry of addOnSelection) {
         await add(entry.variantId, addOnQuantity(addOns, entry, vialsReceived));
       }
+      // Straight to checkout, like the listing cards' quick add (client request, November 2026).
       setStatus("added");
-      setTimeout(() => setStatus("idle"), 2000);
+      router.push("/checkout");
     } catch (error: unknown) {
       // The cart may now hold SOME of what was asked for. That is why the error
       // is shown rather than swallowed: the drawer beside it is the truth, and

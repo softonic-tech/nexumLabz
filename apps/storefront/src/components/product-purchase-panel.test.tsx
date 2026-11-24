@@ -39,7 +39,14 @@ vi.mock("@/components/cart-provider", () => ({
   MAX_LINE_QUANTITY: 99,
 }));
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+}));
+
 beforeEach(() => {
+  pushMock.mockClear();
   addMock.mockClear();
   addMock.mockImplementation(async () => {});
 });
@@ -110,6 +117,18 @@ describe("ProductPurchasePanel", () => {
     renderPanel(variants({ name: null }));
     expect(screen.queryByRole("button", { name: /10 mg/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
+  });
+
+  it("goes straight to checkout once everything is in the basket, and stays put on a failed add", async () => {
+    renderPanel(variants({ name: null }));
+    await addToCart();
+    expect(pushMock).toHaveBeenCalledWith("/checkout");
+
+    pushMock.mockClear();
+    addMock.mockRejectedValueOnce(new Error("network"));
+    await addToCart();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it("offers EVERY active variant, and switching one changes the price and the cart target", async () => {

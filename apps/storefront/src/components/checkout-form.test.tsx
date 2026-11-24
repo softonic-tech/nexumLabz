@@ -343,11 +343,13 @@ describe("CheckoutForm", () => {
     });
   });
 
-  it("blocks submission until the terms are accepted", async () => {
+  it("arrives with the terms pre-ticked, and blocks submission once they are unticked", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderForm();
     await fillAddress(user);
     await user.click(await screen.findByRole("radio"));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    await user.click(screen.getByRole("checkbox"));
 
     await user.click(screen.getByRole("button", { name: "Ir al pago" }));
 
@@ -362,7 +364,6 @@ describe("CheckoutForm", () => {
     renderForm();
     await fillAddress(user);
     await screen.findByText("Estándar (2-3 días)");
-    await user.click(screen.getByRole("checkbox"));
 
     await user.click(screen.getByRole("button", { name: "Ir al pago" }));
 
@@ -381,7 +382,6 @@ describe("CheckoutForm", () => {
     renderForm();
     await fillAddress(user);
     await user.click(await screen.findByRole("radio"));
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Ir al pago" }));
 
     await waitFor(() => expect(startCheckout).toHaveBeenCalled());
@@ -422,7 +422,6 @@ describe("CheckoutForm", () => {
       renderForm();
       await fillAddress(user);
       await user.click(await screen.findByRole("radio"));
-      await user.click(screen.getByRole("checkbox"));
       await user.click(screen.getByRole("button", { name: "Ir al pago" }));
       await waitFor(() => expect(assign).toHaveBeenCalled());
 
@@ -471,7 +470,6 @@ describe("CheckoutForm", () => {
     renderForm();
     await fillAddress(user);
     await user.click(await screen.findByRole("radio"));
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Ir al pago" }));
 
     const alert = await screen.findByRole("alert");
@@ -631,7 +629,6 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(screen.getByRole("checkbox"));
 
       expect(submitButton()).toBeDisabled();
       expect(screen.getByText("Elige un punto de recogida para continuar.")).toBeInTheDocument();
@@ -665,7 +662,6 @@ describe("CheckoutForm", () => {
       renderForm();
       await fillAddress(user);
       await user.click(await screen.findByRole("radio", { name: /A domicilio/ }));
-      await user.click(screen.getByRole("checkbox"));
       await user.click(submitButton());
 
       await waitFor(() => expect(startCheckout).toHaveBeenCalled());
@@ -680,7 +676,6 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(screen.getByRole("checkbox"));
       await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
       expect(submitButton()).toBeEnabled();
 
@@ -714,7 +709,6 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(screen.getByRole("checkbox"));
       await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
       await user.click(submitButton());
 
@@ -738,7 +732,6 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(screen.getByRole("checkbox"));
       await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
       await user.click(submitButton());
 
