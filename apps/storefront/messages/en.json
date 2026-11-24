@@ -573,6 +573,15 @@
     "empty": "Bundles are being restocked — check back soon."
   },
   "categories": {
+    "guides": {
+      "essentials": "This selection includes individual peptides and blends. Compare the components and the amount shown per vial.",
+      "metabolico": "The receptors under study distinguish GLP-1 analogues from amylin analogues. Each product page links the compound to its research literature.",
+      "cienciadelapiel": "When reading skin research, identify the substance and model studied. A paper on GHK-Cu concerns the copper–peptide complex, even when the catalogue also lists it in a blend.",
+      "nootropicos": "Semax and Selank are distinct peptides. NAD belongs to a different family of molecules called coenzymes. Use the references on each page to identify the substance studied.",
+      "longevidad": "Longevity research covers several distinct questions. For NAD, one example is how researchers measure this coenzyme in different parts of a cell.",
+      "miociencia": "This range includes single compounds and combinations. When comparing two entries, check whether the quantity describes one compound or the entire blend.",
+      "investigaciondetejidos": "The catalogue distinguishes BPC-157 and TB-500 from blends containing both. The linked papers identify the experimental model and the compound studied."
+    },
     "metaTitle": "{name} — research peptides",
     "metaDescription": "{count, plural, one {# research compound} other {# research compounds}} in the {name} range at Nexum Labs. Compare the listed formats and their documentation.",
     "heading": "{name}",
@@ -760,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Terms covering orders, payments and use of the Nexum Labs store.",
       "title": "Terms and Conditions of Sale and Use",
       "contentsHeading": "Contents",
       "contents": [
@@ -1220,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "How Nexum Labs collects and uses personal data and how to exercise your privacy rights.",
       "title": "Privacy Policy",
       "sections": [
         {
@@ -1455,6 +1466,7 @@
       "contentsHeading": "Contents"
     },
     "shipping": {
+      "description": "Nexum Labs shipping destinations, delivery charges, estimated transit times and parcel tracking.",
       "title": "Shipping & delivery",
       "sections": [
         {
@@ -1735,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Publisher of the Nexum Labs store, contact information and intellectual property notices.",
       "title": "Legal Notice",
       "sections": [
         {

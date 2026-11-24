@@ -341,6 +341,12 @@ describe("setCategoriesSchema", () => {
 });
 
 describe("createCategorySchema", () => {
+  it("conserve le nom néerlandais envoyé par le panel lors de la création et du renommage", () => {
+    const name = { es: "Piel", en: "Skin", fr: "Peau", nl: "Huid" };
+    expect(createCategorySchema.parse({ slug: "piel", name }).name).toEqual(name);
+    expect(updateCategorySchema.parse({ name }).name).toEqual(name);
+  });
+
   it("accepts a slug and both locale names", () => {
     const parsed = createCategorySchema.parse({
       slug: "peptidos",

@@ -7,7 +7,7 @@ interface PageProps { params: Promise<{ locale: string }> }
 export async function generateMetadata({ params }: PageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "legal" });
-  return pageMetadata({ locale, path: "/notice", title: t("notice.title") });
+  return pageMetadata({ locale, path: "/notice", title: t("notice.title"), description: t("notice.description") });
 }
 
 export default async function NoticePage({ params }: PageProps) {

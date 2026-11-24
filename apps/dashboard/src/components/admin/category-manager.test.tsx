@@ -81,11 +81,12 @@ describe("CategoryManager", () => {
       await user.type(screen.getByLabelText((content) => content.startsWith(t.slugLabel)), "peptidos");
       await user.type(screen.getByLabelText((content) => content.startsWith(t.nameEsLabel)), "Péptidos");
       await user.type(screen.getByLabelText((content) => content.startsWith(t.nameEnLabel)), "Peptides");
+      await user.type(screen.getByLabelText(t.nameNlLabel), "Peptiden");
       await user.click(screen.getByRole("button", { name: t.create }));
 
       expect(onCreate).toHaveBeenCalledWith({
         slug: "peptidos",
-        name: { es: "Péptidos", en: "Peptides" },
+        name: { es: "Péptidos", en: "Peptides", nl: "Peptiden" },
       });
       expect(await screen.findByText("Péptidos")).toBeInTheDocument();
     });

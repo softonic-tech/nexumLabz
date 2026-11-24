@@ -573,6 +573,15 @@
     "empty": "De bundels worden aangevuld — kom binnenkort terug."
   },
   "categories": {
+    "guides": {
+      "essentials": "Deze selectie bevat afzonderlijke peptiden en mengsels. Vergelijk de bestanddelen en de hoeveelheid per flacon.",
+      "metabolico": "De onderzochte receptoren onderscheiden GLP-1-analogen van amyline-analogen. Elke productpagina verwijst naar onderzoek over de betreffende stof.",
+      "cienciadelapiel": "Kijk bij huidonderzoek naar de onderzochte stof en het gebruikte model. Een publicatie over GHK-Cu behandelt het koper-peptidecomplex, ook als dit deel uitmaakt van een mengsel.",
+      "nootropicos": "Semax en Selank zijn verschillende peptiden. NAD behoort tot een andere familie, de co-enzymen. De bronnen op elke productpagina geven aan welke stof is onderzocht.",
+      "longevidad": "Onderzoek naar levensduur omvat verschillende vragen. Bij NAD gaat het onder meer om de meting van dit co-enzym in verschillende delen van een cel.",
+      "miociencia": "Deze categorie bevat afzonderlijke stoffen en combinaties. Controleer bij het vergelijken of de hoeveelheid één stof of het volledige mengsel betreft.",
+      "investigaciondetejidos": "De productpagina’s onderscheiden BPC-157 en TB-500 van mengsels met beide stoffen. De gekoppelde publicaties beschrijven het onderzoeksmodel en de onderzochte stof."
+    },
     "metaTitle": "{name} — onderzoekspeptiden",
     "metaDescription": "{count, plural, one {# onderzoeksverbinding} other {# onderzoeksverbindingen}} in de reeks {name} van Nexum Labs. Vergelijk de uitvoeringen en hun documentatie.",
     "heading": "{name}",
@@ -760,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Voorwaarden voor bestellingen, betalingen en het gebruik van de Nexum Labs-webwinkel.",
       "title": "Algemene Verkoop- en Gebruiksvoorwaarden",
       "contentsHeading": "Inhoudsopgave",
       "contents": [
@@ -1220,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "Welke persoonsgegevens Nexum Labs verzamelt, waarvoor die worden gebruikt en hoe je je privacyrechten uitoefent.",
       "title": "Privacybeleid",
       "sections": [
         {
@@ -1455,6 +1466,7 @@
       "contentsHeading": "Inhoud"
     },
     "shipping": {
+      "description": "Bestemmingen, verzendkosten, geschatte levertijden en het volgen van je Nexum Labs-pakket.",
       "title": "Verzending en levering",
       "sections": [
         {
@@ -1735,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Gegevens van de uitgever van de Nexum Labs-webwinkel, contactinformatie en informatie over intellectueel eigendom.",
       "title": "Juridische mededeling",
       "sections": [
         {

@@ -573,6 +573,15 @@
     "empty": "De nouveaux lots seront bientôt disponibles. Revenez bientôt."
   },
   "categories": {
+    "guides": {
+      "essentials": "Peptides individuels et mélanges figurent dans cette sélection. Pour les comparer, vérifiez les composants et la quantité indiquée par flacon.",
+      "metabolico": "Les récepteurs étudiés distinguent les analogues du GLP-1 des analogues de l’amyline. Chaque fiche relie le composé aux publications qui le décrivent.",
+      "cienciadelapiel": "Pour lire une étude sur la peau, identifiez la substance et le modèle étudiés. Une publication sur le GHK-Cu concerne le complexe cuivre-peptide, même quand il figure dans un mélange.",
+      "nootropicos": "Semax et Selank sont des peptides distincts. Le NAD appartient à une autre famille, celle des coenzymes. La documentation de chaque fiche permet de retrouver la substance étudiée.",
+      "longevidad": "Les travaux regroupés sous le thème de la longévité portent sur des objets différents. Pour le NAD, la mesure concerne notamment les réserves cellulaires de cette coenzyme.",
+      "miociencia": "Cette gamme comprend des composés individuels et des associations. Pour comparer deux références, vérifiez si la quantité désigne un seul composé ou le contenu total du mélange.",
+      "investigaciondetejidos": "Les fiches distinguent le BPC-157, le TB-500 et les mélanges qui les réunissent. Le modèle expérimental et le composé étudié figurent dans les publications associées."
+    },
     "metaTitle": "{name} — peptides de recherche",
     "metaDescription": "{count, plural, one {# composé de recherche} other {# composés de recherche}} dans la gamme {name} de Nexum Labs. Comparez les formats du catalogue et leur documentation.",
     "heading": "{name}",
@@ -760,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Conditions applicables aux commandes, aux paiements et à l’utilisation de la boutique Nexum Labs.",
       "title": "Conditions Générales de Vente et d’Utilisation",
       "sections": [
         {
@@ -1220,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "Données personnelles recueillies par Nexum Labs, finalités du traitement et modalités d’exercice de vos droits.",
       "title": "Politique de confidentialité",
       "sections": [
         {
@@ -1455,6 +1466,7 @@
       "contentsHeading": "Sommaire"
     },
     "shipping": {
+      "description": "Pays desservis par Nexum Labs, tarifs, délais de livraison et suivi de votre colis.",
       "title": "Expédition et livraison",
       "sections": [
         {
@@ -1735,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Identité de l’éditeur de la boutique Nexum Labs, coordonnées et informations sur la propriété intellectuelle.",
       "title": "Mentions légales",
       "sections": [
         {

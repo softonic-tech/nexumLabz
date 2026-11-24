@@ -73,7 +73,16 @@ describe("middleware", () => {
     // Not a lookalike: `routing` is the single source of the locale list, the
     // default locale and the prefix strategy, shared with `@nexum/i18n`.
     expect(createMiddleware).toHaveBeenCalledWith(routing);
+    expect(routing.alternateLinks).toBe(false);
     expect(middleware).toBeTypeOf("function");
+  });
+
+  it("laisse chaque page annoncer ses traductions réellement publiées", async () => {
+    const { default: createIntl } = await vi.importActual<typeof import("next-intl/middleware")>("next-intl/middleware");
+    const handle = createIntl(routing);
+    for (const path of ["/fr/comment-lire-un-coa", "/es/blog/bpc-157", "/fr/buy/belgium/reta"]) {
+      expect(handle(requestFor(path)).headers.get("link")).toBeNull();
+    }
   });
 
   it("runs on the pages that must be locale-prefixed", () => {

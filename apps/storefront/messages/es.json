@@ -573,6 +573,15 @@
     "empty": "Estamos reponiendo packs — vuelve pronto."
   },
   "categories": {
+    "guides": {
+      "essentials": "Esta selección reúne péptidos individuales y mezclas. Compara los componentes y la cantidad indicada por vial.",
+      "metabolico": "Los receptores estudiados permiten distinguir los análogos del GLP-1 de los de la amilina. Cada ficha enlaza el compuesto con sus publicaciones.",
+      "cienciadelapiel": "Para leer un estudio sobre la piel, identifica la sustancia y el modelo estudiados. Una publicación sobre GHK-Cu trata del complejo cobre-péptido, incluso si también aparece en una mezcla.",
+      "nootropicos": "Semax y Selank son péptidos distintos. El NAD pertenece a otra familia, la de las coenzimas. Las referencias de cada ficha identifican la sustancia estudiada.",
+      "longevidad": "La investigación sobre longevidad reúne preguntas diferentes. En el caso del NAD, una de ellas es cómo medir esta coenzima en distintos compartimentos celulares.",
+      "miociencia": "Esta gama incluye compuestos individuales y combinaciones. Al comparar dos referencias, comprueba si la cantidad corresponde a un compuesto o a toda la mezcla.",
+      "investigaciondetejidos": "Las fichas distinguen el BPC-157, el TB-500 y las mezclas de ambos. Las publicaciones enlazadas permiten identificar el modelo experimental y el compuesto estudiado."
+    },
     "metaTitle": "{name} — péptidos de investigación",
     "metaDescription": "{count, plural, one {# compuesto de investigación} other {# compuestos de investigación}} en la gama {name} de Nexum Labs. Compara los formatos del catálogo y su documentación.",
     "heading": "{name}",
@@ -760,6 +769,7 @@
   },
   "legal": {
     "terms": {
+      "description": "Condiciones aplicables a los pedidos, los pagos y el uso de la tienda Nexum Labs.",
       "title": "Condiciones Generales de Venta y Uso",
       "contentsHeading": "Índice",
       "contents": [
@@ -1220,6 +1230,7 @@
       ]
     },
     "privacy": {
+      "description": "Qué datos personales recoge Nexum Labs, para qué los utiliza y cómo ejercer tus derechos.",
       "title": "Política de privacidad",
       "sections": [
         {
@@ -1455,6 +1466,7 @@
       "contentsHeading": "Índice"
     },
     "shipping": {
+      "description": "Destinos de envío de Nexum Labs, gastos de entrega, plazos estimados y seguimiento del paquete.",
       "title": "Envíos y entrega",
       "sections": [
         {
@@ -1735,6 +1747,7 @@
       ]
     },
     "notice": {
+      "description": "Identidad del editor de la tienda Nexum Labs, datos de contacto e información sobre propiedad intelectual.",
       "title": "Aviso legal",
       "sections": [
         {

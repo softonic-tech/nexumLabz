@@ -9,7 +9,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "legal" });
-  return pageMetadata({ locale, path: "/terms", title: t("terms.title") });
+  return pageMetadata({ locale, path: "/terms", title: t("terms.title"), description: t("terms.description") });
 }
 
 export default async function TermsPage({ params }: PageProps) {
