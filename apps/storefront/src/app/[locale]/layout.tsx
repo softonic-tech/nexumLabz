@@ -128,7 +128,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         </head>
       )}
       <body className="font-sans antialiased">
-        <OrganizationJsonLd />
+        <OrganizationJsonLd locale={activeLocale} />
         <NextIntlClientProvider>
           {/* MOUNTED FIRST, and outside `CartProvider` — it needs no cart
               context, and its own note explains why it resolves on the client

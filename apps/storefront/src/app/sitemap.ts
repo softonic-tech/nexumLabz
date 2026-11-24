@@ -4,7 +4,7 @@ import { STOREFRONT_LOCALES } from "@nexum/i18n";
 import { fetchAllBlogPosts, fetchAllProducts, fetchCategories, fetchCertificates } from "@/lib/api";
 import { moleculePages } from "@/lib/catalog/certificate-pages";
 import { dosagePages } from "@/lib/catalog/dosage";
-import { blogLocales } from "@/lib/catalog/view";
+import { blogLocales, variantMedia } from "@/lib/catalog/view";
 import { LOCALIZED_PAGES, localizedPageAlternates, type LocalizedPage } from "@/lib/localized-pages";
 import { selectHomeCategories } from "@/lib/home";
 import { COUNTRY_PRODUCT_LOCALES, SERVED_COUNTRIES, isProductCountry } from "@/lib/shipping/served-countries";
@@ -101,9 +101,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(product.updatedAt),
       ...(product.media.length === 0 ? {} : { images: product.media.map((asset) => asset.url) }),
     })),
-    ...dosagePages(product).flatMap((page) =>
-      everyLocale(`/products/${product.slug}/${page.slug}`, 0.7, "weekly"),
-    ),
+    ...dosagePages(product).flatMap((page) => {
+      const image = variantMedia(product, page.variant);
+      return everyLocale(`/products/${product.slug}/${page.slug}`, 0.7, "weekly").map((entry) => ({
+        ...entry,
+        ...(image ? { images: [image.url] } : {}),
+      }));
+    }),
   ]);
 
   // Only the categories a shopper can browse: an empty one is a 404.

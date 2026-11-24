@@ -62,54 +62,25 @@ export async function renderProductDetail({ product, locale, dosageSlug }: Produ
   const rating = productRating(product.slug);
   const category = product.categories.at(0);
 
-  // AFTER the product, not alongside it, for two reasons: a bad slug never
-  // spends this request at all, and excluding the page's own product needs its
-  // id — the API resolves HISTORIC slugs, so the slug in the URL is not reliably
-  // the one this product now answers to.
-  //
-  // It cannot throw: `fetchAddOns` degrades every failure to an empty list, so
-  // an upsell can never take down the page that sells.
-  const addOns = await fetchAddOns({ product });
-  // The 2x1 notice under the price — catalogue products only: an add-on (the
-  // water, syringes, wipes) is unlisted and gets no free unit. Never throws.
-  const promotion = product.listed ? await fetchCurrentPromotion() : null;
+  // Ces lectures dépendent uniquement du produit déjà résolu. Une rubrique indisponible peut rester vide.
+  const [addOns, promotion, packComponents, related, analyses, posts] = await Promise.all([
+    fetchAddOns({ product }),
+    product.listed ? fetchCurrentPromotion() : null,
+    fetchPackComponents(product),
+    category
+      ? fetchProducts({ category: category.slug, limit: RELATED_PRODUCTS_COUNT + 1, locale })
+          .then((page) => page.items.filter((item) => item.id !== product.id).slice(0, RELATED_PRODUCTS_COUNT))
+          .catch(() => [])
+      : [],
+    fetchCertificates().then((items) => findMoleculePage(items, product.slug)).catch(() => undefined),
+    fetchAllBlogPosts({ locale }).catch(() => []),
+  ]);
 
-  // A PACK's own components, resolved for the read-only "this pack includes…"
-  // panel below. `fetchPackComponents` costs nothing for every non-PACK
-  // product — `packComponents` is empty for all of them, so no request runs.
-  const packComponents = await fetchPackComponents(product);
-
-  // RELATED = "same category", the only signal the catalog actually carries —
-  // there is no curated or purchase-history-based relation to read instead.
-  // A product with no category, or an API hiccup, simply shows no section
-  // rather than a broken one; `fetchAddOns` above sets the precedent for
-  // degrading an upsell to nothing instead of failing the page that sells.
-  const related =
-    category === undefined
-      ? []
-      : await fetchProducts({
-          category: category.slug,
-          limit: RELATED_PRODUCTS_COUNT + 1,
-          locale,
-        })
-          .then((page) => page.items.filter((item) => item.id !== product.id))
-          .then((items) => items.slice(0, RELATED_PRODUCTS_COUNT))
-          .catch(() => []);
-
-  // The link to this product's own analysis pages. Same degradation rule: a
-  // register that cannot be read hides the link, never the product.
-  const analyses = await fetchCertificates()
-    .then((certificates) => findMoleculePage(certificates, product.slug))
-    .catch(() => undefined);
-
-  // This product's own questions first, then the store's standing ones.
   const publications = literatureFor(product, packComponents.map((row) => row.product));
-  const articles = await fetchAllBlogPosts({ locale })
-    .then((posts) => posts.flatMap((post) => {
-      const copy = blogTranslation(post, locale);
-      return copy && articleMentionsProduct(copy.title, product, locale) ? [{ slug: post.slug, title: copy.title }] : [];
-    }))
-    .catch(() => []);
+  const articles = posts.flatMap((post) => {
+    const copy = blogTranslation(post, locale);
+    return copy && articleMentionsProduct(copy.title, product, locale) ? [{ slug: post.slug, title: copy.title }] : [];
+  });
   const formatName = currentDosage && (dosageLabel(currentDosage.variant, locale) ?? currentDosage.slug);
   const productFaq = [
     ...productQuestions({ product, name, locale, analyses, t: (key, values) => t(`ownFaq.${key}`, values) }),

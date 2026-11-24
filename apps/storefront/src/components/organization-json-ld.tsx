@@ -1,3 +1,4 @@
+import type { Locale } from "@nexum/contracts";
 import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES } from "@nexum/i18n";
 import { SERVED_COUNTRIES } from "@/lib/shipping/served-countries";
 import { absoluteUrl, siteOrigin } from "@/lib/site";
@@ -12,7 +13,7 @@ import { INSTAGRAM_URL, SUPPORT_EMAIL, TELEGRAM_URL, TIKTOK_URL } from "@/lib/so
  * are the legal notice's own words; no street address is published there, so
  * none is declared here.
  */
-export function OrganizationJsonLd() {
+export function OrganizationJsonLd({ locale }: { locale: Locale }) {
   const origin = siteOrigin();
   const home = absoluteUrl(DEFAULT_STOREFRONT_LOCALE, "/");
 
@@ -34,6 +35,11 @@ export function OrganizationJsonLd() {
           email: SUPPORT_EMAIL,
           url: absoluteUrl(DEFAULT_STOREFRONT_LOCALE, "/contact"),
           availableLanguage: [...STOREFRONT_LOCALES],
+        },
+        hasMerchantReturnPolicy: {
+          "@type": "MerchantReturnPolicy",
+          applicableCountry: SERVED_COUNTRIES.map((country) => country.code),
+          merchantReturnLink: absoluteUrl(locale, "/returns"),
         },
         areaServed: SERVED_COUNTRIES.map((country) => ({
           "@type": "Country",

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { DEFAULT_STOREFRONT_LOCALE, STOREFRONT_LOCALES, isStorefrontLocale } from "@nexum/i18n";
 import type { Locale } from "@nexum/contracts";
+import { localeDestination } from "@/lib/locale-destination";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { LanguageFlag } from "@/components/language-flag";
 
@@ -54,7 +55,7 @@ export function HeaderLanguageSwitcher() {
 
   function choose(next: Locale): void {
     setOpen(false);
-    if (next !== locale) router.replace(pathname, { locale: next });
+    if (next !== locale) router.replace(localeDestination(pathname, locale, next), { locale: next });
   }
 
   return (

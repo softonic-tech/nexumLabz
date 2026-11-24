@@ -7,6 +7,7 @@ import { ProductCatalog } from "@/components/product-catalog";
 import { Link } from "@/i18n/navigation";
 import { catalogKindQuery } from "@/lib/catalog/listing";
 import { languageTag, pickTranslation } from "@/lib/catalog/view";
+import { selectHomeCategories } from "@/lib/home";
 import { pageMetadata } from "@/lib/page-metadata";
 
 /**
@@ -98,14 +99,22 @@ function requestedSearch(
   return trimmed.length < MIN_SEARCH_TERM_LENGTH || trimmed.length > 120 ? undefined : trimmed;
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: ProductsPageProps): Promise<Metadata> {
   const { locale } = await params;
+  const query = await searchParams;
   const t = await getTranslations({ locale, namespace: "products" });
-  return pageMetadata({ locale, path: "/products", title: t("title"), description: t("intro") });
+  const metadata = pageMetadata({ locale, path: "/products", title: t("title"), description: t("intro") });
+  if (requestedSearch(query)) {
+    return { ...metadata, alternates: null, robots: { index: false, follow: true } };
+  }
+
+  const slug = requestedCategory(query);
+  if (!slug) return metadata;
+  const activeLocale = isStorefrontLocale(locale) ? locale : DEFAULT_STOREFRONT_LOCALE;
+  const categories = await fetchCategories({ locale: activeLocale });
+  if (!selectHomeCategories(categories).some((category) => category.slug === slug)) return metadata;
+
+  return pageMetadata({ locale, path: `/categories/${slug}`, title: t("title"), description: t("intro") });
 }
 
 export default async function ProductsPage({ params, searchParams }: ProductsPageProps) {

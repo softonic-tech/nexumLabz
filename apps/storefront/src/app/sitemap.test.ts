@@ -134,12 +134,14 @@ describe("sitemap — SEO landing pages", () => {
         slug: "reta",
         media: [],
         variants: [
-          { id: "a", sku: "R-10", isActive: true, price: { gross: 100 }, name: { es: "10 mg" } },
+          { id: "a", image: { url: "https://media.test/reta-10.jpg" }, sku: "R-10", isActive: true, price: { gross: 100 }, name: { es: "10 mg" } },
           { id: "b", sku: "R-20", isActive: true, price: { gross: 200 }, name: { es: "20 mg" } },
         ],
       },
     ]);
-    const urls = (await sitemap()).map((entry) => entry.url);
+    const entries = await sitemap();
+    const urls = entries.map((entry) => entry.url);
+    expect(entries.find((entry) => entry.url === "https://shop.test/fr/products/reta/10-mg")?.images).toEqual(["https://media.test/reta-10.jpg"]);
     expect(urls).toContain("https://shop.test/products/reta/10-mg");
     expect(urls).toContain("https://shop.test/nl/products/reta/20-mg");
   });
