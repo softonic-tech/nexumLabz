@@ -538,6 +538,7 @@
       "servicePoint": {
         "heading": "Afhaalpunt",
         "helper": "Kies je afhaalpunt om de bestelling te bevestigen",
+        "placeholder": "Kies een afhaalpunt",
         "needPostcode": "Vul je land en postcode in om afhaalpunten te zien.",
         "loading": "Afhaalpunten zoeken…",
         "noneNearby": "Deze vervoerder heeft geen afhaalpunten in de buurt van die postcode. Probeer een andere postcode of kies een andere verzendmethode.",
@@ -875,7 +876,7 @@
           "content": [
             {
               "type": "paragraph",
-              "text": "“Nexum Labs”, “wij”, “ons”, “onze”: Nexum Labs LLC, een vennootschap met beperkte aansprakelijkheid, opgericht in de staat New Mexico, Verenigde Staten."
+              "text": "“Nexum Labs”, “wij”, “ons”, “onze”: NEXUM BIOHACK LTD, een bedrijf gevestigd in Duitsland."
             },
             {
               "type": "paragraph",
@@ -1235,7 +1236,7 @@
       "sections": [
         {
           "heading": "1. Verwerkingsverantwoordelijke",
-          "text": "Nexum Labs LLC, een vennootschap opgericht in de staat New Mexico, Verenigde Staten, bepaalt de doeleinden en middelen van de in dit Privacybeleid beschreven verwerking."
+          "text": "NEXUM BIOHACK LTD, een bedrijf gevestigd in Duitsland, bepaalt de doeleinden en middelen van de in dit Privacybeleid beschreven verwerking."
         },
         {
           "heading": "2. Gegevens die wij verzamelen",
@@ -1320,7 +1321,7 @@
             {
               "type": "list",
               "items": [
-                "bevoegd personeel van Nexum Labs LLC;",
+                "bevoegd personeel van NEXUM BIOHACK LTD;",
                 "betaalproviders en banken;",
                 "aanbieders van betalingen in cryptovaluta;",
                 "vervoerders en logistieke diensten;",
@@ -1341,7 +1342,7 @@
         },
         {
           "heading": "8. Betalingen",
-          "text": "De voor een transactie gekozen betaalprovider verwerkt de betalingsgegevens volgens zijn eigen voorwaarden. Afhankelijk van de dienst treedt hij op als verwerkingsverantwoordelijke of als verwerker. Nexum Labs LLC slaat geen volledige bankkaartgegevens op haar servers op."
+          "text": "De voor een transactie gekozen betaalprovider verwerkt de betalingsgegevens volgens zijn eigen voorwaarden. Afhankelijk van de dienst treedt hij op als verwerkingsverantwoordelijke of als verwerker. NEXUM BIOHACK LTD slaat geen volledige bankkaartgegevens op haar servers op."
         },
         {
           "heading": "9. Bewaring",
@@ -1404,7 +1405,7 @@
           "content": [
             {
               "type": "paragraph",
-              "text": "Nexum Labs LLC is gevestigd in de Verenigde Staten, in de staat New Mexico. Bepaalde gegevens kunnen daarom worden verwerkt in of geraadpleegd vanuit de Verenigde Staten en landen waar onze dienstverleners actief zijn, onder meer voor hosting, betalingsverwerking en logistiek."
+              "text": "NEXUM BIOHACK LTD is een bedrijf gevestigd in Duitsland. Bepaalde gegevens kunnen worden verwerkt in of geraadpleegd vanuit landen waar onze dienstverleners actief zijn, onder meer voor hosting, betalingsverwerking en logistiek."
             },
             {
               "type": "paragraph",
@@ -1459,7 +1460,7 @@
         },
         {
           "heading": "16. Wijzigingen",
-          "text": "Nexum Labs LLC kan dit Privacybeleid bijwerken. De datum van de laatste bijwerking staat bovenaan de pagina. Wijzigingen worden van kracht op het moment van publicatie, onder voorbehoud van het toepasselijke recht."
+          "text": "NEXUM BIOHACK LTD kan dit Privacybeleid bijwerken. De datum van de laatste bijwerking staat bovenaan de pagina. Wijzigingen worden van kracht op het moment van publicatie, onder voorbehoud van het toepasselijke recht."
         }
       ],
       "updatedAt": "Laatst bijgewerkt: 4 oktober 2026",
@@ -1752,7 +1753,7 @@
       "sections": [
         {
           "heading": "Exploitant van de website",
-          "text": "Deze Site wordt geëxploiteerd door Nexum Labs LLC, een vennootschap met beperkte aansprakelijkheid, opgericht in de staat New Mexico, Verenigde Staten. Voor vragen kunt u gebruikmaken van het contactformulier op deze Site."
+          "text": "Deze Site wordt geëxploiteerd door NEXUM BIOHACK LTD, een bedrijf gevestigd in Duitsland. Voor vragen kunt u gebruikmaken van het contactformulier op deze Site."
         },
         {
           "heading": "Intellectueel eigendom",
@@ -2256,7 +2257,7 @@
     "compliance": [
       "Uitsluitend voor onderzoek — duidelijk vermeld op elke pagina.",
       "Geen gezondheidsclaims, geen doseringsadvies, geen in-vivogebruik.",
-      "Het bedrijf achter de winkel, Nexum Labs LLC, staat in de juridische informatie.",
+      "Het bedrijf achter de winkel, NEXUM BIOHACK LTD, staat in de juridische informatie.",
       "AVG-conform, geen gegevens verkocht aan derden."
     ],
     "complianceFooter": {
@@ -2361,7 +2362,7 @@
     "pillars": [
       {
         "strong": "3+ jaar actief.",
-        "rest": "Continue activiteit sinds 2023, door Nexum Labs LLC, het bedrijf dat in de juridische informatie staat."
+        "rest": "Continue activiteit sinds 2023, door NEXUM BIOHACK LTD, het bedrijf dat in de juridische informatie staat."
       },
       {
         "strong": "Gepubliceerde partijresultaten",
@@ -2381,7 +2382,7 @@
       }
     ],
     "companyHeading": "Het bedrijf",
-    "company": "Nexum Labs wordt geëxploiteerd door Nexum Labs LLC, een vennootschap met beperkte aansprakelijkheid opgericht in de staat New Mexico (Verenigde Staten). Bestellingen vertrekken vanuit het logistieke centrum in de Europese Unie, met tracking van begin tot eind binnen de EU. De juridische informatie noemt het bedrijf; vragen lopen via het contactformulier.",
+    "company": "Nexum Labs wordt geëxploiteerd door NEXUM BIOHACK LTD, een bedrijf gevestigd in Duitsland. Bestellingen vertrekken vanuit het logistieke centrum in de Europese Unie, met tracking van begin tot eind binnen de EU. De juridische informatie noemt het bedrijf; vragen lopen via het contactformulier.",
     "shipHeading": "Verzending",
     "ship": "Verzending vanuit de Europese Unie naar alle 27 lidstaten, met tracking. Bestellingen betaald vóór 14:00 CET worden binnen 24–48 uur verstuurd.",
     "ctaBefore": "Bekijk het bewijs: ",
@@ -2404,7 +2405,7 @@
     "missionHeading": "Wat we doen",
     "mission": "Nexum Labs levert stoffen voor laboratoriumonderzoek. Het openbare register vermeldt voor welke monsters een rapport beschikbaar is.",
     "whereHeading": "Waar we zijn",
-    "where": "Het bedrijf achter de winkel is Nexum Labs LLC, opgericht in de staat New Mexico (Verenigde Staten). Bestellingen vertrekken vanuit ons logistieke centrum in de Europese Unie naar België, Duitsland, Frankrijk, Italië, Luxemburg, Nederland, Portugal en Spanje, elk met een eigen trackingnummer.",
+    "where": "Het bedrijf achter de winkel is NEXUM BIOHACK LTD, een bedrijf gevestigd in Duitsland. Bestellingen vertrekken vanuit ons logistieke centrum in de Europese Unie naar België, Duitsland, Frankrijk, Italië, Luxemburg, Nederland, Portugal en Spanje, elk met een eigen trackingnummer.",
     "notHeading": "Wat we niet zijn",
     "not": "We zijn geen doorverkoper van batches van derden. Elk certificaat op de certificatenpagina hoort bij een batch die wij zelf hebben laten testen. We leveren niet in bulk aan andere winkels: nexumlabs.eu is de enige online winkel die Nexum Labs-peptiden verkoopt.",
     "ctaBefore": "Meer: onze ",

@@ -24,11 +24,11 @@ export function OrganizationJsonLd({ locale }: { locale: Locale }) {
         "@type": "Organization",
         "@id": `${origin}#organization`,
         name: "Nexum Labs",
-        legalName: "Nexum Labs LLC",
+        legalName: "NEXUM BIOHACK LTD",
         url: home,
         logo: `${origin}/icon.png`,
         email: SUPPORT_EMAIL,
-        address: { "@type": "PostalAddress", addressRegion: "NM", addressCountry: "US" },
+        address: { "@type": "PostalAddress", addressCountry: "DE" },
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "customer support",

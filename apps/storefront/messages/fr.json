@@ -538,6 +538,7 @@
       "servicePoint": {
         "heading": "Point relais",
         "helper": "Choisissez un point relais pour confirmer la commande",
+        "placeholder": "Sélectionnez un point relais",
         "needPostcode": "Indiquez votre pays et votre code postal pour afficher les points relais.",
         "loading": "Recherche de points relais…",
         "noneNearby": "Ce transporteur n’a pas de point relais près de ce code postal. Essayez un autre code ou un autre mode de livraison.",
@@ -792,7 +793,7 @@
           "content": [
             {
               "type": "paragraph",
-              "text": "« Nexum Labs », « nous », « notre » : Nexum Labs LLC, société constituée sous forme de LLC dans l’État du Nouveau-Mexique, États-Unis."
+              "text": "« Nexum Labs », « nous », « notre » : NEXUM BIOHACK LTD, société située en Allemagne."
             },
             {
               "type": "paragraph",
@@ -1235,7 +1236,7 @@
       "sections": [
         {
           "heading": "1. Responsable du traitement",
-          "text": "Nexum Labs LLC, société constituée dans l’État du Nouveau-Mexique (États-Unis), détermine les finalités et les moyens des traitements décrits dans la présente Politique."
+          "text": "NEXUM BIOHACK LTD, société située en Allemagne, détermine les finalités et les moyens des traitements décrits dans la présente Politique."
         },
         {
           "heading": "2. Données collectées",
@@ -1320,7 +1321,7 @@
             {
               "type": "list",
               "items": [
-                "au personnel habilité de Nexum Labs LLC ;",
+                "au personnel habilité de NEXUM BIOHACK LTD ;",
                 "aux prestataires de paiement et établissements bancaires ;",
                 "aux prestataires de paiement en cryptomonnaies ;",
                 "aux transporteurs et services logistiques ;",
@@ -1341,7 +1342,7 @@
         },
         {
           "heading": "8. Paiements",
-          "text": "Les données de paiement sont traitées par le prestataire choisi au moment de la transaction, selon ses propres conditions. Ce prestataire agit en qualité de responsable du traitement ou de sous-traitant selon le service concerné. Nexum Labs LLC ne stocke pas les données complètes de carte bancaire sur ses serveurs."
+          "text": "Les données de paiement sont traitées par le prestataire choisi au moment de la transaction, selon ses propres conditions. Ce prestataire agit en qualité de responsable du traitement ou de sous-traitant selon le service concerné. NEXUM BIOHACK LTD ne stocke pas les données complètes de carte bancaire sur ses serveurs."
         },
         {
           "heading": "9. Durées de conservation",
@@ -1404,7 +1405,7 @@
           "content": [
             {
               "type": "paragraph",
-              "text": "Nexum Labs LLC est établie aux États-Unis, dans l’État du Nouveau-Mexique. Certaines données peuvent donc être traitées ou consultées depuis les États-Unis et depuis les pays où nos prestataires opèrent, notamment pour l’hébergement, les paiements et la logistique."
+              "text": "NEXUM BIOHACK LTD est une société située en Allemagne. Certaines données peuvent être traitées ou consultées depuis les pays où nos prestataires opèrent, notamment pour l’hébergement, les paiements et la logistique."
             },
             {
               "type": "paragraph",
@@ -1459,7 +1460,7 @@
         },
         {
           "heading": "16. Modifications",
-          "text": "Nexum Labs LLC peut modifier la présente Politique. La date de dernière mise à jour est affichée en tête de page. Les modifications prennent effet à compter de leur publication, sous réserve des règles applicables."
+          "text": "NEXUM BIOHACK LTD peut modifier la présente Politique. La date de dernière mise à jour est affichée en tête de page. Les modifications prennent effet à compter de leur publication, sous réserve des règles applicables."
         }
       ],
       "updatedAt": "Dernière mise à jour : 4 octobre 2026",
@@ -1752,7 +1753,7 @@
       "sections": [
         {
           "heading": "Éditeur du Site",
-          "text": "Le présent Site est exploité par Nexum Labs LLC, société à responsabilité limitée constituée dans l’État du Nouveau-Mexique, États-Unis. Pour toute demande, utilisez le formulaire de contact du Site."
+          "text": "Le présent Site est exploité par NEXUM BIOHACK LTD, société située en Allemagne. Pour toute demande, utilisez le formulaire de contact du Site."
         },
         {
           "heading": "Propriété intellectuelle",
@@ -2256,7 +2257,7 @@
     "compliance": [
       "Usage réservé à la recherche — indiqué clairement sur chaque page.",
       "Aucune allégation de santé, aucune consigne de dosage, aucun usage in vivo.",
-      "La société exploitante, Nexum Labs LLC, est nommée dans les mentions légales.",
+      "La société exploitante, NEXUM BIOHACK LTD, est nommée dans les mentions légales.",
       "Conforme au RGPD, aucune donnée vendue à un tiers."
     ],
     "complianceFooter": {
@@ -2361,7 +2362,7 @@
     "pillars": [
       {
         "strong": "Plus de 3 ans d’activité.",
-        "rest": "Activité continue depuis 2023, par Nexum Labs LLC, la société nommée dans les mentions légales."
+        "rest": "Activité continue depuis 2023, par NEXUM BIOHACK LTD, la société nommée dans les mentions légales."
       },
       {
         "strong": "Résultats des lots publiés",
@@ -2381,7 +2382,7 @@
       }
     ],
     "companyHeading": "La société",
-    "company": "Nexum Labs est exploité par Nexum Labs LLC, une société à responsabilité limitée constituée dans l’État du Nouveau-Mexique (États-Unis). Les commandes partent de son centre logistique dans l’Union européenne, avec un suivi de bout en bout dans l’UE. Les mentions légales identifient la société ; les demandes passent par le formulaire de contact.",
+    "company": "Nexum Labs est exploité par NEXUM BIOHACK LTD, une société située en Allemagne. Les commandes partent de son centre logistique dans l’Union européenne, avec un suivi de bout en bout dans l’UE. Les mentions légales identifient la société ; les demandes passent par le formulaire de contact.",
     "shipHeading": "Expédition",
     "ship": "Expédition depuis l’Union européenne vers les 27 États membres, avec suivi. Commandes payées avant 14 h CET expédiées sous 24–48 heures.",
     "ctaBefore": "Vérifier la preuve : ",
@@ -2404,7 +2405,7 @@
     "missionHeading": "Ce que nous faisons",
     "mission": "Nexum Labs propose des composés pour la recherche en laboratoire. Le registre public identifie les échantillons pour lesquels un rapport est disponible.",
     "whereHeading": "Où nous sommes",
-    "where": "La société derrière la boutique est Nexum Labs LLC, constituée dans l’État du Nouveau-Mexique (États-Unis). Les commandes partent de notre centre logistique dans l’Union européenne vers l’Allemagne, la Belgique, l’Espagne, la France, l’Italie, le Luxembourg, les Pays-Bas et le Portugal, chacune avec son numéro de suivi.",
+    "where": "La société derrière la boutique est NEXUM BIOHACK LTD, société située en Allemagne. Les commandes partent de notre centre logistique dans l’Union européenne vers l’Allemagne, la Belgique, l’Espagne, la France, l’Italie, le Luxembourg, les Pays-Bas et le Portugal, chacune avec son numéro de suivi.",
     "notHeading": "Ce que nous ne sommes pas",
     "not": "Nous ne revendons pas de lots de tiers. Chaque certificat sur la page des certificats correspond à un lot analysé par nos soins. Nous ne vendons pas en gros à d’autres boutiques : nexumlabs.eu est la seule boutique en ligne qui vend des peptides Nexum Labs.",
     "ctaBefore": "Pour aller plus loin : nos ",

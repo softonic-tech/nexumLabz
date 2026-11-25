@@ -52,10 +52,10 @@ import { collectTrafficSignals } from "@/lib/analytics/traffic";
  *    and this page hands the browser to it. An order becomes PAID only via a
  *    signature-verified webhook; the return screen polls.
  *
- * ADDRESS NULLS ARE EXPLICIT. `addressFieldsSchema` declares `company`, `line2`,
- * `region` and `phone` as `.nullable()`, not `.nullish()`, so those keys are
- * REQUIRED and an omitted one is a validation failure. Empty inputs are
- * therefore converted to `null` on submit rather than sent as `""`.
+ * ONLY WHAT THE LABEL NEEDS (client request, November 2026): name, email,
+ * address and phone. Company, address line 2, region and VAT number are not
+ * asked. `addressFieldsSchema` declares those address keys `.nullable()`, not
+ * `.nullish()`, so they are still sent — as explicit `null`.
  */
 
 /** Debounce on the destination fields before spending a shipping quote. */
@@ -120,16 +120,12 @@ export function CheckoutForm() {
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [company, setCompany] = useState("");
   const [line1, setLine1] = useState("");
   const [houseNumber, setHouseNumber] = useState("");
-  const [line2, setLine2] = useState("");
   const [city, setCity] = useState("");
-  const [region, setRegion] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [countryCode, setCountryCode] = useState("");
   const [phone, setPhone] = useState("");
-  const [vatNumber, setVatNumber] = useState("");
   // Pre-ticked at the client's request (November 2026); unticking still blocks submission.
   const [acceptedTerms, setAcceptedTerms] = useState(true);
 
@@ -293,15 +289,15 @@ export function CheckoutForm() {
           shippingAddress: {
             firstName,
             lastName,
-            company: blankToNull(company),
+            company: null,
             line1,
             // Required at checkout (Sendcloud spec §3.4, D5): carriers such as
             // InPost ES take the house number apart from the street, and
             // several need a phone for pickup notifications.
             houseNumber: houseNumber.trim(),
-            line2: blankToNull(line2),
+            line2: null,
             city,
-            region: blankToNull(region),
+            region: null,
             postalCode,
             countryCode,
             phone: phone.trim(),
@@ -312,7 +308,7 @@ export function CheckoutForm() {
           shippingMethodId,
           // Only for a pickup method; a HOME rate refuses any point.
           servicePointId: needsServicePoint && servicePoint !== null ? servicePoint.id : null,
-          vatNumber: blankToNull(vatNumber),
+          vatNumber: null,
           locale,
           acceptedTermsVersion: TERMS_VERSION,
           // Null without marketing consent: then the API reports nothing.
@@ -438,15 +434,6 @@ export function CheckoutForm() {
               />
             </Field>
           </div>
-          <Field id="company" label={`${t("company")} (${t("optional")})`}>
-            <input
-              id="company"
-              autoComplete="organization"
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
-              className={INPUT_CLASS}
-            />
-          </Field>
           <Field id="line1" label={t("line1")}>
             <input
               id="line1"
@@ -467,15 +454,6 @@ export function CheckoutForm() {
               className={INPUT_CLASS}
             />
           </Field>
-          <Field id="line2" label={`${t("line2")} (${t("optional")})`}>
-            <input
-              id="line2"
-              autoComplete="address-line2"
-              value={line2}
-              onChange={(e) => setLine2(e.target.value)}
-              className={INPUT_CLASS}
-            />
-          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="city" label={t("city")}>
               <input
@@ -487,16 +465,7 @@ export function CheckoutForm() {
                 className={INPUT_CLASS}
               />
             </Field>
-            <Field id="region" label={`${t("region")} (${t("optional")})`}>
-              <input
-                id="region"
-                autoComplete="address-level1"
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field id="postalCode" label={t("postalCode")}>
+              <Field id="postalCode" label={t("postalCode")}>
               <input
                 id="postalCode"
                 required
@@ -532,14 +501,6 @@ export function CheckoutForm() {
               autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field id="vatNumber" label={`${t("vatNumber")} (${t("optional")})`}>
-            <input
-              id="vatNumber"
-              value={vatNumber}
-              onChange={(e) => setVatNumber(e.target.value)}
               className={INPUT_CLASS}
             />
           </Field>
@@ -792,19 +753,6 @@ function shippingMethodLabel(
   fallback: string,
 ): string {
   return pickLocaleText(option.name, locale) ?? Object.values(option.name).at(0) ?? fallback;
-}
-
-/**
- * `""` → `null`.
- *
- * The address schema's optional members are `.nullable()`, not `.nullish()`, so
- * an empty text input submitted as `""` is a `min(1)` failure on `line1`-style
- * fields and a meaningless empty string everywhere else. `null` is the shape
- * that says "not provided".
- */
-function blankToNull(value: string): string | null {
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
 }
 
 /**

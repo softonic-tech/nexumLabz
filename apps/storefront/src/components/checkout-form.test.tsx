@@ -172,6 +172,12 @@ async function fillAddress(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Teléfono"), "+34 600 000 000");
 }
 
+/** Choose a pickup point from the picker's dropdown, by its visible name. */
+async function pickPoint(user: ReturnType<typeof userEvent.setup>, name: RegExp): Promise<void> {
+  const option = await screen.findByRole("option", { name });
+  await user.selectOptions(screen.getByRole("combobox", { name: "Punto de recogida" }), option);
+}
+
 /**
  * jsdom implements `location.assign` as a "Not implemented" console error, so a
  * successful checkout would otherwise fill the run with noise and there would be
@@ -341,6 +347,16 @@ describe("CheckoutForm", () => {
       expect(textOf("summary-shipping")).toBe("Gratis");
       expect(textOf("summary-total")).toBe("69,00 €");
     });
+  });
+
+  it("asks only for name, email, address and phone — no company, line 2, region or VAT number", () => {
+    renderForm();
+    for (const id of ["company", "line2", "region", "vatNumber"]) {
+      expect(document.getElementById(id)).toBeNull();
+    }
+    for (const label of ["Email", "Nombre", "Apellidos", "Dirección", "Número", "Ciudad", "Código postal", "País", "Teléfono"]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
   });
 
   it("arrives with the terms pre-ticked, and blocks submission once they are unticked", async () => {
@@ -634,7 +650,7 @@ describe("CheckoutForm", () => {
       expect(screen.getByText("Elige un punto de recogida para continuar.")).toBeInTheDocument();
       expect(submitButton()).toHaveAttribute("aria-describedby", "service-point-hint");
 
-      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await pickPoint(user, /urbanwash/);
       expect(submitButton()).toBeEnabled();
       expect(screen.queryByText("Elige un punto de recogida para continuar.")).not.toBeInTheDocument();
 
@@ -676,7 +692,7 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await pickPoint(user, /urbanwash/);
       expect(submitButton()).toBeEnabled();
 
       await user.type(screen.getByLabelText("Ciudad"), "x");
@@ -688,12 +704,12 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await pickPoint(user, /urbanwash/);
 
       await user.click(screen.getByRole("radio", { name: /A domicilio/ }));
       await user.click(screen.getByRole("radio", { name: /InPost punto de recogida/ }));
 
-      expect(await screen.findByRole("radio", { name: /urbanwash/ })).not.toBeChecked();
+      expect(await screen.findByRole("combobox", { name: "Punto de recogida" })).toHaveValue("");
       expect(submitButton()).toBeDisabled();
     });
 
@@ -709,7 +725,7 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await pickPoint(user, /urbanwash/);
       await user.click(submitButton());
 
       const alert = await screen.findByRole("alert");
@@ -732,7 +748,7 @@ describe("CheckoutForm", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderForm();
       await choosePickup(user);
-      await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+      await pickPoint(user, /urbanwash/);
       await user.click(submitButton());
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Elige un punto de recogida para continuar.");

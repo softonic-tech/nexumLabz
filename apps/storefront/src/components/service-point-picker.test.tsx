@@ -110,7 +110,7 @@ describe("ServicePointPicker", () => {
     expect(fetchServicePoints).not.toHaveBeenCalled();
   });
 
-  it("shows a skeleton while loading, then the points in a labelled radio group", async () => {
+  it("shows a skeleton while loading, then the points in ONE dropdown, not a page-long list", async () => {
     let resolve: (value: unknown) => void = () => undefined;
     fetchServicePoints.mockImplementation(
       () =>
@@ -126,36 +126,42 @@ describe("ServicePointPicker", () => {
 
     const group = await screen.findByRole("group", { name: "Punto de recogida" });
     expect(within(group).getByText(esMessages.checkout.form.servicePoint.helper)).toBeInTheDocument();
-    expect(await within(group).findAllByRole("radio")).toHaveLength(2);
+    const select = await within(group).findByRole("combobox", { name: "Punto de recogida" });
     expect(screen.queryByTestId("service-point-skeleton")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 
-    const first = within(group).getByRole("radio", { name: /PAPELERIA PILI/ }).closest("label");
-    if (first === null) throw new Error("no label");
-    expect(within(first).getByText("PAPELERIA PILI")).toBeInTheDocument();
-    expect(within(first).getByText("CALLE DE LA BATALLA DE LEPANTO")).toBeInTheDocument();
-    expect(within(first).getByText("50002 ZARAGOZA")).toBeInTheDocument();
-    expect(
-      within(first).getByText("Lun–Vie 08:00–14:00, 17:00–20:30 · Sáb 08:00–14:00"),
-    ).toBeInTheDocument();
-    expect(within(first).getByText("1,1 km")).toBeInTheDocument();
-    expect(within(first).getByText("Punto de recogida")).toBeInTheDocument();
+    // A disabled placeholder first, then one option per point: name · street · distance.
+    const options = within(select).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      esMessages.checkout.form.servicePoint.placeholder,
+      "PAPELERIA PILI · CALLE DE LA BATALLA DE LEPANTO · 1,1 km",
+      expect.stringMatching(/^urbanwash · CALLE DEL OBISPO LAPLANA 7/),
+    ]);
+    expect(select).toHaveValue("");
+    // Nothing chosen yet: no detail card.
+    expect(screen.queryByTestId("service-point-selected")).not.toBeInTheDocument();
+  });
 
-    const locker = within(group).getByRole("radio", { name: /urbanwash/ }).closest("label");
-    if (locker === null) throw new Error("no label");
-    expect(within(locker).getByText("CALLE DEL OBISPO LAPLANA 7")).toBeInTheDocument();
-    expect(within(locker).getByText("Taquilla")).toBeInTheDocument();
-    expect(within(locker).getByText("Lun–Dom 08:00–23:00")).toBeInTheDocument();
+  it("shows the chosen point's address, hours and type under the dropdown", async () => {
+    fetchServicePoints.mockResolvedValue({ status: "OK", points: [PILI, LOCKER] });
+    render(picker({ selectedId: PILI.id }));
+
+    expect(await screen.findByRole("combobox")).toHaveValue(PILI.id);
+    const card = screen.getByTestId("service-point-selected");
+    expect(within(card).getByText("PAPELERIA PILI")).toBeInTheDocument();
+    expect(within(card).getByText("CALLE DE LA BATALLA DE LEPANTO")).toBeInTheDocument();
+    expect(within(card).getByText("50002 ZARAGOZA")).toBeInTheDocument();
+    expect(within(card).getByText("Lun–Vie 08:00–14:00, 17:00–20:30 · Sáb 08:00–14:00")).toBeInTheDocument();
+    expect(within(card).getByText("Punto de recogida")).toBeInTheDocument();
   });
 
   it("renders in English with English days and decimal point", async () => {
     fetchServicePoints.mockResolvedValue({ status: "OK", points: [PILI] });
-    render(picker({}, "en"));
+    render(picker({ selectedId: PILI.id }, "en"));
 
     expect(screen.getByRole("group", { name: "Pickup point" })).toBeInTheDocument();
-    expect(
-      await screen.findByText("Mon–Fri 08:00–14:00, 17:00–20:30 · Sat 08:00–14:00"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("1.1 km")).toBeInTheDocument();
+    expect(await screen.findByText("Mon–Fri 08:00–14:00, 17:00–20:30 · Sat 08:00–14:00")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /1\.1 km/ })).toBeInTheDocument();
   });
 
   it("sends the rate, destination and (trimmed, nullable) city", async () => {
@@ -171,28 +177,28 @@ describe("ServicePointPicker", () => {
     });
   });
 
-  it("reports the chosen point to the form, by mouse and by keyboard", async () => {
+  it("reports the chosen point to the form", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn<(point: ServicePoint) => void>();
     fetchServicePoints.mockResolvedValue({ status: "OK", points: [PILI, LOCKER] });
     render(picker({ onSelect }));
 
-    await user.click(await screen.findByRole("radio", { name: /urbanwash/ }));
+    await user.selectOptions(await screen.findByRole("combobox"), LOCKER.id);
     expect(onSelect).toHaveBeenLastCalledWith(LOCKER);
 
-    onSelect.mockClear();
-    const pili = screen.getByRole("radio", { name: /PAPELERIA PILI/ });
-    pili.focus();
-    await user.keyboard(" ");
+    await user.selectOptions(screen.getByRole("combobox"), PILI.id);
     expect(onSelect).toHaveBeenLastCalledWith(PILI);
   });
 
-  it("marks the selected point as checked", async () => {
+  it("shows the selected point as the dropdown's value, with its card", async () => {
     fetchServicePoints.mockResolvedValue({ status: "OK", points: [PILI, LOCKER] });
     render(picker({ selectedId: LOCKER.id }));
 
-    expect(await screen.findByRole("radio", { name: /urbanwash/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /PAPELERIA PILI/ })).not.toBeChecked();
+    expect(await screen.findByRole("combobox")).toHaveValue(LOCKER.id);
+    const card = screen.getByTestId("service-point-selected");
+    expect(within(card).getByText("CALLE DEL OBISPO LAPLANA 7")).toBeInTheDocument();
+    expect(within(card).getByText("Taquilla")).toBeInTheDocument();
+    expect(within(card).getByText("Lun–Dom 08:00–23:00")).toBeInTheDocument();
   });
 
   it("ADDRESS_NOT_FOUND asks to check the postcode", async () => {
@@ -202,7 +208,7 @@ describe("ServicePointPicker", () => {
     expect(
       await screen.findByText(esMessages.checkout.form.servicePoint.addressNotFound),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("NONE_NEARBY says so", async () => {
@@ -222,7 +228,7 @@ describe("ServicePointPicker", () => {
     expect(await screen.findByText(esMessages.checkout.form.servicePoint.unavailable)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: esMessages.checkout.form.servicePoint.retry }));
 
-    expect(await screen.findByRole("radio", { name: /PAPELERIA PILI/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /PAPELERIA PILI/ })).toBeInTheDocument();
     expect(fetchServicePoints).toHaveBeenCalledTimes(2);
   });
 

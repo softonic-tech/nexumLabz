@@ -21,8 +21,10 @@ import { formatOpeningHours, type DayLabels } from "@/lib/shipping/opening-hours
  * the catalogue — nothing the server sends is shown as prose except the point's
  * own name and address, which are data.
  *
- * Native radios inside a fieldset + legend: arrow keys move between points,
- * Space selects, and a screen reader announces the group by its heading.
+ * A NATIVE DROPDOWN, not a list (client request, November 2026): a dozen
+ * point cards took the whole page. Each option names the point, its street and
+ * distance; the chosen point's full address, hours and type show underneath.
+ * A native `<select>` keeps the phone's own picker and full keyboard support.
  */
 
 /** Same debounce as the quote: `postalCode` and `city` are typed a character at a time. */
@@ -141,6 +143,9 @@ export function ServicePointPicker({
     other: t("shopType.other"),
   };
 
+  const selected = state.kind === "ok" ? state.points.find((point) => point.id === selectedId) : undefined;
+  const selectedHours = selected === undefined ? "" : formatOpeningHours(selected.openingHours, days);
+
   return (
     <fieldset
       className="mt-3 rounded border border-line bg-surface p-4"
@@ -182,49 +187,52 @@ export function ServicePointPicker({
       )}
 
       {state.kind === "ok" && (
-        <ul className="mt-1 space-y-2">
-          {state.points.map((point) => {
-            const hours = formatOpeningHours(point.openingHours, days);
-            const street = [point.street, point.houseNumber].filter((part) => part.trim() !== "").join(" ");
-            const locality = [point.postalCode, point.city].filter((part) => part.trim() !== "").join(" ");
-            const checked = selectedId === point.id;
-            return (
-              <li key={point.id}>
-                <label
-                  className={`flex cursor-pointer items-start gap-3 rounded border bg-paper p-3 text-sm hover:border-accent ${
-                    checked ? "border-accent" : "border-line"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="servicePointId"
-                    value={point.id}
-                    checked={checked}
-                    onChange={() => onSelect(point)}
-                    className="mt-1"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="font-semibold text-ink">{point.name}</span>
-                      {point.distanceMeters !== null && (
-                        <span className="font-mono text-xs text-muted2">
-                          {t("distance", { km: kilometres.format(point.distanceMeters / 1000) })}
-                        </span>
-                      )}
-                    </span>
-                    {street !== "" && <span className="block text-muted">{street}</span>}
-                    {locality !== "" && <span className="block text-muted">{locality}</span>}
-                    {hours !== "" && <span className="mt-1 block text-xs text-muted2">{hours}</span>}
-                    <span className="mt-2 inline-block rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted2">
-                      {shopTypeLabel[point.shopType]}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <select
+            aria-label={t("heading")}
+            value={state.points.some((point) => point.id === selectedId) ? (selectedId ?? "") : ""}
+            onChange={(event) => {
+              const point = state.points.find((candidate) => candidate.id === event.target.value);
+              if (point !== undefined) onSelect(point);
+            }}
+            className="mt-1 w-full rounded border border-line bg-paper px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none"
+          >
+            <option value="" disabled>
+              {t("placeholder")}
+            </option>
+            {state.points.map((point) => (
+              <option key={point.id} value={point.id}>
+                {[
+                  point.name,
+                  streetOf(point),
+                  point.distanceMeters === null ? "" : t("distance", { km: kilometres.format(point.distanceMeters / 1000) }),
+                ]
+                  .filter((part) => part !== "")
+                  .join(" · ")}
+              </option>
+            ))}
+          </select>
+          {selected !== undefined && (
+            <div className="mt-3 rounded border border-accent bg-paper p-3 text-sm" data-testid="service-point-selected">
+              <span className="font-semibold text-ink">{selected.name}</span>
+              {streetOf(selected) !== "" && <span className="block text-muted">{streetOf(selected)}</span>}
+              {localityOf(selected) !== "" && <span className="block text-muted">{localityOf(selected)}</span>}
+              {selectedHours !== "" && <span className="mt-1 block text-xs text-muted2">{selectedHours}</span>}
+              <span className="mt-2 inline-block rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted2">
+                {shopTypeLabel[selected.shopType]}
+              </span>
+            </div>
+          )}
+        </>
       )}
     </fieldset>
   );
+}
+
+function streetOf(point: ServicePoint): string {
+  return [point.street, point.houseNumber].filter((part) => part.trim() !== "").join(" ");
+}
+
+function localityOf(point: ServicePoint): string {
+  return [point.postalCode, point.city].filter((part) => part.trim() !== "").join(" ");
 }
