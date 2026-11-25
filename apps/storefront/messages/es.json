@@ -2665,7 +2665,7 @@
     }
   },
   "promo": {
-    "endsIn": "Termina en",
+    "endsSoon": "Finaliza pronto",
     "productNotice": "Black Month 2×1: compra 1 y llévate 2. La unidad gratis se añade sola a tu carrito.",
     "cartStrip": "Black Month 2×1: 1 gratis de cada producto que compres",
     "free": "Gratis",
@@ -2676,10 +2676,6 @@
     "special": "Oferta especial",
     "tagline": "Compra uno, llévate otro gratis",
     "allProducts": "En todos los productos",
-    "unitDays": "Días",
-    "unitHours": "Horas",
-    "unitMinutes": "Min",
-    "unitSeconds": "Seg",
     "cta": "Ver productos",
     "until": "Hasta el {date}"
   }

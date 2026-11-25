@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Promotion } from "@nexum/contracts";
@@ -37,9 +37,8 @@ describe("PromoBanner — the Black Month design", () => {
     vi.useRealTimers();
   });
 
-  it("says BLACK MONTH, 2×1 on everything, and counts down to the real end", () => {
-    // 2 days, 3 h, 4 min, 5 s before the end.
-    vi.setSystemTime(Date.parse(BLACK_MONTH.endsAt) - ((2 * 24 + 3) * 3600 + 4 * 60 + 5) * 1000);
+  it("says BLACK MONTH, 2×1 on everything, and that it ends soon — no ticking countdown", () => {
+    vi.setSystemTime(Date.parse("2026-11-25T12:00:00Z"));
     renderBanner();
 
     const banner = screen.getByTestId("promo-banner");
@@ -47,12 +46,8 @@ describe("PromoBanner — the Black Month design", () => {
     expect(banner).toHaveTextContent("2×1");
     expect(banner).toHaveTextContent("En todos los productos");
     expect(banner).toHaveTextContent("Compra uno, llévate otro gratis");
-    expect(screen.getByTestId("promo-countdown")).toHaveTextContent("02Días03Horas04Min05Seg");
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByTestId("promo-countdown")).toHaveTextContent("04Min04Seg");
+    expect(screen.getByTestId("promo-ends-soon")).toHaveTextContent("Finaliza pronto");
+    expect(screen.queryByTestId("promo-countdown")).toBeNull();
   });
 
   it("leads to the shop, and states the end in the shop's own time", () => {

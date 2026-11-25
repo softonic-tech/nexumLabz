@@ -6,7 +6,6 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { CartItem, Promotion } from "@nexum/contracts";
 
 import { Link } from "@/i18n/navigation";
-import { remainingUntil, type Remaining } from "@/lib/promo/countdown";
 
 /**
  * The 2x1 ("Black Month") on screen: the home-page banner, the product-page
@@ -15,21 +14,17 @@ import { remainingUntil, type Remaining } from "@/lib/promo/countdown";
  * DISPLAY ONLY. Which units are free is decided by the API (`CartItem.
  * freeQuantity`, the order's zero-priced lines); nothing here computes a gift
  * or a price. The promotion itself comes from `GET /v1/promotions/current` or
- * from `Cart.promotion`, and every countdown counts to its real `endsAt`.
+ * from `Cart.promotion`.
  */
 
 /**
- * Time left until `endsAt`, ticking each second; null before mount (so the
- * server render and hydration agree) and once it has ended.
+ * Whether the promotion has ended; false before mount, so the server render
+ * and hydration agree.
  */
-function useRemaining(endsAt: string): { readonly mounted: boolean; readonly remaining: Remaining | null } {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return { mounted: now !== null, remaining: now === null ? null : remainingUntil(endsAt, now) };
+function useEnded(endsAt: string): boolean {
+  const [ended, setEnded] = useState(false);
+  useEffect(() => setEnded(Date.parse(endsAt) <= Date.now()), [endsAt]);
+  return ended;
 }
 
 function GiftIcon({ className = "" }: { readonly className?: string }) {
@@ -44,30 +39,20 @@ export interface PromoBannerProps {
   readonly promotion: Promotion;
 }
 
-/** Two digits for the countdown, or a placeholder until the clock is known. */
-function pad(value: number | undefined): string {
-  return value === undefined ? "--" : String(value).padStart(2, "0");
-}
-
 /**
  * The home page's opening banner — the client's chosen "Black Month" design
  * (2026-11-17): a royal-blue panel with the tilted BLACK / MONTH, a navy
- * diagonal panel with the framed 2×1, the live countdown and the way in.
+ * diagonal panel with the framed 2×1, "ends soon" and the way in.
+ * No ticking countdown, at the client's request (2026-11-25).
  * Styles live in `globals.css` (`.bm*`), on the site's own colour variables.
  * Hides itself the moment the promotion ends.
  */
 export function PromoBanner({ promotion }: PromoBannerProps) {
   const t = useTranslations("promo");
   const format = useFormatter();
-  const { mounted, remaining } = useRemaining(promotion.endsAt);
-  if (mounted && remaining === null) return null;
+  const ended = useEnded(promotion.endsAt);
+  if (ended) return null;
 
-  const units = [
-    { key: "days", value: pad(remaining?.days), label: t("unitDays") },
-    { key: "hours", value: pad(remaining?.hours), label: t("unitHours") },
-    { key: "minutes", value: pad(remaining?.minutes), label: t("unitMinutes") },
-    { key: "seconds", value: pad(remaining?.seconds), label: t("unitSeconds") },
-  ];
   // Pinned to the shop's own time zone, so the server render and the browser
   // agree and every visitor reads the same deadline.
   const until = format.dateTime(new Date(promotion.endsAt), {
@@ -121,17 +106,9 @@ export function PromoBanner({ promotion }: PromoBannerProps) {
           </p>
 
           <div className="bm__side">
-            <div className="bm__count" data-testid="promo-countdown">
-              <span className="bm__ends">{t("endsIn")}</span>
-              <span className="bm__units">
-                {units.map((unit) => (
-                  <span key={unit.key} className="bm__unit">
-                    <span className="bm__num">{unit.value}</span>
-                    <span className="bm__lbl">{unit.label}</span>
-                  </span>
-                ))}
-              </span>
-            </div>
+            <p className="bm__count" data-testid="promo-ends-soon">
+              {t("endsSoon")}
+            </p>
             <Link href="/products" className="bm__cta">
               {t("cta")}
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">

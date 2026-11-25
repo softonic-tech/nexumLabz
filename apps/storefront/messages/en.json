@@ -2665,7 +2665,7 @@
     }
   },
   "promo": {
-    "endsIn": "Ends in",
+    "endsSoon": "Ends soon",
     "productNotice": "Black Month 2×1 — buy 1, get 2. The free unit is added to your basket automatically.",
     "cartStrip": "Black Month 2×1 — 1 free of every product you buy",
     "free": "Free",
@@ -2676,10 +2676,6 @@
     "special": "Special offer",
     "tagline": "Buy one, get one free",
     "allProducts": "On all products",
-    "unitDays": "Days",
-    "unitHours": "Hours",
-    "unitMinutes": "Min",
-    "unitSeconds": "Sec",
     "cta": "Shop now",
     "until": "Until {date}"
   }

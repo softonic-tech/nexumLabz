@@ -2665,7 +2665,7 @@
     }
   },
   "promo": {
-    "endsIn": "Eindigt over",
+    "endsSoon": "Eindigt binnenkort",
     "productNotice": "Black Month 2×1: koop 1, krijg er 2. De gratis eenheid wordt automatisch aan je winkelmand toegevoegd.",
     "cartStrip": "Black Month 2×1: 1 gratis bij elk product dat je koopt",
     "free": "Gratis",
@@ -2676,10 +2676,6 @@
     "special": "Speciale aanbieding",
     "tagline": "Koop er één, krijg er één gratis",
     "allProducts": "Op alle producten",
-    "unitDays": "Dagen",
-    "unitHours": "Uur",
-    "unitMinutes": "Min",
-    "unitSeconds": "Sec",
     "cta": "Bekijk producten",
     "until": "Tot {date}"
   }
