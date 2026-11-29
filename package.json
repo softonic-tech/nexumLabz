@@ -7,10 +7,10 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev": "nx run storefront:dev",
-    "dev:dashboard": "nx run dashboard:dev",
-    "dev:api": "nx run api:serve",
-    "build": "nx run-many -t build",
+    "dev": "node init && nx run storefront:dev",
+    "dev:dashboard": "node init && nx run dashboard:dev",
+    "dev:api": "node init && nx run api:serve",
+    "build": "node init && nx run-many -t build",
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
     "test:watch": "nx run storefront:test:watch",
@@ -28,9 +28,9 @@
     "db:reset": "prisma migrate reset --schema libs/db/prisma/schema.prisma",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
-    "start:api": "nx run api:serve",
-    "start:worker": "nx run worker:serve",
-    "start:all": "nx run-many -t serve --parallel=4"
+    "start:api": "node init && nx run api:serve",
+    "start:worker": "node init && nx run worker:serve",
+    "start:all": "node init && nx run-many -t serve --parallel=4"
   },
   "dependencies": {
     "@napi-rs/canvas": "0.1.100",

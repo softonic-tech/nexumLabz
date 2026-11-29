@@ -26,6 +26,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       // unvalidated connection string through and defeat the fail-fast rule.
       datasources: { db: { url: config.DATABASE_URL } },
       log: verbose ? ["query", "warn", "error"] : ["warn", "error"],
+      // Must match createPrismaClient: a local API against remote Supabase
+      // (~3s/round-trip) otherwise blows Prisma's 5s default mid-checkout.
+      transactionOptions: { maxWait: 20_000, timeout: 120_000 },
     });
   }
 
