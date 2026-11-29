@@ -6,8 +6,6 @@ dist/
 # match a plain `.env` — the exact filename Nx loads for every task and the one
 # a developer is most likely to fill with real credentials. `!*.example` keeps
 # the committed placeholder templates visible.
-.env
-.env.*
 !.env.example
 !.env*.example
 .vercel
@@ -19,3 +17,4 @@ playwright-report/
 # Nx
 .nx/cache
 .nx/workspace-data
+config.bat

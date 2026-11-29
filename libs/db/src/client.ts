@@ -100,6 +100,11 @@ export function createPrismaClient(options: PrismaClientOptions): PrismaClient {
     // webhook's own contract forbids (a non-2xx makes Whop retry). Widening the
     // budget removes that failure mode without weakening the lock, which is what
     // actually provides the serialisation.
-    transactionOptions: { maxWait: 10_000, timeout: 30_000 },
+    // 120s timeout: a local API against a remote Supabase (e.g. ap-southeast-2)
+    // sees ~3s per round-trip; checkout's createFromCart issues many queries in
+    // one interactive transaction and blows the 30s default as P2028, which the
+    // storefront surfaces as "Could not start payment". On a co-located DB the
+    // extra budget is unused idle headroom.
+    transactionOptions: { maxWait: 20_000, timeout: 120_000 },
   });
 }
